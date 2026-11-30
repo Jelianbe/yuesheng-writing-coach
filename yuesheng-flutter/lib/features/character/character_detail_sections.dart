@@ -5,20 +5,21 @@
 // 拆分理由（真分解）：详情页的状态/加载/动作与本文件的渲染职责分离，
 // 双方各自守住 R-019 函数 ≤50 行 / 文件 ≤300 行硬上限。
 //
-// F05 文案在此自渲染（attribute：第X章「A」→ 第Y章「B」），绝不复用
-// ConflictObservation.description——那是 chat_context_builder 的 AI 注入
-// 措辞，prompt 一改 UI 文案会跟着变（ADR-C78 §6 措辞分家）。
+// F05 跨章核对卡已迁至 character_conflicts_card.dart；本文件 export 保持
+// 既有导入路径不变。卡内文案仍不消费 ConflictObservation.description，
+// 避免 AI 注入措辞与呈现层耦合（ADR-C78 §6 措辞分家）。
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
 
 import '../../config/app_palette.dart';
 import '../../config/app_theme.dart';
-import '../../services/conflict_detector.dart';
 import '../../types/character_types.dart';
 import '../../utils/chapter_number.dart';
 import 'character_assertion_tile.dart';
 import '../../theme/app_typography.dart';
+
+export 'character_conflicts_card.dart';
 
 /// 头部卡：名字 + 并入主角色入口 + 别名行 + 元信息
 class CharacterHeaderCard extends StatelessWidget {
@@ -159,67 +160,6 @@ class CharacterRecentBanner extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-/// F05 时序矛盾卡：判据同源（detectConflictsForFacts），文案自渲染
-class CharacterConflictsCard extends StatelessWidget {
-  final List<ConflictObservation> conflicts;
-
-  /// `sortOrder → 展示章号(1 基)`（`N12-F3b` phase 2：章标只吃身份载体）。
-  final Map<int, int> chapterNoMap;
-
-  const CharacterConflictsCard({
-    super.key,
-    required this.conflicts,
-    required this.chapterNoMap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (conflicts.isEmpty) return const SizedBox.shrink();
-    return Card(
-      margin: const EdgeInsets.only(top: AppSpacing.md),
-      color: context.palette.warningBg,
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '⚠ 时序矛盾（${conflicts.length}）',
-              style: context.text.title.copyWith(
-                color: context.palette.warning,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            for (final o in conflicts)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
-                child: Text(
-                  _conflictText(o),
-                  style: context.text.caption.copyWith(
-                    color: context.palette.textPrimary,
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// `N12-F3b` phase 2：章标**只吃身份载体**（`a.chapterSortOrder`，经 map 解析）。
-  /// 无身份（存量行）⇒ 不渲染号，改说「早期」—— **不回退到 `a.chapter`**：
-  /// 那一列是 AI 标称号，回退会让矛盾卡显示一个错的号（方案 `S1`）。
-  String _conflictText(ConflictObservation o) {
-    final parts = [for (final a in o.orderedValues) _valueWithChapter(a)];
-    return '${o.attribute}：${parts.join(' → ')}';
-  }
-
-  String _valueWithChapter(CharacterAssertion a) {
-    final chapter = chapterLabel(chapterNoMap, a.chapterSortOrder) ?? '早期';
-    return '$chapter「${a.value}」';
   }
 }
 

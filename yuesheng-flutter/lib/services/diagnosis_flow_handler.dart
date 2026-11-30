@@ -97,6 +97,7 @@ import 'package:writingcoach/services/message_card_service.dart'
         insertGenuiCard,
         insertTeacherSuggestionCard,
         toFocusCandidateCards;
+import 'package:writingcoach/services/mastery_gate.dart';
 import 'package:writingcoach/services/message_injector.dart';
 import 'package:writingcoach/services/outline_parser.dart'
     show stripOutlineBlock;
@@ -189,6 +190,7 @@ class DiagnosisFlowHandler {
 
   // ─── 可选依赖（X-041c 模式：nullable，不装配则跳过对应落库）───
   final TrainingResultRepository? _trainingResultRepo;
+  final MasteryGate _masteryGate;
 
   // ─── 能力（capability 注入）───
   final DiagnosisCapability _diagnosis;
@@ -268,6 +270,7 @@ class DiagnosisFlowHandler {
        _diagnosis = diagnosis,
        _genUi = genUi,
        _trainingResultRepo = trainingResultRepo,
+       _masteryGate = MasteryGate(trainingResultRepo),
        _outlineRepo = outlineRepo,
        _pilotMetricsRepo = pilotMetricsRepo,
        _onFactBatch = onFactBatch;
@@ -1578,6 +1581,7 @@ class DiagnosisFlowHandler {
     /// ADR-C105 A1：`[YS_TRAINING]` 协议块的模型自主判定（由 fullContent 解析）。
     /// 非 null ⇒ 以模型判定为准；null ⇒ 回退关键词表（见下）。
     required TrainingResult? trainingResult,
+    TrainingSelfAssessment? selfAssessment,
   }) async {
     if (currentSubphase != TeachingSubphase.feedback) return;
 
@@ -1595,6 +1599,7 @@ class DiagnosisFlowHandler {
       userContent: userContent,
       displayContent: displayContent,
       trainingResult: resolvedResult,
+      selfAssessment: selfAssessment,
     );
     // 防 feedback 残留
     try {
@@ -1605,7 +1610,7 @@ class DiagnosisFlowHandler {
     callbacks.onTrainingResult?.call(resolvedResult);
   }
 
-  /// 私有 helper：训练反馈写入（teaching_history + FSM 重评估 + results 落库）。
+  /// 训练反馈写入顺序：TH → TR（含本轮自评）→ FSM 重评估。
   Future<void> _recordTrainingFeedback({
     required String sessionId,
     required String? trainingSyndromeId,
@@ -1613,6 +1618,7 @@ class DiagnosisFlowHandler {
     required String userContent,
     required String displayContent,
     required TrainingResult trainingResult,
+    TrainingSelfAssessment? selfAssessment,
   }) async {
     try {
       if (trainingSyndromeId != null) {
@@ -1623,23 +1629,7 @@ class DiagnosisFlowHandler {
           'timestamp': DateTime.now().millisecondsSinceEpoch ~/ 1000,
           'sessionId': sessionId,
         });
-        // T3 修复：FSM 重评估
-        await _reevaluateTeachingState(
-          sessionId: sessionId,
-          trainingSyndromeId: trainingSyndromeId,
-          activeProblems: activeProblems,
-        );
       }
-      // ★ 2026-10-20 双写契约登记（T-20261019-02 / DECISIONS §4-224/§4-225）：
-      // 本段是 teaching_history（功能轨）与 training_results（记录轨）的
-      // 并行双写——**TH 先写（:1520）、TR 后写（:1536）**，互不读回。
-      // 覆盖契约：TH 写失败 ⇒ 外层 catch（:1544）触发 ⇒ TR 根本不被执行；
-      // TR 写失败 ⇒ _persistTrainingResult 内层 catch 留痕 ⇒ TH 记录保留。
-      // ⇒ **TH 训练记录 ⊇ TR 行（对同一 session 恒成立）**；TR 写失败时
-      // 功能轨无感（仅 error_logs 留痕），定性 = 记录缺失、非判据缺失。
-      // 判据消费一律读 TH 副本；TR = 审计存档 + mastered 门唯一数据源。
-      // 契约由护栏测试锁定（test/services/
-      // training_record_track_guard_test.dart T1），写入顺序被重构调换即红。
       // X-041c：training_results 落库
       if (_trainingResultRepo != null && trainingSyndromeId != null) {
         await _persistTrainingResult(
@@ -1648,6 +1638,14 @@ class DiagnosisFlowHandler {
           userContent: userContent,
           displayContent: displayContent,
           trainingResult: trainingResult,
+          selfAssessment: selfAssessment,
+        );
+      }
+      if (trainingSyndromeId != null) {
+        await _reevaluateTeachingState(
+          sessionId: sessionId,
+          trainingSyndromeId: trainingSyndromeId,
+          activeProblems: activeProblems,
         );
       }
     } catch (e, s) {
@@ -1655,15 +1653,8 @@ class DiagnosisFlowHandler {
     }
   }
 
-  /// 私有 helper：FSM 重评估 + 达标分支插入阶段总结卡。
-  ///
-  /// 【C130 G14 已知限制】`activeProblems` 是**发消息时刻（send）一路传入的
-  /// 快照**，并非重评估当下的实时库态：本函数基于这份快照里该症候的存在性 /
-  /// severity 做重评估，期间不回查库。
-  /// 触发场景：若本轮训练反馈到达前，该症候在期间被其他路径 resolve（或从
-  /// active 列表消失），它已不在这份发消息快照里 ⇒ 下方 `problem == null` 提前
-  /// 返回，**不会触发本次重评估**（也不插阶段总结卡）。此为已知快照语义限制，
-  /// 本批按裁定不动逻辑，仅在此标注。
+  /// FSM 重评估 + 达标分支插入阶段总结卡。
+  /// G14：activeProblems 是 send 快照；其中已无该症候时不重评估、不插卡。
   Future<void> _reevaluateTeachingState({
     required String sessionId,
     required String trainingSyndromeId,
@@ -1673,8 +1664,6 @@ class DiagnosisFlowHandler {
       final problem = activeProblems
           .where((p) => p.syndromeId == trainingSyndromeId)
           .firstOrNull;
-      // G14：此早退即「发消息快照中已无该症候」——期间被 resolve / 移出 active
-      // 列表的病例，不触发重评估（已知快照语义限制，见本函数 doc 注释）。
       if (problem == null) return;
       final reEvalInput = await buildTrainingInputForActiveSyndrome(
         _studentModelRepo,
@@ -1690,29 +1679,45 @@ class DiagnosisFlowHandler {
         trainingSyndromeId,
         reEvalInput,
       );
-      if (reEvalSummary.teachingState == reEvalInput.teachingState) return;
+      if (reEvalSummary.teachingState == reEvalInput.teachingState ||
+          (reEvalSummary.teachingState == TeachingState.mastered &&
+              !await _masteryGate.canMaster(sessionId, trainingSyndromeId))) {
+        return;
+      }
       await _diagnosisRepo.updateTeachingState(
         sessionId,
         trainingSyndromeId,
         reEvalSummary.teachingState.value,
       );
       if (reEvalSummary.teachingState != TeachingState.mastered) return;
-      try {
-        await _diagnosisRepo.resolveSyndromesBatch(sessionId, [
-          trainingSyndromeId,
-        ]);
-      } catch (e, s) {
-        _logSafeRun('重评估resolveSyndromesBatch', e, s);
-      }
-      await _messageInjector.insertPhaseSummaryOnMastered(
-        sessionId,
-        trainingSyndromeId,
-        problem.syndromeName,
-        reEvalInput.passRateInput.totalCount,
+      await _resolveAndSummarizeMastered(
+        sessionId: sessionId,
+        syndromeId: trainingSyndromeId,
+        syndromeName: problem.syndromeName,
+        totalCount: reEvalInput.passRateInput.totalCount,
       );
     } catch (e, s) {
       _logSafeRun('重评估失败不阻断主流程', e, s);
     }
+  }
+
+  Future<void> _resolveAndSummarizeMastered({
+    required String sessionId,
+    required String syndromeId,
+    required String syndromeName,
+    required int totalCount,
+  }) async {
+    try {
+      await _diagnosisRepo.resolveSyndromesBatch(sessionId, [syndromeId]);
+    } catch (e, s) {
+      _logSafeRun('重评估resolveSyndromesBatch', e, s);
+    }
+    await _messageInjector.insertPhaseSummaryOnMastered(
+      sessionId,
+      syndromeId,
+      syndromeName,
+      totalCount,
+    );
   }
 
   /// 私有 helper：training_results 持久化（带 suggestion 追溯）。
@@ -1722,6 +1727,7 @@ class DiagnosisFlowHandler {
     required String userContent,
     required String displayContent,
     required TrainingResult trainingResult,
+    TrainingSelfAssessment? selfAssessment,
   }) async {
     String? tracedSuggestionId;
     String tracedTaskType = 'rewrite';
@@ -1745,6 +1751,7 @@ class DiagnosisFlowHandler {
           userContent: userContent,
           result: trainingResult.value,
           feedback: {'displayContent': displayContent},
+          selfAssessment: selfAssessment,
         ),
       );
     } catch (e, s) {

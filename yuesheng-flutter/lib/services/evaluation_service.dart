@@ -17,8 +17,8 @@ import '../types/teaching_types.dart';
 import 'student_profile_compute.dart';
 import 'syndrome_recurrence.dart';
 import 'training_evaluator.dart';
-import 'mastery_evidence.dart';
 import '../data/repositories/training_result_repository.dart';
+import 'mastery_gate.dart';
 import 'training_input_builder.dart';
 import 'decode_guard.dart';
 
@@ -39,14 +39,13 @@ class EvaluationService {
   final DiagnosisRepository _diagnosisRepo;
   final StudentModelRepository _studentModelRepo;
 
-  /// P0-1 教学线：mastered 软门控用（可选，null = 放行）
-  final TrainingResultRepository? _trainingResultRepo;
+  final MasteryGate _masteryGate;
 
   EvaluationService(
     this._diagnosisRepo,
     this._studentModelRepo, [
-    this._trainingResultRepo,
-  ]);
+    TrainingResultRepository? trainingResultRepo,
+  ]) : _masteryGate = MasteryGate(trainingResultRepo);
 
   /// 将 training-evaluator 的 TrendJudgment（4 值）映射为 EvaluationTrend（3 值）
   /// 'insufficient_data' 映射为 'stable'（UI 不展示"数据不足"）
@@ -430,7 +429,7 @@ extension EvaluationDetailExtension on EvaluationService {
   ) async {
     // P0-1 教学线：mastered 前先查理解证据（有自评时）。
     if (state == TeachingState.mastered &&
-        !await _masteryEvidenceSatisfied(sessionId, syndromeId)) {
+        !await _masteryGate.canMaster(sessionId, syndromeId)) {
       logSilentDegrade(
         operation: 'masteryEvidenceGate',
         error: 'mastery 证据不充分，不迁移',
@@ -468,42 +467,6 @@ extension EvaluationDetailExtension on EvaluationService {
         category: 'database',
       );
       // 持久化失败不阻断评估报告继续返回（容错降级）
-    }
-  }
-
-  /// P0-1 软门控：mastered 迁移前检查理解证据。
-  /// 无自评数据（旧数据/学员跳过）→ 放行（渐进 + R-009）；
-  /// 有自评→ mastery_evidence 三维门控，充分才放行。
-  ///
-  /// ★ 2026-10-20 契约登记（T-20261019-02 / DECISIONS §4-224/§4-225）：
-  /// 数据源 = training_results 的 **latest 行**（queryBySyndrome limit:1，
-  /// created_at 倒序首行）——本表是 mastered 证据门的唯一数据源；
-  /// 门控语义 = **只能拦截 mastered、不能迫使毕业**，四条放行路径：
-  ///   ① latest 行三自评列皆空 → 放行（旧数据/学员跳过，渐进 + R-009）
-  ///   ② _trainingResultRepo 为 null（未装配仓储）→ 放行
-  ///   ③ 查询抛错 → 留痕后放行（检查失败不阻断教学）
-  ///   ④ 行不存在（该症候无训练记录）→ 放行
-  /// 有自评时走 mastery_evidence 三维门（解释≥2 / 信心≥3 / 近迁移≥1）。
-  /// 四路径语义由护栏测试逐字锁定（test/services/
-  /// training_record_track_guard_test.dart T3），改动即红。
-  Future<bool> _masteryEvidenceSatisfied(
-    String sessionId,
-    String syndromeId,
-  ) async {
-    final repo = _trainingResultRepo;
-    if (repo == null) return true;
-    try {
-      final latest = await repo.queryBySyndrome(syndromeId, limit: 1);
-      if (latest.isEmpty) return true;
-      return masteryEvidenceSatisfiedFromRow(latest.first);
-    } catch (e, st) {
-      logSilentDegrade(
-        operation: 'masteryEvidence',
-        error: e,
-        stack: st,
-        category: 'general',
-      );
-      return true; // 检查失败不阻断教学
     }
   }
 
@@ -637,35 +600,4 @@ extension EvaluationPassRateExtension on EvaluationService {
     }
     return best;
   }
-}
-
-/// P0-1 教学线：从最新训练结果行判定掌握证据是否充分。
-///
-/// 无自评（三列皆空）→ true（渐进放行 + R-009）；
-/// 有自评 → mastery_evidence 三维门控（解释≥2 / 信心≥3 / 近迁移≥1）。
-bool masteryEvidenceSatisfiedFromRow(TrainingResultRow row) {
-  final hasExplanation = row.explanationText?.trim().isNotEmpty ?? false;
-  final hasTransfer = row.transferText?.trim().isNotEmpty ?? false;
-  if (row.confidenceRating == null && !hasExplanation && !hasTransfer) {
-    return true;
-  }
-  final evidence = MasteryEvidence(
-    explanation: ExplanationEvidence(
-      validCount: countExplanationItems(row.explanationText),
-    ),
-    confidence: ConfidenceEvidence(rating: row.confidenceRating ?? 0),
-    nearTransfer: NearTransferEvidence(scenarioCount: hasTransfer ? 1 : 0),
-  );
-  return evaluateMasteryEvidence(evidence).passed;
-}
-
-/// 解释文本的有效条目计数：按中文句号族/换行/分号切分，空段不计。
-int countExplanationItems(String? text) {
-  if (text == null) return 0;
-  final trimmed = text.trim();
-  if (trimmed.isEmpty) return 0;
-  return trimmed
-      .split(RegExp(r'[。！？；\n;!?]'))
-      .where((s) => s.trim().isNotEmpty)
-      .length;
 }

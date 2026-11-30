@@ -153,11 +153,7 @@ final diagnosisCommitterProvider = Provider<DiagnosisCommitter>((ref) {
   );
 });
 
-/// 系统消息注入编排器 Provider（ADR-C74 K-7）
-///
-/// sendMessage 主流程中 5 个 system 消息注入步骤的独立持有者（详见
-/// lib/services/message_injector.dart）。仅供 chatServiceProvider 注入；
-/// ChatService 内部委派，不在 widget 层直接消费（行为零变化护栏）。
+/// 系统消息注入编排器 Provider（ADR-C74 K-7），仅供 chatServiceProvider 注入。
 final messageInjectorProvider = Provider<MessageInjector>((ref) {
   final db = ref.watch(appDatabaseProvider);
   return MessageInjector(
@@ -182,6 +178,7 @@ final messageInjectorProvider = Provider<MessageInjector>((ref) {
     // ADR-C106 A3：「参与诊断」开关接线——此前唯一生产装配点漏传，
     // 用户勾选的自定义设定永不进 AI 上下文（UI 撒谎）。
     settingEntryRepo: SettingEntryRepository(db),
+    trainingResultRepo: TrainingResultRepository(db),
   );
 });
 

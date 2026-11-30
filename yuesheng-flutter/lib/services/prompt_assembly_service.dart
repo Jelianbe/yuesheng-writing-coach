@@ -196,10 +196,7 @@ class PromptAssemblyService {
 
   // ── 上下文注入（5.0-5.2）─────────────────────────────────────────
 
-  /// 5.0-5.2 上下文注入装配（R-019 拆出，委托 MessageInjector）。
-  ///
-  /// 返回 record 而非原私有 typedef `_InjectedContext`（文件私有，独立类
-  /// 看不到它）——字段与原 typedef **逐一同序**。
+  /// 5.0-5.2 上下文注入装配（委托 MessageInjector，返回字段同序 record）。
   Future<
     ({
       ReferenceItem? primaryRef,
@@ -217,6 +214,7 @@ class PromptAssemblyService {
     required BeginnerLevel? beginnerLevel,
     required TeachingPhase phase,
     List<String> priorUserTexts = const [],
+    String? trainingSyndromeId,
   }) async {
     final base = await _injectBaseContext(
       sessionId: sessionId,
@@ -225,14 +223,13 @@ class PromptAssemblyService {
       markStage: markStage,
       priorUserTexts: priorUserTexts,
     );
-    // P2-9：FSRS 复习调度（P3 档，activeProblems 数据与注入同源）
     await _messageInjector.injectReviewSchedule(
       sessionId: sessionId,
       phase: phase,
-      messages: messages,
+      messages: messages, // P2-9：FSRS 复习调度（P3 档，activeProblems 数据与注入同源）
       markStage: markStage,
     );
-    final trainingSyndromeId = await _messageInjector.injectDiagnosisLock(
+    final id = await _messageInjector.injectDiagnosisLock(
       sessionId: sessionId,
       content: content,
       activeProblems: activeProblems,
@@ -240,11 +237,12 @@ class PromptAssemblyService {
       beginnerLevel: beginnerLevel,
       messages: messages,
       markStage: markStage,
+      trainingSyndromeId: trainingSyndromeId,
     );
     return (
       primaryRef: base.primaryRef,
       chapterContent: base.chapterContent,
-      trainingSyndromeId: trainingSyndromeId,
+      trainingSyndromeId: id,
     );
   }
 

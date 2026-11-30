@@ -13,7 +13,12 @@ import 'package:dio/dio.dart' show CancelToken;
 import 'package:writingcoach/data/database/database.dart' show Message;
 import 'package:writingcoach/services/llm_client.dart' show ChatContentBlock;
 import 'package:writingcoach/types/teaching_types.dart'
-    show AttitudeLevel, TeachingMode, TeachingPhase, TrainingResult;
+    show
+        AttitudeLevel,
+        TeachingMode,
+        TeachingPhase,
+        TrainingResult,
+        TrainingSelfAssessment;
 
 /// 主回复流式结果（ADR-0010：`sawDone` = 本次是否见过 `[DONE]` 终态标记）。
 typedef StreamOutcome = ({
@@ -107,6 +112,12 @@ class SendMessageOptions {
   final int? chapterOrder;
   final int? totalChapters;
 
+  /// 训练提交的显式症候 ID：优先于 focus resolver，并用于训练结果记账。
+  final String? trainingSyndromeId;
+
+  /// 本次训练提交的自评证据，供训练结果一次性落库消费。
+  final TrainingSelfAssessment? trainingSelfAssessment;
+
   const SendMessageOptions({
     required this.phase,
     required this.attitude,
@@ -119,5 +130,7 @@ class SendMessageOptions {
     this.attachmentBlocks,
     this.chapterOrder,
     this.totalChapters,
+    this.trainingSyndromeId,
+    this.trainingSelfAssessment,
   });
 }

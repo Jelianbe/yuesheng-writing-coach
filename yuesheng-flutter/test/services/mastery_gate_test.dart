@@ -10,9 +10,22 @@
 //   6. countExplanationItems 计数（句号族/换行/分号）
 // ─────────────────────────────────────────────────────────────
 
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
-import 'package:writingcoach/services/evaluation_service.dart';
+import 'package:writingcoach/data/repositories/session_repository.dart';
+import 'package:writingcoach/data/repositories/training_result_repository.dart';
+import 'package:writingcoach/services/mastery_gate.dart';
+import 'package:writingcoach/types/teaching_types.dart';
+
+class _ThrowingRepo extends TrainingResultRepository {
+  _ThrowingRepo(AppDatabase db) : super(db);
+  @override
+  Future<List<TrainingResultRow>> queryBySyndrome(
+    String syndromeId, {
+    int limit = 50,
+  }) async => throw StateError('query failed');
+}
 
 TrainingResultRow mkRow({
   int? confidenceRating,
@@ -37,6 +50,60 @@ TrainingResultRow mkRow({
 }
 
 void main() {
+  group('MasteryGate.canMaster 四放行与低分拦截', () {
+    late AppDatabase db;
+    late TrainingResultRepository repo;
+    late String sessionId;
+    setUp(() async {
+      db = AppDatabase.forTesting(NativeDatabase.memory());
+      repo = TrainingResultRepository(db);
+      sessionId = await SessionRepository(db).createBlankSession();
+    });
+    tearDown(() async => db.close());
+
+    Future<void> insert({TrainingSelfAssessment? selfAssessment}) =>
+        repo.insertTrainingResult(
+          InsertTrainingResultParams(
+            sessionId: sessionId,
+            syndromeId: 'P001',
+            taskType: 'rewrite',
+            userContent: '作答',
+            result: 'passed',
+            selfAssessment: selfAssessment,
+          ),
+        );
+
+    test('仓储 null 放行', () async {
+      expect(
+        await const MasteryGate(null).canMaster(sessionId, 'P001'),
+        isTrue,
+      );
+    });
+    test('无记录放行', () async {
+      expect(await MasteryGate(repo).canMaster(sessionId, 'P001'), isTrue);
+    });
+    test('查询失败留痕后放行', () async {
+      expect(
+        await MasteryGate(_ThrowingRepo(db)).canMaster(sessionId, 'P001'),
+        isTrue,
+      );
+    });
+    test('无自评放行', () async {
+      await insert();
+      expect(await MasteryGate(repo).canMaster(sessionId, 'P001'), isTrue);
+    });
+    test('低分自评拦截', () async {
+      await insert(
+        selfAssessment: const TrainingSelfAssessment(
+          confidenceRating: 2,
+          explanationText: '因为主语要明确。我删掉了情绪词。',
+          transferText: '换成对话我会先写动作。',
+        ),
+      );
+      expect(await MasteryGate(repo).canMaster(sessionId, 'P001'), isFalse);
+    });
+  });
+
   group('masteryEvidenceSatisfiedFromRow', () {
     test('#1 无自评（三列皆空）→ 放行', () {
       expect(
