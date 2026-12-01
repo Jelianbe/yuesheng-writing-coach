@@ -276,6 +276,17 @@
         之前正是靠这条抓出半恢复。恢复服务时只需改一处，横幅与禁用态自动跟着走。 */
   html:not([data-gate="maint"]) .maint-banner { display: none; }
   html:not([data-gate="needlogin"]) .login-gate { display: none; }
+  /* ★ 2026-12-01（R-027 报批 · 舰长「批」）：未登录 / 维护态**隐藏会话列表区**。
+     原实现 #sidebar 无任何 data-gate 守卫（桌面端 display:flex 常显）⇒
+     未登录能看见并点「＋ 新对话」，凭空造出一条空会话。
+     ⇒ 会话列表属于「登录后能力」，与输入框同源遮蔽 —— 仍用**同一个开关**
+        html[data-gate]，不新增第二套状态（见上方「唯一开关」纪律）。
+     ⚠️ 只藏**列表区与新建按钮**，不藏整个 #sidebar：
+        #sidebar 内还有 .brand（回首页）与 .side-dl（下载 Android 版），
+        那两项未登录**必须**可用 —— needlogin 的 hint 就在引导下载，
+        整块藏会把唯一出路也藏掉。 */
+  html:not([data-gate="ready"]) #convoList,
+  html:not([data-gate="ready"]) #newConvo { display: none; }
 
   /* ===== 登录门（2026-11-24）=====
      为什么不是一个「去登录」小链接：未登录时页面**没有任何可用能力**，
@@ -1277,8 +1288,25 @@
       '我是月笙。把你想改的一段文字贴进来，我先读场景、再给条目式诊断：问题在哪、读者为什么会困惑。写得好在哪，我也会说。\n\n（已登录；不用配 API Key，不用付费。对话内容只存在你自己的浏览器里，不保存到云端，但会发送给模型服务处理。）');
   }
 
+  // ★ 2026-12-01（R-027 报批 · 舰长「批」）：未登录态的**不落盘**引导。
+  //   与 greet() 的唯一区别：greet() 把问候写进 state.history 并 saveConvoState ⇒ 落盘；
+  //   本函数只往 DOM 加气泡，**不碰 state / localStorage**。
+  //   ⇒ 未登录访客看得到「我是月笙」这层介绍（产品语义与 greet 的 needlogin 分支
+  //     逐字一致，不是新写教学内容），但不会因此产生一条持久会话。
+  //   ★ 判据：本函数体内不得出现 saveConvoState / newConversation / curId 赋值。
+  function showGuestHint() {
+    addBubble('assistant',
+      '我是月笙。把你想改的一段文字贴进来，我先读场景、再给条目式诊断：问题在哪、读者为什么会困惑。写得好在哪，我也会说。\n\n（平台侧现在要求登录后使用在线诊断。登录一次即可，不用配 API Key、不用付费；稿件不保存到云端，但会发送给模型服务处理。）');
+  }
+
   // ── 侧栏交互 ────────────────────────────────────────────
-  document.getElementById('newConvo').onclick = function () { newConversation(false); };
+  document.getElementById('newConvo').onclick = function () {
+    // ★ 2026-12-01（R-027 报批）：与 send() 同源的入口守卫（见 send 的 gate 拦截先例）。
+    //   CSS 已把按钮藏起来，但「藏」不等于「拦」——回车 / 脚本 /
+    //   未来某次样式回退都可能绕开 display:none。⇒ 函数入口显式拦截。
+    if (gate !== 'ready') return;
+    newConversation(false);
+  };
   document.getElementById('menuBtn').onclick = function () {
     document.body.classList.toggle('sidebar-open');
   };
@@ -1716,7 +1744,13 @@
       var raw = localStorage.getItem(LEGACY_KEY);
       if (raw) { var s = JSON.parse(raw); if (s && s.phase) legacy = s; }
     } catch (_) {}
-    if (legacy) {
+    // ★ 2026-12-01（R-027 报批）：本块也必须等登录态，理由**不是**「一致好看」，
+    //   而是它会**先删后建**：下面的 removeItem(LEGACY_KEY) 在创建之前执行。
+    //   若只拦住上面 newConversation 而放过这里，未登录用户的老数据会被删掉、
+    //   却因为没有新建会话而**无处安放** ⇒ 那是数据丢失，比多一条空会话严重得多。
+    //   ⇒ 未登录时整块跳过：LEGACY_KEY 原样保留，下一次登录后的 boot 自然迁走。
+    //   判据：未登录路径下 LEGACY_KEY 必须仍在 localStorage 中。
+    if (legacy && gate === 'ready') {
       try { localStorage.removeItem(LEGACY_KEY); } catch (_) {}
       var l = listConvos();
       if (!l.length) {
@@ -1729,9 +1763,24 @@
     var l = listConvos();
     var act = getActiveId();
     var found = act && l.some(function (c) { return c.id === act; });
+    // ★ 2026-12-01（R-027 报批 · 舰长「批」）：未登录态**不得**凭空造会话。
+    //   原实现无条件 newConversation(true) ⇒ 未登录用户每次打开本页都得到一条
+    //   标题「新对话」的空会话（id 形如 m3k8f2a1x9），且登录成功后不被清理
+    //   ⇒ 用户看到一条来历不明的「请求 id」式记录（舰长 12:30 报障）。
+    //   ★ 判据：会话是诊断对话的容器，而 send() 在 gate!=='ready' 时直接 return
+    //   （见下方 send 的入口守卫）—— 容器先建好、输入却被拦死，
+    //   等于给没有权限的人先开好账本。
+    //   ⇒ 未登录时只渲染「无会话」空态（侧栏显示引导语），不落任何 localStorage。
     if (!l.length) {
-      newConversation(true);
-      greet();
+      if (gate === 'ready') {
+        newConversation(true);
+        greet();
+      } else {
+        // 未登录 / 维护态：不建会话、不写存储。
+        // greet() 会把问候写进 state.history 并经 saveConvoState 落盘 ⇒ 同样不能调。
+        // 改为在聊天区渲染一段**不落盘**的门内引导，登录后由 onSignedIn() 换成真问候。
+        showGuestHint();
+      }
     } else {
       curId = found ? act : l[0].id;
       setActiveId(curId);
@@ -1762,7 +1811,17 @@
     // 0.6.2 外部测量面（T-20261115-02 §closes①）：会话打开 = 漏斗最上游分母。
     // 现状 M1「还有没有人在用」只能数「有 diagnosed 的会话」⇒ 把「来了但没诊断」算成「没来」。
     // 本事件 payload 为空：不带任何业务信息，只由 sendEvent 注入 anon_id。
-    sendEvent('session_opened', {});
+    // ★ 2026-12-01（R-027 报批 · 舰长「批」）：只在**真有会话**时记 session_opened。
+    //   原实现无条件发 ⇒ 未登录访问也被算作「会话打开」，把漏斗最上游分母做大
+    //   ——与上方注释自述的目的正好相反：它想区分「来了但没诊断」，
+    //   却把「压根没登录进来的人」也算成了「来了」。
+    //   ★ 口径定义（写死，防漂移）：
+    //     session_opened = 「已登录、且已分配会话 id 的一次页面进入」。
+    //   未登录访问不在本事件覆盖范围；若要统计「来了但没登录」，
+    //   那是另一个事件（如 guest_landed），**本批不建**，须另走一次埋点报批。
+    if (gate === 'ready' && curId) {
+      sendEvent('session_opened', {});
+    }
     // ── selftest 门控：页内走查对话列表操作（真实触发同一批 onclick）──
     if (SELFTEST) setTimeout(runSelfTest, 100);
     async function runSelfTest() {
