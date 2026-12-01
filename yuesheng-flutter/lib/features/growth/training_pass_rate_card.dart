@@ -229,8 +229,8 @@ class _StatsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final record = syndromeRecordOf(stat.syndromeId);
-    final name = record?.name ?? stat.syndromeId;
+    // R-027 裁定：注册表缺失时不回落成编号（P0xx），给中性占位。
+    final name = syndromeRecordOf(stat.syndromeId)?.name ?? '未识别问题';
     final ratePercent = (stat.passRate * 100).round();
 
     return Column(

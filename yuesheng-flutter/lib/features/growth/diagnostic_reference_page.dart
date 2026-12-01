@@ -9,13 +9,16 @@
 //   AppBar #F7F8F6 + 48dp；卡片 #F2F4F2 + 左侧 4dp 竹青条；主色锚点 #2D5A52
 //
 // 数据真源：syndrome_learner_notes.dart（独立展示数据，不进注入链）
-// 编号+名称并用（幽灵键消歧纪律：不裸用编号）。
+//           + skill_registry.dart 的动作名表（只读查询，不改注入文本）
+// 编号纪律（R-027 裁定 2026-12-02）：详情页整行不露编号、chip 显示动作名；
+//   列表页编号另批处理。
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../config/app_palette.dart';
+import '../../services/skill_registry.dart' show actionNameOf;
 import '../../services/syndrome_learner_notes.dart';
 
 /// 诊断资料区列表页
@@ -138,7 +141,7 @@ class SyndromeLearnerDetailPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _buildTitleRow(context),
+          _buildTitle(context),
           const SizedBox(height: 16),
           _SectionCard(
             title: '这是什么',
@@ -182,28 +185,15 @@ class SyndromeLearnerDetailPage extends StatelessWidget {
     );
   }
 
-  /// 编号 + 名称行（并用，不裸用编号）
-  Widget _buildTitleRow(BuildContext context) {
-    return Row(
-      children: [
-        Text(
-          note.id,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: context.palette.primary,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          note.name,
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-            color: context.palette.textPrimary,
-          ),
-        ),
-      ],
+  /// 名称行（R-027 裁定 2026-12-02：学员面不露编号，整行只留名称）
+  Widget _buildTitle(BuildContext context) {
+    return Text(
+      note.name,
+      style: TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.w700,
+        color: context.palette.textPrimary,
+      ),
     );
   }
 
@@ -257,7 +247,9 @@ class SyndromeLearnerDetailPage extends StatelessWidget {
               border: Border.all(color: context.palette.divider),
             ),
             child: Text(
-              ref,
+              // R-027 裁定 2026-12-02：学员面不露动作编号，显示动作名；
+              // 注册表缺失时给中性占位，绝不回落成编号。
+              actionNameOf(ref) ?? '训练动作',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,

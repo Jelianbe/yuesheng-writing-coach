@@ -6,13 +6,15 @@
 //   2. 详情页四区块展示（这是什么/为什么是问题/常见表现/对应训练动作）
 //   3. syndromeLearnerNoteById 命中与未命中
 //
-// 纯展示页测试：不进注入链，无 R-027 面。
+// 纯展示页测试。R-027 面：只读引用 skill_registry 的动作名表（不改注入文本）；
+// 2026-12-02 起守护「学员面不露编号」。
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:writingcoach/features/growth/diagnostic_reference_page.dart';
+import 'package:writingcoach/services/skill_registry.dart' show actionNameOf;
 import 'package:writingcoach/services/syndrome_learner_notes.dart';
 import 'package:writingcoach/services/syndrome_registry.dart';
 
@@ -84,8 +86,12 @@ void main() {
       expect(find.text(sign), findsOneWidget);
     }
     for (final ref in note.actionRefs) {
-      expect(find.text(ref), findsOneWidget);
+      // R-027 裁定 2026-12-02：chip 显示动作名；编号不上学员面。
+      expect(find.text(actionNameOf(ref) ?? '训练动作'), findsOneWidget);
+      expect(find.text(ref), findsNothing, reason: '学员面不得出现动作编号 $ref');
     }
+    // 详情页整行不露症候编号（列表页另批，不在本条守护范围）
+    expect(find.text(note.id), findsNothing, reason: '详情页不得出现症候编号 ${note.id}');
   });
 
   test('syndromeLearnerNoteById：命中与未命中', () {
