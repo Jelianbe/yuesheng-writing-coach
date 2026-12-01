@@ -189,6 +189,26 @@ class TrainingResultRepository {
         .get();
   }
 
+  /// 会话级掌握证据（ADR-0016）：本会话该症候 latest，他会话行不参与判定。
+  /// createdAt 秒级，并列时单键排序不稳，加 id 二级 tiebreaker 保证 latest 稳定。
+  Future<List<TrainingResultRow>> queryLatestBySessionAndSyndrome(
+    String sessionId,
+    String syndromeId, {
+    int limit = 1,
+  }) async {
+    return (_db.select(_db.trainingResults)
+          ..where(
+            (t) =>
+                t.sessionId.equals(sessionId) & t.syndromeId.equals(syndromeId),
+          )
+          ..orderBy([
+            (t) => OrderingTerm.desc(t.createdAt),
+            (t) => OrderingTerm.desc(t.id),
+          ])
+          ..limit(limit))
+        .get();
+  }
+
   /// 单条查询：按 id 精确定位（用于回写关联）
   Future<TrainingResultRow?> getById(String id) async {
     return (_db.select(

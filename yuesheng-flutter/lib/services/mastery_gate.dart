@@ -13,7 +13,11 @@ class MasteryGate {
     final repo = _repo;
     if (repo == null) return true;
     try {
-      final latest = await repo.queryBySyndrome(syndromeId, limit: 1);
+      final latest = await repo.queryLatestBySessionAndSyndrome(
+        sessionId,
+        syndromeId,
+        limit: 1,
+      );
       if (latest.isEmpty) return true;
       return masteryEvidenceSatisfiedFromRow(latest.first);
     } catch (e, st) {
