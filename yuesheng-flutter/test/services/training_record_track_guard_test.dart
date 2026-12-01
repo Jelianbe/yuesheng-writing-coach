@@ -8,9 +8,8 @@
 //   T1 覆盖契约（§4.1 判据）：同一 session 任意次训练反馈后，
 //      TH `type='training'` 记录数 ≥ TR 行数，且共享字段逐条一致。
 //      锁「TH 先写、TR 后写」的写入顺序（顺序调换 ⇒ TR ⊋ TH 时可红）。
-//   T2 双写一致（§3.2-4 风险）：_persistSelfAssessment 的仓储序列
-//      （先 updateSelfAssessment 写 TR 四列，再 updateLatestTrainingRating
-//      补 TH 副本）后两侧一致；并锁定「任一方写失败不阻断另一方」。
+//   T2 双写一致（§3.2-4 风险）：TR insert 一次性写自评四列，controller
+//      仅 updateLatestTrainingRating 补 TH 副本；两侧一致。
 //   T3 门控语义锁（§4.3 判据）：mastered 软门控四种输入
 //      （无自评 / repo null / 查询抛错 / 低分自评）输出逐字锁定。
 //
@@ -139,7 +138,7 @@ void main() {
 
   SendMessageCallbacks cb() => SendMessageCallbacks(
     onStream: (_) {},
-    onComplete: (_, __) {},
+    onComplete: (_, _) {},
     onError: (_) {},
     onTrainingResult: (_) {},
   );
@@ -231,8 +230,8 @@ void main() {
   // T2 双写一致：自评回写的仓储序列（_persistSelfAssessment 同序）
   // ═══════════════════════════════════════════════════════════
   group('T2 双写一致（自评回写序列，方案 §3.2-4）', () {
-    /// 落一对「无自评」双轨记录（对齐生产：insert 不传 selfAssessment）。
-    Future<String> seedDualTrackRow() async {
+    /// 落一对双轨记录；自评随本轮 TR insert 一次性写入。
+    Future<String> seedDualTrackRow(TrainingSelfAssessment assessment) async {
       await studentModelRepo.appendTeachingHistory(sessionId, {
         'type': 'training',
         'syndromeId': 'P001',
@@ -247,35 +246,32 @@ void main() {
           taskType: 'rewrite',
           userContent: '他攥紧拳头，指节发白。',
           result: 'partial',
+          selfAssessment: assessment,
         ),
       );
     }
 
-    /// 复刻 chat_teaching_controller._persistSelfAssessment 的仓储序列：
-    /// 先写 TR 四列，再补 TH 副本（userRating 非空时）。
+    /// controller 仅补 TH 的 userRating；TR 四列已随 insert 一次性落库。
     Future<void> persistSelfAssessmentLikeController(
       TrainingSelfAssessment assessment,
     ) async {
-      final latest = await trainingRepo.queryBySession(sessionId);
-      if (latest.isEmpty) return;
-      await trainingRepo.updateSelfAssessment(latest.first.id, assessment);
       if (assessment.userRating != null) {
         await studentModelRepo.updateLatestTrainingRating(
           sessionId,
           rating: assessment.userRating!,
-          syndromeId: latest.first.syndromeId,
+          syndromeId: 'P001',
         );
       }
     }
 
     test('T2-1 正常路径：TR 四列与 TH 副本 userRating 一致', () async {
-      await seedDualTrackRow();
       const assessment = TrainingSelfAssessment(
         confidenceRating: 4,
         explanationText: '因为主语要明确。我删掉了情绪词。',
         transferText: '换成对话我会先写动作。',
         userRating: 'good',
       );
+      await seedDualTrackRow(assessment);
       await persistSelfAssessmentLikeController(assessment);
 
       final tr = await trainingRepo.queryBySession(sessionId);
@@ -293,15 +289,15 @@ void main() {
     });
 
     test('T2-2 任一方写失败不阻断另一方（现状语义锁定）', () async {
-      await seedDualTrackRow();
       const assessment = TrainingSelfAssessment(
         confidenceRating: 4,
         explanationText: '因为主语要明确。我删掉了情绪词。',
         transferText: '换成对话我会先写动作。',
         userRating: 'good',
       );
+      await seedDualTrackRow(assessment);
 
-      // ① TR 侧目标行不存在 ⇒ updateSelfAssessment 静默无感（0 行），不抛错
+      // ① 旧 updateSelfAssessment API 目标行不存在时仍静默无感（生产不再调用）
       await trainingRepo.updateSelfAssessment('non-existent-id', assessment);
 
       // ② TH 侧无 training 记录 ⇒ updateLatestTrainingRating 返回 false，不抛错
@@ -329,13 +325,13 @@ void main() {
     });
 
     test('T2-3 userRating 为空 ⇒ TH 副本不补写（守卫锁定），TR 列照写', () async {
-      await seedDualTrackRow();
       const assessment = TrainingSelfAssessment(
         confidenceRating: 3,
         explanationText: '因为主语要明确。我删掉了情绪词。',
         transferText: '换成对话我会先写动作。',
         // userRating 故意缺省
       );
+      await seedDualTrackRow(assessment);
       await persistSelfAssessmentLikeController(assessment);
 
       final tr = await trainingRepo.queryBySession(sessionId);

@@ -465,6 +465,7 @@ class DiagnosisInjectionService {
       callbacks: callbacks,
       // ADR-C105 A1：协议块的模型自主判定（在 parseAndPersist 内从 fullContent 解析）
       trainingResult: parsed.trainingResult,
+      selfAssessment: options.trainingSelfAssessment,
     );
     await callbacks.onComplete(parsed.finalContent, parsed.messageId);
     // ADR-0010 / ADR-0011：内容已落库，**不走 onError**（那条会清空已显示的字）；

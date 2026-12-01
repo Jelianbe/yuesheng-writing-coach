@@ -149,6 +149,12 @@ void main() {
         activeProblems: const [],
         callbacks: cb(onResult: (r) => callbackResult = r),
         trainingResult: resolved,
+        selfAssessment: const TrainingSelfAssessment(
+          confidenceRating: 4,
+          explanationText: '因为主语要明确。我删掉了情绪词。',
+          transferText: '换成对话我会先写动作。',
+          userRating: 'good',
+        ),
       );
 
       final rows = await trainingRepo.queryBySession(sessionId);
@@ -157,6 +163,10 @@ void main() {
       expect(rows.single.syndromeId, 'P001');
       expect(rows.single.userContent, '他攥紧拳头，指节发白。');
       expect(rows.single.taskType, 'rewrite', reason: '无建议追溯时回落默认任务类型');
+      expect(rows.single.confidenceRating, 4);
+      expect(rows.single.explanationText, '因为主语要明确。我删掉了情绪词。');
+      expect(rows.single.transferText, '换成对话我会先写动作。');
+      expect(rows.single.userRating, 'good');
       expect(callbackResult, TrainingResult.partial);
     },
   );

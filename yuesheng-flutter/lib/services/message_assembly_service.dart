@@ -460,7 +460,6 @@ class MessageAssemblyService {
     }
 
     final priorUserTexts = collectPriorUserTexts(loaded);
-
     final injected = await _prompt.injectContext(
       sessionId: sessionId,
       content: content,
@@ -471,6 +470,7 @@ class MessageAssemblyService {
       beginnerLevel: loaded.beginnerLevel,
       phase: loaded.effectivePhase,
       priorUserTexts: priorUserTexts,
+      trainingSyndromeId: options.trainingSyndromeId,
     );
     return (
       messages: messages,

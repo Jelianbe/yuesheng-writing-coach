@@ -27,6 +27,7 @@ import 'package:writingcoach/providers/app_providers.dart';
 import 'package:writingcoach/types/character_types.dart';
 import 'package:writingcoach/features/character/character_assertion_tile.dart';
 import 'package:writingcoach/features/character/character_detail_page.dart';
+import 'package:writingcoach/features/character/character_detail_sections.dart';
 
 void main() {
   late AppDatabase db;
@@ -154,6 +155,15 @@ void main() {
     return CharacterFactRepository.parseAssertions(row!.assertions);
   }
 
+  Future<void> revealAssertions(WidgetTester tester) async {
+    await tester.scrollUntilVisible(
+      find.text('性格 (3)'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+  }
+
   group('分组与来源标记', () {
     testWidgets('属性分组渲染 + [AI]/[手] 标记 + 拒绝理由展示', (tester) async {
       await tester.pumpWidget(buildHost());
@@ -161,6 +171,7 @@ void main() {
 
       // AppBar 标题与头部卡名字各一处
       expect(find.text('林晚晴'), findsNWidgets(2));
+      await revealAssertions(tester);
       expect(find.text('性格 (3)'), findsOneWidget);
       expect(find.text('独生子女状态 (1)'), findsOneWidget);
       expect(find.text('AI'), findsWidgets);
@@ -180,6 +191,7 @@ void main() {
     testWidgets('rejected 有删除线 + 已拒绝角标；stale 无删除线 + 章节已改写角标', (tester) async {
       await tester.pumpWidget(buildHost());
       await tester.pumpAndSettle();
+      await revealAssertions(tester);
 
       Text textOf(String value) => tester.widget<Text>(
         find.byWidgetPredicate((w) => w is Text && w.data == value),
@@ -203,6 +215,7 @@ void main() {
     testWidgets('拒绝 → 理由 chip → rejected + 理由落库', (tester) async {
       await tester.pumpWidget(buildHost());
       await tester.pumpAndSettle();
+      await revealAssertions(tester);
 
       // 「冷静」条的拒绝按钮（每条 actionable 断言都有「拒绝 ✗」）
       await tester.tap(find.text('拒绝 ✗').first);
@@ -221,6 +234,7 @@ void main() {
     testWidgets('修正 → 原条 rejected 留痕 + 新增 user 断言', (tester) async {
       await tester.pumpWidget(buildHost());
       await tester.pumpAndSettle();
+      await revealAssertions(tester);
 
       await tester.tap(find.text('修正').first);
       await tester.pumpAndSettle();
@@ -245,6 +259,7 @@ void main() {
     testWidgets('补充 → 新增 user 断言 + 该章指纹（R-009 纯手动）', (tester) async {
       await tester.pumpWidget(buildHost());
       await tester.pumpAndSettle();
+      await revealAssertions(tester);
 
       await tester.tap(find.text('补充').first);
       await tester.pumpAndSettle();
@@ -284,6 +299,7 @@ void main() {
     testWidgets('章标只吃身份载体：有身份 ⇒ 序位；无身份 ⇒ 不编造号', (tester) async {
       await tester.pumpWidget(buildHost());
       await tester.pumpAndSettle();
+      await revealAssertions(tester);
 
       // 正例：带身份的断言（`chapterSortOrder: 3`，本稿唯一章 ⇒ 序位 1）。
       expect(find.text('第1章'), findsWidgets);
@@ -441,7 +457,79 @@ void main() {
       // 措辞由 sections 自渲染，**不复用** ConflictObservation.description ——
       // 那条描述走的是旧列 `a.chapter`（conflict_detector.dart:258-261），
       // 正是本批要与之剥离的口径。故此断言同时守住「措辞分家」。
-      expect(find.text('性格：第2章「冷静」 → 第2章「外冷内热」'), findsOneWidget);
+      final card = find.byType(CharacterConflictsCard);
+      expect(card, findsOneWidget);
+      Finder inCard(Finder matching) =>
+          find.descendant(of: card, matching: matching);
+      expect(inCard(find.text('两处描述不一致（1）')), findsOneWidget);
+      expect(
+        inCard(find.text('以下为同一人物、同一属性的两处记录。是否冲突、是否有意，由你判断。')),
+        findsOneWidget,
+      );
+      expect(inCard(find.text('来源 A')), findsOneWidget);
+      expect(inCard(find.text('来源 B')), findsOneWidget);
+      expect(inCard(find.text('冷静')), findsOneWidget);
+      expect(inCard(find.text('外冷内热')), findsOneWidget);
+      expect(inCard(find.text('章标：第2章')), findsNWidgets(2));
+      expect(inCard(find.text('记录中的证据文本')), findsOneWidget);
+      expect(inCard(find.text('握紧刀柄')), findsOneWidget);
+      expect(inCard(find.text('当前记录中未附证据文本。')), findsOneWidget);
+      expect(
+        inCard(find.text('性格：第2章「冷静」 → 第2章「外冷内热」')),
+        findsNothing,
+        reason: '旧 F05 精确摘要串不得继续代替 A/B 结构呈现',
+      );
+    });
+
+    // ★ AC3 红驱动落点（T-20261130-01）：上方 F05 用例只看 widget 树快照，
+    //   对「build 期自动 reject 写库」不敏感（独立验证 §4.1 页面臂 rc=0）。
+    //   本用例读**真实内存 DB**：渲染前后钉住目标断言 status 与 character_facts
+    //   行数。变异在卡片 build 里自动 reject 时，这里的 DB 读数必然变红。
+    testWidgets('AC3 只读不代改：渲染 F05 冲突卡不触发 reject 写库（真实内存 DB）', (tester) async {
+      Future<List<CharacterAssertion>> readDbAssertions() async {
+        final row = await repo.getCharacterById(characterId);
+        return CharacterFactRepository.parseAssertions(row!.assertions);
+      }
+
+      Future<int> factRowCount() async =>
+          (await db.select(db.characterFacts).get()).length;
+
+      // 绝对锚定：预置的「冷静」是 confirmed，才会进 F05 冲突卡被渲染。
+      final before = await readDbAssertions();
+      expect(
+        before.firstWhere((a) => a.value == '冷静').status,
+        'confirmed',
+        reason: '夹具锚点：冷静必须是 confirmed，才会出现在 F05 冲突卡',
+      );
+      final beforeCount = await factRowCount();
+
+      // 真实页面链路：真实 ProviderScope（覆写 appDatabaseProvider 指向内存 DB）。
+      await tester.pumpWidget(buildHost());
+      await tester.pumpAndSettle();
+
+      // ★ 核心判据优先：读真实 DB（不是 widget 树快照）。
+      //   变异若把 confirmed 自动改 rejected，第一条就红且红因是 DB 状态变化。
+      final after = await readDbAssertions();
+      final target = after.firstWhere((a) => a.value == '冷静');
+      expect(
+        target.status,
+        'confirmed',
+        reason: 'AC3 只读不代改：渲染冲突卡不得自动 reject 任何断言',
+      );
+      expect(target.rejectReason, isNull, reason: 'AC3：渲染冲突卡不得写入 rejectReason');
+      expect(
+        await factRowCount(),
+        beforeCount,
+        reason: 'AC3：渲染冲突卡不得改变 character_facts 仓储行数',
+      );
+
+      // ★ 阳性对照（放在语义断言之后，避免精确计数遮蔽 DB 语义断言）：
+      //   证明卡确实进入了真实页面树，上面的「无副作用」才不是空过。
+      expect(
+        find.byType(CharacterConflictsCard),
+        findsAtLeastNWidgets(1),
+        reason: '阳性对照：F05 冲突卡必须真的渲染',
+      );
     });
 
     testWidgets('清除按钮与确认框的章标只吃身份', (tester) async {
@@ -449,6 +537,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('清除第2章旧版断言 (1)'), findsOneWidget);
+      await tester.ensureVisible(find.text('清除第2章旧版断言 (1)'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('清除第2章旧版断言 (1)'));
       await tester.pumpAndSettle();
 
@@ -498,6 +588,7 @@ void main() {
     testWidgets('evidence 命中 → 弹层展示原文', (tester) async {
       await tester.pumpWidget(buildHost());
       await tester.pumpAndSettle();
+      await revealAssertions(tester);
 
       await tester.tap(find.text('查看原文').first);
       await tester.pumpAndSettle();
@@ -513,6 +604,7 @@ void main() {
       // `N12-F3b` phase 2：反查用**身份**，不再拿 AI 标称号 15 去查库。
       await tester.pumpWidget(buildHost());
       await tester.pumpAndSettle();
+      await revealAssertions(tester);
 
       // 分组顺序：性格组（冷静/暴躁/外冷内热）在前，独生子女状态组（有妹妹）
       // 在后 → 「查看原文」第 4 个即「有妹妹」条；先滚到可见再点
@@ -534,8 +626,16 @@ void main() {
       // `N12-F3b` phase 2：按钮上的章标**只吃身份**（`chapterSortOrder: 3` ⇒ 序位 1），
       // **不渲染** `chapter` 里的 AI 标称号（15）—— 那既不存在于本章列表，
       // 渲染出来还会让用户以为「有一章叫第15章」。
-      expect(find.text('清除第1章旧版断言 (1)'), findsOneWidget);
-      await tester.tap(find.text('清除第1章旧版断言 (1)'));
+      final clear = find.text('清除第1章旧版断言 (1)');
+      await tester.scrollUntilVisible(
+        clear,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(clear, findsOneWidget);
+      await tester.ensureVisible(clear);
+      await tester.pumpAndSettle();
+      await tester.tap(clear);
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('清除'));

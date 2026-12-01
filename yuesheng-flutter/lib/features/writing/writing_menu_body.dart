@@ -32,7 +32,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/app_theme.dart';
 import '../../config/app_palette.dart';
-import '../../theme/app_typography.dart';
+import 'writing_menu_save_status.dart';
 
 /// 写作菜单所需的所有回调与展示态（聚合为 record，避免逐方法透传 14 个参数）
 typedef WritingMenuItems = ({
@@ -42,6 +42,8 @@ typedef WritingMenuItems = ({
   VoidCallback? onOpenOutline,
   VoidCallback? onOpenCharacters,
   VoidCallback? onOpenWorlds,
+  // T-20261130-03 A 案：久未回收支线清单（可选，null ⇒ 不渲染入口）
+  VoidCallback? onOpenSubplots,
   VoidCallback? onOpenFullTextSearch,
   VoidCallback? onOpenFindReplace,
   VoidCallback? onOpenRecycleBin,
@@ -213,6 +215,9 @@ List<Widget> buildTeachingGroup(BuildContext ctx, WritingMenuItems c) {
     // C78 批次3：角色档案（列表/详情/断言校正/合并）
     menuItem(ctx, '角色', onAction: c.onOpenCharacters),
     menuItem(ctx, '大纲', onAction: c.onOpenOutline), // 设定族：同表同仓储、参与诊断注入
+    // T-20261130-03 A 案：可选入口——回调为 null 时不渲染（契约测试零影响）
+    if (c.onOpenSubplots != null)
+      menuItem(ctx, '支线回收清单', onAction: c.onOpenSubplots),
   ];
 }
 
@@ -266,34 +271,6 @@ class MenuItem extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-// ── 保存状态行：12sp 灰字，无点击 ──
-class SaveStatusRow extends StatelessWidget {
-  final DateTime? lastSavedAt;
-
-  const SaveStatusRow({super.key, required this.lastSavedAt});
-
-  String _formatTime(DateTime t) {
-    final hh = t.hour.toString().padLeft(2, '0');
-    final mm = t.minute.toString().padLeft(2, '0');
-    return '$hh:$mm';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final text = lastSavedAt != null
-        ? '✓ 已保存 ${_formatTime(lastSavedAt!)}'
-        : '未保存';
-    return SizedBox(
-      height: 48,
-      width: double.infinity,
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Text(text, style: context.text.caption),
       ),
     );
   }

@@ -1318,14 +1318,20 @@ void main() {
       return sessionId;
     }
 
-    Future<ProviderContainer> pumpChatWithTask(WidgetTester tester) async {
+    Future<ProviderContainer> pumpChatWithTask(
+      WidgetTester tester, {
+      PracticeTask? practiceTask,
+      _FakeChatService? chatService,
+    }) async {
       final container = ProviderContainer(
         overrides: [
           appDatabaseProvider.overrideWithValue(db),
           lastSessionStorageProvider.overrideWithValue(
             MemoryLastSessionStorage(),
           ),
-          chatServiceProvider.overrideWithValue(_FakeChatService(db)),
+          chatServiceProvider.overrideWithValue(
+            chatService ?? _FakeChatService(db),
+          ),
         ],
       );
       addTearDown(container.dispose);
@@ -1337,13 +1343,40 @@ void main() {
       );
       await tester.pumpAndSettle();
       // 注入练习任务（对齐 RN 训练启动）
-      container.read(practiceStoreProvider.notifier).startPractice(task);
+      container
+          .read(practiceStoreProvider.notifier)
+          .startPractice(practiceTask ?? task);
       await tester.pumpAndSettle();
       // 练习卡渲染在列表底部 → 滚动到「跳过」按钮可点击
       await tester.ensureVisible(find.text('跳过'));
       await tester.pumpAndSettle();
       return container;
     }
+
+    testWidgets('P003 训练提交 → SendMessageOptions 显式携带 P003', (tester) async {
+      await seedSession();
+      final fake = _FakeChatService(db);
+      await pumpChatWithTask(
+        tester,
+        chatService: fake,
+        practiceTask: const PracticeTask(
+          syndromeId: 'P003',
+          syndromeName: '视角漂移',
+          taskDescription: '改写视角漂移段落',
+          taskGoal: '保持同一叙述视角',
+        ),
+      );
+
+      final answerField = find.descendant(
+        of: find.byType(PracticeTaskCard),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(answerField, '她沿着街道向前走去。');
+      await tester.tap(find.text('提交作答'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 600));
+
+      expect(fake.lastOptions?.trainingSyndromeId, 'P003');
+    });
 
     testWidgets('#B15-1 点「跳过」→ 出现确认弹窗且任务仍在', (tester) async {
       await seedSession();
@@ -2225,6 +2258,7 @@ class _FakeChatService extends ChatService {
       );
 
   final AppDatabase _db;
+  SendMessageOptions? lastOptions;
 
   @override
   Future<void> sendMessage(
@@ -2234,6 +2268,7 @@ class _FakeChatService extends ChatService {
     SendMessageOptions options, {
     TeachingSubphase? subphase,
   }) async {
+    lastOptions = options;
     // 先写入 user 消息（模拟真实流程）
     final sessionRepo = SessionRepository(_db);
     await sessionRepo.addMessage(sessionId, 'user', content);

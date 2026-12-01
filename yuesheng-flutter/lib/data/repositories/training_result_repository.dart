@@ -16,14 +16,14 @@
 // 本表 = **审计存档表 + mastered 证据门的唯一数据源**；判据计算不走本表
 // （teaching_history 是功能轨，判据消费见 training_input_builder）。
 // 读取侧只有两类消费者，勿再扩：
-//   ① mastered 软门控（evaluation_service，queryBySyndrome limit:1 取 latest 行）
+//   ① mastered 软门控（MasteryGate，供 EvaluationService / MessageInjector /
+//      DiagnosisFlowHandler 三路共用；queryBySyndrome limit:1 取 latest 行）
 //   ② 展示旁路（aggregateBySyndrome：成长页通过率 / 收口卡 / 导出 / 焦点卡）
 // 列级状态：score 预留未用（insert 零传入，恒 null）· suggestionId 已写待用
 // （零读取）· userRating 双存储（生效的是 TH 副本，本列无读取点）·
 // getById 公共 API 保留但生产零调用。写入侧唯一生产入口 =
-// diagnosis_flow_handler._persistTrainingResult；自评回写入口 =
-// updateSelfAssessment（chat_teaching_controller._persistSelfAssessment，
-// 先写本表四列、再补 TH 副本，任一方失败互不阻断）。
+// diagnosis_flow_handler._persistTrainingResult，自评随 InsertTrainingResultParams
+// 一次性落库；chat_teaching_controller 不再查询/更新本表，只补 TH userRating。
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:convert';
@@ -184,6 +184,26 @@ class TrainingResultRepository {
           ..orderBy([
             (t) =>
                 OrderingTerm(expression: t.createdAt, mode: OrderingMode.desc),
+          ])
+          ..limit(limit))
+        .get();
+  }
+
+  /// 会话级掌握证据（ADR-0016）：本会话该症候 latest，他会话行不参与判定。
+  /// createdAt 秒级，并列时单键排序不稳，加 id 二级 tiebreaker 保证 latest 稳定。
+  Future<List<TrainingResultRow>> queryLatestBySessionAndSyndrome(
+    String sessionId,
+    String syndromeId, {
+    int limit = 1,
+  }) async {
+    return (_db.select(_db.trainingResults)
+          ..where(
+            (t) =>
+                t.sessionId.equals(sessionId) & t.syndromeId.equals(syndromeId),
+          )
+          ..orderBy([
+            (t) => OrderingTerm.desc(t.createdAt),
+            (t) => OrderingTerm.desc(t.id),
           ])
           ..limit(limit))
         .get();

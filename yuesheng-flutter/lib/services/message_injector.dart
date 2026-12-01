@@ -1,27 +1,5 @@
-// ─────────────────────────────────────────────────────────────
-// MessageInjector — system 消息注入编排器（独立类）//
-// ADR-C74 批次 K-7 拆分重构产物。从 ChatService 抽出 sendMessage
-// 主流程中 5 个 system 消息注入方法（聚类 A，详见
-// docs/recon-reports/RECON-K7-K8-K9-2026-09-04.md §4 聚类 A 共性）：
-//   - 注入链副作用：messages.add(...) 或更新 sessionRepo
-//   - 形参：markStage 闭包 + messages 列表
-//   - 不直接调 LLM
-//
-// 字段依赖建模原则（同 DiagnosisCommitter K-1 样板）：
-//   - 必备依赖（required）：6 仓储 + 1 编排器 + 1 capability；可选（X-041c）：
-//     5 个 nullable 仓储，不装配则跳过对应观察项；内部状态：4 个按 cycle 隔离缓存
-//   - 构造签名：`MessageInjector({required ..., nullable 5 仓储})`，与 chat_service 的 diagnosisCommitter 模式对称
-//
-// 实施节奏（K-7）：迁 5 个 _inject* + 11 个跟随 helper + 1 个 _insertPhaseSummaryOnMastered + 4 个缓存字段
-//
-// 关键不变量：
-//   - chatServiceProvider 注入本类实例；ChatService 改为委派
-//   - _FakeChatService 测试替身不触达 MessageInjector（private 委派链），
-//     @override 契约保留（X-025-ARCH 教训复盘）
-//   - K-8 合并：原 _preloadReferenceDetails 跟随 _injectReferences 迁入本类
-//     （已被其内部封装），逻辑与原 chat_service 等价（reference_preload_test 守护）
-// ─────────────────────────────────────────────────────────────
-
+// MessageInjector — system 消息注入编排器（独立类）
+// ADR-C74 批次 K-7 拆分重构产物。
 // 私有字段（_xxx）+ 公开命名参数（xxx）模式无法用 initializing formal
 // ignore_for_file: prefer_initializing_formals
 
@@ -47,6 +25,7 @@ import 'package:writingcoach/data/repositories/volume_repository.dart';
 import 'package:writingcoach/data/repositories/outline_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/data/repositories/student_model_repository.dart';
+import 'package:writingcoach/data/repositories/training_result_repository.dart';
 import 'package:writingcoach/data/repositories/subplot_fact_repository.dart';
 import 'package:writingcoach/data/repositories/world_fact_repository.dart';
 import 'package:writingcoach/services/chat_context_builder.dart'
@@ -82,6 +61,7 @@ import 'package:writingcoach/services/focus_resolver.dart' as focus;
 import 'package:writingcoach/services/grammar_lexical_detector.dart';
 import 'package:writingcoach/services/intent_classifier.dart';
 import 'package:writingcoach/services/llm_client.dart' show ChatMessage;
+import 'package:writingcoach/services/mastery_gate.dart';
 import 'package:writingcoach/services/message_card_service.dart'
     show PhaseSummaryCardPayload, SyndromeChangeItem, insertPhaseSummaryCard;
 import 'package:writingcoach/services/outline_service.dart';
@@ -116,6 +96,7 @@ class MessageInjector {
   final ChapterRepository _chapterRepo;
   final ManuscriptRepository _manuscriptRepo;
   final VolumeRepository? _volumeRepo;
+  final MasteryGate _masteryGate;
 
   /// 协议块字符串构造（K-3 已迁 DiagnosisCommitter），通过 DI 复用
   final DiagnosisCommitter _diagnosisCommitter;
@@ -170,6 +151,7 @@ class MessageInjector {
     OutlineRepository? outlineRepo,
     WorldFactRepository? worldFactRepo,
     SettingEntryRepository? settingEntryRepo,
+    TrainingResultRepository? trainingResultRepo,
   }) : _sessionRepo = sessionRepo,
        _diagnosisRepo = diagnosisRepo,
        _studentModelRepo = studentModelRepo,
@@ -184,7 +166,8 @@ class MessageInjector {
        _subplotFactRepo = subplotFactRepo,
        _outlineRepo = outlineRepo,
        _worldFactRepo = worldFactRepo,
-       _settingEntryRepo = settingEntryRepo;
+       _settingEntryRepo = settingEntryRepo,
+       _masteryGate = MasteryGate(trainingResultRepo);
 
   /// 懒加载大纲服务（批次7 O2 模式）
   OutlineService? _ensureOutlineService() {
@@ -697,11 +680,7 @@ class MessageInjector {
     return sb.toString();
   }
 
-  /// 6. 跨轮次诊断锁定注入
-  ///
-  /// 返回 trainingSyndromeId（来源 focus-resolver，X-1-7-2 训练记录写入用）。
-  /// chat_service.dart 原 _injectDiagnosisLock L841-L1108 = 268 行，
-  /// 按 R-019 拆为 6 个 helper。
+  /// 返回 trainingSyndromeId（X-1-7-2 训练记录用）；原 chat_service L841-L1108 按 R-019 拆为 6 个 helper。
   Future<String?> injectDiagnosisLock({
     required String sessionId,
     required String content,
@@ -710,7 +689,13 @@ class MessageInjector {
     required BeginnerLevel? beginnerLevel,
     required List<ChatMessage> messages,
     required void Function(String) markStage,
+    String? trainingSyndromeId,
   }) async {
+    // 显式 ID 先于空集早退；不在活跃集时只记账，不伪造上下文。
+    if (trainingSyndromeId?.isNotEmpty == true &&
+        !activeProblems.any((p) => p.syndromeId == trainingSyndromeId)) {
+      return trainingSyndromeId;
+    }
     if (activeProblems.isEmpty) return null;
     final focusResult = await _resolveTrainingFocus(
       sessionId: sessionId,
@@ -718,6 +703,7 @@ class MessageInjector {
       activeProblems: activeProblems,
       currentSubphase: currentSubphase,
       beginnerLevel: beginnerLevel,
+      trainingSyndromeId: trainingSyndromeId,
     );
     _injectFocusRejectionContext(
       messages: messages,
@@ -727,6 +713,7 @@ class MessageInjector {
       sessionId: sessionId,
       content: content,
       activeProblems: activeProblems,
+      currentSubphase: currentSubphase,
       focusResult: focusResult,
       messages: messages,
       markStage: markStage,
@@ -750,6 +737,7 @@ class MessageInjector {
     required String sessionId,
     required String content,
     required List<ActiveProblemView> activeProblems,
+    required TeachingSubphase? currentSubphase,
     required _FocusResolveResult focusResult,
     required List<ChatMessage> messages,
     required void Function(String) markStage,
@@ -771,6 +759,7 @@ class MessageInjector {
     );
     await _injectTrainingEvaluationContext(
       sessionId: sessionId,
+      currentSubphase: currentSubphase,
       focusSyndromeId: syndromeId,
       focusProblem: focusProblem,
       messages: messages,
@@ -1739,20 +1728,17 @@ class MessageInjector {
     required List<ActiveProblemView> activeProblems,
     required TeachingSubphase? currentSubphase,
     required BeginnerLevel? beginnerLevel,
+    String? trainingSyndromeId,
   }) async {
     final aiSuggestedFocusId = await _diagnosisRepo.getLatestTeachingFocus(
       sessionId,
     );
     final focusHistory = await _buildFocusHistory(sessionId);
-    // ADR-C116 A2（v2）：学员回复轮次取最近一条 assistant 消息——directExplain
-    // 全貌清单（「序号. [P码] 名称」）只存在于 AI 上一条回复里，注入时 messages
-    // 尚未追加历史，故自取会话库；失败返回 null 不阻断主流程。
-    final recentAssistantText = await _recentAssistantListText(sessionId);
-    final userFocusOverride = _parseUserFocusFromMessage(
-      content,
-      activeProblems,
-      recentAssistantText,
-    );
+    // ADR-C116 A2（v2）：directExplain 全貌清单只在 AI 上一条回复，messages 尚未追加历史，故自取会话库；失败返回 null 不阻断主流程。
+    final recentText = await _recentAssistantListText(sessionId);
+    final userFocusOverride = trainingSyndromeId?.isNotEmpty == true
+        ? trainingSyndromeId
+        : _parseUserFocusFromMessage(content, activeProblems, recentText);
     final focusProblems = _toFocusProblems(activeProblems);
     final focusHistoryEntries = focusHistory
         .map(
@@ -1981,6 +1967,7 @@ class MessageInjector {
   /// 任一失败不阻断另一。
   Future<void> _injectTrainingEvaluationContext({
     required String sessionId,
+    required TeachingSubphase? currentSubphase,
     required String focusSyndromeId,
     required ActiveProblemView focusProblem,
     required List<ChatMessage> messages,
@@ -1992,6 +1979,7 @@ class MessageInjector {
     try {
       await _injectTrainingFsmAndContext(
         sessionId: sessionId,
+        currentSubphase: currentSubphase,
         focusSyndromeId: focusSyndromeId,
         focusProblem: focusProblem,
         messages: messages,
@@ -2014,6 +2002,7 @@ class MessageInjector {
   /// 原始 `buildTrainingInputForActiveSyndrome` 调用——守「字节级一致」边界。
   Future<void> _injectTrainingFsmAndContext({
     required String sessionId,
+    required TeachingSubphase? currentSubphase,
     required String focusSyndromeId,
     required ActiveProblemView focusProblem,
     required List<ChatMessage> messages,
@@ -2043,6 +2032,7 @@ class MessageInjector {
       summary: summary,
       trainingInput: effectiveTrainingInput,
       focusProblem: focusProblem,
+      currentSubphase: currentSubphase,
     );
     if (summary.contextInjection.isNotEmpty) {
       messages.add(
@@ -2058,8 +2048,17 @@ class MessageInjector {
     required EvaluationSummary summary,
     required EvaluationSummaryInput trainingInput,
     required ActiveProblemView focusProblem,
+    required TeachingSubphase? currentSubphase,
   }) async {
     if (summary.teachingState == trainingInput.teachingState) return;
+    if (summary.teachingState == TeachingState.mastered &&
+        currentSubphase == TeachingSubphase.feedback) {
+      return;
+    }
+    if (summary.teachingState == TeachingState.mastered &&
+        !await _masteryGate.canMaster(sessionId, focusSyndromeId)) {
+      return;
+    }
     try {
       await _diagnosisRepo.updateTeachingState(
         sessionId,

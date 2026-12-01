@@ -15,6 +15,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/repositories/app_state_repository.dart';
 import '../../router/app_routes.dart';
+import '../../widgets/yue_sheet.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/manuscript_providers.dart';
 import '../../providers/writing_providers.dart';
@@ -25,6 +26,7 @@ import 'recycle_bin_sheet.dart';
 import '../app_settings/style_profile_sheet.dart';
 import 'version_time_machine_sheet.dart';
 import 'writing_menu_sheet.dart';
+import 'subplot_closure_sheet.dart';
 import 'writing_stats_sheet.dart';
 import 'writing_page_controllers.dart';
 import 'writing_page_host.dart';
@@ -128,6 +130,25 @@ void openWorlds(WritingPageHost host) {
   );
 }
 
+/// T-20261130-03 A 案：打开「久未回收的支线」观察清单（覆盖式底部弹层）。
+///
+/// 只读清单 + 会话内确认；零路由 / 零 schema / 零写库。
+/// 菜单项工厂已先 `Navigator.pop` 再调本回调 ⇒ 不与 ⋮ 菜单叠层。
+void openSubplots(WritingPageHost host) {
+  final manuscriptId = host.resolvedManuscriptId;
+  if (manuscriptId == null || manuscriptId.isEmpty) {
+    ScaffoldMessenger.of(host.context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('章节加载中，请稍后再试')));
+    return;
+  }
+  showYueModalBottomSheet<void>(
+    context: host.context,
+    isScrollControlled: true,
+    builder: (_) => SubplotClosureSheet(manuscriptId: manuscriptId),
+  );
+}
+
 /// ⋮ 菜单：读取用户记忆的篇幅占比 → 打开 WritingMenuSheet（各入口回调分发）
 Future<void> showWritingMenu(
   WritingPageHost host,
@@ -155,6 +176,8 @@ Future<void> showWritingMenu(
     onOpenCharacters: () => openCharacters(host),
     // W1 批次：世界观设定页入口（独立路由页 /worlds，走 context.push）
     onOpenWorlds: () => openWorlds(host),
+    // T-20261130-03 A 案：久未回收支线清单（底部弹层，零路由）
+    onOpenSubplots: () => openSubplots(host),
     // 批次96-11：全文搜索入口（整本作品章节搜索 + 跳转定位）
     onOpenFullTextSearch: c.findReplace.openFullTextSearch,
     // 批次84-2：全文查找替换入口

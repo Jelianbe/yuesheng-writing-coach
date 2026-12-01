@@ -15,7 +15,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/repositories/session_repository.dart';
 import '../../data/repositories/student_model_repository.dart';
-import '../../data/repositories/training_result_repository.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/chat_attachment_provider.dart';
 import '../../providers/chat_store.dart';
@@ -53,13 +52,11 @@ class ChatTeachingController {
     String text, {
     TeachingSubphase? subphase,
     void Function(TrainingResult)? onTrainingResult,
-    // 批次49：流式阶段标签（诊断/评估等场景 ThinkingIndicator 阶段化文案）
-    String? stageLabel,
-    // 批次98：诊断场景待诊断全文——对话历史只落库简洁消息，全文运行时注入
-    String? chapterFullText,
-    // W-45 窄改①：真实位次/总章数（打包 record：两字段同源、为 null 即整条注入链
-    // 逐字节不变）。归一化在诊断侧完成，见 chat_diagnosis_controller。
-    ({int order, int total})? chapterPosition,
+    String? stageLabel, // 批次49：流式阶段标签
+    String? chapterFullText, // 批次98：诊断全文运行时注入，不落库
+    ({int order, int total})? chapterPosition, // W-45：真实位次/总章数，null 不注入
+    String? trainingSyndromeId,
+    TrainingSelfAssessment? trainingSelfAssessment,
   }) async {
     if (text.isEmpty) return;
     await _maybeShowApiNudge();
@@ -85,6 +82,8 @@ class ChatTeachingController {
           chapterFullText,
           mention.referencesJson,
           chapterPosition,
+          trainingSyndromeId,
+          trainingSelfAssessment,
         ),
         subphase: subphase,
       );
@@ -197,28 +196,25 @@ class ChatTeachingController {
     String? chapterFullText,
     String? referencesJson,
     ({int order, int total})? chapterPosition,
+    String? trainingSyndromeId,
+    TrainingSelfAssessment? trainingSelfAssessment,
   ) {
-    // C147：发送前一次性取走待发图片附件（图片直读链，随 user 消息直送 LLM）。
     final attachmentBlocks = host.ref
         .read(pendingAttachmentsProvider.notifier)
-        .drain();
+        .drain(); // C147：发送前取走待发图片附件
     return SendMessageOptions(
       phase: TeachingPhase.p0Engage,
       attitude: host.attitude,
       teachingMode: host.teachingMode,
-      // 批次98：诊断全文运行时注入（不落库）
-      chapterFullText: chapterFullText,
-      // 批次7 O1：心流判定叠加编辑器活跃维度
-      lastEditorEditAtSec: host.ref.read(editorActivityProvider),
-      // 批次71：@ 引用快照随消息落库
-      referencesJson: referencesJson,
-      // C147：图片附件（图片直读链，随 user 消息 contentBlocks 直送 LLM）
-      attachmentBlocks: attachmentBlocks,
-      // W-45 窄改①：真实位次（运行时注入，不落库；null ⇒ 位置块不追加）
-      chapterOrder: chapterPosition?.order,
+      chapterFullText: chapterFullText, // 批次98：全文运行时注入
+      lastEditorEditAtSec: host.ref.read(editorActivityProvider), // 批次7 O1
+      referencesJson: referencesJson, // 批次71：@ 引用快照
+      attachmentBlocks: attachmentBlocks, // C147：图片附件
+      chapterOrder: chapterPosition?.order, // W-45：真实位次，null 不注入
       totalChapters: chapterPosition?.total,
-      // 取消令牌：让用户在生成中可主动中止
-      cancelToken: cancelToken,
+      trainingSyndromeId: trainingSyndromeId,
+      trainingSelfAssessment: trainingSelfAssessment,
+      cancelToken: cancelToken, // 取消令牌：让用户在生成中可主动中止
     );
   }
 
@@ -241,20 +237,24 @@ class ChatTeachingController {
     String content, [
     TrainingSelfAssessment? assessment,
   ]) async {
+    final task = host.ref.read(practiceStoreProvider).activePracticeTask;
     final practiceStore = host.ref.read(practiceStoreProvider.notifier);
     practiceStore.setSubmitting(true);
     try {
       await handleSend(
         content,
         subphase: TeachingSubphase.feedback,
-        // 批次49：训练评估打标
-        stageLabel: '正在评估你的改写…',
+        trainingSyndromeId: task?.syndromeId,
+        trainingSelfAssessment: assessment,
+        stageLabel: '正在评估你的改写…', // 批次49：训练评估打标
         // D1′：体内须真 await（不变量见 growth_dirty_signal.dart 头注释）。
         onTrainingResult: (result) async {
           practiceStore.setTrainingResult(result);
           await Future.wait([
             buildEvaluationReportForLastMessage(),
-            if (assessment != null) _persistSelfAssessment(assessment),
+            // TR 自评已随本轮结果一次性落库；这里仅补 FSRS 消费的 TH rating。
+            if (assessment != null)
+              _persistSelfAssessment(task?.syndromeId, assessment),
           ]);
         },
       );
@@ -264,26 +264,22 @@ class ChatTeachingController {
     }
   }
 
-  /// P0-1 教学线：训练轮落库后回写自评。
-  /// 时序保证：onTrainingResult 在 handleTrainingResult
-  /// 的 _persistTrainingResult 之后触发，最新训练结果已落库。
-  Future<void> _persistSelfAssessment(TrainingSelfAssessment assessment) async {
+  /// 训练轮结果已带自评落库；此处仅补 teaching_history 的回忆难度。
+  Future<void> _persistSelfAssessment(
+    String? syndromeId,
+    TrainingSelfAssessment assessment,
+  ) async {
     try {
       final bootstrap = host.ref.read(sessionBootstrapProvider).valueOrNull;
-      if (bootstrap == null) return;
-      final repo = TrainingResultRepository(host.ref.read(appDatabaseProvider));
-      final latest = await repo.queryBySession(bootstrap.sessionId);
-      if (latest.isEmpty) return;
-      await repo.updateSelfAssessment(latest.first.id, assessment);
-      // 批1·N2：回忆难度自评补进 teaching_history 的最近一条 training 记录
-      // （供 message_injector 的 FSRS 复习调度消费）。无 rating 时跳过。
+      if (bootstrap == null || syndromeId == null) return;
+      // FSRS 消费 TH 副本；无 rating 时跳过。
       if (assessment.userRating != null) {
         await StudentModelRepository(
           host.ref.read(appDatabaseProvider),
         ).updateLatestTrainingRating(
           bootstrap.sessionId,
           rating: assessment.userRating!,
-          syndromeId: latest.first.syndromeId,
+          syndromeId: syndromeId,
         );
       }
     } catch (e, s) {

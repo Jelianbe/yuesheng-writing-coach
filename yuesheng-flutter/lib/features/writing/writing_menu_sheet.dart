@@ -104,6 +104,8 @@ class WritingMenuSheet {
     VoidCallback? onOpenOutline,
     VoidCallback? onOpenCharacters,
     VoidCallback? onOpenWorlds,
+    // T-20261130-03 A 案：久未回收支线清单（可选，null ⇒ 不渲染入口）
+    VoidCallback? onOpenSubplots,
     VoidCallback? onOpenFullTextSearch,
     VoidCallback? onOpenFindReplace,
     VoidCallback? onOpenRecycleBin,
@@ -125,6 +127,7 @@ class WritingMenuSheet {
         onOpenOutline: onOpenOutline,
         onOpenCharacters: onOpenCharacters,
         onOpenWorlds: onOpenWorlds,
+        onOpenSubplots: onOpenSubplots,
         onOpenFullTextSearch: onOpenFullTextSearch,
         onOpenFindReplace: onOpenFindReplace,
         onOpenRecycleBin: onOpenRecycleBin,

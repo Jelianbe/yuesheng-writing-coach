@@ -495,31 +495,31 @@ class AppStateRepository {
   Future<void> setCoachTeachingMode(String m) =>
       setValue('coach_teaching_mode', m);
 
-  // ════════════ 自定义教练人格（D1 用户预设，零迁移 JSON KV）═══════════
-  // key='coach_personas_custom' → JSON 数组（CoachPersona 用户预设，is_system=false）
-  // 系统预设不走此 KV（保留 AttitudeLevel 枚举兼容壳，见 CoachPersona.attitudeLevel）
   static const String _coachPersonasCustomKey = 'coach_personas_custom';
 
-  /// 读取全部用户自定义教练人格（无记录 = 空列表）
   Future<List<CoachPersona>> getCustomCoachPersonas() async {
     final raw = await getValue(_coachPersonasCustomKey);
     if (raw == null || raw.isEmpty) return const [];
     try {
-      final decoded = jsonDecode(raw);
-      if (decoded is List) {
-        return [
-          for (final e in decoded)
-            if (e is Map<String, dynamic>) CoachPersona.fromJson(e),
-        ];
+      final personas = <CoachPersona>[];
+      for (final (i, e) in (jsonDecode(raw) as List<Object?>).indexed) {
+        try {
+          personas.add(CoachPersona.fromJson(e as Map<String, dynamic>));
+        } catch (error) {
+          logDecodeFailure(field: '$_coachPersonasCustomKey[$i]', error: error);
+        }
       }
+      return personas;
     } catch (e, st) {
-      logDecodeFailure(
-        field: 'app_state.coach_personas_custom',
-        error: e,
-        stack: st,
+      ErrorHandler.instance.captureError(
+        level: 'error',
+        category: 'database',
+        message: '$_coachPersonasCustomKey JSON 无效，拒绝覆写',
+        stack: st.toString(),
+        context: {'field': _coachPersonasCustomKey, 'error': '$e'},
       );
+      throw StateError('自定义教练人格 JSON 无效');
     }
-    return const [];
   }
 
   /// 按 id 读取单个用户自定义教练人格（无 = null）
