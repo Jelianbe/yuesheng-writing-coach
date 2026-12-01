@@ -1,13 +1,11 @@
 // ─────────────────────────────────────────────────────────────
 // chat_teaching_controller — 聊天页发送/训练动作控制器
 //
-// 从 chat_teaching.dart（原 part/extension）真分解而来：
-//   handleSend / cancelGeneration / submitPractice
-//   / buildEvaluationReportForLastMessage / handleTeachPrinciple
-//
-// 原 174 行 `_handleSend` 超限方法拆为 handleSend（薄编排）+ _buildCallbacks
-//   + _buildOptions（@ 引用解析另拆 chat_mention_resolver.dart），满足 R-019。
-//
+// 从 chat_teaching.dart（原 part/extension）真分解而来：handleSend /
+//   cancelGeneration / submitPractice / buildEvaluationReportForLastMessage /
+//   handleTeachPrinciple。原 174 行 `_handleSend` 超限方法拆为 handleSend
+//   （薄编排）+ _buildCallbacks + _buildOptions（@ 引用解析另拆
+//   chat_mention_resolver.dart），满足 R-019。
 // 依赖经 [ChatPageHost] 显式注入；取消令牌由本控制器私有持有。
 // ─────────────────────────────────────────────────────────────
 
@@ -22,6 +20,7 @@ import '../../providers/app_providers.dart';
 import '../../providers/chat_attachment_provider.dart';
 import '../../providers/chat_store.dart';
 import '../../providers/evaluation_providers.dart';
+import '../../providers/growth_dirty_signal.dart';
 import '../../providers/practice_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../services/chat_message_types.dart';
@@ -41,12 +40,10 @@ class ChatTeachingController {
   /// 当前进行中的流式请求取消令牌；非 null 表示正在生成，可用于「停止生成」。
   CancelToken? _cancelToken;
 
-  /// 流式「代际」号：每发起一次发送自增。A4 会话守卫只防「跨会话」旧流，
-  /// 不防「同会话内」上一轮流的迟到 chunk/缓冲——暂停（Teacher 段被软取消）
-  /// 后用户紧接着回答「原因」/提交反馈时，旧 run 的 onStream 仍会往共享的
-  /// streamingContent 增量上拼，导致新旧输出混进同一个气泡。代际号让旧 run
-  /// 的回调在新 run 开始后全部失效（与 A4 isCurrentSession 同模式，只是维度
-  /// 从会话换成「这一轮生成」）。
+  /// 流式「代际」号：每发起一次发送自增。A4 会话守卫只防「跨会话」旧流，不防
+  /// 「同会话内」上一轮流的迟到 chunk/缓冲——暂停后用户紧接着提交反馈时，旧 run
+  /// 的 onStream 仍会往共享 streamingContent 上拼，新旧输出混进同一气泡。代际号让
+  /// 旧 run 的回调在新 run 开始后全部失效（与 A4 isCurrentSession 同模式）。
   int _generation = 0;
 
   ChatTeachingController(this.host);
@@ -162,7 +159,9 @@ class ChatTeachingController {
             .updateStreamingStageLabel(teacherActive ? '正在生成教学建议…' : null);
       },
       onTeacherCancelled: _showTeacherCancelledSnack,
-      onTrainingResult: onTrainingResult,
+      // T-20261201-02 D1-c：训练已落库（handler 的 _persistTrainingResult 在其前）
+      // ⇒ 先置脏再转交。本处覆盖 submitPractice / handleSend 两条入口。
+      onTrainingResult: growthDirtyTrainingCallback(host.ref, onTrainingResult),
     );
   }
 
@@ -250,13 +249,13 @@ class ChatTeachingController {
         subphase: TeachingSubphase.feedback,
         // 批次49：训练评估打标
         stageLabel: '正在评估你的改写…',
-        onTrainingResult: (result) {
+        // D1′：体内须真 await（不变量见 growth_dirty_signal.dart 头注释）。
+        onTrainingResult: (result) async {
           practiceStore.setTrainingResult(result);
-          buildEvaluationReportForLastMessage();
-          // P0-1 教学线：自评回写（异步，失败不阻断）
-          if (assessment != null) {
-            _persistSelfAssessment(assessment);
-          }
+          await Future.wait([
+            buildEvaluationReportForLastMessage(),
+            if (assessment != null) _persistSelfAssessment(assessment),
+          ]);
         },
       );
     } finally {

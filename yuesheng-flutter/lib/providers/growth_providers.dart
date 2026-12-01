@@ -108,6 +108,22 @@ class GrowthState {
 class GrowthStore extends StateNotifier<GrowthState> {
   final AppDatabase _db;
 
+  /// 是否**已发起过**加载（T-20261201-02 D1-a）。
+  ///
+  /// 为什么需要这个标志，而不是在 `GrowthState` 上凑判据：
+  /// `GrowthState` 构造默认 `isLoading = true`，而 [loadGrowthData] 首行也置
+  /// `isLoading = true` ⇒ **「从未加载」与「正在加载」在 state 上结构完全相同**
+  /// （`isLoading=true, profile=null, error=null`）。仅凭公共字段无法区分，
+  /// 而详情页冷启动兜底必须区分这两者：前者要补一次加载（否则三个直达入口
+  /// 永久转圈），后者不得重复请求（11 项 `Future.wait` 会被打两遍）。
+  ///
+  /// 语义：单调翻转为 true，加载**失败也算发起过** —— 重试是用户显式动作
+  /// （详情页 body 内按钮），不在 initState 里替他重试。
+  bool _hasRequestedLoad = false;
+
+  /// 只读暴露给详情页冷启动判据（见 `growth_detail_page.dart` initState）。
+  bool get hasRequestedLoad => _hasRequestedLoad;
+
   GrowthStore(this._db) : super(const GrowthState());
 
   /// 加载成长数据（全局聚合）
@@ -124,6 +140,7 @@ class GrowthStore extends StateNotifier<GrowthState> {
   ///   9. 同类症候复发率（GrowthService.getSyndromeRecurrences）
   ///   10. 症候-训练通过率聚合（GrowthService.getSyndromeTrainingStats，X-041b）
   Future<void> loadGrowthData() async {
+    _hasRequestedLoad = true;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final results = await _loadGrowthDataParallel();
@@ -207,3 +224,15 @@ final growthStoreProvider = StateNotifierProvider<GrowthStore, GrowthState>((
   final db = ref.watch(appDatabaseProvider);
   return GrowthStore(db);
 });
+
+/// 成长面刷新信号（T-20261201-02 D1-c）。
+///
+/// 为什么用显式信号而不是 RouteAware / didPopNext：
+/// `StatefulShellRoute.indexedStack`（`router/app_router.dart:353`）保活三个 Tab，
+/// 切 Tab **不重跑 `initState`** ⇒ 生命周期钩子在此结构下不可靠。
+/// 同一结论已在书架侧验证过（`bookshelfRefreshSignalProvider`，
+/// `features/bookshelf/bookshelf_page.dart:127`），本处沿用同一范式。
+///
+/// 写入侧：训练落库 / 诊断落库 / 风格画像纠正 之后 `state++`。
+/// 读取侧：`GrowthPage.build` 内 `ref.listen`，previous != next 时重载。
+final growthRefreshSignalProvider = StateProvider<int>((ref) => 0);

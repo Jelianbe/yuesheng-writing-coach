@@ -1,12 +1,10 @@
 // ─────────────────────────────────────────────────────────────
 // chat_diagnosis_controller — 聊天页诊断/活跃问题动作控制器
 //
-// 从 chat_teaching.dart（原 part/extension）真分解而来：
-//   handleAutoDiagnose / loadSyndromeHistorySection / loadActiveProblems
-//   / handleMarkComplete / handleRemoveProblem
-//
-// 原 76 行超限方法拆为 handleAutoDiagnose + _showTooShortSnack + _runDiagnosis + _finalizeDiagnosis（R-019）。
-//
+// 从 chat_teaching.dart（原 part/extension）真分解而来：handleAutoDiagnose /
+//   loadSyndromeHistorySection / loadActiveProblems / handleMarkComplete /
+//   handleRemoveProblem。原 76 行超限方法拆为 handleAutoDiagnose +
+//   _showTooShortSnack + _runDiagnosis + _finalizeDiagnosis（R-019）。
 // 依赖经 [ChatPageHost] 显式注入；回退发送委托 [ChatTeachingController]。
 // ─────────────────────────────────────────────────────────────
 
@@ -26,6 +24,7 @@ import '../../data/repositories/event_fact_repository.dart';
 import '../../data/repositories/session_repository.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/chat_store.dart';
+import '../../providers/growth_dirty_signal.dart';
 import '../../providers/session_providers.dart';
 import '../../services/chapter_position.dart';
 import '../../services/discovery_card_payload.dart';
@@ -84,6 +83,7 @@ class ChatDiagnosisController {
         ),
       );
       await _runDiagnosis(chapter, bootstrap);
+      markGrowthDirty(host.ref); // T-20261201-02 D1-c：诊断已落库 ⇒ 置脏
     } on ProgressiveMergeOverBudget catch (e) {
       // W-15-B B1：merge 预算拒发——显式提示（设计稿 §3.1「UI 显式报」），不落入下方通用静默 catch。
       if (host.mounted) {
@@ -98,8 +98,8 @@ class ChatDiagnosisController {
   }
 
   /// 轮询等待章节正文落盘可见。上传即诊断时章节行可能刚由导入事务写入，首次
-  /// getChapter 可能拿不到或 content 为空。最多等 ~1s（10×100ms）；
-  /// 返回 (chapter: 就绪章节 / null, tooShort: 章节已在但正文不足门槛)。
+  /// getChapter 可能拿不到或 content 为空。最多等 ~1s（10×100ms）；返回
+  /// (chapter: 就绪章节 / null, tooShort: 章节已在但正文不足门槛)。
   Future<({Chapter? chapter, bool tooShort})> _waitForDiagnosableChapter(
     AppDatabase db,
     String chapterId,
@@ -285,8 +285,8 @@ class ChatDiagnosisController {
     await loadActiveProblems(bootstrap.sessionId);
   }
 
-  /// 批次75：移除活跃问题条目（物理删行 + 重载）。
-  /// 与「完成」区分：完成保留 resolved 历史供成长曲线，移除 = 主观不再追踪。
+  /// 批次75：移除活跃问题条目（物理删行 + 重载）。与「完成」区分：完成保留
+  /// resolved 历史供成长曲线，移除 = 主观不再追踪。
   Future<void> handleRemoveProblem(String syndromeId) async {
     final bootstrap = host.ref.read(sessionBootstrapProvider).valueOrNull;
     if (bootstrap == null) return;

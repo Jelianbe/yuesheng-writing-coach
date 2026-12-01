@@ -48,8 +48,50 @@ class _GrowthDetailPageState extends ConsumerState<GrowthDetailPage> {
   @override
   void initState() {
     super.initState();
+    // T-20261201-02 D1-a：**冷启动兜底**，而非无条件强制 reload。
+    //
+    // 原实现每次 push 都无条件 `loadGrowthData()`（共用同一
+    // `growthStoreProvider`）⇒「进详情看到新数字 → 按返回主页跳回旧数字」。
+    // 修法不能是「整个删掉」：详情页有**不经过成长 Tab 的直达入口**
+    // （chat_messages_controller.dart:43、writing_coach_panel_message_list.dart
+    // :312/:319 —— 共 **3 处 `push`**；另 chat 侧两个方法
+    // `handleViewProfile` / `handleOpenGrowth` 委托复用 `:43`，不另计）。
+    // 那些路径下 store 从未加载，删掉加载即永久转圈。
+    //
+    // ⚠️ **不要**把 `app_router.dart:382` 的 `onOpenDetail` 算进来：那是
+    // `context.go` 且在成长 Tab 的 Branch C 内，属 Tab 路径（store 已加载）。
+    // 口径错误记录：本条注释曾在「3 处」↔「4 处」之间来回改过两次 ——
+    // 成因是「数跳转点」与「数 `push` 语句」两个口径混用。
+    // **判据（含可复制命令与期望值）见台账 §九 订正一**，本文件不重复写字面串：
+    // 那段 grep 命令本身会匹配到写它的这行注释（自指污染 +1）——
+    // 已实测：把命令写进本文件后，判据读数从 3 变 4，且带 `context.` 前缀
+    // 也救不了（命令的字面串里天然含该前缀）。
+    // ⇒ **可执行的判据不许放在被它扫描的树里**。这正是台账 §九 那条命令
+    //   要求带 `context.` 前缀的真实原因，不是防 `getIt` 形态漏网。
+    //
+    // 判据取「从未发起过加载」（`store.hasRequestedLoad == false`），
+    // **不是** `profile == null`，也**不是** `!isLoading && error == null`：
+    //
+    //   `GrowthState` 构造默认 isLoading=true，`loadGrowthData()` 首行也置
+    //   isLoading=true ⇒「从未加载」与「正在加载」在 state 上结构完全相同
+    //   （isLoading=true, profile=null, error=null）。只靠公共字段区分不出这两者：
+    //     · 若判 `profile == null`：error 态会重试（违背「重试是用户动作」），
+    //       加载中也会再发一次请求 ⇒ 11 项 Future.wait 被打两遍。
+    //     · 若判 `!isLoading && error == null && profile == null`：冷启动
+    //       （isLoading=true）反而不兜底 ⇒ 三个直达入口永久停在加载圈
+    //       （实测：该判据下 growth_detail_page_test 20/20 全红，
+    //       失败形态为 `pumpAndSettle timed out`）。
+    //   ⇒ 语义只能落在 store 层的单调标志位上，见 GrowthStore.hasRequestedLoad。
+    //
+    // 三态由此闭合：成功→已发起，不 reload；失败→已发起，不 reload（用户点
+    // body 内按钮重试）；加载中→已发起，不 reload（等这一轮落地）；
+    // 冷启动→未发起，补一次加载。
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(growthStoreProvider.notifier).loadGrowthData();
+      if (!mounted) return;
+      final store = ref.read(growthStoreProvider.notifier);
+      if (!store.hasRequestedLoad) {
+        store.loadGrowthData();
+      }
     });
   }
 

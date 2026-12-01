@@ -30,6 +30,7 @@ import '../../providers/growth_providers.dart';
 import '../../services/focus_card_builder.dart';
 import '../../services/growth_narrative.dart';
 import 'focus_card.dart';
+import 'growth_detail_error_view.dart';
 import 'growth_narrative_card.dart';
 import 'pilot_metrics_card.dart';
 import '../../router/app_routes.dart';
@@ -64,6 +65,22 @@ class _GrowthPageState extends ConsumerState<GrowthPage> {
 
   @override
   Widget build(BuildContext context) {
+    // T-20261201-02 D1-a/D1-b：切回 Tab 自动重载（成长面刷新信号）。
+    //
+    // 为什么不用 RouteAware / didPopNext：`StatefulShellRoute.indexedStack`
+    // （router/app_router.dart:353）保活三 Tab，切 Tab **不重跑 initState**
+    // ⇒ 生命周期钩子在结构上不可靠。同一结论已在书架侧验证
+    // （bookshelfRefreshSignalProvider，features/bookshelf/bookshelf_page.dart:127）。
+    //
+    // AER 卡失效**合并在同一回调**：`pilotMetricsSummaryProvider` 是非
+    // autoDispose 的 FutureProvider，不显式 invalidate 则首屏读数挂到 App
+    // 重启（anchor_probe 每次诊断都落库，数据是新的、卡是死的）。
+    ref.listen<int>(growthRefreshSignalProvider, (previous, next) {
+      if (previous != next) {
+        ref.read(growthStoreProvider.notifier).loadGrowthData();
+        ref.invalidate(pilotMetricsSummaryProvider);
+      }
+    });
     final state = ref.watch(growthStoreProvider);
     // B8：当前会话 ID（供 ObservationAuditCard 展示会话级观察记录，对齐 RN useChatStore().currentSessionId）
     final currentSessionId = ref.watch(chatStoreProvider).currentSessionId;
@@ -99,7 +116,7 @@ class _GrowthPageState extends ConsumerState<GrowthPage> {
                   ),
                 )
               : state.error != null
-              ? _ErrorView(
+              ? GrowthErrorView(
                   error: state.error!,
                   onRetry: () =>
                       ref.read(growthStoreProvider.notifier).loadGrowthData(),
@@ -697,44 +714,6 @@ class _Legend extends StatelessWidget {
           style: TextStyle(fontSize: 11, color: context.palette.textSecondary),
         ),
       ],
-    );
-  }
-}
-
-class _ErrorView extends StatelessWidget {
-  final String error;
-  final VoidCallback onRetry;
-  const _ErrorView({required this.error, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.error_outline, size: 32, color: context.palette.danger),
-            const SizedBox(height: 8),
-            Text('加载失败', style: context.text.body),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: onRetry,
-              style: FilledButton.styleFrom(
-                backgroundColor: context.palette.primary,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.lg,
-                  vertical: AppSpacing.sm,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-              ),
-              child: const Text('重新加载'),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

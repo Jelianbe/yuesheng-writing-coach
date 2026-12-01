@@ -16,6 +16,7 @@ import '../../data/repositories/training_result_repository.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/chat_store.dart';
 import '../../providers/evaluation_providers.dart';
+import '../../providers/growth_dirty_signal.dart';
 import '../../providers/practice_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../services/chat_message_types.dart'
@@ -131,7 +132,8 @@ class WritingCoachChatRunner {
         },
         onError: store.setError,
         onCancelled: store.cancelStreaming,
-        onTrainingResult: onTrainingResult,
+        // T-20261201-02 D1-c：训练结果已由 handler 落库 ⇒ 先置脏再转交
+        onTrainingResult: growthDirtyTrainingCallback(_ref, onTrainingResult),
       ),
       SendMessageOptions(
         phase: TeachingPhase.p0Engage,
@@ -171,13 +173,15 @@ class WritingCoachChatRunner {
     if (_host.isMounted) _host.streamStageLabel = '正在评估你的改写…';
     await handleSend(
       subphase: TeachingSubphase.feedback,
-      onTrainingResult: (result) {
+      // T-20261201-02 D1′：体内必须真 await 两处写入，否则外层的
+      // 「等写入再置脏」等到的只是空壳（F1 会原样复发）。
+      // 详情见 growth_dirty_signal.dart 的不变量 ① / ②。
+      onTrainingResult: (result) async {
         practiceStore.setTrainingResult(result);
-        buildEvaluationReportForLastMessage();
-        // P0-1 教学线：自评回写（异步）
-        if (assessment != null) {
-          _persistSelfAssessment(assessment);
-        }
+        await Future.wait([
+          buildEvaluationReportForLastMessage(),
+          if (assessment != null) _persistSelfAssessment(assessment),
+        ]);
       },
     );
     practiceStore.setSubmitting(false);

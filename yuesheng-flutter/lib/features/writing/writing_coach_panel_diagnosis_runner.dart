@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // WritingCoachDiagnosisRunner — 诊断链路执行器（独立类，无 part）。
-// R-019 真分解：负责分块/单次诊断链路编排、流式回调、取消/错误优雅复位；
-// 能力经 WritingCoachPanelHost 注入，不隐式依赖 State 私有成员、不用 part/extension。
+// R-019 真分解：负责分块/单次诊断链路编排、流式回调、取消/错误优雅复位；能力经
+// WritingCoachPanelHost 注入，不隐式依赖 State 私有成员、不用 part/extension。
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:convert';
@@ -20,6 +20,7 @@ import '../../data/repositories/session_repository.dart';
 import '../../data/repositories/training_result_repository.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/chat_store.dart';
+import '../../providers/growth_dirty_signal.dart';
 import '../../providers/session_providers.dart';
 import '../../services/chat_message_types.dart'
     show SendMessageCallbacks, SendMessageOptions;
@@ -235,8 +236,7 @@ class WritingCoachDiagnosisRunner {
       // ignore: use_build_context_synchronously
       showDiagnosisCompleteSnack(_host.context);
     }
-    // T-20261018-02（A 议题）：会话收口卡——三条件全不满足不出卡、失败静默；
-    // 插入后刷新一次消息使收口卡即时出现（重开会话亦经消息持久化恢复）。
+    // T-20261018-02（A 议题）：会话收口卡——三条件全不满足不出卡、失败静默；插入后刷新一次消息使收口卡即时出现（重开会话亦经消息持久化恢复）。
     await _emitSessionHarvest(sid);
     if (_host.isMounted) {
       final refreshed = await sessionRepo.listMessages(sid);
@@ -244,10 +244,10 @@ class WritingCoachDiagnosisRunner {
           .read(writingCoachStoreProvider(_chapterId).notifier)
           .setMessages(refreshed);
     }
+    markGrowthDirty(_ref); // T-20261201-02 D1-c：诊断已落库 ⇒ 置脏（两条链汇聚此处）
   }
 
-  /// 装配并插入会话收口卡（T-20261018-02）：症候集/焦点从落库行直读
-  /// （history[0] = 本次），assembler 内部自判触发条件。
+  /// 装配并插入会话收口卡（T-20261018-02）：症候集/焦点从落库行直读，assembler 内部自判触发条件。
   Future<void> _emitSessionHarvest(String sid) async {
     try {
       final db = _ref.read(appDatabaseProvider);
