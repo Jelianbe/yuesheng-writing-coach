@@ -29,7 +29,7 @@ PORT = int(os.environ.get('PORT', '8795'))
 #   现在 config.js 的 endpoint 已改为站点自身域（j1iRP 直连，平台网关 tcbgw
 #   在静态服务之前接管 /.cloud/，实测 200）。**不要再把前端指回这里。**
 UPSTREAM = 'https://yuesheng-coach.app.workbuddy.host'
-SELF_ORIGIN = 'https://yuesheng-apk-test.app.workbuddy.host'
+SELF_ORIGIN = 'https://yuesheng-coach.app.workbuddy.host'
 ALLOWED_ORIGINS = {SELF_ORIGIN, 'http://127.0.0.1:8795', 'http://localhost:8795'}
 # 前缀 = /wbproxy/（★ 不可用 /.cloud/——那是平台保留路径，站点域上被平台数据面
 # 路由层直接接管（实测 401 invalid_client），本服务收不到）。SDK 拼接形态

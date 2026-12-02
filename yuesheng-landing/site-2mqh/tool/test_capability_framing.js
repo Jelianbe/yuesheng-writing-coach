@@ -79,7 +79,15 @@ rec('C2b 全页无「vX.Y.Z 新」连写', releaseTags.length === 0,
 
 // ── C3：版本号本身不能一起删掉（防矫枉过正）──────────────────────────
 // 下载按钮与 APK 文件名必须仍带真实版本号，否则用户不知道下的是什么
-const hasApkVersion = /downloads\/yuesheng-v\d+\.\d+(\.\d+)?-arm64\.apk/.test(VISIBLE);
+// ★ 2026-12-02 订正：原正则为 `v\d+.\d+(\.\d+)?-arm64`，**不接受构建号段**。
+//   而自 0.6.1-b4020 起包名带构建号（如 `yuesheng-v0.6.2-b4021-arm64.apk`）
+//   ⇒ 换到 0.6.2 后 C3 恒红、M2 联带红。那是**判据过窄**，不是页面丢了版本号。
+//   现统一放行可选 `-bNNNN` 段，并让 C3 / M2 共用同一常量（防两处漂移）。
+// ★ 只存**源字符串**，用到时按需加 /g：
+//   `test()` 用无标志版；`replace()` / `match()` 必须用 /g 版，否则只命中第一处
+//   （M2 首跑 residual=1 就是这个坑：replace 用了无 /g 的正则，两处链接只换掉一处）。
+const APK_NAME_SRC = 'downloads\\/yuesheng-v\\d+\\.\\d+(?:\\.\\d+)?(?:-b\\d+)?-arm64\\.apk';
+const hasApkVersion = new RegExp(APK_NAME_SRC).test(VISIBLE);
 rec('C3 APK 链接仍带真实版本号（用户要知道下的是哪版）', hasApkVersion);
 
 const dlBtnText = /下载\s*v\d+\.\d+(\.\d+)?\s*APK/.test(VISIBLE);
@@ -129,7 +137,7 @@ rec('M1 换回版本号后 C2 变红', m1Changed && checkC2(m1) === false);
 // M2：把 APK 版本号删掉 ⇒ C3 必须变红（防「为去版本号而误删必要信息」）
 // ═══════════════════════════════════════════════════════════════════════
 function checkC3(srcVariant) {
-  return /downloads\/yuesheng-v\d+\.\d+(\.\d+)?-arm64\.apk/.test(stripHtmlComments(srcVariant));
+  return new RegExp(APK_NAME_SRC).test(stripHtmlComments(srcVariant));
 }
 // ★ 首跑 M2 假绿（自拦截，如实登记）：初版用 String.replace(正则, ...) 只替换**第一处**，
 //   而 APK 路径在 index.html 里有**两处**（:467 静态 href + :665 JS 动态拼接）。
@@ -137,9 +145,9 @@ function checkC3(srcVariant) {
 //   那不是断言没牙，是**变异体本身没造干净**。⇒ 必须用全局替换 /g。
 //   （这与本批另一文件里「注释伪装成代码」是同一个教训的两面：
 //     变异自证时，先确认变异真的生效到**所有**出现点。）
-const m2 = SRC.replace(/yuesheng-v\d+\.\d+\.\d+-arm64\.apk/g, 'yuesheng-arm64.apk');
+const m2 = SRC.replace(new RegExp(APK_NAME_SRC, 'g'), 'yuesheng-arm64.apk');
 const m2Changed = m2 !== SRC;
-const m2Residual = (m2.match(/yuesheng-v\d+\.\d+\.\d+-arm64\.apk/g) || []).length;
+const m2Residual = (m2.match(new RegExp(APK_NAME_SRC, 'g')) || []).length;
 rec('M2 变异体确实改动了源码且无残留', m2Changed && m2Residual === 0,
   'changed=' + m2Changed + ' residual=' + m2Residual);
 rec('M2 删掉 APK 版本号后 C3 变红', m2Changed && checkC3(m2) === false);

@@ -5,13 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>月笙写作教练 · 中文小说作者的 AI 写作教练</title>
 <meta name="description" content="月笙写作教练是面向中文小说作者的 Android AI 写作教练。不替你写句子，只帮你看见问题、完成练习、记录进步。稿件不出手机，密钥自带。">
-<!-- ★ OG 传播件（0.6 范围单候选 2 · 2026-11-12 批十三回改）：域 = 部署域 yuesheng-apk-test.app.workbuddy.host（sharecode 访问）。 -->
+<!-- ★ OG 传播件（0.6 范围单候选 2 · 2026-11-12 批十三回改）：域 = 部署域 yuesheng-coach.app.workbuddy.host（sharecode 访问）。
+     2026-12-02 订正：本目录是 2mqh 站，原注释与 og:url/og:image 仍写着旧站 j1iRP 的域与 sharecode（从 site/ 复制残留），
+     会导致社交抓取与下载器拿到不属于本站的签证 ⇒ 已统一改回 2mqh。 -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="月笙写作教练">
 <meta property="og:title" content="月笙写作教练 · 中文小说作者的 AI 写作教练">
 <meta property="og:description" content="不替你写句子，只帮你看见问题、完成练习、记录进步。稿件不出手机，密钥自带。">
-<meta property="og:url" content="https://yuesheng-apk-test.app.workbuddy.host/">
-<meta property="og:image" content="https://yuesheng-apk-test.app.workbuddy.host/assets/og-1200x630.jpg?sharecode=WHHKITHUJH">
+<meta property="og:url" content="https://yuesheng-coach.app.workbuddy.host/">
+<meta property="og:image" content="https://yuesheng-coach.app.workbuddy.host/assets/og-1200x630.jpg?sharecode=RRPTARTEBI">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -246,7 +248,7 @@
        病根 = CSS 特异性冲突：`.nav-links.open a { padding: 8px 0 }` 特异性 (0,2,1)
        高于 `.nav-try { padding: 6px 16px }` 的 (0,1,0) ⇒ 菜单展开后左右内边距被压成 0。
        此时 `width:auto` + `min-height:44px` + `border-radius:999px` 三者相乘，
-       胶囊被渲染成近圆形，而圆角又吃掉了文字左右空间 ⇒「在线体验」「下载 v0.6.1」
+       胶囊被渲染成近圆形，而圆角又吃掉了文字左右空间 ⇒「在线体验」「下载 v0.6.2」
        在真机上显示为被裁切的圆块（截图 1000113437.jpg）。
        修法：用同等特异性显式恢复胶囊形态（满宽 + 居中 + 左右内边距），
        不去降低通用规则的特异性——通用规则的 44px 触控高度对纯文字导航项仍是必需的。 */
@@ -281,7 +283,7 @@
       <a href="#screens">界面</a>
       <a href="#privacy">隐私与数据</a>
       <a class="nav-try" href="diagnose.html">在线体验<span class="nav-try-badge">需登录</span></a>
-      <a class="nav-dl" href="#download">下载 v0.6.1</a>
+      <a class="nav-dl" href="#download">下载 v0.6.2</a>
     </nav>
     <button class="nav-toggle" id="navToggle" aria-label="打开菜单">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
@@ -464,11 +466,11 @@
       <div class="version-tag"><span class="dot"></span>Android · 不配 API Key 也能试诊断</div>
       <h2>下载月笙，带上你的第一段文字</h2>
       <p class="dl-sub">Android 安装包（APK）。明面上没有已知问题，可作为日常使用的稳定基线；产品仍在完善中，欢迎反馈。</p>
-      <a class="btn-download" id="dl-btn" href="downloads/yuesheng-v0.6.1-arm64.apk?sharecode=WHHKITHUJH" download>
+      <a class="btn-download" id="dl-btn" href="downloads/yuesheng-v0.6.2-b4021-arm64.apk?sharecode=RRPTARTEBI" download>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-        下载 v0.6.1 APK
+        下载 v0.6.2 APK
       </a>
-      <p class="dl-specs">Android 7.0 及以上 · 64 位（arm64）机型 · 安装包约 35.4 MB</p>
+      <p class="dl-specs">Android 7.0 及以上 · 64 位（arm64）机型 · 安装包约 35.9 MB</p>
       <p class="dl-specs">问题与建议：<a href="https://github.com/Jelianbe/yuesheng-writing-coach/issues/new?title=%5B%E5%8F%8D%E9%A6%88%5D" target="_blank" rel="noopener noreferrer">在 GitHub 提 Issue</a>（已安装、卡顿、识别不准、练习做不动，都欢迎写在这里）；<a href="https://github.com/Jelianbe/yuesheng-writing-coach/issues" target="_blank" rel="noopener noreferrer">先看看别人提过什么</a></p>
     </div>
     <div class="dl-steps">
@@ -662,7 +664,7 @@
     if (!btn) return;
     var sc = new URLSearchParams(location.search).get('sharecode');
     if (sc) {
-      btn.href = 'downloads/yuesheng-v0.6.1-arm64.apk?sharecode=' + encodeURIComponent(sc);
+      btn.href = 'downloads/yuesheng-v0.6.2-b4021-arm64.apk?sharecode=' + encodeURIComponent(sc);
     }
   })();
 </script>
