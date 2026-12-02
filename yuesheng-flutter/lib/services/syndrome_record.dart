@@ -157,6 +157,21 @@ class SyndromeRecord {
   /// 不受影响）⇒ 单侧改动，回滚 = 置 null。
   final String? chunkEvidenceClause;
 
+  /// 双层判据补语（分块链专用）：片内可判哪一层 / 跨卷层须标 uncertain。
+  ///
+  /// `T-20261202-07` 裁定 B：P023/P027/P030 的判据是**双层**（片内可判局部，
+  /// 跨卷才可判全局）⇒ 在判定要点行内把两层写清，避免模型把局部层一并判死。
+  /// 与 [chunkEvidenceClause] 的区别：那条是**例外可见化**（P035 专用），
+  /// 本条是**判据分层指引**；两者可同时存在、互不覆盖。
+  ///
+  /// ⚠️ 措辞逐条写、不共用一句：P023 手册原词是「接缝矛盾 / 历史矛盾」，
+  /// P027/P030 没有「接缝」概念，只能用「单点 vs 全书」口径 —— 共用会把 P023
+  /// 的语义套到另外两条上（`.ai/reports/2026-12-02-报批稿-B2-…md` §3 裁点②）。
+  ///
+  /// ⚠️ 仅分块链消费（`chunk_prompt.dart` 判定要点行）；短链不读本字段
+  /// ⇒ 单侧改动，回滚 = 置 null。
+  final String? chunkDualLayerClause;
+
   const SyndromeRecord({
     required this.id,
     required this.name,
@@ -178,6 +193,7 @@ class SyndromeRecord {
     this.v2ActionName,
     required this.role,
     this.chunkEvidenceClause,
+    this.chunkDualLayerClause,
   });
 
   /// v1 动作映射显示名（coaching-actions）

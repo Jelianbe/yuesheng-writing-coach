@@ -38,6 +38,7 @@ const List<SyndromeRecord> _syndromeRegistryP3 = [
     presentationGroup: PresentationGroup.plot,
     position: 'global',
     techniques: ['T017', 'T026'],
+    chunkDualLayerClause: '〔局部接缝矛盾本片即判；跨卷历史矛盾不可判，标 uncertain〕',
     actions: ['A013', 'A012'],
     role: '结构',
   ),
@@ -109,6 +110,7 @@ const List<SyndromeRecord> _syndromeRegistryP3 = [
     quantityTag: QuantityTag.overwritten,
     position: 'serial',
     techniques: ['T008', 'T017', 'T022'],
+    chunkDualLayerClause: '〔本片只判支线是否离主线；全书支线涣散不可判，标 uncertain〕',
     actions: ['A013', 'A002'],
     role: '结构',
   ),
@@ -160,6 +162,7 @@ const List<SyndromeRecord> _syndromeRegistryP3 = [
     presentationGroup: PresentationGroup.description,
     position: 'global',
     techniques: ['T014', 'T023', 'T013'],
+    chunkDualLayerClause: '〔本片只判句内声线走样；全书声线漂移不可判，标 uncertain〕',
     actions: ['A020', 'A009'],
     role: '情感', // 四值定义：练完【评】的可观测结果（R0 乙）
   ),

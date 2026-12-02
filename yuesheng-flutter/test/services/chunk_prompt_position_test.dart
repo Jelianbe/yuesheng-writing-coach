@@ -350,4 +350,103 @@ void main() {
       }
     });
   });
+
+  // ── S12：B-2 双层补语（R-027 批文逐字锁定）────────────────────
+  //
+  // 背景：P023/P027/P030 的判据是**双层**（片内可判局部 / 跨卷才可判全局），
+  // 而注入面原先只有一句笼统判定要点 ⇒ 没有任何文本告诉模型「跨卷层该标 uncertain」。
+  // B-2 在这三条判定要点**行内**各追加一段补语（`.ai/reports/2026-12-02-报批稿-B2-…` §2）。
+  //
+  // 为什么断言用**硬编码逐字串**而不是读记录字段：
+  //   R-027 批的是**文本本身**。若断言从字段派生，改字段 ⇒ 期望值同步平移 ⇒ 恒真
+  //   （`PRACTICES A3c` ①：同源判据的负向变异只能落单侧）。硬编码后，任何改措辞的动作
+  //   都必须同批改本文件 —— 那正是「改注入面须重新报批」的机器牙。
+  //
+  // 变异方式（能变红）：
+  //   ① 删掉某条补语（置 null）              ⇒ 「恰 1 次」计数降到 0、带「〔」行数降到 2 ⇒ 红
+  //   ② 改措辞（含三条共用一句）              ⇒ 逐字断言 ⇒ 红
+  //   ③ 把某条 ID 加进 kChunkDegradedCriteriaIds ⇒ 该行离开判定要点段 ⇒ 红（同时 S4/S5）
+  //   ④ 补语插值位置写错（如插到行首）        ⇒ 「行首必须是 - Pxxx 」⇒ 红
+  group('S12 双层补语（B-2）只落三条判定要点行内', () {
+    const approved = <String, String>{
+      'P023': '〔局部接缝矛盾本片即判；跨卷历史矛盾不可判，标 uncertain〕',
+      'P027': '〔本片只判支线是否离主线；全书支线涣散不可判，标 uncertain〕',
+      'P030': '〔本片只判句内声线走样；全书声线漂移不可判，标 uncertain〕',
+    };
+
+    test('三条补语各出现恰 1 次，且该次所在行是判定要点行', () {
+      for (final e in approved.entries) {
+        // 计数而非 contains：`contains` 在「补语被插进降级节」时照样绿。
+        final hits = _splitLines(
+          prompt,
+        ).where((l) => l.contains(e.value)).toList();
+        expect(
+          hits,
+          hasLength(1),
+          reason: '${e.key} 补语出现 ${hits.length} 次（期望恰 1）',
+        );
+        final line = hits.single;
+        final head = line.length > 20 ? line.substring(0, 20) : line;
+        expect(
+          line.startsWith('- ${e.key} '),
+          isTrue,
+          reason: '补语没落在 ${e.key} 判定要点行内，实际行首：$head',
+        );
+        expect(
+          _criteriaLineRe.firstMatch(line)?.group(1),
+          e.key,
+          reason: '${e.key} 带补语的行不再被判定要点正则认出 ⇒ 合并侧会漏读这条',
+        );
+      }
+    });
+
+    test('补语没串到别的行：全产物带「〔」的行恰 3 行', () {
+      final bracketed = _splitLines(
+        prompt,
+      ).where((l) => l.contains('〔')).toList();
+      expect(
+        bracketed,
+        hasLength(3),
+        reason: '带补语的行数 = ${bracketed.length}（期望 3）',
+      );
+    });
+
+    test('降级节与两链不报面都不含这三条、也不含补语（甲方案：只在一处）', () {
+      final start = prompt.indexOf(_degradedStart);
+      expect(start, isNot(-1), reason: '找不到降级节首行标记 ⇒ 本判据的段切分失效');
+      final end = prompt.indexOf('\n\n', start);
+      final seg = prompt.substring(start, end == -1 ? prompt.length : end);
+      expect(
+        seg.contains('〔'),
+        isFalse,
+        reason: '降级节出现补语 ⇒ 同一条判据收到两条相反指令（乙方案形态，未经报批）',
+      );
+      for (final id in approved.keys) {
+        expect(degraded, isNot(contains(id)), reason: '$id 不得进降级节');
+      }
+    });
+
+    test('带补语的记录恰 3 条，ID 与文本双锁（成员/措辞漂移即红）', () {
+      final withClause =
+          kSyndromeRegistry
+              .where((s) => s.chunkDualLayerClause != null)
+              .map((s) => s.id)
+              .toList()
+            ..sort();
+      expect(
+        withClause.join('/'),
+        (approved.keys.toList()..sort()).join('/'),
+        reason: '带 chunkDualLayerClause 的集合漂移 ⇒ 未经报批改了注入面',
+      );
+      for (final s in kSyndromeRegistry) {
+        final want = approved[s.id];
+        if (want == null) continue;
+        expect(
+          s.chunkDualLayerClause,
+          want,
+          reason: '${s.id} 的补语与 R-027 批文不逐字相同',
+        );
+      }
+    });
+  });
 }

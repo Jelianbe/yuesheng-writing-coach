@@ -1216,7 +1216,19 @@ CONST_REDLINE = {
     # 值来源 = UPDATE_SNAPSHOTS=true flutter test
     # test/services/prompt_const_anchor_test.dart 写模式运行时打印
     # （len=8793 fnv=270cdbc9089d27e2）。
-    'kChunkSystemPrompt': (8793, '270cdbc9089d27e2'),
+    # ★ 2026-12-03 第二十八次重钉：8793→**8896**（**+103**），
+    # fnv 270cdbc9089d27e2→**4832f2f7e473f5ad**。
+    # 方向 = T-20261202-07 B-2（R-027 报批稿获舰长 2026-12-03「批」· 取裁点①**甲**）：
+    # `syndrome_record.dart` 增**可选**字段 `chunkDualLayerClause`（仅 P023/P027/P030
+    # 填值，其余 36 条 null ⇒ 拼装逐字不变），`chunk_prompt.dart` 判定要点行
+    # 再追加 `${s.chunkDualLayerClause ?? ''}` ⇒ kChunkSystemPrompt **+103**，
+    # 与三段补语字符数之和**逐字相等**（34+35+34=103；报批稿 §4 预登记 8896，
+    # 断言模式红态实测 8896，两处独立读数吻合）。
+    # ⚠️ 对照组 chunkExceptionGuideBlock / kDiagnosisProtocolSuffix /
+    # chunkWindowMetaSample 三项逐键实测**零变化** ⇒ 本次提额只落在分块 system 面一处。
+    # ⚠️ 提额在本门禁上**不响**（无常量 pin==actual 断言，脚本头注释已自述）
+    # ⇒ 这笔 +103 由舰长批文认账，不靠门禁自动守住。
+    'kChunkSystemPrompt': (8896, '4832f2f7e473f5ad'),
     # ★ 2026-10-31 第二十二次重钉：3082→3081（−1），fnv 24ab03bbc9115ff8→582b0096adae57d5。
     # 同批同因：例外指引块内该行旧名去「症」（`chunk_prompt.dart` 内 `_kChunkExceptionGuide`，
     # 块坐标随 T-20261025-06 件2 整段搬入本文件）。值来源同上（len=3081）。

@@ -180,7 +180,7 @@ List<String> _activeSyndromeCriteriaLines([
           .where((s) => allowed.contains(s.position))
           .map(
             (s) =>
-                '- ${s.id} ${s.name}（${s.keyword}）：${s.oneLine}${s.chunkEvidenceClause ?? ''}',
+                '- ${s.id} ${s.name}（${s.keyword}）：${s.oneLine}${s.chunkEvidenceClause ?? ''}${s.chunkDualLayerClause ?? ''}',
           )
           .toList()
         ..sort();
