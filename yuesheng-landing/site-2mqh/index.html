@@ -282,7 +282,7 @@
       <a href="#loop">怎么帮写</a>
       <a href="#screens">界面</a>
       <a href="#privacy">隐私与数据</a>
-      <a class="nav-try" href="diagnose.html">在线体验<span class="nav-try-badge">需登录</span></a>
+      <a class="nav-try" href="diagnose.html?sharecode=RRPTARTEBI">在线体验<span class="nav-try-badge">需登录</span></a>
       <a class="nav-dl" href="#download">下载 v0.6.2</a>
     </nav>
     <button class="nav-toggle" id="navToggle" aria-label="打开菜单">
@@ -311,7 +311,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
           下载 Android 版
         </a>
-        <a class="btn-ghost" href="diagnose.html">在线诊断（需登录）</a>
+        <a class="btn-ghost" href="diagnose.html?sharecode=RRPTARTEBI">在线诊断（需登录）</a>
       </div>
       <p class="hero-note">Android 版自带密钥（BYOK）· 无需注册 · 源码公开可验证 · <span class="note-maint">在线诊断需用 WorkBuddy 账号登录一次</span></p>
     </div>
@@ -406,7 +406,7 @@
         <p>回到同一片段对比修改前后，成长里记录每一次好转与复发。</p>
       </div>
     </div>
-    <p class="loop-note">教学由五阶段状态机驱动（初始 → 教学 → 训练 → 评估 → 复盘），每次对话都知道你学到哪一步。<a href="diagnose.html" style="color:var(--bamboo);border-bottom:1px solid var(--bamboo)">现在就试 →</a></p>
+    <p class="loop-note">教学由五阶段状态机驱动（初始 → 教学 → 训练 → 评估 → 复盘），每次对话都知道你学到哪一步。<a href="diagnose.html?sharecode=RRPTARTEBI" style="color:var(--bamboo);border-bottom:1px solid var(--bamboo)">现在就试 →</a></p>
   </div>
 </section>
 
@@ -645,26 +645,53 @@
   })();
 </script>
 <script>
-  /* ★ sharecode 透传（2026-11-13 · APK 分发故障根因修复）
+  /* ★ sharecode 透传（2026-11-13 · APK 分发故障根因修复；2026-12-02 扩到站内链接）
    *
    * 背景：本站在网关层由 ?sharecode= 门禁放行。裸相对链接（不带 sharecode、
    * 也不带浏览器 Cookie）一律返回 403 + 3174B「链接不完整」HTML。手机把下载
    * 委派给系统下载器时不会继承浏览器 Cookie，于是必然 403 —— 轻则「下载错误」，
    * 重则把错误页/同名目录落盘，安装器读目录报 EISDIR「解析软件包时出现问题」。
    *
+   * 同一个门禁也作用于**站内页面**（2026-12-02 实测）：旧版只透传下载按钮，
+   * 站内 <a href="diagnose.html"> 是静态相对链接。首次访问靠网关种下的
+   * __wb_rsc Cookie（30 天）才侥幸能跳；Cookie 一旦丢失/换浏览器/隐私模式，
+   * 点「在线体验」直接落到 403「链接不完整」—— 用户会以为站点坏了。
+   *
    * 修法：
    *   1) href 已静态带上当前部署 sharecode 作兜底（保证下载器拿到的 URL 自带签证）；
    *   2) 若访问者 URL 里带了别的 sharecode，以访问者的为准覆盖 —— 这样 sharecode
    *      轮换后本页无需再改；
    *   3) og:image 无法用 JS 修（社交平台抓取不执行脚本、不带 Cookie），必须静态写死，
-   *      sharecode 轮换时同步改第 14 行。
+   *      sharecode 轮换时同步改第 14 行；
+   *   4) 站内 .html 链接同样以访问者 sharecode 覆盖（本轮新增）。锚点必须留在
+   *      query 之后，否则 ?sharecode= 会变成 hash 的一部分、网关读不到。
    */
   (function () {
-    var btn = document.getElementById('dl-btn');
-    if (!btn) return;
     var sc = new URLSearchParams(location.search).get('sharecode');
-    if (sc) {
-      btn.href = 'downloads/yuesheng-v0.6.2-b4021-arm64.apk?sharecode=' + encodeURIComponent(sc);
+    if (!sc) return;                       // 无码 ⇒ 保留静态兜底，不制造新的裸链
+    var q = '?sharecode=' + encodeURIComponent(sc);
+
+    // 4-1) 站内 .html 链接：重排成 path + query + (#anchor)
+    var links = document.querySelectorAll('a[href]');
+    for (var i = 0; i < links.length; i++) {
+      var a = links[i];
+      var h = a.getAttribute('href');
+      if (!h) continue;
+      // 外链 / 协议相对 / data: / mailto: / 纯锚点 一律不动
+      if (/^[a-zA-Z][a-zA-Z0-9+.\-]*:/.test(h) || h.indexOf('//') === 0 || h.charAt(0) === '#') continue;
+      var hash = '';
+      var hi = h.indexOf('#');
+      if (hi !== -1) { hash = h.slice(hi); h = h.slice(0, hi); }
+      var qi = h.indexOf('?');
+      var path = qi === -1 ? h : h.slice(0, qi);
+      if (!/\.html$/.test(path)) continue;  // 只处理站内页面，其余原样
+      a.setAttribute('href', path + q + hash);
+    }
+
+    // 4-2) 下载按钮（APK 不走上面的 .html 分支，单独处理）
+    var btn = document.getElementById('dl-btn');
+    if (btn) {
+      btn.href = 'downloads/yuesheng-v0.6.2-b4021-arm64.apk' + q;
     }
   })();
 </script>

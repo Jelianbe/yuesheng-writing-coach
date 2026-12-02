@@ -498,10 +498,10 @@
 <aside id="sidebar">
   <div class="brand">
     <img src="./assets/app_icon.png" alt="" style="width:28px;height:28px;border-radius:8px">
-    <b><a href="./index.html">月笙写作教练</a></b>
+    <b><a href="./index.html?sharecode=RRPTARTEBI">月笙写作教练</a></b>
   </div>
   <button id="newConvo">＋ 新对话</button>
-  <a class="side-dl" href="./index.html#download">下载 Android 版</a>
+  <a class="side-dl" href="./index.html?sharecode=RRPTARTEBI#download">下载 Android 版</a>
   <div id="convoList"></div>
 </aside>
 <div id="scrim"></div>
@@ -509,10 +509,10 @@
   <header>
     <button id="menuBtn" title="对话列表">☰</button>
     <img class="hd-logo" src="./assets/app_icon.png" alt="月笙写作教练图标">
-    <h1><a href="./index.html">月笙 · 在线诊断</a></h1>
+    <h1><a href="./index.html?sharecode=RRPTARTEBI">月笙 · 在线诊断</a></h1>
     <div class="hd-actions">
-      <a class="nav-home" href="./index.html">官网</a>
-      <a class="nav-dl-ghost" href="./index.html#download">下载</a>
+      <a class="nav-home" href="./index.html?sharecode=RRPTARTEBI">官网</a>
+      <a class="nav-dl-ghost" href="./index.html?sharecode=RRPTARTEBI#download">下载</a>
       <!-- 账号入口（§4-556）：常驻可见。此前登录状态无处可看、也无法退出，
            用户遇异常只能靠刷新/换浏览器 —— 这是可用性缺口。 -->
       <div class="acct-wrap" style="position:relative">
@@ -544,7 +544,7 @@
           </svg>
           使用 WorkBuddy 登录
         </button>
-        <a class="lg-alt" href="./index.html#download">或下载 Android 版（自带密钥，无需登录）</a>
+        <a class="lg-alt" href="./index.html?sharecode=RRPTARTEBI#download">或下载 Android 版（自带密钥，无需登录）</a>
       </div>
       <div class="lg-err" id="lgErr" role="alert"></div>
     </div>
@@ -563,7 +563,7 @@
       <div>
         <h2>在线诊断暂停服务（维护中）</h2>
         <p>平台侧的模型调用能力暂时不可用，网页版的在线诊断无法提供。恢复后会在此页直接可用。</p>
-        <p>现在想用完整功能，请<a href="./index.html#download">下载 Android 版</a>——它自带密钥，不依赖本页的在线通道。</p>
+        <p>现在想用完整功能，请<a href="./index.html?sharecode=RRPTARTEBI#download">下载 Android 版</a>——它自带密钥，不依赖本页的在线通道。</p>
       </div>
     </div>
     <div class="wrap" id="chat"></div>
@@ -573,7 +573,7 @@
       <textarea id="input" rows="1" placeholder="登录后在此粘贴要诊断的片段" disabled></textarea>
       <button id="send" disabled>诊断</button>
     </div>
-    <div class="hint-wrap"><div class="hint" id="hint">需登录后使用 · 登录免费用，无需付费 · 稿件仅用于本次对话，不保存到云端 · <a href="./index.html#privacy">隐私与数据</a></div><button type="button" class="hint-more" id="hintMore" aria-expanded="false">更多</button></div>
+    <div class="hint-wrap"><div class="hint" id="hint">需登录后使用 · 登录免费用，无需付费 · 稿件仅用于本次对话，不保存到云端 · <a href="./index.html?sharecode=RRPTARTEBI#privacy">隐私与数据</a></div><button type="button" class="hint-more" id="hintMore" aria-expanded="false">更多</button></div>
   </footer>
 </div>
 
@@ -626,9 +626,9 @@
     // ⚠️ 原「诊断走平台免费额度垫付」的措辞随手改过：额度垫付仍在，但有了登录这件事，
     //    不提会让人以为「登录 = 付费」。这里只作事实性补充，不改承诺。
     var HINT = {
-      maint: '本页在线诊断能力维护中 · <a href="./index.html#download">改用 Android 版</a> · <a href="./index.html#privacy">隐私与数据</a>',
-      needlogin: '需登录后使用 · 登录免费用，无需付费 · 稿件仅用于本次对话，不保存到云端 · <a href="./index.html#privacy">隐私与数据</a>',
-      ready: '诊断走平台免费额度垫付 · 稿件仅用于本次对话：会发送给模型服务处理，不保存到云端 · 条目点按会匿名回传统计（不含稿件内容） · <a href="./index.html#privacy">隐私与数据</a>'
+      maint: '本页在线诊断能力维护中 · <a href="./index.html?sharecode=RRPTARTEBI#download">改用 Android 版</a> · <a href="./index.html?sharecode=RRPTARTEBI#privacy">隐私与数据</a>',
+      needlogin: '需登录后使用 · 登录免费用，无需付费 · 稿件仅用于本次对话，不保存到云端 · <a href="./index.html?sharecode=RRPTARTEBI#privacy">隐私与数据</a>',
+      ready: '诊断走平台免费额度垫付 · 稿件仅用于本次对话：会发送给模型服务处理，不保存到云端 · 条目点按会匿名回传统计（不含稿件内容） · <a href="./index.html?sharecode=RRPTARTEBI#privacy">隐私与数据</a>'
     };
     gate = computeGate();
     root.setAttribute('data-gate', gate);
