@@ -246,7 +246,7 @@
        病根 = CSS 特异性冲突：`.nav-links.open a { padding: 8px 0 }` 特异性 (0,2,1)
        高于 `.nav-try { padding: 6px 16px }` 的 (0,1,0) ⇒ 菜单展开后左右内边距被压成 0。
        此时 `width:auto` + `min-height:44px` + `border-radius:999px` 三者相乘，
-       胶囊被渲染成近圆形，而圆角又吃掉了文字左右空间 ⇒「在线体验」「下载 v0.6.1」
+       胶囊被渲染成近圆形，而圆角又吃掉了文字左右空间 ⇒「在线体验」「下载按钮」
        在真机上显示为被裁切的圆块（截图 1000113437.jpg）。
        修法：用同等特异性显式恢复胶囊形态（满宽 + 居中 + 左右内边距），
        不去降低通用规则的特异性——通用规则的 44px 触控高度对纯文字导航项仍是必需的。 */
@@ -472,10 +472,10 @@
 <section class="download wrap" id="download">
   <div class="download-card">
     <div>
-      <div class="version-tag"><span class="dot"></span>v0.6.1 · 平台资源点通道（无 key 体验）</div>
+      <div class="version-tag"><span class="dot"></span>v0.6.2 · 平台资源点通道（无 key 体验）</div>
       <h2>下载月笙，带上你的第一段文字</h2>
-      <p class="dl-sub">Android 安装包（APK）。明面上没有已知问题，可作为日常使用的稳定基线；产品仍在完善中，欢迎反馈。</p>
-      <a class="btn-download" id="dl-btn" href="downloads/yuesheng-v0.6.1-b4020-arm64.apk?sharecode=WHHKITHUJH" download>
+      <p class="dl-sub">Android 安装包（APK）。已知限制：拖动选区做二次调整时菜单可能收起，超长章节滚动会更慢；其余功能按现有能力使用，欢迎反馈。</p>
+      <a class="btn-download" id="dl-btn" href="downloads/yuesheng-v0.6.2-b4021-arm64.apk?sharecode=WHHKITHUJH" download>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
         下载 Android 版 APK
       </a>
@@ -673,7 +673,7 @@
     if (!btn) return;
     var sc = new URLSearchParams(location.search).get('sharecode');
     if (sc) {
-      btn.href = 'downloads/yuesheng-v0.6.1-b4020-arm64.apk?sharecode=' + encodeURIComponent(sc);
+      btn.href = 'downloads/yuesheng-v0.6.2-b4021-arm64.apk?sharecode=' + encodeURIComponent(sc);
     }
   })();
 </script>

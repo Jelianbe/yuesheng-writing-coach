@@ -39,8 +39,8 @@ String _buildLongText({int targetChars = 100000}) {
 
 void main() {
   testWidgets('编辑器懒加载已启用（0.5.1 发版状态）', (tester) async {
-    // 0.6.2 甲方案已把 flag 回退为 false（修选区跨段/菜单消失），本用例名保留原名
-    // 以维持例集指纹不变（重钉属未批项）；断言随 flag 实值翻转，分块组件本体仍独立单测。
+    // 0.6.2 甲方案把 flag 回退为 false：跨段选区在自动化判据中成立，
+    // 但拖动选区菜单消失未修；用例名保留原名，避免再次触发例集指纹漂移。
     expect(
       kBlockEditorEnabled,
       isFalse,
