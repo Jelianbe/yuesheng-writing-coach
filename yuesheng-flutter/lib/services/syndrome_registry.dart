@@ -157,5 +157,9 @@ String? syndromeNameFor(String? code) => syndromeRecordOf(code)?.name;
 /// 且动作目录里没有同域动作可治的症候 ID ⇒ **退出诊断注入面**（两链都不报）。
 /// ⚠️ 不删库常量里的行、不删手册段（`four_libraries_consistency_test #1/行数` 护栏）。
 /// 与 [kSingleChapterExcludedSyndromeIds] 的区别：那条只出单章短链、**merge 侧保留**；
-/// 本条两链都出，合并出口同样过滤。当前成员仅 P031。
+/// 本条两链都出，合并出口同样过滤。
+/// 当前成员：**P031**（题材边界感缺失）与 **P022**（节奏比例失衡，
+/// 经 `T-20261028-07` 裁定转入：跨章比例在现有任何一层都取不到证据）。
+/// ⚠️ 本条注释曾被写成「仅 P031」而集合已有 2 个成员 —— 注释与常量分家。
+/// 改动本集合时**必须同步本行**，否则后来人会按错误基数推算剩余可用条数。
 const Set<String> kNonDiagnosableSyndromeIds = {'P031', 'P022'};

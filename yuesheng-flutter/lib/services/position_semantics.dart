@@ -46,6 +46,15 @@ String positionBandOf(int order, int total) {
 /// - `serial`：跨章证据，单章提交下**记为不可判**（仍注入、由分块侧标
 ///   `uncertain` 交合并）—— Q1 乙 的口径是「不入分母」，不是「不问」。
 /// - `null`（拿不到位次）⇒ 全允许 = 现行为（不过滤）。
+///
+/// ⚠️ 上一条 `serial` 的口径**不是本函数实现的**（`T-20261202-07` 实测更正）：
+/// 本函数对三个 band 的返回值**都含 `serial`**，即 `position` 字段本身
+/// 不产生任何过滤效果。真正把某个症候按「跨章」处理的是两个人为名单
+/// —— `kChunkDegradedCriteriaIds`（降级 uncertain）与
+/// `kNonDiagnosableSyndromeIds`（两链不报），与 `position` 取值无关。
+/// ⇒ 推论：**把某症候的 position 改成 `serial` 不会让它自动获得跨章处理**。
+/// 若要按 position 真正过滤，须改本函数——那会连带影响全部 39 条，
+/// 必须单独报批（本行只订正注释口径，未改实现）。
 Set<String> allowedPositionsForBand(String? band) => switch (band) {
   'beginning' => const {'beginning', 'global', 'chapter', 'local', 'serial'},
   'middle' => const {'middle', 'global', 'chapter', 'local', 'serial'},
