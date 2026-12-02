@@ -1,25 +1,25 @@
 // ─────────────────────────────────────────────────────────────
 // diagnostic_reference_page — 诊断资料区（ADR-C122 一期）
+// 列表页 DiagnosticReferenceListPage（名称+一句解读）/ 详情页
+// SyndromeLearnerDetailPage（这是什么 / 为什么是问题 / 常见表现 / 对应训练动作）。
 //
-// 一期：症候学员解读库纯展示（P001–P034）。
-//   - 列表页：DiagnosticReferenceListPage（编号+名称+一句解读）
-//   - 详情页：SyndromeLearnerDetailPage（这是什么/为什么是问题/常见表现/对应训练）
+// 视觉规范（月色竹青，对齐 growth_page）：AppBar #F7F8F6 + 48dp；
+// 卡片 #F2F4F2 + 左侧 4dp 竹青条；主色锚点 #2D5A52
 //
-// 视觉规范（月色竹青，对齐 growth_page）：
-//   AppBar #F7F8F6 + 48dp；卡片 #F2F4F2 + 左侧 4dp 竹青条；主色锚点 #2D5A52
-//
-// 数据真源：syndrome_learner_notes.dart（独立展示数据，不进注入链）
-//           + skill_registry.dart 的动作名表（只读查询，不改注入文本）
+// 数据真源：syndrome_learner_notes.dart（独立展示数据，不进注入链）+ skill_registry
+// 的动作名表（只读查询）；训练动作正文在 action_learner_notes.dart（R-027 已批）。
 // 编号纪律（R-027 裁定 2026-12-02）：详情页整行不露编号、chip 显示动作名；
-//   列表页编号另批处理。
+// 列表页编号另批处理。
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../config/app_palette.dart';
+import '../../services/action_learner_notes.dart' show actionLearnerNoteOf;
 import '../../services/skill_registry.dart' show actionNameOf;
 import '../../services/syndrome_learner_notes.dart';
+import 'action_reference_sheet.dart';
 
 /// 诊断资料区列表页
 class DiagnosticReferenceListPage extends StatelessWidget {
@@ -170,18 +170,8 @@ class SyndromeLearnerDetailPage extends StatelessWidget {
           _SectionCard(title: '常见表现', child: _buildSigns(context)),
           const SizedBox(height: 12),
           _SectionCard(title: '对应训练动作', child: _buildActionRefs(context)),
-          const SizedBox(height: 8),
-          _buildFooterNote(context),
         ],
       ),
-    );
-  }
-
-  /// 二期挂载说明（拆出守 R-019 函数 ≤50 行）
-  Widget _buildFooterNote(BuildContext context) {
-    return Text(
-      '训练动作详情见后续版本（二期挂载训练资产）',
-      style: TextStyle(fontSize: 11, color: context.palette.textTertiary),
     );
   }
 
@@ -232,31 +222,49 @@ class SyndromeLearnerDetailPage extends StatelessWidget {
     );
   }
 
-  /// 对应训练动作标签组（拆出守 R-019 函数 ≤50 行）
+  /// 对应训练动作标签组：chip 可点 → 动作正文弹层（外层 SizedBox 撑 48 dp 触控区）
   Widget _buildActionRefs(BuildContext context) {
     return Wrap(
       spacing: 8,
-      runSpacing: 8,
       children: [
+        // 缺正文的动作不渲染 chip（红线：无正文不给可点外观，T-20261202-04 §2.8）
         for (final ref in note.actionRefs)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: context.palette.surface,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: context.palette.divider),
-            ),
-            child: Text(
-              // R-027 裁定 2026-12-02：学员面不露动作编号，显示动作名；
-              // 注册表缺失时给中性占位，绝不回落成编号。
-              actionNameOf(ref) ?? '训练动作',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: context.palette.primary,
+          if (actionLearnerNoteOf(ref) != null)
+            SizedBox(
+              height: 48,
+              child: Center(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    key: Key('action-chip-$ref'),
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () =>
+                        showActionReferenceSheet(context, ref, note.id),
+                    child: Ink(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: context.palette.surface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: context.palette.divider),
+                      ),
+                      child: Text(
+                        // R-027 裁定 2026-12-02：学员面不露动作编号，显示动作名；
+                        // 注册表缺失时给中性占位，绝不回落成编号。
+                        actionNameOf(ref) ?? '训练动作',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: context.palette.primary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
       ],
     );
   }
