@@ -104,12 +104,18 @@ void main() {
     final firstFrames = List<FrameTiming>.from(timings);
     timings.clear();
 
+    // 双形态兼容（2026-12-02）：flag=false 单字段 = 1 个 Scrollable；
+    // flag=true 分块 = N 个（10 万字实测 18 个）。fling 只需首屏那个 ⇒ 取 first。
+    // 与 writing_page_test 的 matchRoot 兼容层同性质：不改判据，只适配控件树形态。
     final scrollable = find.descendant(
       of: find.byKey(editorKey),
       matching: find.byType(Scrollable),
     );
+    final scrollTarget = scrollable.evaluate().isEmpty
+        ? scrollable
+        : find.byWidget(scrollable.evaluate().first.widget);
     for (var i = 0; i < 20; i++) {
-      await tester.fling(scrollable, const Offset(0, -500), 1200);
+      await tester.fling(scrollTarget, const Offset(0, -500), 1200);
       await tester.pump(const Duration(milliseconds: 400));
     }
     await tester.pumpAndSettle();

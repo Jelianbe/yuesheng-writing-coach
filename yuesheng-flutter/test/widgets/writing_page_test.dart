@@ -521,6 +521,48 @@ void main() {
       expect(find.text('引用诊断'), findsNothing);
     });
 
+    // ── §6.2 甲方案跨段判据（2026-12-02）：单字段绿 / 分块红 ──
+    // 报批稿 2026-12-02-报批稿-甲方案回退单流编辑区.md §6.2 指定落点。
+    // 机制：宿主 selectedText = editorController.text[selection.start:end]。
+    //   · flag=false：可见字段=宿主单字段，text 含 `\n`，跨段选区 ⇒ selectedText 含换行（绿）；
+    //   · flag=true ：可见字段=首块 controller，text 只含该块不含 `\n`，镜像回宿主后
+    //     selectedText 取不到段间换行（必红）——证明判据真在守「跨段」这件事。
+    testWidgets('§6.2 单字段选区可跨段（flag=false 绿 / flag=true 红）', (tester) async {
+      await tester.pumpWidget(buildWritingPage());
+      await tester.pumpAndSettle();
+
+      // 注入含换行的两段文本到宿主整篇真源
+      const twoPara = '第一段一二三四五六\n第二段七八九十甲乙';
+      hostEditorController(tester).text = twoPara;
+      await tester.pump();
+
+      // 通过「用户实际操作的可见字段」设跨段选区（0→12，跨越 offset 8 的 \n）
+      final editable = tester.state<EditableTextState>(
+        find.descendant(
+          of: find.byKey(const Key('chapterContentField')),
+          matching: find.byType(EditableText),
+        ),
+      );
+      editable.updateEditingValue(
+        TextEditingValue(
+          text: editable.textEditingValue.text,
+          selection: const TextSelection(baseOffset: 0, extentOffset: 12),
+        ),
+      );
+      await tester.pump();
+
+      final host =
+          tester.state<State<WritingPage>>(find.byType(WritingPage))
+              as WritingPageHost;
+      expect(
+        host.selectedText,
+        contains('\n'),
+        reason:
+            '单字段(flag=false)下选区应跨越段间换行；若分块(flag=true)被首块拦断，'
+            'selectedText 不含 \\n ⇒ 判据在 flag=true 必红',
+      );
+    });
+
     testWidgets('#11 B3 选中 <20 字 → 点「引用诊断」→ SnackBar 拦截', (tester) async {
       // 2026-11-22：菜单改为系统 toolbar，长按照文本（默认章节 12 字 <20）→ 点引用诊断。
       // 2026-12-02：本用例**点**菜单项 ⇒ 必须在真机竖屏窄宽下跑：默认 800×600 画布上
