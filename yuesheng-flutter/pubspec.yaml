@@ -31,6 +31,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # 中文本地化（T-20261202-01 现象 C：系统文本选择菜单 / tooltip / 语义标签默认英文）
+  # SDK 内置包，不走 pub 下载；唯一新增传递依赖 intl 0.20.2（与本机缓存一致）
+  # 只给 MaterialApp.router 接线：两处引导 MaterialApp 分支经 import 闭包实证无输入控件
+  flutter_localizations:
+    sdk: flutter
   cupertino_icons: ^1.0.8
 
   # 数据库（批次 0）

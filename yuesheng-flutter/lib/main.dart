@@ -32,6 +32,7 @@ import 'package:writingcoach/features/landing/landing_gate.dart';
 import 'package:writingcoach/features/landing/web_landing_page.dart';
 import 'widgets/privacy_notice_dialog.dart';
 import 'package:writingcoach/widgets/ui_overlay_host.dart';
+import 'config/app_localization.dart';
 
 /// 演示数据种子开关（默认关闭；`flutter run --dart-define=SEED_DEMO=true`
 /// 开启——批次89 卷分组效果演示用，正常打包运行不受影响）
@@ -284,6 +285,9 @@ class _YueshengAppState extends ConsumerState<YueshengApp> {
       title: '月笙写作教练',
       theme: theme,
       themeMode: ThemeMode.light,
+      locale: kAppLocale,
+      supportedLocales: kAppSupportedLocales,
+      localizationsDelegates: kAppLocalizationsDelegates,
       routerConfig: appRouter,
       debugShowCheckedModeBanner: false,
       // 入档批次：全局 Toast/Dialog 覆盖层（纯增量能力）

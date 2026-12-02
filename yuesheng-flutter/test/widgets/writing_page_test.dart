@@ -193,6 +193,46 @@ FocusAwareEditingController hostEditorController(WidgetTester tester) =>
             as WritingPageHost)
         .editorController;
 
+/// 把视口设成**真机竖屏窄宽**，供「选择菜单项可见 / 可点」类断言使用。
+///
+/// ★ 这条 helper 修的是**假绿**（T-20261202-01 现象 D）：
+///   `AdaptiveTextSelectionToolbar` 在**屏幕宽度不足**时把**尾部**的菜单项折进
+///   `⋮`，而折进去的项**不进 widget 树**（要再点一次 `⋮` 才会渲染）。
+///   默认测试画布是 800×600 —— 菜单项全都放得下 ⇒「引用诊断 / 存入设定库 可见」
+///   在旧实现（`...systemItems` 平铺在前、自定义项排尾）下**恒绿**，
+///   而真机竖屏上这两个自定义项被整体折进 `⋮`：断言守的是一个真机上不成立的事实。
+///   ⇒ 断言「菜单项可见 / 可点」的用例必须在窄视口下跑，否则等于没测。
+///
+/// 沿用本文件 `#95-2 窄屏(<600dp)`（:4019-4022）的既有写法，一字不改地
+/// 复用同一组 API：`tester.view.physicalSize` + `devicePixelRatio` +
+/// `addTearDown(tester.view.reset)`（复位放在 tearDown，窄视口不会泄漏给后续用例）。
+///
+/// [logicalWidth] 默认 **320**（本仓最小真机竖屏宽，最严档）。实测：把实现回退成
+/// 「`...systemItems` 平铺 + 自定义项排尾」后，**320 / 360 / 393 三档都会红**
+/// （`Found 0 widgets with text "引用诊断"`），而**同一缺陷在默认 800×600 下 155 例全绿**
+/// ⇒ 宽度是这条断言的唯一鉴别变量；取最窄档是因为 D 的书面要求是
+/// 「引用诊断在**任何宽度**下都首位」，只测一档时应测最不宽容的那档。
+///
+/// ★ [logicalHeight] 必须留 **600**（= 测试默认画布高度），**只改宽度**。
+///   实测教训：首版把高度一起放到 800，`长文本下长按` 立刻红，但那是**假红** ——
+///   高度变化把首块 `chapterContentField` 的中心推到 (160, 778)，落到了视口外，
+///   长按命中测试失败（日志 `derived an Offset … that would not hit test` /
+///   `is outside the bounds of the root of the render tree`），菜单根本没弹出。
+///   窄宽才是被测变量，高度必须与默认一致，否则一次改动带进两个变量。
+void useSelectionMenuNarrowViewport(
+  WidgetTester tester, {
+  double logicalWidth = 320,
+  double logicalHeight = 600,
+}) {
+  const devicePixelRatio = 3.0;
+  tester.view.physicalSize = Size(
+    logicalWidth * devicePixelRatio,
+    logicalHeight * devicePixelRatio,
+  );
+  tester.view.devicePixelRatio = devicePixelRatio;
+  addTearDown(tester.view.reset);
+}
+
 void main() {
   late AppDatabase db;
   late ProviderContainer container;
@@ -450,6 +490,8 @@ void main() {
     testWidgets('#9 B3 长按正文 → 系统选择菜单「引用诊断」出现', (tester) async {
       // 2026-11-22：旧「选中即弹 overlay」已改为系统 contextMenuBuilder 统一菜单。
       // 长按正文 → Flutter 系统 toolbar 弹出（含复制/粘贴/引用诊断）。
+      // 2026-12-02：本用例断言「菜单项可见」⇒ 必须在真机竖屏窄宽下跑（见 [useSelectionMenuNarrowViewport]）。
+      useSelectionMenuNarrowViewport(tester);
       await tester.pumpWidget(buildWritingPage());
       await tester.pumpAndSettle();
 
@@ -462,6 +504,8 @@ void main() {
 
     testWidgets('#10 B3 长按弹出系统菜单 → 点空白关闭', (tester) async {
       // 2026-11-22：系统 toolbar 由长按触发、点外部关闭（框架行为）。
+      // 2026-12-02：以「引用诊断」为「菜单已弹出」的哨兵 ⇒ 窄视口（见 [useSelectionMenuNarrowViewport]）。
+      useSelectionMenuNarrowViewport(tester);
       await tester.pumpWidget(buildWritingPage());
       await tester.pumpAndSettle();
 
@@ -478,6 +522,9 @@ void main() {
 
     testWidgets('#11 B3 选中 <20 字 → 点「引用诊断」→ SnackBar 拦截', (tester) async {
       // 2026-11-22：菜单改为系统 toolbar，长按照文本（默认章节 12 字 <20）→ 点引用诊断。
+      // 2026-12-02：本用例**点**菜单项 ⇒ 必须在真机竖屏窄宽下跑：默认 800×600 画布上
+      // 该项恒可见可点，而真机上它可能已折进 ⋮（见 [useSelectionMenuNarrowViewport]）。
+      useSelectionMenuNarrowViewport(tester);
       await tester.pumpWidget(buildWritingPage());
       await tester.pumpAndSettle();
 
@@ -649,6 +696,8 @@ void main() {
     });
 
     testWidgets('#18 批次79 A 划词诊断 → 关面板重开 → 不重复诊断旧选段', (tester) async {
+      // 2026-12-02：本用例点击菜单项「引用诊断」⇒ 窄视口（见 [useSelectionMenuNarrowViewport]）。
+      useSelectionMenuNarrowViewport(tester);
       // 预置 ≥20 字章节（setUp 默认章节仅 12 字，划词诊断校验下限 20 字）
       final msRepo = ManuscriptRepository(db);
       final chRepo = ChapterRepository(db);
@@ -1225,6 +1274,8 @@ void main() {
 
     testWidgets('#82-13 长按系统菜单 → 仅引用诊断，无代写动作（R-009 护栏）', (tester) async {
       // 2026-11-22：菜单改为系统 toolbar，长按弹出后验 R-009 护栏。
+      // 2026-12-02：断言「菜单项可见」⇒ 窄视口（见 [useSelectionMenuNarrowViewport]）。
+      useSelectionMenuNarrowViewport(tester);
       await tester.pumpWidget(buildWritingPage());
       await tester.pumpAndSettle();
 
@@ -4029,6 +4080,10 @@ void main() {
     );
 
     testWidgets('长按正文 → 系统菜单弹出且项完整', (tester) async {
+      // 2026-12-02：标题即「项完整」⇒ 必须在真机竖屏窄宽下跑，否则默认 800×600
+      // 画布上 6 项全放得下，任何「项不完整（被折进 ⋮）」都不会被发现。
+      // 见 [useSelectionMenuNarrowViewport]。
+      useSelectionMenuNarrowViewport(tester);
       await tester.pumpWidget(buildWritingPage());
       await tester.pumpAndSettle();
 
@@ -4040,6 +4095,9 @@ void main() {
     });
 
     testWidgets('长文本下长按 → 菜单仍弹出（分块编辑器多块场景）', (tester) async {
+      // 2026-12-02：断言对象是「菜单项可见」⇒ 与宽度相关，同样走窄视口
+      // （见 [useSelectionMenuNarrowViewport]）。多块接线本身不受宽度影响。
+      useSelectionMenuNarrowViewport(tester);
       await tester.pumpWidget(buildWritingPage());
       await tester.pumpAndSettle();
 
@@ -4051,8 +4109,17 @@ void main() {
       editable.updateEditingValue(TextEditingValue(text: longText));
       await tester.pump();
 
-      // 长按首块（chapterContentField key 挂在首块）
-      await tester.longPress(find.byKey(const Key('chapterContentField')));
+      // 长按首块（chapterContentField key 挂在首块）。
+      // ★ 窄视口下**不能**用 `longPress(finder)`：该 finder 命中的是整块渲染盒，
+      //   640 字在 320dp 宽下折行极多 ⇒ 盒子中心落到视口外
+      //   （实测 `Offset(160.0, 778.0)` 超出 320×600 渲染树，日志
+      //   `would not hit test … is outside the bounds of the root of the render tree`），
+      //   长按不到任何控件 ⇒ 菜单不弹 ⇒ **假红**。
+      //   ⇒ 落点改为「首块可见区域内的一个点」：同一控件、同一次手势，只换落点。
+      final fieldTopLeft = tester.getTopLeft(
+        find.byKey(const Key('chapterContentField')),
+      );
+      await tester.longPressAt(fieldTopLeft + const Offset(24, 16));
       await tester.pumpAndSettle();
 
       expect(find.text('引用诊断'), findsWidgets);
