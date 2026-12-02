@@ -32,6 +32,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/chunk_prompt.dart';
 import 'package:writingcoach/services/position_semantics.dart';
+import 'package:writingcoach/services/syndrome_knowledge_base.dart';
 import 'package:writingcoach/services/syndrome_registry.dart';
 import 'package:writingcoach/types/teaching_types.dart';
 
@@ -296,6 +297,56 @@ void main() {
           expect(c, isNot(contains(id)));
           expect(d, isNot(contains(id)));
         }
+      }
+    });
+  });
+
+  group('S11 手册散文与名单一致（AC4 判据）', () {
+    // 手册 `syndrome_kb_content.dart` 的跨章句（`## 诊断执行指引` 段内）是**纯文档**，
+    // 不进任何注入面（四条路径实测 false，见裁定稿 §七-补）。但它是接手方读到的
+    // 唯一口径说明 ⇒ 必须与两个名单**逐字对应**，否则又是「散文比代码更自信」。
+    //
+    // 变异方式（能变红）：
+    //   ① 把某 ID 加入 `kChunkDegradedCriteriaIds` ⇒ 期望串变 ⇒ 红（同时触发 S4/S5）
+    //   ② 把散文改回旧口径「在单章窗口默认不报」 ⇒ 红
+    //   ③ 删掉句中某个手册点名 ID ⇒ 红
+    test('跨章句的成员点名 == 常量实况，且旧口径已消失', () {
+      // ⚠️ 取「段」而不是「首行」：本段目前是一整行，但抽取按「到空行为止」做 ——
+      // 首版按首行取，在散文改回多行形态时曾漏掉成员、得到假红（已订正，勿改回去）。
+      const marker = '跨章/整弧类症候';
+      final start = kSyndromeManualContent.indexOf(marker);
+      expect(start, isNot(-1), reason: '找不到「跨章/整弧类症候」⇒ 解析口径失效');
+      final blank = kSyndromeManualContent.indexOf('\n\n', start);
+      final line = kSyndromeManualContent.substring(
+        start,
+        blank == -1 ? kSyndromeManualContent.length : blank,
+      );
+
+      final nonDiag = (kNonDiagnosableSyndromeIds.toList()..sort()).join('/');
+      final degraded = (kChunkDegradedCriteriaIds.toList()..sort()).join('/');
+      expect(line, contains('不报 $nonDiag'), reason: '散文的不报名单与常量不一致');
+      expect(line, contains('把 $degraded 记作「片段内不可判」'), reason: '散文的降级名单与常量不一致');
+
+      // 短链协议无 `pending` / `uncertain` 字段（`b3a_prompt_guard_test` ③ 全文件禁）：
+      // 散文不得在手册里要求模型输出协议外字段 —— 那会让模型「先别报」，制造漏报。
+      for (final banned in ['uncertain', 'pending']) {
+        expect(
+          line,
+          isNot(contains(banned)),
+          reason: '手册出现短链协议外的字段名「$banned」⇒ 触发 b3a 护栏',
+        );
+      }
+
+      // 旧口径「7 条一律默认不报」是被本轮推翻的命题，回归即红。
+      expect(
+        line,
+        isNot(contains('在单章窗口默认不报')),
+        reason: '旧口径复活：手册说 7 条都不报，代码实际只拦 4 条',
+      );
+
+      // 手册点名的 7 条必须仍被逐条点名（少一条就无法与注册表对账）。
+      for (final id in _kManualNamed) {
+        expect(line, contains(id), reason: '$id 未在散文里被点名');
       }
     });
   });
