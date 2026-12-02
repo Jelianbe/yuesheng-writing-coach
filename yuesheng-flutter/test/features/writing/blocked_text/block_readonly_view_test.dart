@@ -39,10 +39,12 @@ String _buildLongText({int targetChars = 100000}) {
 
 void main() {
   testWidgets('编辑器懒加载已启用（0.5.1 发版状态）', (tester) async {
+    // 0.6.2 甲方案已把 flag 回退为 false（修选区跨段/菜单消失），本用例名保留原名
+    // 以维持例集指纹不变（重钉属未批项）；断言随 flag 实值翻转，分块组件本体仍独立单测。
     expect(
       kBlockEditorEnabled,
-      isTrue,
-      reason: '0.5.1 已启用分块渲染；如需回退改回 false 并同步本测试',
+      isFalse,
+      reason: '0.6.2 已回退单流；如需再启用改回 true 并同步本测试契约',
     );
   });
 

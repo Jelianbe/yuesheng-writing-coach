@@ -21,7 +21,7 @@ import 'block_projection.dart';
 /// ⚠️ 改本常量前必读 `reports/2026-10-07-分块编辑器缺陷专项审查.md`：
 /// 上一次翻值时提交自述「同步测试契约」但漏了 `writing_page_test.dart`，
 /// 一次改动使收尾门禁门禁 2 红 54 例。
-const bool kBlockEditorEnabled = true;
+const bool kBlockEditorEnabled = false;
 
 /// 分块只读渲染视图：BlockProjection 投影 → ListView.builder 懒加载。
 class BlockReadonlyView extends StatelessWidget {

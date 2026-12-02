@@ -5,14 +5,14 @@
 // 注入 ~10 万字章节，SchedulerBinding.addTimingsCallback 收集首帧 +
 // 滚动 20 屏的帧数据。
 //
-// 运行（flag 关=现网通路）：
+// 运行（flag 关=现网通路，**0.6.2 当前默认**）：
 //   flutter test integration_test/block_editor_perf_test.dart -d emulator-5554
-// 运行（flag 开=分块可编辑渲染，**当前默认**）：
-//   ⚠️ 2026-10-07 订正：`kBlockEditorEnabled` 自 commit `7d245a75` 起即为 **true**
-//   （原文写「改为 true 后重跑」已失效）。当前直接跑即为 flag-on 通路。
-//   要跑 flag-off 对照：手动把 lib/features/writing/blocked_text/block_readonly_view.dart
-//   的常量改回 false，**跑完务必改回 true** —— 上一次翻值事故见
-//   reports/2026-10-07-分块编辑器缺陷专项审查.md
+// 运行（flag 开=分块可编辑渲染）：
+//   ⚠️ 2026-12-02 订正：甲方案已将 `kBlockEditorEnabled` 回退为 **false**
+//   （此前自 `7d245a75` 起为 true）。当前直接跑即为 flag-off 通路。
+//   要跑 flag-on 对照：手动把 lib/features/writing/blocked_text/block_readonly_view.dart
+//   的常量改回 true，**跑完务必改回 false** —— 翻值事故见
+//   reports/2026-10-07-分块编辑器缺陷专项审查.md；翻值须同步 flag 契约基线。
 //
 // 口径说明：
 //   - 直接 pump WritingEditorView（非整页 WritingPage）——两条路径的性能差

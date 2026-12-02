@@ -143,10 +143,10 @@ class _FailingSaveStore extends WritingStore {
 
 /// 正文编辑器（key `chapterContentField`）的 **TextField** finder。
 ///
-/// ★ ADR-0002 分块模式（`kBlockEditorEnabled = true` @ `block_readonly_view.dart:16`）下，
-///   该 key 挂在**首块的 `KeyedSubtree` 包装**上（`block_editable_view.dart:350-351`），
-///   其内才是真正的 `TextField`；回退模式（flag = false）下 key 直接挂在 `TextField` 上
-///   （`writing_editor_view.dart:278-279`）。
+/// ★ ADR-0002 分块模式（`kBlockEditorEnabled = true` @ `block_readonly_view.dart:24`）下，
+///   该 key 挂在**首块的 `KeyedSubtree` 包装**上（`block_editable_view.dart:419-423`），
+///   其内才是真正的 `TextField`；回退模式（flag = false，**0.6.2 当前态**）下 key 直接挂在
+///   `TextField` 上（`writing_editor_view.dart:284-285`）。
 /// ⇒ 两种形态对 `find.byKey` 都「找得到」，但 `tester.widget<TextField>(…)` 是**精确类型强转**
 ///   ⇒ flag 一翻就批量 `_TypeError`。
 ///   实证：提交 `7d245a75` 翻了 flag 且自述「同步测试契约」，实际只同步了
@@ -162,9 +162,10 @@ Finder editorTextFieldWidget() => find.descendant(
 
 /// 宿主正文控制器（**整篇真源**）—— 分块模式下「块 controller」只是某一个块。
 ///
-/// ★ ADR-0002（`kBlockEditorEnabled = true`，见 [block_readonly_view.dart:16]）下，
+/// ★ ADR-0002 分块模式（`kBlockEditorEnabled = true`，见 [block_readonly_view.dart:24]；
+///   0.6.2 已回退 false，本段描述的是 flag 开时的历史形态，兼容层仍需覆盖）下，
 ///   [editorTextFieldWidget] 匹配到的 TextField 挂在**首块**的 `KeyedSubtree` 上
-///   （`block_editable_view.dart:350-351`），其 controller：
+///   （`block_editable_view.dart:419-423`），其 controller：
 ///   · 文本只含**该块**，**不含块间 `\n`**（换行只存在于 `_emitValue` 的拼接串里，
 ///     `block_editable_view.dart:274-278`，`i > 0` 补一个 `\n`）；
 ///   · 选区是**块内局部偏移**。
