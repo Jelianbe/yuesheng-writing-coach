@@ -121,9 +121,9 @@ void main() {
       await tester.pumpWidget(buildPage());
       await tester.pumpAndSettle();
 
-      // 「共 N 次写作会话」是能力画像卡的**最后一行** ⇒ 它的 bottom
+      // 「共 N 章有内容」是能力画像卡的**最后一行** ⇒ 它的 bottom
       // 加上卡片内边距就是卡底。用它代替私有 `_Card` 类型（不可引用）。
-      final lastLine = find.textContaining('次写作会话');
+      final lastLine = find.textContaining('章有内容');
       expect(lastLine, findsOneWidget);
 
       final cardBottom = tester.getRect(lastLine).bottom;

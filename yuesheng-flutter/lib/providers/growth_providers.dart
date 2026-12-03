@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/database/database.dart';
 import '../data/repositories/app_state_repository.dart';
+import '../data/repositories/chapter_content_stats.dart';
 import '../data/repositories/diagnosis_repository.dart';
 import '../data/repositories/session_repository.dart';
 import '../data/repositories/student_model_repository.dart';
@@ -49,6 +50,7 @@ class GrowthState {
   final List<SyndromeTrainingStats> trainingStats; // X-041b：症候-训练通过率聚合（近 30 天）
   // P1-5：跨会话评估历史（按 generatedAt 升序）——能力进步曲线数据源
   final List<EvaluationData> evaluationHistory;
+  final int contentChapterCount; // D4 方案 2：非 archived 且正文非空的章节数
   final String? error;
 
   const GrowthState({
@@ -65,6 +67,7 @@ class GrowthState {
     this.syndromeRecurrences = const [],
     this.trainingStats = const [],
     this.evaluationHistory = const [],
+    this.contentChapterCount = 0,
     this.error,
   });
 
@@ -82,6 +85,7 @@ class GrowthState {
     List<SyndromeRecurrence>? syndromeRecurrences,
     List<SyndromeTrainingStats>? trainingStats,
     List<EvaluationData>? evaluationHistory,
+    int? contentChapterCount,
     String? error,
     bool clearError = false,
   }) {
@@ -99,6 +103,7 @@ class GrowthState {
       syndromeRecurrences: syndromeRecurrences ?? this.syndromeRecurrences,
       trainingStats: trainingStats ?? this.trainingStats,
       evaluationHistory: evaluationHistory ?? this.evaluationHistory,
+      contentChapterCount: contentChapterCount ?? this.contentChapterCount,
       error: clearError ? null : (error ?? this.error),
     );
   }
@@ -173,6 +178,7 @@ class GrowthStore extends StateNotifier<GrowthState> {
       growthService.getSyndromeRecurrences(),
       growthService.getSyndromeTrainingStats(),
       AppStateRepository(_db).listAllEvaluationReports(),
+      ChapterContentStats(_db).countWithContent(),
     ]);
   }
 
@@ -188,8 +194,9 @@ class GrowthStore extends StateNotifier<GrowthState> {
     final syndromeRecurrences = results[8] as List<SyndromeRecurrence>;
     final trainingStats = results[9] as List<SyndromeTrainingStats>;
     final evaluationHistory = results[10] as List<EvaluationData>;
-    // 全量重建（此处**不**用 copyWith）：成功路径要一次性覆盖 11 项数据
-    // 并把 error 清空——改 copyWith 反而得显式传 11 个参数，漏一个就静默
+    final contentChapterCount = results[11] as int;
+    // 全量重建（此处**不**用 copyWith）：成功路径要一次性覆盖 12 项数据
+    // 并把 error 清空——改 copyWith 反而得显式传 12 个参数，漏一个就静默
     // 残留上一次的旧值。error 不传 = 清空，是有意设计（成功即无错误）。
     state = GrowthState(
       isLoading: false,
@@ -205,6 +212,7 @@ class GrowthStore extends StateNotifier<GrowthState> {
       syndromeRecurrences: syndromeRecurrences,
       trainingStats: trainingStats,
       evaluationHistory: evaluationHistory,
+      contentChapterCount: contentChapterCount,
     );
   }
 

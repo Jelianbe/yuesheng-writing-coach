@@ -328,7 +328,7 @@ class _GrowthContent extends StatelessWidget {
           counts,
           proficiency,
           confidence,
-          totalSessions,
+          state.contentChapterCount,
         ),
         ..._buildNarrativeSection(state),
         _buildPilotSection(),
@@ -365,10 +365,15 @@ class _GrowthContent extends StatelessWidget {
     SeverityCounts counts,
     ProficiencyLevel proficiency,
     double confidence,
-    int totalSessions,
+    int contentChapterCount,
   ) {
     return [
-      _buildProficiencyCard(context, proficiency, confidence, totalSessions),
+      _buildProficiencyCard(
+        context,
+        proficiency,
+        confidence,
+        contentChapterCount,
+      ),
       const SizedBox(height: 12),
       _buildSeverityCard(context, state, counts),
       const SizedBox(height: 12),
@@ -444,12 +449,12 @@ class _GrowthContent extends StatelessWidget {
     ).push(MaterialPageRoute<void>(builder: (_) => const CoachSettingsPage()));
   }
 
-  /// 熟练度卡片：能力画像 + 熟练度环 + 总会话数
+  /// 熟练度卡片：能力画像 + 熟练度环 + 有内容章节数
   Widget _buildProficiencyCard(
     BuildContext context,
     ProficiencyLevel proficiency,
     double confidence,
-    int totalSessions,
+    int contentChapterCount,
   ) {
     return _Card(
       child: Padding(
@@ -475,7 +480,7 @@ class _GrowthContent extends StatelessWidget {
             const SizedBox(height: 16),
             Center(
               child: Text(
-                '共 $totalSessions 次写作会话',
+                '共 $contentChapterCount 章有内容',
                 style: context.text.subBody,
               ),
             ),
