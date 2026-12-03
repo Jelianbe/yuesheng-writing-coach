@@ -1,15 +1,40 @@
 # -*- coding: utf-8 -*-
 """
-extract_corpus.py — 从 yuesheng-flutter 真源机械提取教学 Prompt 语料 → yuesheng-landing/site/js/corpus.js
+extract_corpus.py — 从 yuesheng-flutter 真源机械提取教学 Prompt 语料
+                  → yuesheng-landing/site-2mqh/js/corpus.js（线上真源）
 原则：逐字提取，不做转写；派生表（索引/动作映射/训练索引）按真源渲染函数在 Python 侧复刻。
 对账：与 test/snapshots/skill_prompt_anchor.json 的 skillContent[id].len 逐 ID 对比长度。
+
+用法（可从任意 cwd 运行；路径由本文件位置反推仓根）：
+  python yuesheng-landing/tool/extract_corpus.py             # 写默认输出（site-2mqh）
+  python yuesheng-landing/tool/extract_corpus.py --dry-run    # 只报告差异，不写盘
+  python yuesheng-landing/tool/extract_corpus.py --out <path> # 覆盖输出路径
 """
-import json, re, sys, io
+import argparse, json, re, sys, io
 from pathlib import Path
 
-FLUT = Path(r'D:\ai-teacher\yuesheng-flutter')
+# ── 路径：以本文件位置反推仓根，不再依赖 cwd 与写死的绝对路径 ──────────
+# 本文件位于 <仓根>/yuesheng-landing/tool/ ⇒ parents[0]=tool [1]=yuesheng-landing [2]=<仓根>
+ROOT = Path(__file__).resolve().parents[2]
+FLUT = ROOT / 'yuesheng-flutter'
 SVC = FLUT / 'lib' / 'services'
-OUT = Path(r'D:\ai-teacher\yuesheng-landing\site\js\corpus.js')
+# 默认输出 = **线上真源** site-2mqh/。
+# ⚠️ 2026-12-04 修正：此前写死 site/js/corpus.js，而线上跑的是 site-2mqh/，
+#    两者靠手工复制同步 —— 那正是「重跑提取器会写错目录」的成因。
+DEFAULT_OUT = ROOT / 'yuesheng-landing' / 'site-2mqh' / 'js' / 'corpus.js'
+
+# ── web 不需要的 skill：提取时排除，不进 corpus.js ────────────────────
+# 依据：这 5 个 skill 属 Dart 侧 L2Mode.beginner（skill_layers.dart:64-68）与
+#       L2Mode.outline（skill_layers.dart:119-122）两轨，而 web 引擎
+#       site-2mqh/js/engine.js:57 明写「web 无 beginner/outline 轨」⇒ 有意不做，不是漏接。
+# 实测（2026-12-04）：engine.js / site-2mqh/js/diagnose.html / config.js 对它们的
+#       引用数全为 0；5 件 content UTF-8 字节合 67,684 B
+#       （占整包 site-2mqh/js/corpus.js 527,160 B 的 12.84%）。
+# 维护：新增 web 不做的轨时在此登记，否则下次重跑孤儿会原样回来。
+WEB_EXCLUDED_SKILL_IDS = frozenset({
+    'narrative-design', 'outline-diagnosis', 'plot-design',
+    'beginner-path', 'gap-detector',
+})
 
 # ---------- Dart 字符串表达式解析 ----------
 
@@ -129,7 +154,14 @@ def eval_expr(expr, consts, render):
 # ---------- 1. 症候注册表 ----------
 
 def parse_registry():
-    src = (SVC / 'syndrome_registry.dart').read_text(encoding='utf-8')
+    # ⚠️ 2026-12-04 修：注册表记录字面量已按 R-019 拆成四片 `part of` 分册
+    #   （syndrome_registry_records_p1..p4.dart），宿主 syndrome_registry.dart 只剩
+    #   拼接（`..._syndromeRegistryP1` 等）与派生 getter。
+    #   旧写法只读宿主 ⇒ 命中 0 条 ⇒ 提取器整体失效（旧副本 outputs/web-rework/
+    #   同样失效，非本次引入）。故：常量仍从宿主读，记录字面量从分片读。
+    host = (SVC / 'syndrome_registry.dart').read_text(encoding='utf-8')
+    shards = sorted(SVC.glob('syndrome_registry_records_p*.dart'))
+    src = host + ''.join(p.read_text(encoding='utf-8') for p in shards)
     records = []
     for m in re.finditer(r'SyndromeRecord\((.*?)\n  \),', src, re.S):
         body = m.group(1)
@@ -148,9 +180,14 @@ def parse_registry():
         for k in ('type', 'level', 'group', 'presentationGroup', 'quantityTag'):
             if k in rec and isinstance(rec[k], str) and '.' in rec[k]:
                 rec[k] = rec[k].split('.')[-1]
-    # kNonDiagnosableSyndromeIds
+    if not records:
+        # fail-closed：真源结构再变时宁可报错，也不静默产出空语料
+        raise RuntimeError(
+            'parse_registry: 0 条 SyndromeRecord —— 真源结构可能又变了。'
+            f'已扫 {len(shards)} 个分片: {[p.name for p in shards]}')
+    # kNonDiagnosableSyndromeIds（仍在宿主，不随记录分片）
     nd = []
-    m = re.search(r'kNonDiagnosableSyndromeIds\s*=\s*\{(.*?)\}', src, re.S)
+    m = re.search(r'kNonDiagnosableSyndromeIds\s*=\s*\{(.*?)\}', host, re.S)
     if m:
         nd = re.findall(r"'(P\d{3})'", m.group(1))
     ids = [r['id'] for r in records]
@@ -286,6 +323,16 @@ def parse_skills(records, ids, nd):
             else:
                 content = eval_expr(expr, consts, render)
             skills[sid] = {'group': group, 'style': style, 'content': content}
+    # 排除 web 不需要的 skill（依据见文件头 WEB_EXCLUDED_SKILL_IDS）。
+    # 必须**显式打印**：否则排除是静默的，后人无法从输出判断孤儿为何消失。
+    dropped = sorted(sid for sid in skills if sid in WEB_EXCLUDED_SKILL_IDS)
+    for sid in dropped:
+        del skills[sid]
+    print(f'excluded by WEB_EXCLUDED_SKILL_IDS: {len(dropped)} 件 ({", ".join(dropped)})')
+    stale = sorted(WEB_EXCLUDED_SKILL_IDS - set(dropped))
+    if stale:
+        # 表里登记了、真源已无该 id ⇒ 表过期，提示维护（不中断）
+        print(f'  [warn] WEB_EXCLUDED_SKILL_IDS 中 {len(stale)} 件在真源里已不存在: {", ".join(stale)}')
     return skills
 
 def substitute_interpolation(v, records, ids):
@@ -455,6 +502,13 @@ def parse_dispatcher_consts():
 # ---------- 6. 对账（锚点快照 len） ----------
 
 def verify_against_anchor(skills, consts, nd):
+    """逐 ID 与锚点快照的 len 对账。
+
+    被 WEB_EXCLUDED_SKILL_IDS 排除的 id **不参与提取质量对账**：它们不在 skills 里
+    是**预期结果**，不是「未提取」缺陷。若仍走 NOT-EXTRACTED 分支，每次重跑都会
+    报 5 条假错误、把真实回归淹没。故单列归到 'EXCLUDED(by policy)'，
+    并在 main 里单独计数打印 —— 既不混入 flagged 数，也不静默消失。
+    """
     snap = json.loads((FLUT / 'test' / 'snapshots' / 'skill_prompt_anchor.json').read_text(encoding='utf-8'))
     sc = snap.get('skillContent', {})
     report = []
@@ -462,6 +516,9 @@ def verify_against_anchor(skills, consts, nd):
         if sid in ('syndrome-diagnosis-index', 'technique-library-index'):
             continue  # 虚拟索引单独对账（main 内追加）
         want = meta['len']
+        if sid in WEB_EXCLUDED_SKILL_IDS:
+            report.append((sid, want, None, 'EXCLUDED(by policy)'))
+            continue
         if sid in skills:
             got = len(exclude_non_diagnosable(skills[sid]['content'], nd))
         else:
@@ -472,7 +529,43 @@ def verify_against_anchor(skills, consts, nd):
 
 # ---------- main ----------
 
-def main():
+def _skill_id_set(text):
+    """从 corpus.js 文本里抽 `  "id": {"group": ...` 的 id 集合（仅用于 dry-run 对差）。"""
+    return set(re.findall(r'^  "([A-Za-z0-9_-]+)": \{"group": ', text, re.M))
+
+def _print_diff(old_text, new_text, max_lines=40):
+    """打印当前文件与提取器输出的差异摘要。长行截断到 200 字符，避免刷屏。"""
+    import difflib
+    old_lines, new_lines = old_text.splitlines(), new_text.splitlines()
+    print(f'diff: 当前文件 {len(old_lines)} 行 / 提取器输出 {len(new_lines)} 行')
+    old_ids, new_ids = _skill_id_set(old_text), _skill_id_set(new_text)
+    if old_ids or new_ids:
+        print(f'  skills(当前)={len(old_ids)}  skills(提取)={len(new_ids)}')
+        if old_ids - new_ids:
+            print(f'  将消失 {len(old_ids - new_ids)} 件: {", ".join(sorted(old_ids - new_ids))}')
+        if new_ids - old_ids:
+            print(f'  将新增 {len(new_ids - old_ids)} 件: {", ".join(sorted(new_ids - old_ids))}')
+    diff = list(difflib.unified_diff(old_lines, new_lines, 'current', 'extracted', n=0, lineterm=''))
+    # 掐掉 --- / +++ 两条头，只留有内容的行
+    body = [l for l in diff if not (l.startswith('--- ') or l.startswith('+++ '))]
+    shown = 0
+    for line in body:
+        if shown >= max_lines:
+            print(f'  … 余下 {len(body) - shown} 行差异未打印（--out 到临时文件后可自行 diff 全量）')
+            break
+        print('  ' + (line if len(line) <= 200 else line[:200] + f'…(截断,原长 {len(line)})'))
+        shown += 1
+    if not body:
+        print('  (无差异：当前文件与提取器输出逐行一致)')
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='从 yuesheng-flutter 真源提取教学语料 → corpus.js')
+    ap.add_argument('--out', default=str(DEFAULT_OUT), help=f'输出路径（默认线上真源 {DEFAULT_OUT}）')
+    ap.add_argument('--dry-run', action='store_true',
+                    help='只报告将写多少字节/多少 skill，并与现有文件对差；不写盘')
+    args = ap.parse_args(argv)
+    out = Path(args.out)
+
     records, ids, nd = parse_registry()
     print(f'registry: {len(records)} syndromes, ids {ids[0]}..{ids[-1]}, non-diagnosable {nd}')
     skills = parse_skills(records, ids, nd)
@@ -489,17 +582,18 @@ def main():
                 'OK' if len(idx) == 6343 else 'DIFF'))
     rep.append(('technique-library-index', 2974, len(tech_index),
                 'OK' if len(tech_index) == 2974 else 'DIFF'))
-    bad = [r for r in rep if r[3] not in ('OK', 'OK(-exclusion)')]
-    print(f'anchor verify(+indexes): {len(rep)} compared, {len(bad)} flagged')
+    excluded = [r for r in rep if r[3] == 'EXCLUDED(by policy)']
+    bad = [r for r in rep if r[3] not in ('OK', 'OK(-exclusion)', 'EXCLUDED(by policy)')]
+    print(f'anchor verify(+indexes): {len(rep)} compared, {len(bad)} flagged'
+          f'（另有 {len(excluded)} 件按 WEB_EXCLUDED_SKILL_IDS 有意排除，不计入 flagged）')
     for sid, want, got, st in bad:
         print(f'  [{st}] {sid}: anchor={want} got={got}')
 
     # 发射 JS
-    OUT.parent.mkdir(parents=True, exist_ok=True)
     def js_str(s):
         return json.dumps(s, ensure_ascii=False)
     skills_js = ',\n'.join(f'  {json.dumps(k)}: {{"group": {json.dumps(v["group"])}, "content": {js_str(v["content"])}}}' for k, v in sorted(skills.items()))
-    body = f'''// corpus.js — 由 outputs/web-rework/extract_corpus.py 从 yuesheng-flutter 真源机械提取
+    body = f'''// corpus.js — 由 yuesheng-landing/tool/extract_corpus.py 从 yuesheng-flutter 真源机械提取
 // 提取时间：见 git;真源：lib/services/skills_*.dart + syndrome/technique KB + skill_dispatcher.dart + chat_service.dart
 // 逐字提取；派生表按真源渲染函数复刻。勿手改本文件（改真源后重跑提取器）。
 'use strict';
@@ -531,9 +625,23 @@ const CORPUS = {{
   }},
 }};
 '''
-    OUT.write_text(body, encoding='utf-8')
-    print(f'written: {OUT} ({OUT.stat().st_size} bytes)')
+    n_bytes = len(body.encode('utf-8'))
+    print(f'output target: {out}')
+    print(f'will write: {len(skills)} skills, {n_bytes} bytes')
+
+    if args.dry_run:
+        print('--- dry-run：未写盘 ---')
+        if out.exists():
+            _print_diff(out.read_text(encoding='utf-8'), body)
+        else:
+            print(f'  目标文件不存在（{out}）⇒ 首次生成，无差异可比')
+        return 0
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(body, encoding='utf-8')
+    print(f'written: {out} ({out.stat().st_size} bytes)')
+    return 0
 
 if __name__ == '__main__':
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
-    main()
+    sys.exit(main())
