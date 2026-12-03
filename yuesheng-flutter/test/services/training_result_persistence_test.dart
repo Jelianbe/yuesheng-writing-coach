@@ -19,6 +19,8 @@
 
 // ignore_for_file: prefer_initializing_formals, unnecessary_underscores
 
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,6 +46,7 @@ import 'package:writingcoach/services/diagnosis_flow_handler.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart'
     show DiagnosisCapabilityImpl;
 import 'package:writingcoach/services/genui_parser.dart' show GenUiParser;
+import 'package:writingcoach/services/interaction_event_service.dart';
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/message_injector.dart';
 import 'package:writingcoach/types/teaching_types.dart';
@@ -75,6 +78,15 @@ void main() {
   });
 
   tearDown(() async => db.close());
+
+  // 埋点注入口是**全局静态**（interaction_event_service.dart）⇒ 用例间必须复位，
+  // 否则上一个用例的 sender 会把下一个用例的 training_completed 计数串味。
+  tearDown(() {
+    InteractionEventService.debugConfiguredOverride = null;
+    InteractionEventService.debugSenderOverride = null;
+    InteractionEventService.debugEndpointOverride = null;
+    InteractionEventService.debugKeyOverride = null;
+  });
 
   /// 手工组装 DiagnosisFlowHandler（仅训练反馈路径所需依赖）。
   DiagnosisFlowHandler buildHandler({required bool withTrainingResultRepo}) {
@@ -129,6 +141,42 @@ void main() {
         onError: (_) {},
         onTrainingResult: onResult,
       );
+
+  // ── T-20261202-06 §6.1 的观测口径 ──────────────────────────────
+  //
+  // ⚠️ 口径订正（施工实测）：`InteractionEventService.record` 是 fire-and-forget
+  // 的**云端 POST**，本地**没有** interaction_events 表 ⇒ 报批稿 §6.1 写的
+  // 「读 interaction_events 表按 event_type 计数」在本仓不成立。唯一可观测口
+  // 是该服务自带的注入口（debugSenderOverride）：未注入时 record 恒 no-op，
+  // 任何「读表 = 0 行」的断言都是假绿（恒真）。
+  //
+  /// 注入埋点捕获器，返回「已发出的事件类型（按发送顺序）」读取函数。
+  List<String> Function() spyInteractionEvents() {
+    final types = <String>[];
+    InteractionEventService.debugConfiguredOverride = true;
+    InteractionEventService.debugEndpointOverride =
+        'https://endpoint.example.host';
+    InteractionEventService.debugKeyOverride = 'wbpk_test_key';
+    InteractionEventService.debugSenderOverride = (uri, headers, body) async {
+      for (final row in jsonDecode(utf8.decode(body)) as List) {
+        types.add((row as Map<String, dynamic>)['event_type'] as String);
+      }
+      return 201;
+    };
+    return () => types;
+  }
+
+  /// 等 fire-and-forget 的埋点落地（record 内部 `unawaited(_send(...))`）。
+  Future<void> settleEvents() =>
+      Future<void>.delayed(const Duration(milliseconds: 30));
+
+  /// 读回 `teaching_state.current_subphase`（N1 的观测口径）。
+  Future<String?> readSubphase() async {
+    final row = await (db.select(
+      db.teachingState,
+    )..where((t) => t.sessionId.equals(sessionId))).getSingleOrNull();
+    return row?.currentSubphase;
+  }
 
   test(
     '★#1 装配仓储 + feedback ⇒ training_results 落库 1 行，result 与协议判定一致',
@@ -247,5 +295,109 @@ void main() {
       isEmpty,
       reason: '无命中 ⇒ null ⇒ 不写 history、不落 training_results（ADR-C100 既有语义）',
     );
+  });
+
+  // ─────────────────────────────────────────────────────────────
+  // T-20261202-06 §6.1 / 缺陷 1：解析为 null 分支（N1 主判据 + N2 成对 + N3 抗诱）
+  //
+  // 缺陷：`handleTrainingResult` 原来 `if (resolvedResult == null) return;`
+  // 把 TH/TR 落库、training_completed 埋点、onTrainingResult 回调**一起跳过**
+  // ⇒ 用户练了、看到反馈，成长页与云端零痕迹（静默丢弃）。
+  // 修复只补「别静默」：留痕（debugPrint）+ 重置 feedback 子阶段收尾；
+  // **仍不发 training_completed、也不回调**（无判定时伪造会污染训练语义）。
+  // ─────────────────────────────────────────────────────────────
+
+  test('★N1 解析为 null ⇒ 重置 feedback 子阶段（原实现直接 return ⇒ 子阶段残留）', () async {
+    final handler = buildHandler(withTrainingResultRepo: true);
+    // 前置：模拟「训练已提交、模型反馈解析不出判定」的现场
+    await TeachingStateRepository(
+      db,
+    ).updateSubphase(sessionId, TeachingSubphase.feedback.value);
+    expect(
+      await readSubphase(),
+      TeachingSubphase.feedback.value,
+      reason: '前置：子阶段已置 FEEDBACK',
+    );
+
+    await handler.handleTrainingResult(
+      sessionId: sessionId,
+      currentSubphase: TeachingSubphase.feedback,
+      // 既无 [YS_TRAINING] 块、正文也无关键词命中 ⇒ resolvedResult == null
+      displayContent: '我们接着聊聊下一段怎么改。',
+      userContent: '他很生气。',
+      trainingSyndromeId: 'P001',
+      activeProblems: const [],
+      callbacks: cb(),
+      trainingResult: null,
+    );
+
+    expect(
+      await readSubphase(),
+      isNull,
+      reason: 'C5：null 分支必须重置子阶段，否则残留会把下一轮训练连续挡掉',
+    );
+  });
+
+  test('N2 成对 · 解析成功 ⇒ 回调 1 次 + training_completed 1 次 + 子阶段重置', () async {
+    final events = spyInteractionEvents();
+    final handler = buildHandler(withTrainingResultRepo: true);
+    await TeachingStateRepository(
+      db,
+    ).updateSubphase(sessionId, TeachingSubphase.feedback.value);
+    var callbackCount = 0;
+    TrainingResult? callbackResult;
+
+    await handler.handleTrainingResult(
+      sessionId: sessionId,
+      currentSubphase: TeachingSubphase.feedback,
+      displayContent: '这次改得还是太急。',
+      userContent: '他攥紧拳头，指节发白。',
+      trainingSyndromeId: 'P001',
+      activeProblems: const [],
+      callbacks: cb(
+        onResult: (r) {
+          callbackCount++;
+          callbackResult = r;
+        },
+      ),
+      trainingResult: TrainingResult.passed,
+    );
+    await settleEvents();
+
+    expect(callbackCount, 1, reason: '正常分支不许被 null 分支的改动吃掉');
+    expect(callbackResult, TrainingResult.passed);
+    expect(
+      events().where((t) => t == 'training_completed').length,
+      1,
+      reason: '正常分支照常发 training_completed（埋点语义零变更）',
+    );
+    expect(await trainingRepo.queryBySession(sessionId), hasLength(1));
+    expect(await readSubphase(), isNull, reason: '正常分支此前也会重置子阶段，行为不变');
+  });
+
+  test('N3 抗诱 · null 分支不回调、不发 training_completed（不许伪造记录）', () async {
+    final events = spyInteractionEvents();
+    final handler = buildHandler(withTrainingResultRepo: true);
+    var callbackCount = 0;
+
+    await handler.handleTrainingResult(
+      sessionId: sessionId,
+      currentSubphase: TeachingSubphase.feedback,
+      displayContent: '我们接着聊聊下一段怎么改。',
+      userContent: '他很生气。',
+      trainingSyndromeId: 'P001',
+      activeProblems: const [],
+      callbacks: cb(onResult: (_) => callbackCount++),
+      trainingResult: null,
+    );
+    await settleEvents();
+
+    expect(callbackCount, 0, reason: '无判定结果不许伪造回调');
+    expect(
+      events().where((t) => t == 'training_completed'),
+      isEmpty,
+      reason: 'null 分支不发事件，否则「判了」与「判不出」混成一件事',
+    );
+    expect(await trainingRepo.queryBySession(sessionId), isEmpty);
   });
 }

@@ -1590,24 +1590,29 @@ class DiagnosisFlowHandler {
     // 数据可得性与粒度局限详见本函数 doc 注释「G13 已知限制」。
     final resolvedResult =
         trainingResult ?? _diagnosis.parseTrainingResult(displayContent);
-    if (resolvedResult == null) return;
-
-    await _recordTrainingFeedback(
-      sessionId: sessionId,
-      trainingSyndromeId: trainingSyndromeId,
-      activeProblems: activeProblems,
-      userContent: userContent,
-      displayContent: displayContent,
-      trainingResult: resolvedResult,
-      selfAssessment: selfAssessment,
-    );
+    // ★ T-20261202-06：解析不出结果 ≠ 用户没练。原实现此处直接 return，把
+    //   TH/TR 落库、training_completed 埋点、onTrainingResult 回调一并跳过（静默丢弃）。
+    //   改为留痕 + 走子阶段收尾；仍不发事件、不回调（无判定时伪造会污染语义）。
+    if (resolvedResult == null) {
+      debugPrint('[Training] 解析不出结果 ⇒ 仅重置子阶段，不记 training_completed');
+    } else {
+      await _recordTrainingFeedback(
+        sessionId: sessionId,
+        trainingSyndromeId: trainingSyndromeId,
+        activeProblems: activeProblems,
+        userContent: userContent,
+        displayContent: displayContent,
+        trainingResult: resolvedResult,
+        selfAssessment: selfAssessment,
+      );
+      callbacks.onTrainingResult?.call(resolvedResult);
+    }
     // 防 feedback 残留
     try {
       await _stateRepo.updateSubphase(sessionId, null);
     } catch (e, s) {
       _logSafeRun('训练轮终结重置子阶段失败', e, s);
     }
-    callbacks.onTrainingResult?.call(resolvedResult);
   }
 
   /// 训练反馈写入顺序：TH → TR（含本轮自评）→ FSM 重评估。
