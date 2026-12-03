@@ -109,8 +109,16 @@ class ChatMessageSection extends ConsumerWidget {
         onStartWriting: () => context.go(AppRoutes.bookshelf),
         // P1-6：自主练习入口（自选症候 × 类型 × 难度）——#5 起唯一实现在
         // chat_self_practice.dart（与活跃问题面板页脚共享，不双 copy）
-        onSelfPractice: () =>
-            openSelfPracticeSheet(context, ref, activeProblems),
+        // ★ 2026-12-02（T-20261202-06）：空候选时不给回调。
+        //   本页只在「无历史消息」时渲染 ⇒ activeProblems 必为空
+        //   （listActiveProblems 按 sessionId 查，新会话 0 行）。
+        //   原实现恒传闭包 ⇒ chat_welcome.dart:77 的 `!= null` 恒真，
+        //   按钮照常可点，但弹层拿不到候选、syndromeId 为 null，
+        //   提交后 TH/TR/埋点全不写（用户看到结果、系统零记录）。
+        //   与 task_panel.dart:65 的空态守卫对齐：无候选 ⇒ 不渲染按钮。
+        onSelfPractice: activeProblems.isEmpty
+            ? null
+            : () => openSelfPracticeSheet(context, ref, activeProblems),
       ),
     );
   }
