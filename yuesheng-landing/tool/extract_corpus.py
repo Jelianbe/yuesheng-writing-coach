@@ -220,7 +220,12 @@ def r_action_row(s, display):
     return f"| {s['id']} {display} | {primary} | {alt} |"
 
 def r_v2_action_row(s):
-    return r_action_row(s, s.get('v2ActionName') or s['name'])
+    # 真源 syndrome_record.dart:203 `String get v2ActionDisplayName => v2ActionName ?? shortName;`
+    # ⚠️ 2026-12-04 修：原实现回退到 s['name']（错）+ 用 `or`（与 Dart 的 `??` 不等价）。
+    #   name 与 shortName 不同的恰 3 条：P033 +5 / P034 +7 / P035 +1 = 累计 +13，
+    #   正是实测 4899 - 锚点 4886 的差值。
+    #   `??` 语义：只有 key 缺失或值为 None 才回退；空串**不回退**。故用显式 None 判定。
+    return r_action_row(s, s['v2ActionName'] if s.get('v2ActionName') is not None else s['shortName'])
 
 def r_syndrome_index_row(s):
     return f"| {s['id']} | {s['keyword']} | {s['oneLine']} |"
@@ -344,11 +349,27 @@ def substitute_interpolation(v, records, ids):
                   '\n'.join(r_v2_action_row(s) for s in records))
     for g in ('expression', 'structure', 'deep'):
         v = v.replace(f'${{_maxAttemptsIds(MaxAttemptsGroup.{g})}}', r_max_attempts_ids(records, g))
-    # 残余插值即未知形态，报错
-    if '${' in v or re.search(r'(?<![\\])\$[A-Za-z_]', v.replace("\\$", '')):
-        leftovers = re.findall(r'\$\{[^}]*\}', v)[:3]
-        if leftovers:
-            raise ValueError(f'unresolved interpolation: {leftovers}')
+
+    # `$identifier`（无花括号）形态 —— 真源里存在但本函数原先完全没有处理分支。
+    # 真源 skill_registry.dart:162 `String get _syndromeIdRange => '${kSyndromeIds.first}-${kSyndromeIds.last}';`
+    # 被 skills_l1_core_p3.dart:248 以 `$_syndromeIdRange` 引用 ⇒ 运行期求值为 `P001-P039`。
+    # 未替换时该 17 字符字面量会原样进产物，与锚点差 -8（实测 2057 vs 2049）。
+    ident_getters = {
+        '_syndromeIdRange': f'{ids[0]}-{ids[-1]}',
+    }
+    for name, value in ident_getters.items():
+        v = re.sub(r'(?<![\\$])\$' + re.escape(name) + r'\b', value.replace('\\', r'\\'), v)
+
+    # 残余插值即未知形态，报错。
+    # ⚠️ 原实现只把 `${...}` 的命中拿去 raise（`leftovers` 只匹配花括号形态），
+    # 于是 `$identifier` 被检测到却因 leftovers 为空而**静默放行** —— 校验点失了牙。
+    # 现改为：两个检测条件任一成立即 raise，且消息同时列出两种形态的命中 token。
+    leftover_braced = re.findall(r'\$\{[^}]*\}', v)[:3]
+    leftover_bare = re.findall(r'(?<![\\$])\$[A-Za-z_]\w*', v)[:3]
+    if leftover_braced or leftover_bare:
+        raise ValueError(
+            f'unresolved interpolation: braced={leftover_braced} bare={leftover_bare}'
+        )
     return v
 
 # ---------- 4. KB 常量与复合内容 ----------
@@ -499,15 +520,37 @@ def parse_dispatcher_consts():
     out['techniqueL3Header'] = '## 聚焦技法详细内容（系统注入，学员不可见）\n\n以下是你当前训练聚焦的技法的完整定义。请严格参照其中的技法描述、示范对比和练习模板进行教学。\n\n---\n\n'
     return out
 
-# ---------- 6. 对账（锚点快照 len） ----------
+# ---------- 6. 对账（锚点快照 len + fnv） ----------
+
+def _fnv1a64(s):
+    """复刻 skill_prompt_anchor_test.dart:227 `_fnv1a64`。
+
+    ⚠️ 必须按 **UTF-16 码元** 逐单元异或——Dart 侧是 `for (final cu in s.codeUnits)`，
+    codeUnits 即 UTF-16 码元。按 UTF-8 字节或 Python 码点算都会得到不同指纹。
+    末位 `& 0x7fffffffffffffff` 与真源一致。
+    """
+    h = 0xcbf29ce484222325
+    buf = s.encode('utf-16-le')
+    units = [int.from_bytes(buf[i:i + 2], 'little') for i in range(0, len(buf), 2)]
+    for cu in units:
+        h ^= cu
+        h = (h * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF
+    return h & 0x7fffffffffffffff
+
 
 def verify_against_anchor(skills, consts, nd):
-    """逐 ID 与锚点快照的 len 对账。
+    """逐 ID 与锚点快照的 len + fnv 对账。
 
     被 WEB_EXCLUDED_SKILL_IDS 排除的 id **不参与提取质量对账**：它们不在 skills 里
     是**预期结果**，不是「未提取」缺陷。若仍走 NOT-EXTRACTED 分支，每次重跑都会
     报 5 条假错误、把真实回归淹没。故单列归到 'EXCLUDED(by policy)'，
     并在 main 里单独计数打印 —— 既不混入 flagged 数，也不静默消失。
+
+    ⚠️ 2026-12-04 增：原只比 `len`。实测负向变异暴露其局限 ——
+      把 `_syndromeIdRange` 求值从 `P001-P039` 改成 `P999-P999`（等长 9 字符），
+       长度不变 ⇒ **判据恒绿，捕获不到**。这正是 PRACTICES A3c ①
+       「同源判据的负向变异只能落单侧」的形态。
+       故补 `fnv` 指纹（锚点里本就有该字段，一直没被用上）⇒ 等长内容变化也能变红。
     """
     snap = json.loads((FLUT / 'test' / 'snapshots' / 'skill_prompt_anchor.json').read_text(encoding='utf-8'))
     sc = snap.get('skillContent', {})
@@ -520,11 +563,28 @@ def verify_against_anchor(skills, consts, nd):
             report.append((sid, want, None, 'EXCLUDED(by policy)'))
             continue
         if sid in skills:
-            got = len(exclude_non_diagnosable(skills[sid]['content'], nd))
+            # ⚠️ 2026-12-04 修（口径两错，本批实测暴露）：
+            #   ① 原用 exclude_non_diagnosable(...) 剔除后比对，但锚点量的是**未剔除原文**
+            #      —— skill_prompt_anchor_test.dart:239 `'len': s.length`，取样对象是
+            #      skillRegistry[id].content 原样（:260-262），不做任何剔除。
+            #      比剔除后结果 ⇒ 凡是含 P 码表格行的 skill 必然差出剔除量，
+            #      实测 attitude-gentle -1 / core-iron-triangle -2 / teaching-strategy -1。
+            #      （剔除是**产物发射时**的动作，不是锚点口径。两者本就该不同。）
+            #   ② Python `len()` = 码点数，锚点 = UTF-16 码元数。本语料含非 BMP 字符时两者不等。
+            #      实测：validation-rules 码点 2048 / UTF-16 2057 / 锚点 2049。
+            raw = skills[sid]['content']
+            got = len(raw.encode('utf-16-le')) // 2
+            want_fnv = meta.get('fnv')
+            got_fnv = format(_fnv1a64(raw), 'x')
+            if got != want:
+                report.append((sid, want, got, 'DIFF(len)'))
+            elif want_fnv is not None and got_fnv != want_fnv:
+                report.append((sid, want, got, f'DIFF(fnv {got_fnv[:12]}≠{want_fnv[:12]})'))
+            else:
+                report.append((sid, want, got, 'OK'))
         else:
             report.append((sid, want, None, 'NOT-EXTRACTED'))
             continue
-        report.append((sid, want, got, 'OK' if got == want else ('OK(-exclusion)' if got is not None and abs(got-want)<=80 else 'DIFF')))
     return report
 
 # ---------- main ----------
@@ -578,14 +638,32 @@ def main(argv=None):
     print(f'index len={len(idx)}  manual len={len(manual)}  tech_index len={len(tech_index)}  tech_lib len={len(tech_lib)}')
 
     rep = verify_against_anchor(skills, disp, nd)
-    rep.append(('syndrome-diagnosis-index', 6343, len(idx),
-                'OK' if len(idx) == 6343 else 'DIFF'))
-    rep.append(('technique-library-index', 2974, len(tech_index),
-                'OK' if len(tech_index) == 2974 else 'DIFF'))
+    # ⚠️ 2026-12-04 修：原为硬编码字面量 `6343` / `2974` 且只比 len。
+    #   锚点快照里这两个虚拟索引**本就有 len + fnv 两条**，硬编码等于把手抄值
+    #   当真源（真源改了提取器不会跟）。改为从锚点读取并按 fnv 校验。
+    snap_sc = json.loads((FLUT / 'test' / 'snapshots' / 'skill_prompt_anchor.json')
+                         .read_text(encoding='utf-8')).get('skillContent', {})
+    for vid, produced in (('syndrome-diagnosis-index', idx),
+                          ('technique-library-index', tech_index)):
+        meta = snap_sc.get(vid)
+        if meta is None:
+            rep.append((vid, None, len(produced), 'NO-ANCHOR'))
+            continue
+        want, want_fnv = meta['len'], meta.get('fnv')
+        got = len(produced.encode('utf-16-le')) // 2
+        got_fnv = format(_fnv1a64(produced), 'x')
+        if got != want:
+            rep.append((vid, want, got, 'DIFF(len)'))
+        elif want_fnv is not None and got_fnv != want_fnv:
+            rep.append((vid, want, got, f'DIFF(fnv {got_fnv[:12]}≠{want_fnv[:12]})'))
+        else:
+            rep.append((vid, want, got, 'OK'))
     excluded = [r for r in rep if r[3] == 'EXCLUDED(by policy)']
-    bad = [r for r in rep if r[3] not in ('OK', 'OK(-exclusion)', 'EXCLUDED(by policy)')]
-    print(f'anchor verify(+indexes): {len(rep)} compared, {len(bad)} flagged'
-          f'（另有 {len(excluded)} 件按 WEB_EXCLUDED_SKILL_IDS 有意排除，不计入 flagged）')
+    bad = [r for r in rep if r[3] != 'OK' and r[3] != 'EXCLUDED(by policy)']
+    real = [r for r in rep if r[3] == 'OK' or r[3].startswith('DIFF') or r[3] == 'NO-ANCHOR']
+    print(f'anchor verify(+indexes): {len(rep)} entries = {len(real)} 实比 + {len(excluded)} 排除,'
+          f' {len(bad)} flagged'
+          f'（排除项按 WEB_EXCLUDED_SKILL_IDS 有意不为，不计入 flagged）')
     for sid, want, got, st in bad:
         print(f'  [{st}] {sid}: anchor={want} got={got}')
 
