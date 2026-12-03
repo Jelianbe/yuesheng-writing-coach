@@ -76,6 +76,19 @@
 **/.cache/
 **/*.tsbuildinfo
 **/coverage/
+# Python 字节码缓存（2026-12-04 加）。
+# ⚠️ 为什么需要：本次把 Web 语料提取器迁入 `yuesheng-landing/tool/`（该目录已被
+#    `!/yuesheng-landing/` 放行 ⇒ 其后代一律可入库），随后 `python -m py_compile`
+#    在旁生成 `__pycache__/*.pyc` ⇒ 立刻变成未跟踪噪声（`git status` 实测 1 条 `??`）。
+#    不加这条，`git add -A` 会把机器相关的 .pyc 卷进公开仓（内容含 Python 版本号、
+#    跨机不通用、每次跑都变 ⇒ 永远有一坨假 `M`）。
+# ★ 加规则前已核实「零误伤」：`git ls-files | grep -c __pycache__` = 0、
+#   已跟踪的 `*.pyc` = 0 件 ⇒ 本条不会让任何已入库文件变成"被忽略但已跟踪"。
+#   实测量级（加规则前）：仓内共 12 个 `__pycache__` 目录，其中 9 个本就落在
+#   已忽略路径下，只有 `yuesheng-flutter/{scripts,tool}` 与
+#   `yuesheng-writing-coach/scripts` 下的 3 个此前处于"未忽略但恰好没被 add"的状态。
+**/__pycache__/
+**/*.pyc
 # mutation_test 的输出目录（报告含全量源码快照，体积大）。配置文件 mutation-test.xml 要跟踪。
 **/mutation-test-report/
 **/.env
