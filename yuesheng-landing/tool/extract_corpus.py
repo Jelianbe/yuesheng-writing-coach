@@ -716,8 +716,15 @@ const CORPUS = {{
         return 0
 
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(body, encoding='utf-8')
-    print(f'written: {out} ({out.stat().st_size} bytes)')
+    # ⚠️ 2026-12-04 修：必须显式 newline='\n'。
+    #   根 .gitattributes 是 `* text=auto eol=lf`（W-05 · 2026-10-15 舰长裁定全仓 LF），
+    #   而 Path.write_text 在 Windows 上默认按 os.linesep 把 \n 转成 \r\n
+    #   ⇒ 写出 61 处 CRLF，与仓库口径冲突，git 会警告 "CRLF will be replaced by LF"
+    #   并在下次 checkout 静默改写文件（字节数随之变化，破坏已验读数）。
+    with out.open('w', encoding='utf-8', newline='\n') as fh:
+        fh.write(body)
+    buf = out.read_bytes()
+    print(f'written: {out} ({len(buf)} bytes, crlf={buf.count(bytes([13, 10]))})')
     return 0
 
 if __name__ == '__main__':
