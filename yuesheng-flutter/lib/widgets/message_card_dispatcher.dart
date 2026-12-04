@@ -16,6 +16,7 @@ import '../data/database/database.dart';
 import '../types/display_types.dart';
 import 'diagnosis_card.dart';
 import 'diagnosis_failed_card.dart';
+import 'diagnosis_summary_card.dart';
 import 'evaluation_report_panel.dart';
 import 'gen_ui_card.dart';
 import 'message_bubble.dart';
@@ -104,6 +105,7 @@ Widget? _cardForMessageType(
   VoidCallback? onContinueChat,
 }) {
   return switch (msg.messageType) {
+    'diagnosis_summary' => _buildDiagnosisSummaryCard(msg),
     'diagnosis_result' => DiagnosisCard.fromMessageContent(
       msg.content,
       sessionId: msg.sessionId,
@@ -153,6 +155,13 @@ Widget _buildTeacherSuggestionCard(
   msg.content,
   onTeachPrinciple: onTeachPrinciple,
 );
+
+Widget? _buildDiagnosisSummaryCard(Message msg) =>
+    DiagnosisSummaryCard.fromMessageContent(
+      msg.content,
+      sessionId: msg.sessionId,
+      messageId: msg.id,
+    );
 
 Widget _buildPartialAgreementCard(
   Message msg,

@@ -38,8 +38,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart'
-    show debugPrint, kDebugMode, visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:writingcoach/config/svc_copy.dart';
 import 'package:writingcoach/contracts/genui_capability.dart'
     show GenUiCapability, GenUiComponent;
@@ -47,6 +46,11 @@ import 'package:writingcoach/contracts/reference_capability.dart';
 import 'package:writingcoach/data/repositories/chapter_repository.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart'
     show ActiveProblemView, DiagnosisInput, DiagnosisRepository;
+import 'package:writingcoach/data/repositories/editor_observation_repository.dart'
+    show
+        EditorObservationRepository,
+        deserializeObservations,
+        deserializeStrengths;
 import 'package:writingcoach/data/repositories/outline_repository.dart';
 import 'package:writingcoach/data/repositories/pilot_metrics_repository.dart'
     show PilotEventTypes, PilotMetricsRepository;
@@ -55,6 +59,8 @@ import 'package:writingcoach/data/repositories/student_model_repository.dart';
 import 'package:writingcoach/data/repositories/teacher_suggestion_repository.dart';
 import 'package:writingcoach/data/repositories/teaching_state_repository.dart';
 import 'package:writingcoach/data/repositories/training_result_repository.dart';
+import 'package:writingcoach/services/observation_tier.dart'
+    show classifyObservationTier, observationTierCode;
 import 'package:writingcoach/services/chat_context_builder.dart'
     show ReferenceItem;
 import 'package:writingcoach/services/chat_gates.dart'
@@ -76,27 +82,20 @@ import 'package:writingcoach/services/diagnosis_signal_monitor.dart';
 import 'package:writingcoach/services/fact_parser.dart' show stripFactBlock;
 import 'package:writingcoach/services/genui_parser.dart' show stripGenuiBlock;
 import 'package:writingcoach/services/llm_client.dart';
-import 'package:writingcoach/services/diagnosis_integration_service.dart'
-    show
-        DiagnosisEntryRef,
-        HumanAdjudication,
-        buildHumanConflictSources,
-        buildIntegrationSnapshot,
-        buildPendingContextSources,
-        formatIntegrationProbeSummary;
 import 'package:writingcoach/services/merge_convergence.dart'
     show mergeOutputConvergence;
 import 'package:writingcoach/services/message_card_service.dart'
     show
-        DiagnosisResultCardPayload,
         DiagnosisSyndromeCard,
-        FocusCandidateCard,
         GenuiCardPayload,
         TeacherSuggestionCardPayload,
-        insertDiagnosisResultCard,
         insertGenuiCard,
-        insertTeacherSuggestionCard,
-        toFocusCandidateCards;
+        insertTeacherSuggestionCard;
+import 'package:writingcoach/services/diagnosis_summary_card_payload.dart'
+    show
+        DiagnosisObservationCard,
+        DiagnosisSummaryCardPayload,
+        insertDiagnosisSummaryCard;
 import 'package:writingcoach/services/mastery_gate.dart';
 import 'package:writingcoach/services/message_injector.dart';
 import 'package:writingcoach/services/outline_parser.dart'
@@ -203,6 +202,10 @@ class DiagnosisFlowHandler {
   // ─── 可选仓储：装配后启用大纲服务懒加载 ───
   final OutlineRepository? _outlineRepo;
 
+  /// 批 1（裁点 1 乙）：编辑观察仓储。可选装配——未注入时摘要卡剧情层为空，
+  /// 不抛、不阻断主流程（X-041c 同款 nullable 模式）。
+  final EditorObservationRepository? _editorObservationRepo;
+
   /// X-041c 可选依赖：未装配则跳过 `AER` 明细落库（不破坏现有测试构造）。
   ///
   /// 为什么必须落库而不是只留环形缓冲：`evidence` 在设计上**不持久化**
@@ -247,6 +250,7 @@ class DiagnosisFlowHandler {
     TrainingResultRepository? trainingResultRepo,
     OutlineRepository? outlineRepo,
     PilotMetricsRepository? pilotMetricsRepo,
+    EditorObservationRepository? editorObservationRepo,
     void Function({
       required String messageId,
       required int count,
@@ -272,6 +276,7 @@ class DiagnosisFlowHandler {
        _trainingResultRepo = trainingResultRepo,
        _masteryGate = MasteryGate(trainingResultRepo),
        _outlineRepo = outlineRepo,
+       _editorObservationRepo = editorObservationRepo,
        _pilotMetricsRepo = pilotMetricsRepo,
        _onFactBatch = onFactBatch;
 
@@ -719,6 +724,7 @@ class DiagnosisFlowHandler {
     bool isTeachingRound = false,
     DiscoverySectionCard? discovery,
     String? materialText,
+    String? advice,
   }) async {
     try {
       await _diagnosisService.commitDiagnosisWithHistory(
@@ -736,11 +742,11 @@ class DiagnosisFlowHandler {
       } catch (e, s) {
         _logSafeRun('诊断后重置子阶段', e, s);
       }
-      await _insertDiagnosisResultCard(
+      await _insertDiagnosisSummaryCard(
         sessionId: sessionId,
         diagnosis: diagnosis,
         messageId: messageId,
-        discovery: discovery,
+        advice: advice,
       );
       await _diagnosisCommitter.applyPhaseMigration(
         sessionId: sessionId,
@@ -1273,6 +1279,7 @@ class DiagnosisFlowHandler {
         refId: primaryRef?.refId,
         isTeachingRound: teacherResult != null,
         materialText: materialText,
+        advice: _teacherAdviceText(teacherResult),
       );
     }
 
@@ -1350,97 +1357,7 @@ class DiagnosisFlowHandler {
     }
   }
 
-  /// 私有 helper：插入诊断结果卡（保持 commitDiagnosisAndSuggestions ≤ 50 行）。
-  /// W-21-B/W-22 共用：整合层 entry refs（observer 与候选提取同一构造，
-  /// 消除两处漂移点）。chapterId 以 sessionId 代理（旁路纪律注释见 observer）。
-  List<DiagnosisEntryRef> _diagnosisEntryRefs({
-    required String sessionId,
-    required String messageId,
-    required ParsedDiagnosis diagnosis,
-  }) {
-    final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    return [
-      for (var i = 0; i < diagnosis.syndromes.length; i++)
-        DiagnosisEntryRef(
-          rowId: messageId,
-          entryIndex: i,
-          syndromeId: diagnosis.syndromes[i].syndromeId,
-          severity: diagnosis.syndromes[i].severity,
-          evidence: diagnosis.syndromes[i].evidence,
-          chapterId: sessionId,
-          createdAtSec: nowSec,
-          interventionValue: diagnosis.syndromes[i].interventionValue,
-        ),
-    ];
-  }
-
-  /// T-20261016-05（A4 ③类接线）：人裁状态快照——两个既有仓储读出合并
-  /// （active_problem 驳回事实 + G15 口径同会话正式诊断次数）。失败上抛，
-  /// 由 `_extractFocusCandidates` 的 try/catch 吞掉（候选提取失败静默、
-  /// 不阻断卡片插入的纪律不变）。
-  Future<List<HumanAdjudication>> _humanAdjudications(String sessionId) async {
-    final rejected = await _diagnosisRepo.listRejectedProblems(sessionId);
-    if (rejected.isEmpty) return const [];
-    final counts = await _diagnosisRepo.countConfirmedDiagnosesBySyndrome(
-      sessionId,
-    );
-    return [
-      for (final v in rejected)
-        HumanAdjudication(
-          syndromeId: v.syndromeId,
-          syndromeName: v.syndromeName,
-          confirmationStatus: v.confirmationStatus,
-          occurrenceCount: counts[v.syndromeId] ?? 0,
-        ),
-    ];
-  }
-
-  /// W-22 G1 / W-21 接线清偿：本轮焦点候选（payload 形态）。
-  ///
-  /// 本函数同时是**整合层快照的唯一计算点**——W-21-B 登记的旁路观察者
-  /// （快照算完即弃、快照链为纯函数 ⇒ 可证明空转，且与本函数双算）已废，
-  /// 候选消费点即生产链路的快照激活点。原观察者注释中的代理假设迁此：
-  /// chapterId 以 sessionId 代理（写作面板按章建会话，跨会话聚合待落表批修正）。
-  /// 旁路纪律：任何失败返回 null ⇒ 候选区不渲染，不阻断卡片插入主流程。
-  Future<List<FocusCandidateCard>?> _extractFocusCandidates({
-    required String sessionId,
-    required String messageId,
-    required ParsedDiagnosis diagnosis,
-  }) async {
-    try {
-      final snapshot = buildIntegrationSnapshot(
-        entries: _diagnosisEntryRefs(
-          sessionId: sessionId,
-          messageId: messageId,
-          diagnosis: diagnosis,
-        ),
-        // W-21 接线清偿：A4 ①类输入（W-15-B pending_context）传入快照
-        pendingContexts: buildPendingContextSources(
-          syndromes: diagnosis.syndromes,
-          messageId: messageId,
-        ),
-        // T-20261016-05：A4 ③类输入（人裁冲突，口径 §4-201 项 4）传入快照
-        humanConflicts: buildHumanConflictSources(
-          adjudications: await _humanAdjudications(sessionId),
-          sessionId: sessionId,
-        ),
-        nowSec: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-      );
-      // 档 A 探针：A2/A4 产物调试态可见（不落库、零自动行为）——设计稿
-      // A4「禁止静默丢弃」的当期满足形态；产品面消费属阶段三，prompt 向涉 R-027。
-      if (kDebugMode) {
-        final probe = formatIntegrationProbeSummary(snapshot);
-        if (probe.isNotEmpty) debugPrint(probe);
-      }
-      if (snapshot.candidates.isEmpty) return null;
-      return toFocusCandidateCards(snapshot.candidates);
-    } catch (_) {
-      // 候选提取失败静默：候选区不渲染，诊断卡其余部分不受影响
-      return null;
-    }
-  }
-
-  /// 卡片展示用症候列表（R-019 清偿拆出：_insertDiagnosisResultCard）。
+  /// 卡片展示用症候列表（R-019 清偿拆出）。
   ///
   /// W-15-A：机械收敛（去重→排序→截前 5）只作用**卡片展示集合**；
   /// syndromeCount 保持全量（「共诊断 N 条」），落库集合与顺序不变
@@ -1473,46 +1390,78 @@ class DiagnosisFlowHandler {
         .toList();
   }
 
-  Future<void> _insertDiagnosisResultCard({
+  /// 教练建议文案：取 Teacher 二次流自然语言；空串 / null ⇒ null（建议段不渲染）。
+  String? _teacherAdviceText(TeacherResult? teacherResult) {
+    final text = teacherResult?.naturalLanguage.trim();
+    return (text == null || text.isEmpty) ? null : text;
+  }
+
+  /// 摘要卡剧情层条目：读该 session 最近一条编辑观察并按三档归类。
+  ///
+  /// 仓储未装配 / 无记录 / 解析失败 ⇒ 空列表（不抛、不阻断主流程）。
+  Future<List<DiagnosisObservationCard>> _summaryObservationCards(
+    String sessionId,
+  ) async {
+    final repo = _editorObservationRepo;
+    if (repo == null) return const [];
+    final rows = await repo.getRecentObservations(sessionId, limit: 1);
+    if (rows.isEmpty) return const [];
+    final row = rows.first;
+    final observations = deserializeObservations(row.observations) ?? const [];
+    final strengths = deserializeStrengths(row.strengths) ?? const [];
+    return [
+      for (final o in observations)
+        DiagnosisObservationCard(
+          dimension: o.dimension,
+          dimensionName: o.dimensionName,
+          phenomenon: o.phenomenon,
+          evidence: o.evidence,
+          readerImpact: o.readerImpact,
+          tier: observationTierCode(classifyObservationTier(o, strengths)),
+        ),
+    ];
+  }
+
+  /// 摘要结论句：只挑一句已有的，不新造。回退链逐字：
+  /// overall.verdict → feedbackSummary → 空症候兜底 / 症候条数兜底。
+  String _summaryConclusion(ParsedDiagnosis diagnosis) {
+    final verdict = diagnosis.overall?.verdict.trim() ?? '';
+    if (verdict.isNotEmpty) return verdict;
+    final feedback = (diagnosis.feedbackSummary ?? '').trim();
+    if (feedback.isNotEmpty) return feedback;
+    return diagnosis.syndromes.isEmpty
+        ? '本次未发现显著问题'
+        : '本轮发现 ${diagnosis.syndromes.length} 处可留意之处';
+  }
+
+  /// 私有 helper：插入诊断摘要卡（批 1；明细迁入详情面板）。
+  Future<void> _insertDiagnosisSummaryCard({
     required String sessionId,
     required ParsedDiagnosis diagnosis,
     required String messageId,
-    required DiscoverySectionCard? discovery,
+    String? advice,
   }) async {
-    // W-22 G1：本轮焦点候选（整合层 A3 产物接用户侧；null ⇒ 候选区不渲染；提取失败静默，缺席不阻断卡片）。
-    final focusCandidates = await _extractFocusCandidates(
-      sessionId: sessionId,
-      messageId: messageId,
-      diagnosis: diagnosis,
-    );
     try {
-      await insertDiagnosisResultCard(
+      final observations = await _summaryObservationCards(sessionId);
+      final keep = observations.where((o) => o.tier == 'keep').length;
+      final watch = observations.where((o) => o.tier == 'watch').length;
+      final style = observations.where((o) => o.tier == 'style').length;
+      await insertDiagnosisSummaryCard(
         _sessionRepo,
         sessionId,
-        DiagnosisResultCardPayload(
-          syndromeCount: diagnosis.syndromes.length,
-          syndromes: _displayedSyndromeCards(diagnosis),
-          suggestedActions: diagnosis.suggestedActions,
-          confidence: diagnosis.confidence,
-          // 批次 D-B：teaching_plan.focus_reason 接入 payload，供「归因」步骤渲染（此前只进 DB + prompt）。
-          focusReason: diagnosis.focusReason,
-          // ADR-0006：整体判定（null ⇒ 呈现区不渲染）。
-          overall: diagnosis.overall,
+        DiagnosisSummaryCardPayload(
+          conclusion: _summaryConclusion(diagnosis),
+          keepCount: keep,
+          watchCount: watch,
+          styleCount: style,
           diagnosisId: messageId,
-          focusCandidates: focusCandidates,
-          // W-49：轮次级两字段透传（产出/落库/导出早已通，只是没进卡片）。
-          rootCauseAnalysis: diagnosis.rootCauseAnalysis,
-          feedbackSummary: diagnosis.feedbackSummary,
-          // T-20261105-03：下一步重点透传（产出/落库已有，此前未进卡片）。
-          nextFocus: diagnosis.nextFocus,
-          // T-20261024-05 批2：轮次级排除列表透传（只传递不加工）。
-          excluded: diagnosis.excluded,
-          // S3：出口三折叠条数据透传（null ⇒ 不落 key ⇒ S0 不渲染）。
-          discovery: discovery,
+          syndromes: _displayedSyndromeCards(diagnosis),
+          observations: observations,
+          advice: advice,
         ),
       );
     } catch (e, s) {
-      _logSafeRun('诊断卡片插入失败不阻断主流程', e, s);
+      _logSafeRun('诊断摘要卡插入失败不阻断主流程', e, s);
     }
   }
 

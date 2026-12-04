@@ -22,7 +22,6 @@
 //   若把 Map 本身传进来虽可行，但把宿主状态所有权一并交出——用
 //   `readLastSendAt` / `writeLastSendAt` 两个回调保持所有权仍在宿主。
 // ─────────────────────────────────────────────────────────────
-
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:writingcoach/config/shared_constants.dart';
 import 'package:writingcoach/config/svc_copy.dart';
@@ -112,6 +111,7 @@ typedef SendContextResult = ({
 const Set<String> kHistoryExcludedMessageTypes = {
   kNoviceMessageType,
   'diagnosis_result',
+  'diagnosis_summary',
   'diagnosis_failed',
 };
 

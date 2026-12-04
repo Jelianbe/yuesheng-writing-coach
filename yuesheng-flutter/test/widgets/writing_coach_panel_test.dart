@@ -61,7 +61,7 @@ import '../helpers/mock_secure_storage.dart';
 /// streamChat 保留供聊天/诊断链路 mock）
 class FakeLlmClient extends LlmClient {
   final String fullResponse;
-  final Exception? error;
+  Exception? error;
 
   /// 批次98：记录最后一次 LLM 请求消息（断言「AI 收到全文 + 协议」）。
   List<ChatMessage>? capturedMessages;
@@ -709,6 +709,31 @@ void main() {
       expect(state2?.currentPhase, 'P1_WORLD');
       // 会话 ID 应不同（隔离）
       expect(sid1, isNot(sid2));
+    });
+
+    // ── 故障路径复位回归：LLM 报错 → 错误横幅 + 流式/诊断中复位 + 可再次发起 ──
+    testWidgets('诊断链路 LLM 报错 → 错误横幅 + 流式复位 + 可再次发起', (tester) async {
+      fakeLlm.error = Exception('boom: 网络断开');
+      await tester.pumpWidget(buildPanel());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('诊断本章'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      var state = container.read(writingCoachStoreProvider(chapterId));
+      expect(state.isStreaming, isFalse, reason: '报错后流式必须复位，不得一直转圈');
+      expect(find.byIcon(Icons.error_outline), findsOneWidget);
+
+      // 复位后再次发起：若 host 诊断中标志泄漏，第二次会被再入守卫静默吞掉
+      fakeLlm.error = null;
+      await tester.tap(find.text('诊断本章'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      state = container.read(writingCoachStoreProvider(chapterId));
+      final userCount = state.messages.where((m) => m.role == 'user').length;
+      expect(userCount, greaterThanOrEqualTo(2), reason: '复位后第二次诊断必须能真正发起');
     });
 
     // ── 批次6 M1：整章诊断阶段回退拦截 ──

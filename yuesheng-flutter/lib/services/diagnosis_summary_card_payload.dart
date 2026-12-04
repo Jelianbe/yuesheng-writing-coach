@@ -1,0 +1,162 @@
+// ─────────────────────────────────────────────────────────────
+// diagnosis_summary_card_payload — 诊断摘要卡 DTO + 写卡入口（批 1）
+//
+// 从 message_card_service 拆出：摘要卡 Payload / 剧情层观察条目 / 落库入口，
+// 既有症候 DTO [DiagnosisSyndromeCard] 仍复用 message_card_service，不重定义。
+// ─────────────────────────────────────────────────────────────
+
+import 'dart:convert';
+
+import '../data/repositories/session_repository.dart';
+import 'message_card_service.dart' show DiagnosisSyndromeCard;
+
+/// 双写 key 容错读取 —— 先 camel 后 snake；空串归一为 null。
+String? _firstNonEmpty(Object? primary, Object? fallback) {
+  if (primary is String && primary.isNotEmpty) return primary;
+  if (fallback is String && fallback.isNotEmpty) return fallback;
+  return null;
+}
+
+/// 摘要卡 / 详情面板内的剧情层观察条目（批 1 · 裁点 1 乙：观察表接入）。
+///
+/// 数据源：`editor_observation` 表该 session 最近一条记录的 observations 数组；
+/// `tier` 由 `classifyObservationTier` 归类（watch / keep / style）。本类只做透传，
+/// 不产出新判断。空字段不渲染（数据诚实，与既有症候 DTO 同一约定）。
+class DiagnosisObservationCard {
+  final String dimension;
+  final String dimensionName;
+  final String phenomenon;
+  final List<String> evidence;
+  final String readerImpact;
+  final String tier;
+
+  const DiagnosisObservationCard({
+    required this.dimension,
+    required this.dimensionName,
+    required this.phenomenon,
+    required this.readerImpact,
+    required this.tier,
+    this.evidence = const [],
+  });
+
+  factory DiagnosisObservationCard.fromJson(Map<String, dynamic> json) {
+    final dimName = _firstNonEmpty(
+      json['dimension_name'],
+      json['dimensionName'],
+    );
+    final impact = _firstNonEmpty(json['reader_impact'], json['readerImpact']);
+    return DiagnosisObservationCard(
+      dimension: json['dimension'] is String ? json['dimension'] as String : '',
+      dimensionName: dimName ?? '',
+      phenomenon: json['phenomenon'] is String
+          ? json['phenomenon'] as String
+          : '',
+      evidence:
+          (json['evidence'] as List?)?.map((e) => e.toString()).toList() ??
+          const [],
+      readerImpact: impact ?? '',
+      tier: (json['tier'] as String?) ?? 'style',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'dimension': dimension,
+    'dimension_name': dimensionName,
+    'phenomenon': phenomenon,
+    if (evidence.isNotEmpty) 'evidence': evidence,
+    if (readerImpact.isNotEmpty) 'reader_impact': readerImpact,
+    'tier': tier,
+  };
+}
+
+/// 诊断摘要卡 Payload（批 1：替代散落流内的诊断结果卡，明细迁入详情面板）。
+///
+/// 复用既有症候 DTO [DiagnosisSyndromeCard]（表达层，不重定义）；剧情层条目为
+/// [DiagnosisObservationCard]。空值 / 空列表不落 key（沿用既有往返稳定范式）。
+class DiagnosisSummaryCardPayload {
+  final String conclusion;
+  final int keepCount;
+  final int watchCount;
+  final int styleCount;
+  final String diagnosisId;
+  final List<DiagnosisSyndromeCard> syndromes;
+  final List<DiagnosisObservationCard> observations;
+
+  /// 教练建议（方向，不是改稿）；null / 空串 ⇒ 详情建议段整体不渲染。
+  final String? advice;
+
+  const DiagnosisSummaryCardPayload({
+    required this.conclusion,
+    required this.keepCount,
+    required this.watchCount,
+    required this.styleCount,
+    required this.diagnosisId,
+    this.syndromes = const [],
+    this.observations = const [],
+    this.advice,
+  });
+
+  factory DiagnosisSummaryCardPayload.fromJson(Map<String, dynamic> json) {
+    final syndromesRaw = json['syndromes'] as List<dynamic>? ?? [];
+    final observationsRaw = json['observations'] as List<dynamic>? ?? [];
+    return DiagnosisSummaryCardPayload(
+      conclusion: json['conclusion'] is String
+          ? json['conclusion'] as String
+          : '',
+      keepCount: (json['keepCount'] as num?)?.toInt() ?? 0,
+      watchCount: (json['watchCount'] as num?)?.toInt() ?? 0,
+      styleCount: (json['styleCount'] as num?)?.toInt() ?? 0,
+      diagnosisId: (json['diagnosisId'] as String?) ?? '',
+      syndromes: syndromesRaw
+          .map(
+            (e) => DiagnosisSyndromeCard.fromJson(
+              Map<String, dynamic>.from(e as Map),
+            ),
+          )
+          .toList(),
+      observations: observationsRaw
+          .map(
+            (e) => DiagnosisObservationCard.fromJson(
+              Map<String, dynamic>.from(e as Map),
+            ),
+          )
+          .toList(),
+      advice: _firstNonEmpty(json['advice'], json['advice']),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    final trimmedAdvice = advice?.trim();
+    return {
+      'conclusion': conclusion,
+      'keepCount': keepCount,
+      'watchCount': watchCount,
+      'styleCount': styleCount,
+      'diagnosisId': diagnosisId,
+      if (syndromes.isNotEmpty)
+        'syndromes': syndromes.map((s) => s.toJson()).toList(),
+      if (observations.isNotEmpty)
+        'observations': observations.map((o) => o.toJson()).toList(),
+      if (trimmedAdvice != null && trimmedAdvice.isNotEmpty)
+        'advice': trimmedAdvice,
+    };
+  }
+}
+
+/// 插入诊断摘要卡（与 `insertDiagnosisResultCard` 同形）。
+///
+/// 卡片以 system 角色 + `diagnosis_summary` 类型写入 messages 表，content 为
+/// JSON 字符串，渲染端按 messageType 分派到摘要卡组件。
+Future<String> insertDiagnosisSummaryCard(
+  SessionRepository sessionRepo,
+  String sessionId,
+  DiagnosisSummaryCardPayload payload,
+) async {
+  final messageId = await sessionRepo.addMessage(
+    sessionId,
+    'system',
+    jsonEncode(payload.toJson()),
+    messageType: 'diagnosis_summary',
+  );
+  return messageId;
+}

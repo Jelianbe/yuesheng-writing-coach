@@ -1,0 +1,129 @@
+// ─────────────────────────────────────────────────────────────
+// DiagnosisSummaryCardPayload 序列化往返 + 容错解析测试（批 1）
+// ─────────────────────────────────────────────────────────────
+
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:writingcoach/services/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/message_card_service.dart';
+
+DiagnosisObservationCard _observation({
+  String tier = 'style',
+  String phenomenon = '节奏偏平',
+}) => DiagnosisObservationCard(
+  dimension: 'pacing_control',
+  dimensionName: '节奏控制',
+  phenomenon: phenomenon,
+  evidence: const ['前半段推进较慢'],
+  readerImpact: '容易让人觉得平淡',
+  tier: tier,
+);
+
+DiagnosisSummaryCardPayload _buildPayload({String? advice}) =>
+    DiagnosisSummaryCardPayload(
+      conclusion: '基本完整',
+      keepCount: 2,
+      watchCount: 1,
+      styleCount: 3,
+      diagnosisId: 'msg-1',
+      syndromes: const [
+        DiagnosisSyndromeCard(
+          syndromeId: 'P001',
+          name: '概述代替呈现',
+          severity: 'L2',
+          evidenceCount: 1,
+          evidence: ['这段直接交代结论'],
+          readerImpact: '读者没有被说服的过程',
+        ),
+      ],
+      observations: [
+        _observation(tier: 'keep'),
+        _observation(tier: 'watch', phenomenon: '冲突偏弱'),
+      ],
+      advice: advice,
+    );
+
+void main() {
+  group('round-trip', () {
+    test('toJson → fromJson 字段逐值一致', () {
+      final payload = _buildPayload(advice: '先把冲突点立住');
+      final restored = DiagnosisSummaryCardPayload.fromJson(
+        jsonDecode(jsonEncode(payload.toJson())) as Map<String, dynamic>,
+      );
+
+      expect(restored.conclusion, '基本完整');
+      expect(restored.keepCount, 2);
+      expect(restored.watchCount, 1);
+      expect(restored.styleCount, 3);
+      expect(restored.diagnosisId, 'msg-1');
+      expect(restored.syndromes.length, 1);
+      expect(restored.syndromes.first.name, '概述代替呈现');
+      expect(restored.observations.length, 2);
+      expect(restored.observations.first.dimensionName, '节奏控制');
+      expect(restored.advice, '先把冲突点立住');
+    });
+  });
+
+  group('容错解析', () {
+    test('空对象 → 计数 0、列表空、advice null，不抛异常', () {
+      final payload = DiagnosisSummaryCardPayload.fromJson(const {});
+
+      expect(payload.conclusion, '');
+      expect(payload.keepCount, 0);
+      expect(payload.watchCount, 0);
+      expect(payload.styleCount, 0);
+      expect(payload.diagnosisId, '');
+      expect(payload.syndromes, isEmpty);
+      expect(payload.observations, isEmpty);
+      expect(payload.advice, isNull);
+    });
+
+    test('观察条目 camel / snake 双写键均可读', () {
+      final raw = {
+        'dimension': 'plot_mechanics',
+        'dimension_name': '情节机制',
+        'dimensionName': '情节机制',
+        'phenomenon': '伏笔回收仓促',
+        'evidence': ['结尾处一笔带过'],
+        'reader_impact': '转折显得突兀',
+        'readerImpact': '转折显得突兀',
+        'tier': 'watch',
+      };
+      final obs = DiagnosisObservationCard.fromJson(raw);
+
+      expect(obs.dimension, 'plot_mechanics');
+      expect(obs.dimensionName, '情节机制');
+      expect(obs.readerImpact, '转折显得突兀');
+      expect(obs.tier, 'watch');
+    });
+  });
+
+  group('空值不落 key（往返稳定）', () {
+    test('advice 为 null 时不写 advice 键', () {
+      final json = _buildPayload().toJson();
+      expect(json.containsKey('advice'), isFalse);
+    });
+
+    test('observations / syndromes 为空列表时不写对应键', () {
+      const payload = DiagnosisSummaryCardPayload(
+        conclusion: '本次未发现显著问题',
+        keepCount: 0,
+        watchCount: 0,
+        styleCount: 0,
+        diagnosisId: '',
+      );
+      final json = payload.toJson();
+      expect(json.containsKey('observations'), isFalse);
+      expect(json.containsKey('syndromes'), isFalse);
+    });
+
+    test('非空 advice 落 key；空串归一为 null', () {
+      final withAdvice = _buildPayload(advice: '  ').toJson();
+      expect(withAdvice.containsKey('advice'), isFalse);
+
+      final restored = DiagnosisSummaryCardPayload.fromJson({'advice': ''});
+      expect(restored.advice, isNull);
+    });
+  });
+}

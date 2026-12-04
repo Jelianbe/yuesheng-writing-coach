@@ -104,23 +104,37 @@ class WritingCoachTeachingController {
       _host.streamStageLabel = input.isSelection ? '正在诊断选段…' : '正在诊断本章…';
     }
 
-    await _prepareChapterDiagnosis(sid, input.isSelection);
+    await _startDiagnosisAfterFlag(sid, input);
+  }
 
-    // D2：长度路由 — 内容 > THRESHOLD(4000) 时分块，否则单次
+  /// 标志置位后的诊断主体：前置写库 → 流式上屏 → 链路编排。
+  /// 逃逸时 finally 无条件复位宿主标志 / 标签（防再入守卫静默吞掉后续点击），
+  /// catch 落错误横幅；成功 / 链路错误仍由 runner 的 handleComplete / handleError 复位。
+  Future<void> _startDiagnosisAfterFlag(
+    String sid,
+    ({String content, String title, bool isSelection}) input,
+  ) async {
     final store = _ref.read(writingCoachStoreProvider(_chapterId).notifier);
-    store.setStreaming(true);
-    // 1. 先把用户消息加到内存 store（即时反馈）
-    store.addMessage(_buildDiagnosisUserMessage(sid, input.isSelection));
-    // 2. 构造单次诊断 prompt（对齐 RN chat.tsx#L212：显式要求 [YS_DIAGNOSIS] 格式）
-    final diagPrompt = buildDiagnosisPrompt(input.title, input.isSelection);
-
-    await _runDiagnosisChain(
-      sid: sid,
-      content: input.content,
-      title: input.title,
-      diagPrompt: diagPrompt,
-      isSelection: input.isSelection,
-    );
+    try {
+      await _prepareChapterDiagnosis(sid, input.isSelection);
+      store.setStreaming(true);
+      store.addMessage(_buildDiagnosisUserMessage(sid, input.isSelection));
+      final diagPrompt = buildDiagnosisPrompt(input.title, input.isSelection);
+      await _runDiagnosisChain(
+        sid: sid,
+        content: input.content,
+        title: input.title,
+        diagPrompt: diagPrompt,
+        isSelection: input.isSelection,
+      );
+    } catch (e) {
+      store.setError(e.toString());
+    } finally {
+      if (_host.isMounted) {
+        _host.isDiagnosing = false;
+        _host.streamStageLabel = null;
+      }
+    }
   }
 
   /// 免费模式守卫（T-20261204-15）：无处可去 ⇒ 只提示、不发起请求，返回 true。

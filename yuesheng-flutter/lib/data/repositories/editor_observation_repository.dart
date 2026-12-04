@@ -179,3 +179,52 @@ List<Map<String, dynamic>> _serializeObservations(
       )
       .toList();
 }
+
+/// 反序列化：observations JSON 串 → 观察列表（[_serializeObservations] 的逆）。
+///
+/// 宽容解析：整体解析失败返 null（不抛）；单条字段缺失按空串 / 空列表兜底，
+/// 不丢整条。键名与落库口径逐字一致（snake_case）。
+List<EditorObservation>? deserializeObservations(String rawJson) {
+  try {
+    final decoded = jsonDecode(rawJson);
+    if (decoded is! List) return null;
+    return [
+      for (final e in decoded)
+        if (e is Map)
+          EditorObservation(
+            dimension: e['dimension'] is String ? e['dimension'] as String : '',
+            dimensionName: e['dimension_name'] is String
+                ? e['dimension_name'] as String
+                : '',
+            phenomenon: e['phenomenon'] is String
+                ? e['phenomenon'] as String
+                : '',
+            evidence:
+                (e['evidence'] as List?)?.map((x) => x.toString()).toList() ??
+                const [],
+            readerImpact: e['reader_impact'] is String
+                ? e['reader_impact'] as String
+                : '',
+            observationVisibility: e['observation_visibility'] is String
+                ? e['observation_visibility'] as String
+                : '',
+            intentAlignment: e['intent_alignment'] is String
+                ? e['intent_alignment'] as String
+                : '',
+          ),
+    ];
+  } catch (_) {
+    return null;
+  }
+}
+
+/// 反序列化：strengths JSON 串 → 维度 id 列表；解析失败返 null（不抛）。
+List<String>? deserializeStrengths(String rawJson) {
+  try {
+    final decoded = jsonDecode(rawJson);
+    if (decoded is! List) return null;
+    return decoded.whereType<String>().where((s) => s.isNotEmpty).toList();
+  } catch (_) {
+    return null;
+  }
+}

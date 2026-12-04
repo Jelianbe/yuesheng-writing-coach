@@ -1949,7 +1949,7 @@ void main() {
       expect(find.textContaining('缺少动作承载'), findsOneWidget);
       expect(find.text('本轮小结'), findsOneWidget);
       expect(find.textContaining('信息密度问题'), findsOneWidget);
-      expect(find.text('对读者：'), findsOneWidget);
+      expect(find.text('预计效果：'), findsOneWidget);
       expect(find.textContaining('失去画面感'), findsOneWidget);
     });
 
@@ -1977,7 +1977,7 @@ void main() {
 
       expect(find.text('根因'), findsNothing);
       expect(find.text('本轮小结'), findsNothing);
-      expect(find.text('对读者：'), findsNothing);
+      expect(find.text('预计效果：'), findsNothing);
       // 既有标签仍在（证明不是整体没渲染）
       expect(find.text('为什么：'), findsOneWidget);
     });
@@ -2013,13 +2013,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('根因'), findsNothing);
       expect(find.text('本轮小结'), findsNothing);
-      expect(find.text('对读者：'), findsNothing);
+      expect(find.text('预计效果：'), findsNothing);
     });
 
     testWidgets('C5 三个新标签与既有标签两两不同（防止后续被改成同名词）', (tester) async {
       // 标签常量在私有 _CardText 内，测试侧取渲染字面量核对；
       // 任一重复都会让学员无法分辨哪句是哪个语义。
-      const labels = ['对读者：', '根因', '本轮小结', '为什么：', '证据：', '归因', '作用：'];
+      const labels = ['预计效果：', '根因', '本轮小结', '为什么：', '证据：', '归因', '作用：'];
       expect(
         labels.toSet().length,
         labels.length,
@@ -2125,12 +2125,12 @@ void main() {
     });
 
     testWidgets('C5 新标签与既有 7 标签两两不同（防后续被改成同名词）', (tester) async {
-      // 卡 §三规则 2 点名的既有 7 个：为什么：/证据：/对读者：/归因/根因/
+      // 卡 §三规则 2 点名的既有 7 个：为什么：/证据：/预计效果：/归因/根因/
       // 本轮小结/暂时无法判断（徽标）。本批新增 3 个：形态：/值得练/可练。
       const labels = [
         '为什么：',
         '证据：',
-        '对读者：',
+        '预计效果：',
         '归因',
         '根因',
         '本轮小结',

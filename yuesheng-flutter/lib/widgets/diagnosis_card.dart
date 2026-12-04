@@ -98,7 +98,7 @@ class _CardText {
   // ── W-49 / T-20261105-03：诊断话语标签 ──
   // 三条口径（不可违反）：① 与 whyLabel / evidenceLabel / 「归因」两两不同，否则学员分不清语义；
   // ② 不得硬编码在 widget 里；③ 皆有对应断言（C5：两两 isNot）。
-  static const String readerImpactLabel = '对读者：';
+  static const String readerImpactLabel = '预计效果：';
   static const String rootCauseLabel = '根因';
   static const String feedbackSummaryLabel = '本轮小结';
 

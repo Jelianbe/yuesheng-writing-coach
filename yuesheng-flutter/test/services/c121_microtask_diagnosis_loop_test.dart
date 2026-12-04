@@ -215,8 +215,8 @@ void main() {
     );
 
     // ── 环节①：用户素材落库在前，教练反馈落库在后 ──
-    // 注：诊断结果卡由 DiagnosisFlowHandler._insertDiagnosisResultCard 另插一条
-    // messageType='diagnosis_result' 的 assistant 行，故消息总数 ≥3（user + 反馈 + 卡）。
+    // 注：诊断摘要卡由 DiagnosisFlowHandler._insertDiagnosisSummaryCard 另插一条
+    // messageType='diagnosis_summary' 的 system 行，故消息总数 ≥3（user + 反馈 + 卡）。
     final messages = await sessionRepo.listMessages(sessionId);
     expect(
       messages.length,
@@ -229,17 +229,17 @@ void main() {
     // 教练自由文本反馈（非诊断卡）：含症候识别句的那条 assistant 消息
     final feedbackMsgs = messages
         .where(
-          (m) => m.role == 'assistant' && m.messageType != 'diagnosis_result',
+          (m) => m.role == 'assistant' && m.messageType != 'diagnosis_summary',
         )
         .toList();
     expect(feedbackMsgs, isNotEmpty, reason: '应有教练自由文本反馈消息');
     final feedback = feedbackMsgs.first.content;
 
-    // 诊断结果卡另插一条（结构化卡渲染的落库证据）
+    // 诊断摘要卡另插一条（结构化卡渲染的落库证据）
     final diagCards = messages
-        .where((m) => m.messageType == 'diagnosis_result')
+        .where((m) => m.messageType == 'diagnosis_summary')
         .toList();
-    expect(diagCards, isNotEmpty, reason: '诊断结果卡应随诊断一并插入消息流');
+    expect(diagCards, isNotEmpty, reason: '诊断摘要卡应随诊断一并插入消息流');
 
     // ── 环节②：diagnosis_results 落库（症候 / 严重度 / 训练动作）──
     final diagRepo = DiagnosisRepository(db);

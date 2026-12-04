@@ -139,7 +139,7 @@ void main() {
     return msgs
         .where(
           (m) =>
-              m.messageType == 'diagnosis_result' ||
+              m.messageType == 'diagnosis_summary' ||
               m.messageType == 'phase_upgrade',
         )
         .map((m) => m.messageType)
@@ -209,7 +209,7 @@ void main() {
   test('#3 顺序为「诊断卡 → 阶段升级卡」（先结果后升级）', () async {
     final b = await runPathB();
     if (b.contains('phase_upgrade')) {
-      expect(b.first, 'diagnosis_result');
+      expect(b.first, 'diagnosis_summary');
     }
   });
 }
