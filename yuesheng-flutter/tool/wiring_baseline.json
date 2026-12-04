@@ -12,31 +12,36 @@
       "verdict": "write_only",
       "hits": ["data/repositories/teaching_state_repository.dart:91", "data/repositories/teaching_state_repository.dart:102"],
       "writes": ["data/repositories/teaching_state_repository.dart:91", "data/repositories/teaching_state_repository.dart:102"],
-      "reason": "student_model 态度偏好——写入两处（teaching_state_repository upsert），读侧零命中。精核（lv2c）：.attitudePreference 全 lib 无读访问。登记待接线（读侧属学员画像 UI 批）。"
+      "reason": "student_model 态度偏好——写入两处（teaching_state_repository upsert），读侧零命中。精核（lv2c）：.attitudePreference 全 lib 无读访问。登记待接线（读侧属学员画像 UI 批）。",
+      "due": "下次触碰该文件时复核"
     },
     "decidedAt": {
       "verdict": "write_only",
       "hits": ["data/repositories/record_entry_repository.dart:84"],
       "writes": ["data/repositories/record_entry_repository.dart:84"],
-      "reason": "record_entry 裁决时间戳——仅 kept 流程写一处（record_entry_repository:84），读侧零命中。精核（lv2c）：.decidedAt 全 lib 无读。登记待接线（收件箱排序候选）。"
+      "reason": "record_entry 裁决时间戳——仅 kept 流程写一处（record_entry_repository:84），读侧零命中。精核（lv2c）：.decidedAt 全 lib 无读。登记待接线（收件箱排序候选）。",
+      "due": "下次触碰该文件时复核"
     },
     "diagnosisSummary": {
       "verdict": "write_only",
       "hits": ["data/repositories/diagnosis_repository.dart:803", "data/repositories/session_repository.dart:39"],
       "writes": ["data/repositories/diagnosis_repository.dart:803"],
-      "reason": "sessions 诊断摘要——每轮诊断 UPDATE（diagnosis_repository:803）却零读取。舰长裁定挂起不退役（§4-214 裁2 选项①）：session 详情页展示候选项，挂下一 UI 批；不为删列动 commitDiagnosis 事务热路径。"
+      "reason": "sessions 诊断摘要——每轮诊断 UPDATE（diagnosis_repository:803）却零读取。舰长裁定挂起不退役（§4-214 裁2 选项①）：session 详情页展示候选项，挂下一 UI 批；不为删列动 commitDiagnosis 事务热路径。",
+      "due": "下次触碰该文件时复核"
     },
     "errorMessage": {
       "verdict": "write_only",
       "hits": ["services/database_backup_service.dart:360"],
       "writes": ["services/database_backup_service.dart:360"],
-      "reason": "backup_history 错误信息——仅备份失败时写（database_backup_service:360），读侧零命中。登记待接线（备份历史页候选）。"
+      "reason": "backup_history 错误信息——仅备份失败时写（database_backup_service:360），读侧零命中。登记待接线（备份历史页候选）。",
+      "due": "下次触碰该文件时复核"
     },
     "sourceCredibility": {
       "verdict": "write_only",
       "hits": ["data/repositories/material_entry_repository.dart:62"],
       "writes": ["data/repositories/material_entry_repository.dart:62"],
-      "reason": "material_entry 来源可信度——仅写入一处（material_entry_repository:62），读侧零命中。登记待接线（资料库展示候选）。"
+      "reason": "material_entry 来源可信度——仅写入一处（material_entry_repository:62），读侧零命中。登记待接线（资料库展示候选）。",
+      "due": "下次触碰该文件时复核"
     }
   }
 }
