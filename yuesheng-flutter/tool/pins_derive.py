@@ -47,9 +47,30 @@
 60 s 门槛（§12-① 绝对秒数）
 ================================================================
 `--write` 实测墙钟 > 60 s ⇒ **不写 pins.json**、rc=2、把读数打进 meta 供事后核。
-门槛是「人工重钉一次愿意等」的经验线；派生器不进 `gate.sh`，故不用相对口径。
+门槛是「人工重钉一次愿意等」的经验线；`--write` 不进 `gate.sh`，故不用相对口径。
+
+================================================================
+`--write` 变更审计（T-20261204-18 · 舰长 2026-12-04「不回退，补审计」）
+================================================================
+【为什么要有】`--write` 没有批准守卫：一条命令就能把 pins 刷成当前 lib 值。
+这不是新漏洞（重冻通路本就得经人手），而是 `-12` 把「判据面」收拢到 pins.json 后
+**风险等级上升**——盘上 pins 与 lib 之间不再有人工可核的中间层。
+故让「这次改了什么」**必然可见**，而不是禁止重算（禁不了，也不该禁）。
+
+四条纪律（对应卡面 AC）：
+  ① 逐键打印 `旧值 → 新值` + 按组计数（组 = 键的第一段，如 skill_prompt / chunk_message）。
+  ② `meta.last_write` 记 `ts / keys_changed / 变更清单 sha256 + 路径`；完整清单落
+     `outputs/pins_write/`（`.gitignore` 的 `outputs/` 已覆盖，不入库）。
+  ③ **幂等**：三处（pins / derived / non_equality）零差异 ⇒ **不写 pins.json、不重打
+     快照指纹**。理由：`meta.derive_wall_s` 每轮都变，若「总写」则每次 `--write` 都把
+     `pins.json` 弄脏、「什么都没改」与「改了一堆」在 diff 上无从区分。
+  ④ 0 变更**必须明说**（`0 变更`），不许静默——静默的「没变」与「没跑」同形。
+
+★ 审计不是守卫：它不判断改动该不该批准，只让改动**可被复核**。
+  批准仍然靠人看这份 diff 与清单（本脚本不提供 `--yes` / 环境变量跳过口）。
 """
 
+import hashlib
 import io
 import json
 import os
@@ -63,6 +84,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PINS_PATH = os.path.join(ROOT, 'pins.json')
 SNAPSHOT_DIR = os.path.join(ROOT, 'test', 'snapshots')
 THRESHOLD_S = 60.0
+# 变更清单落点：`yuesheng-flutter/.gitignore:75` 的 `outputs/` 已覆盖 ⇒ 不入库。
+AUDIT_DIR = os.path.join(ROOT, 'outputs', 'pins_write')
 
 # 6 个 anchor 测试 = 计算臂（乙案）。teaching_loop_snapshot.json 无 pinfield，
 # 不在本表；injection_segments_anchor.json 由 msg-seq 测试同批写出。
@@ -227,7 +250,119 @@ def derive_merge():
     return {'derived_from': MERGE_SRC, 'len': len(body), 'fnv': fnv1a64_dart(body)}
 
 
+def sha256_bytes(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def snapshot_digest():
+    """7 份快照的 sha256 —— 判断「写模式这一跑，把盘上快照改了吗」。
+
+    为什么需要：写模式会**重写**快照（从 lib 重算）。若有人手改过快照，
+    这一跑会把它修回去，而 pins 三处可能零差异 ⇒「0 变更」不等于
+    「盘上一个字节都没动」。这行读数就是那句免责。
+    """
+    out = {}
+    for name in SNAPSHOTS:
+        path = os.path.join(SNAPSHOT_DIR, name)
+        if os.path.exists(path):
+            with open(path, 'rb') as f:
+                out[name] = sha256_bytes(f.read())
+    return out
+
+
+def _canon(rec):
+    return json.dumps(rec, ensure_ascii=False, sort_keys=True)
+
+
+def diff_section(old, new):
+    """逐键 diff：返回 [(key, 旧值|None, 新值|None)]，键有序。"""
+    out = []
+    for k in sorted(set(old) | set(new)):
+        a, b = old.get(k), new.get(k)
+        if a is None:
+            out.append((k, None, b))
+        elif b is None:
+            out.append((k, a, None))
+        elif _canon(a) != _canon(b):
+            out.append((k, a, b))
+    return out
+
+
+def _group(key):
+    return key.split('.')[0] if '.' in key else '(derived)'
+
+
+def _fmt_rec(rec):
+    if rec is None:
+        return '（无）'
+    parts = []
+    for f in ('len', 'fnv', 'kind', 'limit', 'derived_from'):
+        if f in rec:
+            parts.append('%s=%s' % (f, rec[f]))
+    blk = rec.get('blocks')
+    if isinstance(blk, dict):
+        parts.append('blocks(len=%s,fnv=%s)' % (blk.get('len'), blk.get('fnv')))
+    return ' '.join(parts) if parts else _canon(rec)
+
+
+def report_changes(title, changes):
+    """打印一段 diff：分组计数（哪几组各几键）+ 逐键 `旧值 → 新值`。"""
+    groups = {}
+    for k, _, _ in changes:
+        g = _group(k)
+        groups[g] = groups.get(g, 0) + 1
+    added = sum(1 for _, a, _ in changes if a is None)
+    removed = sum(1 for _, _, b in changes if b is None)
+    print('[pins]   %s：%d 键变更（新增 %d / 删除 %d / 改值 %d）'
+          % (title, len(changes), added, removed, len(changes) - added - removed))
+    for g in sorted(groups):
+        print('[pins]     组 %-18s %d 键' % (g, groups[g]))
+    for k, a, b in changes:
+        print('[pins]     %s: %s → %s' % (k, _fmt_rec(a), _fmt_rec(b)))
+    return groups
+
+
+def write_manifest(ts, sections):
+    """完整变更清单落 outputs/pins_write/（gitignore 覆盖），返回 (相对路径, sha256)。"""
+    os.makedirs(AUDIT_DIR, exist_ok=True)
+    name = 'pinwrite-%s.jsonl' % ts
+    rel = 'outputs/pins_write/%s' % name
+    lines = []
+    for section, changes in sections:
+        for k, a, b in changes:
+            lines.append(json.dumps({'section': section, 'key': k,
+                                     'old': a, 'new': b},
+                                    ensure_ascii=False, sort_keys=True))
+    data = ('\n'.join(lines) + '\n').encode('utf-8') if lines else b''
+    with open(os.path.join(AUDIT_DIR, name), 'wb') as f:
+        f.write(data)
+    return rel, sha256_bytes(data)
+
+
+def report_snapshots(snap_before):
+    """收尾读数：盘上 7 份快照相对本次运行前，**最终**有没有变。
+
+    为什么是「最终」：写模式会先把快照整体重写（那一版不含 `meta.generator`），
+    再由 `stamp_generator` 盖章恢复 ⇒ 中途必然全变。只有终态字节能回答
+    「盘上到底改没改」，也只有它配得上「逐字节一致」这句话。
+    """
+    final = snapshot_digest()
+    changed = sorted(n for n in SNAPSHOTS if snap_before.get(n) != final.get(n))
+    if changed:
+        print('[pins] 快照盘上终态：%d 份被改动（%s）'
+              % (len(changed), '、'.join(changed)))
+    else:
+        print('[pins] 快照盘上终态：%d 份逐字节一致' % len(SNAPSHOTS))
+    return changed
+
+
 def do_write():
+    old_body = None
+    if os.path.exists(PINS_PATH):
+        with io.open(PINS_PATH, encoding='utf-8') as f:
+            old_body = json.load(f)
+    snap_before = snapshot_digest()
+
     rc, dt, out = run_tests(update=True)
     if rc != 0:
         print(out[-4000:])
@@ -237,8 +372,40 @@ def do_write():
     if dt > THRESHOLD_S:
         print(f'[pins] ★ 超门槛 {dt:.1f}s > {THRESHOLD_S:.0f}s ⇒ 按 §12-① 不落盘')
         return 2
+
     pins = collect()
+    derived = {MERGE_KEY: derive_merge()}
     print(f'[pins] 汇总 {len(pins)} 键')
+
+    d_pins = diff_section((old_body or {}).get('pins') or {}, pins)
+    d_derived = diff_section((old_body or {}).get('derived') or {}, derived)
+    d_ne = diff_section((old_body or {}).get('non_equality') or {}, NON_EQUALITY)
+    total = len(d_pins) + len(d_derived) + len(d_ne)
+
+    print('[pins] 变更审计（本次从 lib 重算 vs 盘上 pins.json）：')
+    g_pins = report_changes('pins 段', d_pins)
+    report_changes('derived 段', d_derived)
+    report_changes('non_equality 段', d_ne)
+
+    if total == 0 and old_body is not None:
+        # A3 幂等：三处零差异 ⇒ 一个字节都不写。
+        #   meta.derive_wall_s 每轮都变，若照样落盘，每次 --write 都会弄脏 pins.json，
+        #   「什么都没改」与「改了一堆」在 diff 上不可区分。
+        print('[pins] 0 变更：pins / derived / non_equality 三处与盘上一致 '
+              '⇒ pins.json 逐字节未改写')
+        eff_fnv = (old_body.get('meta') or {}).get('pins_fnv')
+        if eff_fnv:
+            gen = stamp_generator(eff_fnv)
+            if gen:
+                print('[pins] 快照 generator 指纹补写 %d 份（pin 值未变）' % gen)
+        report_snapshots(snap_before)
+        return 0
+
+    ts_h = time.strftime('%Y-%m-%dT%H:%M:%S%z')
+    ts_f = time.strftime('%Y%m%d-%H%M%S')
+    rel, man_sha = write_manifest(
+        ts_f,
+        [('pins', d_pins), ('derived', d_derived), ('non_equality', d_ne)])
     body = {
         'schema': 1,
         'meta': {
@@ -249,10 +416,20 @@ def do_write():
             'source': '6 个 test/services/*_anchor_test.dart 写模式（乙案：从 lib 当次重算）',
             'non_equality_keys': len(NON_EQUALITY),
             'check_face': len(pins) - len(NON_EQUALITY),
+            # A2：本次改了什么 —— 只记指针与指纹，完整清单在 outputs/（不入库）。
+            'last_write': {
+                'ts': ts_h,
+                'keys_changed': len(d_pins),
+                'derived_changed': len(d_derived),
+                'non_equality_changed': len(d_ne),
+                'changed_groups': g_pins,
+                'manifest': rel,
+                'manifest_sha256': man_sha,
+            },
         },
         'pins': dict(sorted(pins.items())),
         'non_equality': dict(sorted(NON_EQUALITY.items())),
-        'derived': {MERGE_KEY: derive_merge()},
+        'derived': derived,
     }
     text = json.dumps(body, ensure_ascii=False, indent=1) + '\n'
     body['meta']['pins_fnv'] = fnv_hex(text)
@@ -262,7 +439,10 @@ def do_write():
     changed = stamp_generator(body['meta']['pins_fnv'])
     print(f'[pins] 已写 pins.json（{len(pins)} 键 / '
           f'non_equality {len(NON_EQUALITY)} / derived 1）；'
-          f'快照 generator 指纹更新 {changed} 份')
+          f'共 {total} 项变更（pins {len(d_pins)} / derived {len(d_derived)} / '
+          f'non_equality {len(d_ne)}）；快照 generator 指纹更新 {changed} 份')
+    print(f'[pins] 变更清单：{rel}（sha256 {man_sha}）')
+    report_snapshots(snap_before)
     return 0
 
 
