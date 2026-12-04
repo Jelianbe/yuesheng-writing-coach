@@ -1,6 +1,11 @@
 {
   "meta": {
-    "note": "分块链 user 消息锚点（T-20261027-05 A2）"
+    "note": "分块链 user 消息锚点（T-20261027-05 A2）",
+    "generator": {
+      "tool": "tool/pins_derive.py",
+      "pins_schema": 1,
+      "pins_keys_fnv": "a3c7cb2821db2dc3"
+    }
   },
   "paragraphs_3x1199": {
     "sourceLen": 3601,

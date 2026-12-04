@@ -1,0 +1,1120 @@
+{
+ "schema": 1,
+ "meta": {
+  "generator": "tool/pins_derive.py",
+  "mode": "write",
+  "derive_wall_s": 8.4,
+  "threshold_s": 60.0,
+  "source": "6 个 test/services/*_anchor_test.dart 写模式（乙案：从 lib 当次重算）",
+  "non_equality_keys": 9,
+  "check_face": 255,
+  "pins_fnv": "a3c7cb2821db2dc3"
+ },
+ "pins": {
+  "chunk_message.paragraphs_3x1199.user[0]": {
+   "len": 2400,
+   "fnv": "43580d2a1d54585d"
+  },
+  "chunk_message.paragraphs_3x1199.user[1]": {
+   "len": 2400,
+   "fnv": "43580d2a1d54585d"
+  },
+  "chunk_message.prose_no_newline_20000.user[0]": {
+   "len": 2993,
+   "fnv": "65149fde9de81cee"
+  },
+  "chunk_message.prose_no_newline_20000.user[1]": {
+   "len": 2993,
+   "fnv": "65149fde9de81cee"
+  },
+  "chunk_message.prose_no_newline_20000.user[2]": {
+   "len": 2993,
+   "fnv": "65149fde9de81cee"
+  },
+  "chunk_message.prose_no_newline_20000.user[3]": {
+   "len": 2993,
+   "fnv": "65149fde9de81cee"
+  },
+  "chunk_message.prose_no_newline_20000.user[4]": {
+   "len": 2993,
+   "fnv": "65149fde9de81cee"
+  },
+  "chunk_message.prose_no_newline_20000.user[5]": {
+   "len": 2993,
+   "fnv": "65149fde9de81cee"
+  },
+  "chunk_message.prose_no_newline_20000.user[6]": {
+   "len": 3272,
+   "fnv": "717169e221290031"
+  },
+  "chunk_message.prose_no_newline_6000.user[0]": {
+   "len": 2993,
+   "fnv": "65149fde9de81cee"
+  },
+  "chunk_message.prose_no_newline_6000.user[1]": {
+   "len": 3212,
+   "fnv": "7bb401f1bed4f153"
+  },
+  "chunk_message.single_paragraph_20000.user[0]": {
+   "len": 3000,
+   "fnv": "406095dc9bff0305"
+  },
+  "chunk_message.single_paragraph_20000.user[1]": {
+   "len": 3000,
+   "fnv": "406095dc9bff0305"
+  },
+  "chunk_message.single_paragraph_20000.user[2]": {
+   "len": 3000,
+   "fnv": "406095dc9bff0305"
+  },
+  "chunk_message.single_paragraph_20000.user[3]": {
+   "len": 3000,
+   "fnv": "406095dc9bff0305"
+  },
+  "chunk_message.single_paragraph_20000.user[4]": {
+   "len": 3000,
+   "fnv": "406095dc9bff0305"
+  },
+  "chunk_message.single_paragraph_20000.user[5]": {
+   "len": 3000,
+   "fnv": "406095dc9bff0305"
+  },
+  "chunk_message.single_paragraph_20000.user[6]": {
+   "len": 2000,
+   "fnv": "167d3db812ddb165"
+  },
+  "chunk_message.single_paragraph_6000.user[0]": {
+   "len": 3000,
+   "fnv": "406095dc9bff0305"
+  },
+  "chunk_message.single_paragraph_6000.user[1]": {
+   "len": 3000,
+   "fnv": "406095dc9bff0305"
+  },
+  "injection_segments.p2_yuesheng_diagnosis_attachment.directExplain": {
+   "len": 349,
+   "fnv": "5d479de78f67ea3c"
+  },
+  "injection_segments.p2_yuesheng_diagnosis_attachment.fadingBlock": {
+   "len": 185,
+   "fnv": "10523563b3b11eaf"
+  },
+  "injection_segments.p2_yuesheng_diagnosis_attachment.fullTextBlock": {
+   "len": 0,
+   "fnv": "4bf29ce484222325"
+  },
+  "injection_segments.p2_yuesheng_diagnosis_attachment.protocolSuffix": {
+   "len": 1141,
+   "fnv": "7c420b4f67e71c59"
+  },
+  "injection_segments.p2_yuesheng_diagnosis_attachment.studentBody": {
+   "len": 8,
+   "fnv": "2b56b05e131f4426"
+  },
+  "injection_segments.p2_yuesheng_diagnosis_fulltext.directExplain": {
+   "len": 349,
+   "fnv": "5d479de78f67ea3c"
+  },
+  "injection_segments.p2_yuesheng_diagnosis_fulltext.fadingBlock": {
+   "len": 185,
+   "fnv": "10523563b3b11eaf"
+  },
+  "injection_segments.p2_yuesheng_diagnosis_fulltext.fullTextBlock": {
+   "len": 62,
+   "fnv": "f1d182190e275c1"
+  },
+  "injection_segments.p2_yuesheng_diagnosis_fulltext.protocolSuffix": {
+   "len": 1141,
+   "fnv": "7c420b4f67e71c59"
+  },
+  "injection_segments.p2_yuesheng_diagnosis_fulltext.studentBody": {
+   "len": 8,
+   "fnv": "2b56b05e131f4426"
+  },
+  "injection_segments.p2_yuesheng_diagnosis_nofulltext.directExplain": {
+   "len": 349,
+   "fnv": "5d479de78f67ea3c"
+  },
+  "injection_segments.p2_yuesheng_diagnosis_nofulltext.fadingBlock": {
+   "len": 185,
+   "fnv": "10523563b3b11eaf"
+  },
+  "injection_segments.p2_yuesheng_diagnosis_nofulltext.fullTextBlock": {
+   "len": 0,
+   "fnv": "4bf29ce484222325"
+  },
+  "injection_segments.p2_yuesheng_diagnosis_nofulltext.protocolSuffix": {
+   "len": 1141,
+   "fnv": "7c420b4f67e71c59"
+  },
+  "injection_segments.p2_yuesheng_diagnosis_nofulltext.studentBody": {
+   "len": 8,
+   "fnv": "2b56b05e131f4426"
+  },
+  "l3_entry.syndrome.P001": {
+   "len": 1880,
+   "fnv": "f9d13cc41e7ee14"
+  },
+  "l3_entry.syndrome.P002": {
+   "len": 2968,
+   "fnv": "571ac482c8651f52"
+  },
+  "l3_entry.syndrome.P003": {
+   "len": 2791,
+   "fnv": "736da759de168fdb"
+  },
+  "l3_entry.syndrome.P004": {
+   "len": 1032,
+   "fnv": "6f7d322c5711c266"
+  },
+  "l3_entry.syndrome.P005": {
+   "len": 1087,
+   "fnv": "2f6f7563ed3f5afc"
+  },
+  "l3_entry.syndrome.P006": {
+   "len": 1758,
+   "fnv": "32e84235a4e8ce2c"
+  },
+  "l3_entry.syndrome.P007": {
+   "len": 1891,
+   "fnv": "36702b95dbefd8f2"
+  },
+  "l3_entry.syndrome.P008": {
+   "len": 996,
+   "fnv": "4f28faeff769b398"
+  },
+  "l3_entry.syndrome.P009": {
+   "len": 1395,
+   "fnv": "2c8132e511b012de"
+  },
+  "l3_entry.syndrome.P010": {
+   "len": 1150,
+   "fnv": "66c9714eea33a918"
+  },
+  "l3_entry.syndrome.P011": {
+   "len": 1527,
+   "fnv": "3a1ca21f9c8abe14"
+  },
+  "l3_entry.syndrome.P012": {
+   "len": 1102,
+   "fnv": "6f403f4dceba030f"
+  },
+  "l3_entry.syndrome.P013": {
+   "len": 1456,
+   "fnv": "1cdc6e8e6b370b91"
+  },
+  "l3_entry.syndrome.P014": {
+   "len": 1125,
+   "fnv": "618b36ec5eafa14c"
+  },
+  "l3_entry.syndrome.P015": {
+   "len": 2312,
+   "fnv": "3e4f2a9e6facfc64"
+  },
+  "l3_entry.syndrome.P016": {
+   "len": 2208,
+   "fnv": "2e1fe856773feb1a"
+  },
+  "l3_entry.syndrome.P017": {
+   "len": 2163,
+   "fnv": "34c7ba4cfadff475"
+  },
+  "l3_entry.syndrome.P018": {
+   "len": 2318,
+   "fnv": "7f2550f69fcbad2a"
+  },
+  "l3_entry.syndrome.P019": {
+   "len": 1500,
+   "fnv": "5d62d9ea7b49bddc"
+  },
+  "l3_entry.syndrome.P020": {
+   "len": 1969,
+   "fnv": "444294ac4bdbefd9"
+  },
+  "l3_entry.syndrome.P021": {
+   "len": 1276,
+   "fnv": "6316fa0427fea016"
+  },
+  "l3_entry.syndrome.P022": {
+   "len": 1227,
+   "fnv": "2ec58287d28b2387"
+  },
+  "l3_entry.syndrome.P023": {
+   "len": 2639,
+   "fnv": "5d510a3cd5082955"
+  },
+  "l3_entry.syndrome.P024": {
+   "len": 1456,
+   "fnv": "26364668db6480f"
+  },
+  "l3_entry.syndrome.P025": {
+   "len": 1061,
+   "fnv": "1edf20c9aaa43294"
+  },
+  "l3_entry.syndrome.P026": {
+   "len": 1266,
+   "fnv": "71b24429210b7a05"
+  },
+  "l3_entry.syndrome.P027": {
+   "len": 1529,
+   "fnv": "3e05dd0921d2024d"
+  },
+  "l3_entry.syndrome.P028": {
+   "len": 1681,
+   "fnv": "7a10f44ff4242391"
+  },
+  "l3_entry.syndrome.P029": {
+   "len": 2807,
+   "fnv": "311cb3593237d134"
+  },
+  "l3_entry.syndrome.P030": {
+   "len": 1308,
+   "fnv": "17ca2d93c0a5c418"
+  },
+  "l3_entry.syndrome.P031": {
+   "len": 1189,
+   "fnv": "4b04943bfd37feab"
+  },
+  "l3_entry.syndrome.P032": {
+   "len": 1630,
+   "fnv": "a73c5044e0379a4"
+  },
+  "l3_entry.syndrome.P033": {
+   "len": 1413,
+   "fnv": "7467e160c9fee8ff"
+  },
+  "l3_entry.syndrome.P034": {
+   "len": 1852,
+   "fnv": "7f55e70e97a23bdf"
+  },
+  "l3_entry.syndrome.P035": {
+   "len": 1765,
+   "fnv": "1f1bddf1bef20a94"
+  },
+  "l3_entry.syndrome.P036": {
+   "len": 1522,
+   "fnv": "4d03e7fe811059af"
+  },
+  "l3_entry.syndrome.P037": {
+   "len": 1695,
+   "fnv": "cd086aad0e1c586"
+  },
+  "l3_entry.syndrome.P038": {
+   "len": 1465,
+   "fnv": "7faf393ed7fcdec2"
+  },
+  "l3_entry.syndrome.P039": {
+   "len": 1436,
+   "fnv": "7684547e55ee7583"
+  },
+  "l3_entry.technique.T001": {
+   "len": 404,
+   "fnv": "676c031cb09d1660"
+  },
+  "l3_entry.technique.T002": {
+   "len": 426,
+   "fnv": "8345db8a58700c4"
+  },
+  "l3_entry.technique.T003": {
+   "len": 453,
+   "fnv": "1127520030ef7a2f"
+  },
+  "l3_entry.technique.T004": {
+   "len": 486,
+   "fnv": "6508141c675649ea"
+  },
+  "l3_entry.technique.T005": {
+   "len": 457,
+   "fnv": "745054dce3e024ae"
+  },
+  "l3_entry.technique.T006": {
+   "len": 448,
+   "fnv": "7c9f4c1ca7964611"
+  },
+  "l3_entry.technique.T007": {
+   "len": 497,
+   "fnv": "7e369db48c4f0eb"
+  },
+  "l3_entry.technique.T008": {
+   "len": 475,
+   "fnv": "2e5f68d6e504d2d"
+  },
+  "l3_entry.technique.T009": {
+   "len": 583,
+   "fnv": "109b91d66de79ec3"
+  },
+  "l3_entry.technique.T010": {
+   "len": 516,
+   "fnv": "50eb80bd4a5cfc05"
+  },
+  "l3_entry.technique.T011": {
+   "len": 509,
+   "fnv": "736d64e238a95b0a"
+  },
+  "l3_entry.technique.T012": {
+   "len": 684,
+   "fnv": "1ec4985a2f0af354"
+  },
+  "l3_entry.technique.T013": {
+   "len": 529,
+   "fnv": "667df63f5a9d5c0c"
+  },
+  "l3_entry.technique.T014": {
+   "len": 779,
+   "fnv": "33801bc3a06b6209"
+  },
+  "l3_entry.technique.T015": {
+   "len": 499,
+   "fnv": "3559252a026ae586"
+  },
+  "l3_entry.technique.T016": {
+   "len": 456,
+   "fnv": "2b29f1e9af423157"
+  },
+  "l3_entry.technique.T017": {
+   "len": 574,
+   "fnv": "4e5fe85ae138dc14"
+  },
+  "l3_entry.technique.T018": {
+   "len": 473,
+   "fnv": "4e3aff21ab1666e0"
+  },
+  "l3_entry.technique.T019": {
+   "len": 502,
+   "fnv": "35cc92ee64ba1a6d"
+  },
+  "l3_entry.technique.T020": {
+   "len": 510,
+   "fnv": "7301af82edecc103"
+  },
+  "l3_entry.technique.T021": {
+   "len": 511,
+   "fnv": "51596ec153ef46c5"
+  },
+  "l3_entry.technique.T022": {
+   "len": 539,
+   "fnv": "6097eb6a94a702eb"
+  },
+  "l3_entry.technique.T023": {
+   "len": 529,
+   "fnv": "f5c847cc49e5bc1"
+  },
+  "l3_entry.technique.T024": {
+   "len": 542,
+   "fnv": "3a77788144e22f85"
+  },
+  "l3_entry.technique.T025": {
+   "len": 491,
+   "fnv": "15cc63ba0bd74c1b"
+  },
+  "l3_entry.technique.T026": {
+   "len": 704,
+   "fnv": "4d47b6b1adb6a330"
+  },
+  "l3_entry.technique.T027": {
+   "len": 752,
+   "fnv": "1fd2689d33beed2f"
+  },
+  "l3_entry.technique.T028": {
+   "len": 576,
+   "fnv": "1be5562198d0baf9"
+  },
+  "l3_entry.technique.T029": {
+   "len": 964,
+   "fnv": "56cb256a54ffb4ae"
+  },
+  "l3_entry.technique.T030": {
+   "len": 619,
+   "fnv": "3cd8dcd2eebd5ebd"
+  },
+  "l3_entry.technique.T031": {
+   "len": 642,
+   "fnv": "41ff747202534552"
+  },
+  "l3_entry.technique.T032": {
+   "len": 479,
+   "fnv": "5de32adb4e155621"
+  },
+  "l3_entry.training.P001": {
+   "len": 824,
+   "fnv": "78c80eeccacc4d1d"
+  },
+  "l3_entry.training.P002": {
+   "len": 784,
+   "fnv": "7e11ead8e47ba2b6"
+  },
+  "l3_entry.training.P003": {
+   "len": 881,
+   "fnv": "e621531520d365"
+  },
+  "l3_entry.training.P004": {
+   "len": 1049,
+   "fnv": "4bab2d03fb90be9f"
+  },
+  "l3_entry.training.P005": {
+   "len": 700,
+   "fnv": "6e4a81e9db1dd26"
+  },
+  "l3_entry.training.P006": {
+   "len": 704,
+   "fnv": "366abf15e1f0ce95"
+  },
+  "l3_entry.training.P007": {
+   "len": 887,
+   "fnv": "36729a31152c9709"
+  },
+  "l3_entry.training.P008": {
+   "len": 753,
+   "fnv": "101449726a41f54c"
+  },
+  "l3_entry.training.P009": {
+   "len": 737,
+   "fnv": "4e4703888140fcaf"
+  },
+  "l3_entry.training.P010": {
+   "len": 682,
+   "fnv": "3e8799a1e5bb0279"
+  },
+  "l3_entry.training.P011": {
+   "len": 752,
+   "fnv": "48c24b1735d618c8"
+  },
+  "l3_entry.training.P012": {
+   "len": 729,
+   "fnv": "18cec579e220b461"
+  },
+  "l3_entry.training.P013": {
+   "len": 882,
+   "fnv": "7f88f043023f109c"
+  },
+  "l3_entry.training.P014": {
+   "len": 764,
+   "fnv": "4ad446a026e6a536"
+  },
+  "l3_entry.training.P015": {
+   "len": 772,
+   "fnv": "660822a6569866f9"
+  },
+  "l3_entry.training.P016": {
+   "len": 906,
+   "fnv": "1ec82fa087e02c19"
+  },
+  "l3_entry.training.P017": {
+   "len": 894,
+   "fnv": "31f0190b765c1ee3"
+  },
+  "l3_entry.training.P018": {
+   "len": 1254,
+   "fnv": "29edf4ef3d66be92"
+  },
+  "l3_entry.training.P019": {
+   "len": 749,
+   "fnv": "64532288973606dc"
+  },
+  "l3_entry.training.P020": {
+   "len": 1052,
+   "fnv": "6e110789bdb0576"
+  },
+  "l3_entry.training.P021": {
+   "len": 876,
+   "fnv": "143b273102fe10b9"
+  },
+  "l3_entry.training.P022": {
+   "len": 805,
+   "fnv": "5a7a82f06d9adf0a"
+  },
+  "l3_entry.training.P023": {
+   "len": 1194,
+   "fnv": "71a3e85ee668f41b"
+  },
+  "l3_entry.training.P024": {
+   "len": 944,
+   "fnv": "2fd213e77bdff63a"
+  },
+  "l3_entry.training.P025": {
+   "len": 876,
+   "fnv": "5b0ae1d3eb3ff616"
+  },
+  "l3_entry.training.P026": {
+   "len": 844,
+   "fnv": "3aff38e565d48d2e"
+  },
+  "l3_entry.training.P027": {
+   "len": 1106,
+   "fnv": "75db763f1bcc3a68"
+  },
+  "l3_entry.training.P028": {
+   "len": 823,
+   "fnv": "5f412f2c74a82f48"
+  },
+  "l3_entry.training.P029": {
+   "len": 900,
+   "fnv": "7aab0817f524f498"
+  },
+  "l3_entry.training.P030": {
+   "len": 897,
+   "fnv": "3cefdfd0d112530c"
+  },
+  "l3_entry.training.P031": {
+   "len": 720,
+   "fnv": "5542bd42a545ae73"
+  },
+  "l3_entry.training.P032": {
+   "len": 690,
+   "fnv": "5d86b92173ab2cb4"
+  },
+  "l3_entry.training.P033": {
+   "len": 779,
+   "fnv": "f9769949da3247b"
+  },
+  "l3_entry.training.P034": {
+   "len": 512,
+   "fnv": "2a99e01dc02eb979"
+  },
+  "l3_entry.training.P035": {
+   "len": 926,
+   "fnv": "48827dd29d2212c6"
+  },
+  "l3_entry.training.P036": {
+   "len": 851,
+   "fnv": "32355adebc77ba71"
+  },
+  "l3_entry.training.P037": {
+   "len": 926,
+   "fnv": "77b841a15e6a2845"
+  },
+  "l3_entry.training.P038": {
+   "len": 812,
+   "fnv": "76c785704d3605de"
+  },
+  "l3_entry.training.P039": {
+   "len": 1017,
+   "fnv": "bb35a8f9574ea81"
+  },
+  "message_sequence.p0_yuesheng_beginner[0]": {
+   "len": 64355,
+   "fnv": "657b4e3830d3fd16"
+  },
+  "message_sequence.p0_yuesheng_beginner[1]": {
+   "len": 148,
+   "fnv": "3b7f022bcf5d9229"
+  },
+  "message_sequence.p0_yuesheng_beginner[2]": {
+   "len": 22,
+   "fnv": "e44e287a4ac8d8f"
+  },
+  "message_sequence.p0_yuesheng_beginner[3]": {
+   "len": 290,
+   "fnv": "aec24484a9871bd"
+  },
+  "message_sequence.p0_yuesheng_none[0]": {
+   "len": 30014,
+   "fnv": "72b1fb76370dc167"
+  },
+  "message_sequence.p0_yuesheng_none[1]": {
+   "len": 148,
+   "fnv": "3b7f022bcf5d9229"
+  },
+  "message_sequence.p0_yuesheng_none[2]": {
+   "len": 22,
+   "fnv": "e44e287a4ac8d8f"
+  },
+  "message_sequence.p0_yuesheng_none[3]": {
+   "len": 290,
+   "fnv": "aec24484a9871bd"
+  },
+  "message_sequence.p1_yuesheng_diagnosis[0]": {
+   "len": 56837,
+   "fnv": "7f38bad60d1a0a05"
+  },
+  "message_sequence.p1_yuesheng_diagnosis[1]": {
+   "len": 12921,
+   "fnv": "37928bbcd0babc9a"
+  },
+  "message_sequence.p1_yuesheng_diagnosis[2]": {
+   "len": 148,
+   "fnv": "3b7f022bcf5d9229"
+  },
+  "message_sequence.p1_yuesheng_diagnosis[3]": {
+   "len": 22,
+   "fnv": "e44e287a4ac8d8f"
+  },
+  "message_sequence.p1_yuesheng_diagnosis[4]": {
+   "len": 290,
+   "fnv": "aec24484a9871bd"
+  },
+  "message_sequence.p2_yuesheng_diagnosis[0]": {
+   "len": 58620,
+   "fnv": "10d97fd329993a6e"
+  },
+  "message_sequence.p2_yuesheng_diagnosis[1]": {
+   "len": 12921,
+   "fnv": "37928bbcd0babc9a"
+  },
+  "message_sequence.p2_yuesheng_diagnosis[2]": {
+   "len": 148,
+   "fnv": "3b7f022bcf5d9229"
+  },
+  "message_sequence.p2_yuesheng_diagnosis[3]": {
+   "len": 22,
+   "fnv": "e44e287a4ac8d8f"
+  },
+  "message_sequence.p2_yuesheng_diagnosis[4]": {
+   "len": 290,
+   "fnv": "aec24484a9871bd"
+  },
+  "message_sequence.p2_yuesheng_diagnosis_attachment[0]": {
+   "len": 58620,
+   "fnv": "10d97fd329993a6e"
+  },
+  "message_sequence.p2_yuesheng_diagnosis_attachment[1]": {
+   "len": 12921,
+   "fnv": "37928bbcd0babc9a"
+  },
+  "message_sequence.p2_yuesheng_diagnosis_attachment[2]": {
+   "len": 148,
+   "fnv": "3b7f022bcf5d9229"
+  },
+  "message_sequence.p2_yuesheng_diagnosis_attachment[3]": {
+   "len": 1685,
+   "fnv": "356061c8d74ec655",
+   "blocks": {
+    "len": 401724,
+    "fnv": "50efb7c791725b82"
+   }
+  },
+  "message_sequence.p2_yuesheng_diagnosis_attachment[4]": {
+   "len": 290,
+   "fnv": "aec24484a9871bd"
+  },
+  "message_sequence.p2_yuesheng_diagnosis_fulltext[0]": {
+   "len": 58620,
+   "fnv": "10d97fd329993a6e"
+  },
+  "message_sequence.p2_yuesheng_diagnosis_fulltext[1]": {
+   "len": 12921,
+   "fnv": "37928bbcd0babc9a"
+  },
+  "message_sequence.p2_yuesheng_diagnosis_fulltext[2]": {
+   "len": 148,
+   "fnv": "3b7f022bcf5d9229"
+  },
+  "message_sequence.p2_yuesheng_diagnosis_fulltext[3]": {
+   "len": 1747,
+   "fnv": "53c8c5a1454d7005"
+  },
+  "message_sequence.p2_yuesheng_diagnosis_fulltext[4]": {
+   "len": 290,
+   "fnv": "aec24484a9871bd"
+  },
+  "message_sequence.p2_yuesheng_diagnosis_nofulltext[0]": {
+   "len": 58620,
+   "fnv": "10d97fd329993a6e"
+  },
+  "message_sequence.p2_yuesheng_diagnosis_nofulltext[1]": {
+   "len": 12921,
+   "fnv": "37928bbcd0babc9a"
+  },
+  "message_sequence.p2_yuesheng_diagnosis_nofulltext[2]": {
+   "len": 148,
+   "fnv": "3b7f022bcf5d9229"
+  },
+  "message_sequence.p2_yuesheng_diagnosis_nofulltext[3]": {
+   "len": 1685,
+   "fnv": "356061c8d74ec655"
+  },
+  "message_sequence.p2_yuesheng_diagnosis_nofulltext[4]": {
+   "len": 290,
+   "fnv": "aec24484a9871bd"
+  },
+  "message_sequence.p2_yuesheng_training[0]": {
+   "len": 70002,
+   "fnv": "2745765578546f86"
+  },
+  "message_sequence.p2_yuesheng_training[1]": {
+   "len": 148,
+   "fnv": "3b7f022bcf5d9229"
+  },
+  "message_sequence.p2_yuesheng_training[2]": {
+   "len": 22,
+   "fnv": "e44e287a4ac8d8f"
+  },
+  "message_sequence.p2_yuesheng_training[3]": {
+   "len": 290,
+   "fnv": "aec24484a9871bd"
+  },
+  "message_sequence.p3_sensei_advanced[0]": {
+   "len": 48932,
+   "fnv": "7ef35a2cc2ee64f"
+  },
+  "message_sequence.p3_sensei_advanced[1]": {
+   "len": 148,
+   "fnv": "3b7f022bcf5d9229"
+  },
+  "message_sequence.p3_sensei_advanced[2]": {
+   "len": 22,
+   "fnv": "e44e287a4ac8d8f"
+  },
+  "message_sequence.p3_sensei_advanced[3]": {
+   "len": 290,
+   "fnv": "aec24484a9871bd"
+  },
+  "message_sequence.p3_yuesheng_advanced[0]": {
+   "len": 49064,
+   "fnv": "1aec61a6f94cb873"
+  },
+  "message_sequence.p3_yuesheng_advanced[1]": {
+   "len": 148,
+   "fnv": "3b7f022bcf5d9229"
+  },
+  "message_sequence.p3_yuesheng_advanced[2]": {
+   "len": 22,
+   "fnv": "e44e287a4ac8d8f"
+  },
+  "message_sequence.p3_yuesheng_advanced[3]": {
+   "len": 290,
+   "fnv": "aec24484a9871bd"
+  },
+  "message_sequence.p4_yuesheng_beginner[0]": {
+   "len": 65829,
+   "fnv": "56c427a816e79d2f"
+  },
+  "message_sequence.p4_yuesheng_beginner[1]": {
+   "len": 148,
+   "fnv": "3b7f022bcf5d9229"
+  },
+  "message_sequence.p4_yuesheng_beginner[2]": {
+   "len": 22,
+   "fnv": "e44e287a4ac8d8f"
+  },
+  "message_sequence.p4_yuesheng_beginner[3]": {
+   "len": 290,
+   "fnv": "aec24484a9871bd"
+  },
+  "prompt_const.D1": {
+   "len": 163,
+   "fnv": "521164f221ee0a9c"
+  },
+  "prompt_const.D2": {
+   "len": 234,
+   "fnv": "366cb3799763e279"
+  },
+  "prompt_const.P1": {
+   "len": 543,
+   "fnv": "5f0daf98c56cb166"
+  },
+  "prompt_const.chunkExceptionGuideBlock": {
+   "len": 2998,
+   "fnv": "61a70ef48a35c708"
+  },
+  "prompt_const.chunkWindowMetaSample": {
+   "len": 32,
+   "fnv": "5510c8ce2f3b4552"
+  },
+  "prompt_const.discoveryCallPrompt": {
+   "len": 1538,
+   "fnv": "c3ebc432f74ff26"
+  },
+  "prompt_const.kChunkSystemPrompt": {
+   "len": 8896,
+   "fnv": "4832f2f7e473f5ad"
+  },
+  "prompt_const.kDiagnosisProtocolSuffix": {
+   "len": 1141,
+   "fnv": "7c420b4f67e71c59"
+  },
+  "skill_prompt.constSections.diagnosisSceneFirst": {
+   "len": 454,
+   "fnv": "67c78c0ed5d21dec"
+  },
+  "skill_prompt.constSections.positionGuidance": {
+   "len": 618,
+   "fnv": "53f6260c0fa016bc"
+  },
+  "skill_prompt.constSections.promptBoundary": {
+   "len": 621,
+   "fnv": "36acc5c77970eba"
+  },
+  "skill_prompt.l3Inject.both_P001_P005_T001": {
+   "len": 3304,
+   "fnv": "297ae07c19b4d245"
+  },
+  "skill_prompt.l3Inject.empty": {
+   "len": 0,
+   "fnv": "4bf29ce484222325"
+  },
+  "skill_prompt.l3Inject.syndrome_P001": {
+   "len": 1882,
+   "fnv": "a336386c9bee6a4"
+  },
+  "skill_prompt.l3Inject.technique_T001_T008": {
+   "len": 810,
+   "fnv": "3fcbffa5b42a19e7"
+  },
+  "skill_prompt.prompt.advanced_p4_yuesheng": {
+   "len": 48842,
+   "fnv": "3510453c56000e47"
+  },
+  "skill_prompt.prompt.advanced_sensei": {
+   "len": 48932,
+   "fnv": "7ef35a2cc2ee64f"
+  },
+  "skill_prompt.prompt.beginner_gentle": {
+   "len": 64389,
+   "fnv": "70681809872477be"
+  },
+  "skill_prompt.prompt.beginner_p1_yuesheng": {
+   "len": 64046,
+   "fnv": "18cf2d364db430c6"
+  },
+  "skill_prompt.prompt.beginner_p3_yuesheng": {
+   "len": 65829,
+   "fnv": "56c427a816e79d2f"
+  },
+  "skill_prompt.prompt.beginner_p3_yuesheng_forceSceneFirst": {
+   "len": 66290,
+   "fnv": "44c4d94fad3de839"
+  },
+  "skill_prompt.prompt.beginner_p4_yuesheng": {
+   "len": 65829,
+   "fnv": "56c427a816e79d2f"
+  },
+  "skill_prompt.prompt.beginner_sensei": {
+   "len": 64223,
+   "fnv": "41bf80075afee1a2"
+  },
+  "skill_prompt.prompt.beginner_yuesheng": {
+   "len": 64355,
+   "fnv": "657b4e3830d3fd16"
+  },
+  "skill_prompt.prompt.diagnosis_p1_yuesheng": {
+   "len": 56837,
+   "fnv": "7f38bad60d1a0a05"
+  },
+  "skill_prompt.prompt.diagnosis_yuesheng": {
+   "len": 58620,
+   "fnv": "10d97fd329993a6e"
+  },
+  "skill_prompt.prompt.none_p0_yuesheng": {
+   "len": 30014,
+   "fnv": "72b1fb76370dc167"
+  },
+  "skill_prompt.prompt.outline_yuesheng": {
+   "len": 60428,
+   "fnv": "125b2838c82514de"
+  },
+  "skill_prompt.prompt.training_yuesheng": {
+   "len": 70002,
+   "fnv": "2745765578546f86"
+  },
+  "skill_prompt.skillContent.advanced-phases": {
+   "len": 5543,
+   "fnv": "420bf63dd8bb309b"
+  },
+  "skill_prompt.skillContent.attitude-gentle": {
+   "len": 1014,
+   "fnv": "2b2c8761230c7fbe"
+  },
+  "skill_prompt.skillContent.attitude-sensei": {
+   "len": 848,
+   "fnv": "62288e0fd2861bca"
+  },
+  "skill_prompt.skillContent.attitude-yuesheng": {
+   "len": 980,
+   "fnv": "4a9251115406b36"
+  },
+  "skill_prompt.skillContent.beginner-path": {
+   "len": 3967,
+   "fnv": "188b274091dee5ba"
+  },
+  "skill_prompt.skillContent.coaching-actions-v2": {
+   "len": 4903,
+   "fnv": "3b5459d49b848909"
+  },
+  "skill_prompt.skillContent.coaching-rhythm": {
+   "len": 8429,
+   "fnv": "31c02bf58333183c"
+  },
+  "skill_prompt.skillContent.comparison": {
+   "len": 4130,
+   "fnv": "7d58d0938383cdb8"
+  },
+  "skill_prompt.skillContent.core-iron-triangle": {
+   "len": 1427,
+   "fnv": "49fa384600152c83"
+  },
+  "skill_prompt.skillContent.core-product-identity": {
+   "len": 1993,
+   "fnv": "39b9ccc7e81bf45f"
+  },
+  "skill_prompt.skillContent.demonstration": {
+   "len": 3120,
+   "fnv": "3308abaccf7c1ffa"
+  },
+  "skill_prompt.skillContent.diagnosis-confirmation": {
+   "len": 1843,
+   "fnv": "22a7574c1c1dd85c"
+  },
+  "skill_prompt.skillContent.feedback-cognition": {
+   "len": 1490,
+   "fnv": "b73dd723c4803ff"
+  },
+  "skill_prompt.skillContent.gap-detector": {
+   "len": 2742,
+   "fnv": "78cdf6508574946d"
+  },
+  "skill_prompt.skillContent.model-rewrite": {
+   "len": 1869,
+   "fnv": "70c569b118df1b35"
+  },
+  "skill_prompt.skillContent.narrative-design": {
+   "len": 11487,
+   "fnv": "31015bd8990783c4"
+  },
+  "skill_prompt.skillContent.outline-diagnosis": {
+   "len": 5687,
+   "fnv": "41836bba21c0f694"
+  },
+  "skill_prompt.skillContent.phase-mapper": {
+   "len": 4012,
+   "fnv": "5e5b79f6d67246c0"
+  },
+  "skill_prompt.skillContent.plot-design": {
+   "len": 4554,
+   "fnv": "55968716c2402b18"
+  },
+  "skill_prompt.skillContent.reader-awareness": {
+   "len": 3698,
+   "fnv": "5af352db8d9af666"
+  },
+  "skill_prompt.skillContent.reply-voice": {
+   "len": 648,
+   "fnv": "692b7000099d65d6"
+  },
+  "skill_prompt.skillContent.revision-methodology": {
+   "len": 3796,
+   "fnv": "35a4270141552aa8"
+  },
+  "skill_prompt.skillContent.scenario-rules": {
+   "len": 1623,
+   "fnv": "5dd77290de30218f"
+  },
+  "skill_prompt.skillContent.syndrome-diagnosis-index": {
+   "len": 6343,
+   "fnv": "2dfa7ae022ce5c74"
+  },
+  "skill_prompt.skillContent.teaching-mode-direct": {
+   "len": 233,
+   "fnv": "577981dc8528cc56"
+  },
+  "skill_prompt.skillContent.teaching-mode-socratic": {
+   "len": 219,
+   "fnv": "5eef6f7b9b206c45"
+  },
+  "skill_prompt.skillContent.teaching-modes": {
+   "len": 3171,
+   "fnv": "60c62ec423abf4d5"
+  },
+  "skill_prompt.skillContent.teaching-strategy": {
+   "len": 11774,
+   "fnv": "86bd7e8092a3dd"
+  },
+  "skill_prompt.skillContent.technique-library-index": {
+   "len": 2974,
+   "fnv": "6fa3d76d87662e35"
+  },
+  "skill_prompt.skillContent.text-surgery-v2": {
+   "len": 660,
+   "fnv": "2ec2dd656d6b6ac3"
+  },
+  "skill_prompt.skillContent.timed-rewrite": {
+   "len": 1550,
+   "fnv": "46a53f51f771ad8a"
+  },
+  "skill_prompt.skillContent.training-evaluation-v2": {
+   "len": 3759,
+   "fnv": "5d5c09954ea89420"
+  },
+  "skill_prompt.skillContent.training-loop-v2": {
+   "len": 2270,
+   "fnv": "4b97a6572151e651"
+  },
+  "skill_prompt.skillContent.training-templates-index": {
+   "len": 2705,
+   "fnv": "18fa3d6d5b4fbbf2"
+  },
+  "skill_prompt.skillContent.validation-rules": {
+   "len": 2049,
+   "fnv": "1f71f07b5bbebc8f"
+  },
+  "skill_prompt.skillContent.writer-psychology": {
+   "len": 4495,
+   "fnv": "778a20ea67279b32"
+  },
+  "skill_prompt.skillContent.writing-anchors": {
+   "len": 795,
+   "fnv": "5b8f7e02d8524a10"
+  },
+  "skill_prompt.skillContent.writing-style": {
+   "len": 1481,
+   "fnv": "bdcc9e87bc85f31"
+  },
+  "student_profile.cases.beginner_empty": {
+   "len": 222,
+   "fnv": "-562b42a081e0e285"
+  },
+  "student_profile.cases.beginner_with_onboarding": {
+   "len": 468,
+   "fnv": "30e6e8af225ad101"
+  },
+  "student_profile.cases.elementary_with_syndromes": {
+   "len": 622,
+   "fnv": "-15f22d382030e308"
+  }
+ },
+ "non_equality": {
+  "prompt_const.chunkExceptionGuideBlock": {
+   "kind": "floor",
+   "limit": 2000
+  },
+  "prompt_const.kChunkSystemPrompt": {
+   "kind": "floor",
+   "limit": 3000
+  },
+  "skill_prompt.prompt.beginner_gentle": {
+   "kind": "ceiling",
+   "limit": 64428
+  },
+  "skill_prompt.prompt.beginner_p1_yuesheng": {
+   "kind": "ceiling",
+   "limit": 64085
+  },
+  "skill_prompt.prompt.beginner_p3_yuesheng": {
+   "kind": "ceiling",
+   "limit": 65868
+  },
+  "skill_prompt.prompt.beginner_p4_yuesheng": {
+   "kind": "ceiling",
+   "limit": 65868
+  },
+  "skill_prompt.prompt.beginner_sensei": {
+   "kind": "ceiling",
+   "limit": 64262
+  },
+  "skill_prompt.prompt.beginner_yuesheng": {
+   "kind": "ceiling",
+   "limit": 64394
+  },
+  "skill_prompt.prompt.none_p0_yuesheng": {
+   "kind": "ceiling",
+   "limit": 30052
+  }
+ },
+ "derived": {
+  "_kMergeOutputRequirement": {
+   "derived_from": "lib/services/progressive_diagnosis.dart",
+   "len": 970,
+   "fnv": "1259224ae28b2f99"
+  }
+ }
+}

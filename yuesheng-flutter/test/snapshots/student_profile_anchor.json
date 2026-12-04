@@ -13,5 +13,12 @@
       "length": 622,
       "hash": "-15f22d382030e308"
     }
+  },
+  "meta": {
+    "generator": {
+      "tool": "tool/pins_derive.py",
+      "pins_schema": 1,
+      "pins_keys_fnv": "a3c7cb2821db2dc3"
+    }
   }
 }

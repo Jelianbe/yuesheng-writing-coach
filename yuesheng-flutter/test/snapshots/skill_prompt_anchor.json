@@ -2,7 +2,12 @@
   "meta": {
     "note": "Phase 3 行为锚点基线（字节级：长度 + FNV-1a 指纹）",
     "promptCases": "none_p0_yuesheng,beginner_gentle,beginner_yuesheng,beginner_sensei,beginner_p1_yuesheng,beginner_p3_yuesheng,beginner_p4_yuesheng,diagnosis_p1_yuesheng,diagnosis_yuesheng,training_yuesheng,advanced_sensei,advanced_p4_yuesheng,outline_yuesheng,beginner_p3_yuesheng_forceSceneFirst",
-    "anchoredSkillCount": 38
+    "anchoredSkillCount": 38,
+    "generator": {
+      "tool": "tool/pins_derive.py",
+      "pins_schema": 1,
+      "pins_keys_fnv": "a3c7cb2821db2dc3"
+    }
   },
   "prompt": {
     "none_p0_yuesheng": {

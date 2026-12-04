@@ -1,6 +1,11 @@
 {
   "meta": {
-    "note": "chat_service 边界消息序列结构锚点"
+    "note": "chat_service 边界消息序列结构锚点",
+    "generator": {
+      "tool": "tool/pins_derive.py",
+      "pins_schema": 1,
+      "pins_keys_fnv": "a3c7cb2821db2dc3"
+    }
   },
   "p0_yuesheng_none": [
     {

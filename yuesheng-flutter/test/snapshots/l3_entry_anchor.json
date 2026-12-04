@@ -3,7 +3,12 @@
     "note": "L3 知识库词条级行为锚点（字节级：长度 + FNV-1a 指纹）",
     "syndromeCount": 39,
     "techniqueCount": 32,
-    "trainingCount": 39
+    "trainingCount": 39,
+    "generator": {
+      "tool": "tool/pins_derive.py",
+      "pins_schema": 1,
+      "pins_keys_fnv": "a3c7cb2821db2dc3"
+    }
   },
   "syndrome": {
     "P001": {

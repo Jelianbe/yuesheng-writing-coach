@@ -1,6 +1,11 @@
 {
   "meta": {
-    "note": "诊断注入五段读数锚点（ADR-0009）"
+    "note": "诊断注入五段读数锚点（ADR-0009）",
+    "generator": {
+      "tool": "tool/pins_derive.py",
+      "pins_schema": 1,
+      "pins_keys_fnv": "a3c7cb2821db2dc3"
+    }
   },
   "p2_yuesheng_diagnosis_fulltext": {
     "studentBody": {

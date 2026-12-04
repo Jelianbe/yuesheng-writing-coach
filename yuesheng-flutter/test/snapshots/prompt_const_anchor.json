@@ -66,6 +66,11 @@
     ],
     "exceptionLineCount": 30,
     "guideLineCount": 33,
-    "note": "meta 段只做归因、不做钉值；判定看上面三个键的 len + fnv。exceptionIds = `- P\\d{3}例外` 出现次数；exceptionLineCount = 以 `- Pxxx例外` 行首开头的行数；guideLineCount = 例外表总行数（含首行标题与末条兜底）。"
+    "note": "meta 段只做归因、不做钉值；判定看上面三个键的 len + fnv。exceptionIds = `- P\\d{3}例外` 出现次数；exceptionLineCount = 以 `- Pxxx例外` 行首开头的行数；guideLineCount = 例外表总行数（含首行标题与末条兜底）。",
+    "generator": {
+      "tool": "tool/pins_derive.py",
+      "pins_schema": 1,
+      "pins_keys_fnv": "a3c7cb2821db2dc3"
+    }
   }
 }
