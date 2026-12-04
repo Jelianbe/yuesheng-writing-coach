@@ -7,7 +7,12 @@
 //
 // 注入面：WritingStore 子类覆写 saveNow 直接抛异常（绕过 saveNow 内部
 // 既有兜底 catch——那层兜底正是前置写库逃逸点在生产侧不复现的原因）。
-// 断言：逃逸后 store 错误横幅落位、流式复位；宿主诊断中标志随 finally 复位。
+//
+// 断言：逃逸后 store 错误横幅落位、流式复位；宿主诊断中标志 / 阶段标签
+// 随 finally 复位（state 直读 + 占位 widget 双观测面）。
+//
+// A/B 两臂读数（摘 finally 红臂 / 恢复绿臂）见回执 §6；本文件只保留绿臂
+// 常驻断言，红臂取证为临时摘码、跑完即恢复，不留半态。
 // ─────────────────────────────────────────────────────────────
 
 import 'package:drift/native.dart';
@@ -21,6 +26,7 @@ import 'package:writingcoach/data/repositories/chapter_repository.dart';
 import 'package:writingcoach/data/repositories/manuscript_repository.dart';
 import 'package:writingcoach/providers/app_providers.dart';
 import 'package:writingcoach/providers/writing_providers.dart';
+import 'package:writingcoach/features/writing/thinking_placeholder.dart';
 import 'package:writingcoach/features/writing/writing_coach_panel.dart';
 
 import '../../helpers/mock_secure_storage.dart';
@@ -108,5 +114,13 @@ void main() {
 
     // 错误横幅可见（图标 + 文案容器）
     expect(find.byIcon(Icons.error_outline), findsOneWidget);
+
+    // 宿主诊断中态收敛：state 直读标志 + 占位 widget / 阶段标签文案不残留。
+    // 红臂（摘 finally）下 isDiagnosing 仍为 true、标签仍为「正在诊断本章…」，
+    // 此处断言会红；绿臂（finally 复位）下三者全部收敛。
+    final panelState = tester.state(find.byType(WritingCoachPanel)) as dynamic;
+    expect(panelState.isDiagnosing, isFalse, reason: '逃逸后诊断中标志必须随 finally 复位');
+    expect(find.byType(ThinkingPlaceholder), findsNothing);
+    expect(find.text('正在诊断本章…'), findsNothing);
   });
 }

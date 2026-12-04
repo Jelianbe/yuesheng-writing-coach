@@ -1,8 +1,4 @@
-// ─────────────────────────────────────────────────────────────
-// WritingCoachDiagnosisRunner — 诊断链路执行器（独立类，无 part）。
-// R-019 真分解：负责分块/单次诊断链路编排、流式回调、取消/错误优雅复位；能力经
-// WritingCoachPanelHost 注入，不隐式依赖 State 私有成员、不用 part/extension。
-// ─────────────────────────────────────────────────────────────
+// WritingCoachDiagnosisRunner — 诊断链路执行器（分块/单次编排、流式回调、取消/错误复位），能力经 WritingCoachPanelHost 注入，不用 part/extension。
 
 import 'dart:convert';
 
@@ -34,6 +30,7 @@ import '../../services/session_harvest_assembler.dart';
 import '../../services/story_structure_profile.dart';
 import '../../services/verification_gate.dart';
 import '../../types/teaching_types.dart';
+import 'diagnosis_progress_label.dart';
 import 'diagnosis_complete_snack.dart';
 import 'writing_coach_panel_store.dart' show writingCoachStoreProvider;
 import 'writing_coach_panel_host.dart';
@@ -148,6 +145,10 @@ class WritingCoachDiagnosisRunner {
       verificationGate: productionVerificationGate(),
       // S3（R-027 已批）：发现结果出主链——单向广播，每轮恰 1 次，不写返回值。
       onDiscovery: (r) => discoveryResult = r,
+      onProgress: (p, c, n) {
+        final l = diagnosisProgressLabel(p, c, n);
+        if (_host.isMounted && l != null) _host.streamStageLabel = l;
+      },
     );
 
     final targets = _prepareTargets(diagPrefs);
@@ -163,7 +164,6 @@ class WritingCoachDiagnosisRunner {
       return;
     }
 
-    // 分块链路返回 null（内容 <= THRESHOLD）→ 走单次 sendMessage 链路
     await _runSingleSend(
       sid: sid,
       diagPrompt: diagPrompt,

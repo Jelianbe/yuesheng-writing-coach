@@ -539,6 +539,35 @@ void main() {
       expect(result.fullContent, contains('[YS_DIAGNOSIS]'));
     });
 
+    test('#18 分块进度回调 onProgress 回调到调用方（分块完成 0/N + 分析分片 i/N）', () async {
+      const notes =
+          '{"notes":[{"syndromeId":"P001","description":"情绪标签化","evidence":["她很愤怒"],"severity":"L1"}]}';
+      final fake = _FakeLlmClient(chatResponses: [notes, '{"notes":[]}']);
+      final progress = <({String phase, int current, int total})>[];
+
+      final result = await runProgressiveDiagnosis(
+        content: makeLongContent(),
+        title: '进度回调',
+        llmClient: fake,
+        onContent: (_) {},
+        onProgress: (phase, current, total) =>
+            progress.add((phase: phase, current: current, total: total)),
+      );
+
+      expect(result, isNotNull);
+      // 未接 onProgress（参数落空）时 progress 为空 ⇒ 本用例红。
+      expect(progress, isNotEmpty, reason: '分块链必须回传进度回调');
+      final completed = progress.where((p) => p.phase == '分块完成').toList();
+      expect(completed, isNotEmpty);
+      expect(completed.every((p) => p.current == 0), isTrue);
+      final chunked = progress.where((p) => p.phase == '分析分片').toList();
+      expect(chunked, isNotEmpty);
+      expect(
+        chunked.every((p) => p.current >= 1 && p.current <= p.total),
+        isTrue,
+      );
+    });
+
     test('#7 W-18 温度档：null 不产 extraBody 键（请求体零变更护栏）', () async {
       final fake = _FakeLlmClient(
         streamResponse:
