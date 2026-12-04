@@ -197,12 +197,17 @@ void main() {
       debugPrint('F3 $size raw=$raw');
       expect(raw['写作工具'], 5);
       expect(raw['设置'], 2);
+      // ★ T-20261204-06 甲案（2026-12-04）：取消移为固定 footer（60dp）⇒ 滚动视口
+      //   少 60dp。393×851 仍装得下 6 项；360×800 降到 **5** 项（改前为 6）。
+      //   这是甲案的**已知代价**（末项退出首屏、可下滚见），不是回归 ——
+      //   别把它当缺陷改回去。判据仍钉死数，只是按机型分档。
+      final int teachingVisible = size.width < 393 ? 5 : 6;
       expect(
         raw['教学'],
-        6,
+        teachingVisible,
         reason:
-            '旧 F 报告的 360 档 5/6 未复现：真实 Scrollable 视口到 800dp，'
-            '第 6 项「大纲」文字完整可见；本用例记录真值，不伪造 5/6',
+            '旧 F 报告的 360 档 5/6 未复现：真实 Scrollable 视口到 ${size.height}dp，'
+            '本用例记录真值，不伪造 5/6（甲案后 360 档为 5）',
       );
     }
   });
