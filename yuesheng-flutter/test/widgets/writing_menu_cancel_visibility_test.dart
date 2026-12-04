@@ -68,8 +68,7 @@ void main() {
   for (final entry in sizes.entries) {
     for (final withSubplots in <bool>[true, false]) {
       final wiring = withSubplots ? '生产接线(n=7)' : '对照(n=6)';
-      testWidgets('${entry.key} · 教学 · $wiring：取消完整可见且不在滚动子树',
-          (tester) async {
+      testWidgets('${entry.key} · 教学 · $wiring：取消完整可见且不在滚动子树', (tester) async {
         await openTeaching(tester, entry.value, withSubplots: withSubplots);
 
         // L-A：文字底不得越过容器底（行顶可见不算数）
@@ -78,7 +77,8 @@ void main() {
         expect(
           cancel.bottom,
           lessThanOrEqualTo(body.bottom),
-          reason: '取消文字底超出 sheet 容器底 '
+          reason:
+              '取消文字底超出 sheet 容器底 '
               '${(cancel.bottom - body.bottom).toStringAsFixed(2)}dp'
               '（容器底 ${body.bottom.toStringAsFixed(2)} / 文字底 '
               '${cancel.bottom.toStringAsFixed(2)}）',
