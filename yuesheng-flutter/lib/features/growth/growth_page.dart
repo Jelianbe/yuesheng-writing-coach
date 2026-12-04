@@ -305,10 +305,9 @@ class _GrowthContent extends StatelessWidget {
     final profile = state.profile;
     final proficiency = profile?.proficiency ?? ProficiencyLevel.beginner;
     final confidence = profile?.confidence ?? 0;
-    final totalSessions = profile?.totalSessions ?? 0;
 
-    // P2-1 修复：新用户 0 会话时显示空状态引导 CTA，而非两张空数据卡片
-    if (totalSessions == 0 && state.activeProblems.isEmpty) {
+    // P2-1 + T-20261203-04：0 会话且 0 有正文的章且 0 症候 ⇒ 空态引导 CTA
+    if (_isBrandNewUser()) {
       return _buildEmptyState(context);
     }
 
@@ -350,6 +349,16 @@ class _GrowthContent extends StatelessWidget {
         const ReflectionQuestionsCard(),
       ],
     );
+  }
+
+  /// T-20261203-04（甲案）：真新用户 = 0 诊断会话 且 0 有正文章节 且 0 活跃症候。
+  /// 原判据只看会话数与症候数，漏掉「写了章但 0 诊断」⇒ 误落空态；本章数由
+  /// ChapterContentStats 跨作品统计，故作为第三合取。
+  bool _isBrandNewUser() {
+    final totalSessions = state.profile?.totalSessions ?? 0;
+    return totalSessions == 0 &&
+        state.contentChapterCount == 0 &&
+        state.activeProblems.isEmpty;
   }
 
   /// 首屏最前面三块：能力画像 → 症候概览 → （下沉后的）快捷入口。
