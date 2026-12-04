@@ -48,39 +48,39 @@
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,beginner-path,gap-detector,narrative-design,plot-design,writer-psychology,coaching-rhythm"
     },
     "diagnosis_p1_yuesheng": {
-      "len": 56820,
-      "fnv": "1a984b57e552cbc8",
-      "tokens": 56820,
+      "len": 56837,
+      "fnv": "7f38bad60d1a0a05",
+      "tokens": 56837,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,coaching-actions-v2,syndrome-diagnosis-index,reader-awareness,writing-style,diagnosis-confirmation,feedback-cognition,coaching-rhythm"
     },
     "diagnosis_yuesheng": {
-      "len": 58603,
-      "fnv": "25d6846731b12cd5",
-      "tokens": 58603,
+      "len": 58620,
+      "fnv": "10d97fd329993a6e",
+      "tokens": 58620,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,coaching-actions-v2,syndrome-diagnosis-index,reader-awareness,writing-style,diagnosis-confirmation,feedback-cognition,coaching-rhythm"
     },
     "training_yuesheng": {
-      "len": 69985,
-      "fnv": "1b2a9bd6861f2789",
-      "tokens": 69985,
+      "len": 70002,
+      "fnv": "2745765578546f86",
+      "tokens": 70002,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,coaching-actions-v2,technique-library-index,training-loop-v2,training-templates-index,training-evaluation-v2,text-surgery-v2,demonstration,comparison,timed-rewrite,model-rewrite,revision-methodology,reader-awareness,writer-psychology"
     },
     "advanced_sensei": {
-      "len": 48915,
-      "fnv": "7e5abd1fc072b984",
-      "tokens": 48915,
+      "len": 48932,
+      "fnv": "7ef35a2cc2ee64f",
+      "tokens": 48932,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-sensei,teaching-mode-socratic,advanced-phases,training-loop-v2,coaching-actions-v2,revision-methodology,reader-awareness,writing-style"
     },
     "advanced_p4_yuesheng": {
-      "len": 48825,
-      "fnv": "7c588c15dd483a0c",
-      "tokens": 48825,
+      "len": 48842,
+      "fnv": "3510453c56000e47",
+      "tokens": 48842,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,advanced-phases,training-loop-v2,coaching-actions-v2,revision-methodology,reader-awareness,writing-style"
     },
     "outline_yuesheng": {
-      "len": 60411,
-      "fnv": "6c735c2734fe4cf9",
-      "tokens": 60411,
+      "len": 60428,
+      "fnv": "125b2838c82514de",
+      "tokens": 60428,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,plot-design,narrative-design,outline-diagnosis,coaching-actions-v2,reader-awareness"
     },
     "beginner_p3_yuesheng_forceSceneFirst": {
@@ -112,8 +112,8 @@
       "fnv": "188b274091dee5ba"
     },
     "coaching-actions-v2": {
-      "len": 4886,
-      "fnv": "1e3360f061ed910e"
+      "len": 4903,
+      "fnv": "3b5459d49b848909"
     },
     "coaching-rhythm": {
       "len": 8429,

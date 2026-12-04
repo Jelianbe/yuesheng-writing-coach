@@ -643,8 +643,20 @@ REDLINE = {
     # ⚠️ **删除字符，非额度回收**；等值钉 pin==actual，余量 +0。
     # 值来源 = UPDATE_SNAPSHOTS=true flutter test test/services/skill_prompt_anchor_test.dart
     # 写模式重建 `test/snapshots/skill_prompt_anchor.json` 后本脚本读取。
-    'diagnosis_yuesheng': 58603,
-    'diagnosis_p1_yuesheng': 56820,
+    # ★ 2026-12-04 第二十八次重贴（diagnosis 两组各 **+17**：58603→**58620** /
+    #   56820→**56837**），force 组与其余组**不动**（实测零漂移）。
+    #   方向 = `T-20261204-08` A003 五问法方法句改写为「3 必答 + 2 进阶」，
+    #   与学员面 `action_learner_notes.dart` A003 howTo 同源。两组各 +17 逐键对账，
+    #   与 skillContent[coaching-actions-v2] 4886→4903 同源（同 +17，互证）。
+    #   ⚠️ 本方向 = **新增字符**（把「读者在等什么」换成「读者现在最不想看到什么发生」），
+    #   属 R-027 文案面；本条已在报批稿
+    #   `.ai/reports/2026-12-04-报批稿-登记项T05编号与T08五问.md` 登记，
+    #   按舰长 2026-12-04「照着推荐来就行」施工，**未取得逐字批复**（回执内已注明）。
+    #   ⚠️ 该报批稿 §6.3 曾断言「红线零漂移」是**错的** —— 它只核了
+    #   `CONST_REDLINE` 三键，漏了本表 diagnosis 两组，施工期订正。
+    #   等值钉 pin==actual，余量 +0。
+    'diagnosis_yuesheng': 58620,
+    'diagnosis_p1_yuesheng': 56837,
     # ★ A2 批新增：force=true 用例。609 = _kDiagnosisSceneFirst 全块长度
     # （66,237 − 65,628），是 A2 批实测的「该块在非 diagnosis 组里的真实体积」。
     # 2026-10-06 随甲-1 上移 +111（66,237 → 66,348）。
