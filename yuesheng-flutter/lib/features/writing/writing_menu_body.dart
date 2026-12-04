@@ -104,11 +104,27 @@ class _WritingMenuBodyState extends State<WritingMenuBody>
 
   @override
   Widget build(BuildContext context) {
-    // R5：TabBar 固定在滚动区外（缺陷与依据见类头注释）。
+    // R5：TabBar 固定在滚动区外（依据见类头注释）。
+    // T-20261204-06 甲案：取消行同样固定 —— 它随内容滚动时可见性由 48n 与视口决定，
+    // 0.55 档 n=7 时整行出界（851 上 rowOver 70.35 > 行高 48）。本段 60dp（取消 48 +
+    // 底 pad 12）与滚动区去掉的那道底 pad 对冲 ⇒ maxScroll 与改前逐位相同（仍 82.35）。
     return Column(
       children: [
         _buildTabBar(context),
         Expanded(child: _buildScrollBody(context)),
+        Padding(
+          padding: const EdgeInsets.only(
+            left: AppSpacing.lg,
+            right: AppSpacing.lg,
+            bottom: AppSpacing.md,
+          ),
+          child: menuItem(
+            context,
+            '取消',
+            textColor: context.palette.textSecondary,
+            onAction: null,
+          ),
+        ),
       ],
     );
   }
@@ -136,14 +152,16 @@ class _WritingMenuBodyState extends State<WritingMenuBody>
     );
   }
 
-  /// 滚动段：保存状态行 + 当前组的项 + 固定「取消」。
+  /// 滚动段：保存状态行 + 当前组的项 + 分隔线。**不含「取消」** —— 它已移为固定段
+  /// （见 [build]，T-20261204-06 甲案），底 12dp 内边距一并移出，故此处只留上/左右。
   Widget _buildScrollBody(BuildContext context) {
     return SingleChildScrollView(
       controller: widget.scrollController,
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg,
-          vertical: AppSpacing.md,
+        padding: const EdgeInsets.only(
+          top: AppSpacing.md,
+          left: AppSpacing.lg,
+          right: AppSpacing.lg,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -151,12 +169,6 @@ class _WritingMenuBodyState extends State<WritingMenuBody>
             SaveStatusRow(lastSavedAt: widget.c.lastSavedAt),
             ..._itemsFor(context),
             const Divider(height: 20),
-            menuItem(
-              context,
-              '取消',
-              textColor: context.palette.textSecondary,
-              onAction: null,
-            ),
           ],
         ),
       ),
