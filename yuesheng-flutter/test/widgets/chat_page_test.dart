@@ -57,16 +57,18 @@ import 'package:writingcoach/services/diagnosis_parser.dart'
     show DiagnosisCapabilityImpl;
 import 'package:writingcoach/services/genui_parser.dart' show GenUiParser;
 import '../helpers/mock_last_session_storage.dart';
+import '../helpers/seed_api_configured.dart';
 
 void main() {
   late AppDatabase db;
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    // C2（批次 1f4abb61）：发送入口会先弹一次性「配置 API」引导。
-    // 本文件测的是对话/横幅/回调接线，与首次引导无关 ⇒ 预置「已展示」标记。
-    // （引导自身行为见 test/widgets/api_config_nudge_test.dart）
-    await AppStateRepository(db).setApiConfigHintSeen(true);
+    // T-20261204-15（舰长 2026-12-04 裁「甲案 + 删」）：引导改为**每次**触发，
+    // `api_config_hint_seen` 不再是闸门；诊断入口另加了「无 key 且无通道 ⇒ 阻断」守卫。
+    // 本文件测的是对话/横幅/回调接线，与引导无关 ⇒ 预置一份**可用配置**
+    // （secure storage 替身 + 真实账号行；见 test/helpers/seed_api_configured.dart）。
+    await seedApiConfigured(db);
   });
 
   tearDown(() async => db.close());

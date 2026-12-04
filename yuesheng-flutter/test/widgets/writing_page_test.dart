@@ -70,6 +70,8 @@ import 'package:writingcoach/services/diagnosis_parser.dart'
     show DiagnosisCapabilityImpl;
 import 'package:writingcoach/services/genui_parser.dart' show GenUiParser;
 
+import '../helpers/seed_api_configured.dart';
+
 /// 测试用 Fake LLM：预设 streamChat / chatCompletion 响应
 /// （复用 writing_coach_panel_test 模式；批次83 择选弹层走非流式 chatCompletion）
 class FakeLlmClient extends LlmClient {
@@ -242,10 +244,11 @@ void main() {
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    // C2（批次 1f4abb61）：诊断入口会先弹一次性「配置 API」引导。
-    // 本文件测的是写作页/编辑器行为，与首次引导无关 ⇒ 预置「已展示」标记。
-    // （引导自身行为见 test/widgets/api_config_nudge_test.dart）
-    await AppStateRepository(db).setApiConfigHintSeen(true);
+    // T-20261204-15（舰长 2026-12-04 裁「甲案 + 删」）：引导改为**每次**触发，
+    // `api_config_hint_seen` 不再是闸门；诊断入口另加了「无 key 且无通道 ⇒ 阻断」守卫。
+    // 本文件测的是写作页/编辑器行为，与引导无关 ⇒ 预置一份**可用配置**
+    // （secure storage 替身 + 真实账号行；见 test/helpers/seed_api_configured.dart）。
+    await seedApiConfigured(db);
     container = ProviderContainer(
       overrides: [appDatabaseProvider.overrideWithValue(db)],
     );

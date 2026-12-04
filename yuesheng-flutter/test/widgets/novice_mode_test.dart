@@ -35,15 +35,16 @@ import 'package:writingcoach/providers/session_providers.dart';
 import 'package:writingcoach/types/teaching_types.dart';
 
 import '../helpers/mock_last_session_storage.dart';
+import '../helpers/seed_api_configured.dart';
 
 void main() {
   late AppDatabase db;
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    // C2：发送入口会先弹一次性「配置 API」引导，与本文件测的
-    // 纯新手模式无关 ⇒ 预置「已展示」标记。
-    await AppStateRepository(db).setApiConfigHintSeen(true);
+    // T-20261204-15：引导改为**每次**触发，flag 不再是闸门 ⇒ 预置可用配置
+    // （替身 + 真实账号行；见 test/helpers/seed_api_configured.dart）。
+    await seedApiConfigured(db);
   });
 
   tearDown(() async => db.close());

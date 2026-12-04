@@ -25,7 +25,9 @@ import '../../data/repositories/teaching_state_repository.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/evaluation_providers.dart';
 import '../../providers/writing_providers.dart';
+import '../../services/llm_config_resolver.dart';
 import '../../services/phase_transition.dart';
+import '../../services/platform_quota_dispatch.dart';
 import '../../types/teaching_types.dart';
 import '../onboarding/api_config_nudge.dart';
 import 'writing_coach_panel_store.dart' show writingCoachStoreProvider;
@@ -55,6 +57,9 @@ class WritingCoachTeachingController {
 
   /// 便捷读取章节 id
   String get _chapterId => _host.chapterId;
+
+  /// 便捷读取数据库（守卫与 nudge 共用，免去调用点写长链）
+  AppDatabase get _db => _ref.read(appDatabaseProvider);
 
   /// 快速观察前置校验（供 session controller 经回调调用，门槛常量留驻本文件）。
   Future<({String sid, String content})?> observeGate() =>
@@ -86,11 +91,8 @@ class WritingCoachTeachingController {
     //   两条提示文案逐字未变；再入守卫仍在最前。
     final input = _resolveDiagnosisInput(selectedText);
     if (input == null) return;
-    // C2：首次发起诊断且未配 API → 弹一次性「配置 API」引导。
-    await maybeShowApiConfigNudge(
-      _host.context,
-      _ref.read(appDatabaseProvider),
-    );
+    // C2/T-20261204-15：无 key 且无平台通道 ⇒ 只提示，不发起请求
+    if (await _blockedByFreeMode()) return;
     // ADR-C81 懒创建：诊断（整章/划词）是「产生内容」入口，此处才真正创建会话
     final sid = await ensureSession();
     if (sid == null) return;
@@ -119,6 +121,22 @@ class WritingCoachTeachingController {
       diagPrompt: diagPrompt,
       isSelection: input.isSelection,
     );
+  }
+
+  /// 免费模式守卫（T-20261204-15）：无处可去 ⇒ 只提示、不发起请求，返回 true。
+  ///
+  /// 谓词本体在 `api_config_nudge.dart:isFreeModeDeadEnd`（可单测、可负向）；
+  /// 此处负责把两个真源读出来（真实 LLM 配置，与真实请求同源；平台通道），
+  /// 并落那一发提示。context 的挂载判定放在 await 之后，避免跨异步间隙用 context。
+  Future<bool> _blockedByFreeMode() async {
+    final deadEnd = isFreeModeDeadEnd(
+      cfg: await resolveLlmConfig(_db),
+      platform: resolvePlatformChannel(),
+    );
+    if (!deadEnd) return false;
+    final ctx = _host.context;
+    if (ctx.mounted) await maybeShowApiConfigNudge(ctx, _db);
+    return true;
   }
 
   /// 确保章节会话存在（ADR-C81 懒创建的创建点，幂等）。

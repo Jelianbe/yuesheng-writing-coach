@@ -22,6 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:writingcoach/config/app_theme.dart';
 import 'package:writingcoach/data/database/database.dart';
+import 'package:writingcoach/data/repositories/ai_account_repository.dart';
 import 'package:writingcoach/data/repositories/chapter_repository.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
@@ -114,6 +115,9 @@ void main() {
   /// 批次98：共享 Fake LLM 实例（断言「AI 收到全文 + 协议」用）。
   late FakeLlmClient fakeLlm;
 
+  /// T-20261204-15：secure_storage 通道替身（守卫与 nudge 每次都会读配置）
+  late MockSecureStorage secureStorage;
+
   /// 字数 ≥100 的章节内容（D1 真链路要求字数校验通过）
   const longContent =
       '这是一个大雪纷飞的夜晚，北风呼啸着穿过空旷的原野，'
@@ -126,11 +130,25 @@ void main() {
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    // C2（批次 1f4abb61）：诊断入口会先弹一次性「配置 API」引导。
-    // 本文件测的是诊断/教学链路本身，与首次引导无关 ⇒ 预置「已展示」标记，
-    // 让引导不触发。（引导自身行为见 test/widgets/api_config_nudge_test.dart；
-    //   接线判据见本文件 D1-nudge）
-    await AppStateRepository(db).setApiConfigHintSeen(true);
+    // T-20261204-15（舰长 2026-12-04 裁「甲案 + 删」）：诊断入口新增
+    // 「无 key 且无平台通道 ⇒ 只提示、不发起请求」守卫，且 nudge 改为**每次**触发
+    // （不再被 api_config_hint_seen 短路）。本文件测的是诊断/教学链路本身，
+    // 与守卫无关 ⇒ 预置一份可用配置，让守卫不触发。
+    //   ① 守卫会经 AIAccountRepository 读 secure storage（flutter_secure_storage），
+    //      testWidgets 下不装替身会**永久挂起**（见 test/helpers/mock_secure_storage.dart:4-11）；
+    //   ② 必须建**真实账号行**（不是只塞旧单键）：nudge 的判据是
+    //      `getDefaultAccountConfig() != null`（ADR-C121-2 单一真源 = ai_accounts
+    //      + secure storage 的 key 表）。只塞旧单键会让 nudge 仍判「未配」而弹窗，
+    //      把本文件的对话用例全挡在模态框后面；createAccount 会同时写 key 表。
+    // 守卫自身行为见 test/widgets/api_config_nudge_test.dart 与下方 L-A 用例。
+    secureStorage = MockSecureStorage()..install();
+    addTearDown(secureStorage.uninstall);
+    await AIAccountRepository(db).createAccount(
+      name: 'test',
+      baseUrl: 'https://api.example.com',
+      model: 'test-model',
+      apiKey: 'sk-test-key',
+    );
     fakeLlm = FakeLlmClient('诊断完成。本章结构清晰，节奏明快。');
     final msRepo = ManuscriptRepository(db);
     final chRepo = ChapterRepository(db);
@@ -406,17 +424,19 @@ void main() {
         findsNothing,
         reason: '0 字就弹 API 配置 ⇒ 校验顺序回退（P2 缺陷复现）',
       );
-      // 附带收益：字数不足时 nudge 根本没执行 ⇒ 一次性提示未被消费
+      // 附带收益：字数不足时 nudge 根本没执行（T-20261204-15 后该 helper
+      // 已对 api_config_hint_seen 零写入，本断言退化为「零副作用」核对）
       expect(
         await AppStateRepository(db).getApiConfigHintSeen(),
         isFalse,
-        reason: '字数不足时不应消费「已看过 API 提示」（nudge 未执行）',
+        reason: '字数不足时 nudge 未执行；helper 现已不写该 key，仍须保持 false',
       );
     });
 
-    testWidgets('P2b 100 字 + 未配 API → nudge 仍照原设计弹出（不误伤正常路径）', (tester) async {
-      // 撤预置：模拟「没看过提示」的真实首用态
-      await AppStateRepository(db).setApiConfigHintSeen(false);
+    testWidgets('L-A 100 字 + 无 key 无通道 → 弹引导且**不发起诊断**（T-20261204-15）', (
+      tester,
+    ) async {
+      // 撤掉 setUp 的可用配置：模拟「没配 Key、也没有平台通道」的真实手机端
       final storage = MockSecureStorage()..install();
       addTearDown(storage.uninstall);
 
@@ -426,14 +446,33 @@ void main() {
       await tester.tap(find.text('诊断本章'));
       await tester.pumpAndSettle();
 
-      // 内容足量（setUp 的 chapterId 内容 >100 字）⇒ nudge 必须仍弹
+      // ① 提示照弹（P2 顺序未被回退：字数够才轮到守卫）
       expect(
         find.text('还未配置 AI 服务商 API'),
         findsOneWidget,
-        reason: '顺序调整不得误伤正常路径：字数够时 nudge 仍须弹',
+        reason: '字数够时守卫必须先弹提示（不得静默降级成示例回复）',
       );
+
       await tester.tap(find.text('稍后'));
       await tester.pumpAndSettle();
+
+      // ② ★ 守卫的整条价值：关闭提示后**不得**继续诊断
+      final chatState = container.read(writingCoachStoreProvider(chapterId));
+      expect(
+        chatState.messages,
+        isEmpty,
+        reason: '守卫后 return：一条用户/助手消息都不该落（改回「只提示不 return」⇒ 本例必红）',
+      );
+      expect(
+        fakeLlm.capturedMessages,
+        isNull,
+        reason: '★ 零 LLM 调用：不得走到示例回复（kFreeTestReply 的假成功）',
+      );
+      expect(
+        await DiagnosisRepository(db).getAllDiagnosisRows(),
+        isEmpty,
+        reason: '★ diagnosis_results 零新增',
+      );
     });
 
     testWidgets('#5 错误横幅：setError → 红色横幅 + 可关闭', (tester) async {
@@ -766,13 +805,36 @@ void main() {
     });
 
     // C2 接线判据（批次 1f4abb61 事故的防复发网）：
-    // 本文件其余用例都在 setUp 里预置了 api_config_hint_seen=true，而且
-    // api_config_nudge_test 是**直接调 helper** ⇒ 若有人把
-    // `await maybeShowApiConfigNudge(...)` 从诊断入口删掉，两边都会照绿。
-    // 故必须有本用例：**不预置 + 走真实入口**。
-    testWidgets('C2 未配 + 未看过 → 诊断前弹引导，〔稍后〕后诊断继续（接线判据）', (tester) async {
-      // 反向预置：撤回 setUp 的「已展示」标记，并隔离 secure_storage 通道
-      await AppStateRepository(db).setApiConfigHintSeen(false);
+    // 本文件其余用例都在 setUp 里给了可用配置，而 api_config_nudge_test 是
+    // **直接调 helper** ⇒ 若有人把 `maybeShowApiConfigNudge(...)` 从诊断入口删掉，
+    // 两边都会照绿。故必须有本用例：**不给配置 + 走真实入口**。
+    //
+    // ★ 2026-12-04 口径变更（T-20261204-15）：本条原判据是「〔稍后〕后诊断继续」
+    //   （前提：nudge 只提示不阻断）。舰长裁「甲案 + 删」后，无 key 且无通道
+    //   必须**阻断** ⇒ 原判据守护的正是被推翻的旧行为，本批按新口径改写。
+    testWidgets('L-C 有 key → 守卫不触发、行为不变（诊断照常发起）', (tester) async {
+      await tester.pumpWidget(buildPanel());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('诊断本章'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('还未配置 AI 服务商 API'),
+        findsNothing,
+        reason: '已配置 ⇒ 不得弹引导（守卫与 nudge 都必须让路）',
+      );
+      final chatState = container.read(writingCoachStoreProvider(chapterId));
+      expect(
+        chatState.messages.any((m) => m.role == 'user'),
+        isTrue,
+        reason: '有 key ⇒ 诊断照常发起（守卫不得误伤正常路径）',
+      );
+      expect(fakeLlm.capturedMessages, isNotNull, reason: '有 key ⇒ 真的调了 LLM');
+    });
+
+    testWidgets('C2 未配 + 无通道 → 诊断前弹引导，且〔稍后〕后不发起请求（接线判据）', (tester) async {
+      // 去掉 setUp 的可用配置，并隔离 secure_storage 通道
       final storage = MockSecureStorage()..install();
       addTearDown(storage.uninstall);
 
@@ -784,17 +846,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('还未配置 AI 服务商 API'), findsOneWidget);
 
-      // ② 不阻断：〔稍后〕后真实诊断链路继续（不是被吞掉）
+      // ② 阻断：〔稍后〕后**不得**继续真实诊断链路
       await tester.tap(find.text('稍后'));
       await tester.pumpAndSettle();
 
       expect(find.text('还未配置 AI 服务商 API'), findsNothing);
       final chatState = container.read(writingCoachStoreProvider(chapterId));
       expect(
-        chatState.messages.length,
-        greaterThanOrEqualTo(2),
-        reason: '引导关闭后诊断应继续：用户诊断消息 + 助手回复',
+        chatState.messages,
+        isEmpty,
+        reason: '守卫在提示后必须 return（旧「引导关闭后诊断继续」判据已被 T-20261204-15 推翻）',
       );
+      expect(fakeLlm.capturedMessages, isNull, reason: '零 LLM 调用');
     });
   });
 

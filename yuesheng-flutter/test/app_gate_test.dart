@@ -235,7 +235,7 @@ void main() {
   // 注释掉 main.dart 的 setApiConfigHintSeen(true) ⇒ flag=false ⇒ 弹 → 红。
   // 不用 LLM、不依赖真实网络。
   // ─────────────────────────────────────────────────────────────
-  testWidgets('P3 端到端（下游消费）：跳过之后 nudge 被 flag 短路', (tester) async {
+  testWidgets('P3 端到端（下游消费）：跳过之后 nudge 不再被 flag 短路（每次照弹）', (tester) async {
     final storage = MockSecureStorage()..install();
     addTearDown(storage.uninstall);
 
@@ -272,15 +272,19 @@ void main() {
     await tester.tap(find.text('触发 nudge'));
     await tester.pumpAndSettle();
 
+    // ★ 2026-12-04 口径变更（T-20261204-15 · 舰长裁「甲案 + 删」）：
+    //   本用例原判据是「跳过写了 flag ⇒ nudge 短路不弹」，守护的是**一次性**语义。
+    //   舰长裁「每次」后该判据守护的正是被推翻的旧行为 ⇒ 按新口径反转：
+    //   flag 仍为 true，但 nudge **必须照弹**（flag 不再是闸门）。
     expect(
-      find.text('还未配置 AI 服务商 API'),
-      findsNothing,
-      reason: '跳过已写 flag ⇒ nudge 必须短路不弹（下游消费失效）',
+      await AppStateRepository(db).getApiConfigHintSeen(),
+      isTrue,
+      reason: '前置：flag 仍由「跳过」写下（本 helper 已不读它）',
     );
     expect(
-      storage.reads,
-      isEmpty,
-      reason: 'flag 短路应在读 API 配置之前返回（api_config_nudge.dart:35）',
+      find.text('还未配置 AI 服务商 API'),
+      findsOneWidget,
+      reason: 'frequency=每次 ⇒ 已写过 flag 也必须弹（把一次性闸门加回 ⇒ 本例必红）',
     );
   });
 }
