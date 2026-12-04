@@ -132,6 +132,10 @@ ADR_DANGLING_LOG="$OUT_DIR/adr_dangling.txt"
 HOOK_SYNC_LOG="$OUT_DIR/hook_sync.txt"
 LEDGER_FRESH_LOG="$OUT_DIR/ledger_freshness.txt"
 PROMPT_VOLUME_LOG="$OUT_DIR/prompt_volume.txt"
+# 门禁 18 尾部第二步（pins 派生复现臂）的日志。T-20261204-18 · 2026-12-04 舰长「按你说的走」。
+# 单独一份，不与 prompt_volume.txt 混写：两者的红要能分开指认（一个管「体积红线」，
+# 一个管「快照/pins 与 lib 是否脱钩」），混写后只能看见红、看不见是谁红的。
+PINS_CHECK_LOG="$OUT_DIR/pins_check.txt"
 L0B_LOG="$OUT_DIR/l0b.txt"
 L0B_JSON="$OUT_DIR/l0b_audit.json"
 WIRING_LOG="$OUT_DIR/wiring.txt"
@@ -992,6 +996,27 @@ else
     RC_PROMPT_VOLUME=1
     cat "$PROMPT_VOLUME_LOG"
   fi
+  # ★ 门禁 18 尾部第二步：pins 派生复现臂（T-20261204-18 · 2026-12-04 舰长「按你说的走」甲案）
+  #   【为什么挂在这里】「`--check` 会判红」与「没人跑它」是两件事：`-12` 只做了前者
+  #     ⇒ 手改快照时全量门禁一道都不红（门禁 18 比的是 pins 里的值，快照已不在判据链上）。
+  #     本步把它接上，判据族同源：两者管的都是「注入面数值是否被改」。
+  #   【为什么不新开道次】本步只置**同一个** RC_PROMPT_VOLUME —— 新开一道会撞
+  #     V-7 硬编码的道数口径（check_v7_gate_count.py），且这本来就属本道语义。
+  #   【不吞 stdout】失败时整段 cat：必须能点到**具体键 / 字节**，否则人只知道「红了」。
+  #   【只跑 --check】本步是只读臂；重冻（--write）仍是人工动作，不进任何门禁 / hook / CI。
+  if [ -f "$ROOT/tool/pins_derive.py" ]; then
+    if "$PY_BIN" tool/pins_derive.py --check > "$PINS_CHECK_LOG" 2>&1; then
+      echo "  $(tail -n 1 "$PINS_CHECK_LOG")"
+    else
+      RC_PROMPT_VOLUME=1
+      echo "  [FAIL] pins 派生复现臂红（pins_derive.py --check）⇒ 快照 / pins.json 与 lib 脱钩"
+      cat "$PINS_CHECK_LOG"
+    fi
+  else
+    # 脚本缺失 = 判据消失，不是「环境差异」⇒ fail-closed 判红（不记 SKIP）。
+    RC_PROMPT_VOLUME=1
+    echo "  [FAIL] tool/pins_derive.py 缺失 ⇒ 复现臂无法执行（fail-closed）"
+  fi
 fi
 log_result "prompt 体积红线" "$RC_PROMPT_VOLUME"
 
@@ -1383,6 +1408,7 @@ ${DEGRADED_BANNER}- 时间: $(date '+%Y-%m-%d %H:%M:%S')
 - hook 副本同步: outputs/gate/hook_sync.txt
 - 台账新鲜度: outputs/gate/ledger_freshness.txt
 - Prompt 体积红线: outputs/gate/prompt_volume.txt
+- pins 派生复现臂（门禁 18 尾部 · T-20261204-18）: outputs/gate/pins_check.txt
 - L0-b 分片外依赖静态审计: outputs/gate/l0b.txt
 - 约定层守卫·DB 列活性（WARN 级，不计道数）: outputs/gate/wiring.txt — 结果: ${WIRING_VERDICT}
 - 约定层守卫·S1 诊断链字段三级贯通（WARN 级，不计道数）: outputs/gate/surface_visibility.txt — 结果: ${SURFACE_VERDICT}
