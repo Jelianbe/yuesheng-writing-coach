@@ -541,10 +541,43 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# ── T-20261204-12（舰长 2026-12-04 §12）：注入面数值单一真源 pins.json ──────
+# 判据**逻辑**一字不动，改的只是「这些数字从哪来」：原先 73 条人工手抄，现在取键。
+# fail-closed：pins.json 缺键即抛，绝不回退默认值（静默回退 = 判据悄悄失效）。
+_PINS_PATH = os.path.join(ROOT, 'pins.json')
+with io.open(_PINS_PATH, encoding='utf-8') as _f:
+    _PINS_DOC = json.load(_f)
+_PINS = _PINS_DOC['pins']
+_NON_EQ = _PINS_DOC['non_equality']
+_DERIVED = _PINS_DOC['derived']
+_MERGE_KEY = '_kMergeOutputRequirement'
+
+
+def _pin(key):
+    if key not in _PINS:
+        raise KeyError(
+            'pins.json 缺键：%s ⇒ 先跑 python tool/pins_derive.py --write' % key)
+    return _PINS[key]
+
+
+def _pin_len(key):
+    return _pin(key)['len']
+
+
+def _pin_pair(key):
+    p = _pin(key)
+    return (p['len'], p['fnv'])
+
+
+def _pin_blocks(key):
+    b = _pin(key).get('blocks')
+    if not b:
+        raise KeyError('pins.json 该键无 blocks 读数：%s' % key)
+    return (b['len'], b['fnv'])
 ANCHOR = os.path.join(ROOT, 'test', 'snapshots', 'skill_prompt_anchor.json')
 
 # 舰长 2026-10-05 裁定的红线（= A2/A3 批落地后的实测值）
-REDLINE = {
     # ★ 2026-10-16 第八次重贴实测值（各 +63，逐键对账见头注「红线沿革」
     # 第八次；方向 = W-19-B B 案范围说明一行（舰长批 R-027），不是新增预算）。
     # ★ 2026-10-18 第九次重贴实测值（各 +107：56230→56337 / 54447→54554；
@@ -655,8 +688,6 @@ REDLINE = {
     #   ⚠️ 该报批稿 §6.3 曾断言「红线零漂移」是**错的** —— 它只核了
     #   `CONST_REDLINE` 三键，漏了本表 diagnosis 两组，施工期订正。
     #   等值钉 pin==actual，余量 +0。
-    'diagnosis_yuesheng': 58620,
-    'diagnosis_p1_yuesheng': 56837,
     # ★ A2 批新增：force=true 用例。609 = _kDiagnosisSceneFirst 全块长度
     # （66,237 − 65,628），是 A2 批实测的「该块在非 diagnosis 组里的真实体积」。
     # 2026-10-06 随甲-1 上移 +111（66,237 → 66,348）。
@@ -670,8 +701,8 @@ REDLINE = {
     # ★ 2026-11-15 第二十七次重贴 **66290**（−16）：随 `T-20261115-05` 注入面释放
     #   （L1 常驻面同降；本表序列第二十七次）。⚠️ 第十八次的「66306 不动」已失效，
     #   保留作沿革。**删除字符，非额度回收**。
-    'beginner_p3_yuesheng_forceSceneFirst': 66290,
-}
+_REDLINE_KEYS = ['diagnosis_yuesheng', 'diagnosis_p1_yuesheng', 'beginner_p3_yuesheng_forceSceneFirst']
+REDLINE = {k: _pin_len('skill_prompt.prompt.' + k) for k in _REDLINE_KEYS}
 # 对照组：这些组本批不应增长（beginner 组不涉及新症候）
 MUST_NOT_GROW = [
     'beginner_gentle', 'beginner_yuesheng', 'beginner_sensei',
@@ -822,19 +853,14 @@ def main():
 #   ⇒ 不上移会让本脚本下次跑就**永久红**，判据退化成装饰。
 #
 # ⇒ 区分点不是「改动该不该做」，而是「**读数有没有变**」（§4-159）。
-MUST_NOT_GROW_BASE = {
     # ★ 2026-10-14 第七次重贴（7 组各 +26，逐键对账见头注「红线沿革」第七次；
     # 来源 = 3423d0c1 的 skills_l1_core_p2:326 收敛语义对齐——L1 常驻进每组）。
     # ★ 2026-10-25 第十五次重贴（7 组各 +33，与 REDLINE 三键同值互证；
     # 来源 = T-20261024-16 skills_l1_core_p2.dart:123 L1 声明改写——
     # L1 常驻进每组，整行含缩进 105→138 字符）。逐键对账见头注第十五次。
-    'beginner_gentle': 64428,
-    'beginner_yuesheng': 64394,
-    'beginner_sensei': 64262,
-    'beginner_p1_yuesheng': 64085,
-    'beginner_p3_yuesheng': 65868,
-    'beginner_p4_yuesheng': 65868,
-    'none_p0_yuesheng': 30052,
+MUST_NOT_GROW_BASE = {
+    k.split('skill_prompt.prompt.')[-1]: v['limit']
+    for k, v in _NON_EQ.items() if v['kind'] == 'ceiling'
 }
 
 
@@ -907,11 +933,8 @@ CHUNK_MSG = os.path.join(ROOT, 'test', 'snapshots', 'chunk_message_anchor.json')
 #   五例互证（fnv 37928bbcd0babc9a，`[1]` 全部同值）。
 #   ⚠️ 快照里承载该块的 case 是 **5 个**（p1/p2 各两条 + fulltext），本表只钉 3 个 ——
 #   与历次一致的不完整覆盖（另两 case 无明确变化来源，见上方「只登记读数不钉值」口径）。
-BYPASS_REDLINE = {
-    'p1_yuesheng_diagnosis[1]': 12921,
-    'p2_yuesheng_diagnosis[1]': 12921,
-    'p2_yuesheng_diagnosis_fulltext[1]': 12921,
-}
+_BYPASS_KEYS = ['p1_yuesheng_diagnosis[1]', 'p2_yuesheng_diagnosis[1]', 'p2_yuesheng_diagnosis_fulltext[1]']
+BYPASS_REDLINE = {k: _pin_len('message_sequence.' + k) for k in _BYPASS_KEYS}
 
 
 def _resolve_msg(d, key):
@@ -1146,7 +1169,6 @@ CONST_ANCHOR = os.path.join(ROOT, 'test', 'snapshots', 'prompt_const_anchor.json
 #    ⇒ 不得写成「额度回收」。占 kChunkSystemPrompt 50.5%（每块都付）。
 #    ★ 内容牙 牙1–牙5 落在同文件 `_p003FidBranchCheck`（不新增用例）。行为验收
 #    挂 `T-20261024-19`，本批**无 key 未验**（E2），不得自宣「误伤下降」。
-CONST_REDLINE = {
     # ★ 2026-10-31 第二十一次重钉：6345→6591（+246），fnv 6cc995ee715d6ed→12f336da4c230198。
     # 方向 = T-20261025-10（Q1 甲 / Q2 丙）：_kChunkOutputFormat notes 示例增
     # exception_quotes 行 + exception_quotes 字段说明段（例外指认随 notes 透传，
@@ -1240,7 +1262,6 @@ CONST_REDLINE = {
     # chunkWindowMetaSample 三项逐键实测**零变化** ⇒ 本次提额只落在分块 system 面一处。
     # ⚠️ 提额在本门禁上**不响**（无常量 pin==actual 断言，脚本头注释已自述）
     # ⇒ 这笔 +103 由舰长批文认账，不靠门禁自动守住。
-    'kChunkSystemPrompt': (8896, '4832f2f7e473f5ad'),
     # ★ 2026-10-31 第二十二次重钉：3082→3081（−1），fnv 24ab03bbc9115ff8→582b0096adae57d5。
     # 同批同因：例外指引块内该行旧名去「症」（`chunk_prompt.dart` 内 `_kChunkExceptionGuide`，
     # 块坐标随 T-20261025-06 件2 整段搬入本文件）。值来源同上（len=3081）。
@@ -1248,7 +1269,6 @@ CONST_REDLINE = {
     # ★ 2026-10-31 第二十三次重钉：3081→**2998**（−83），
     # fnv 582b0096adae57d5→61a70ef48a35c708。同批同因（件① 分块链半边）：
     # 逐字删「- P031例外（须指认）」整行 ⇒ 例外指引块 −83。值来源同上（len=2998）。
-    'chunkExceptionGuideBlock': (2998, '61a70ef48a35c708'),
     # ★ 2026-10-30 第十七次重钉：977→1038（+61），fnv 609c7814d5bcc86d→b4ae395807abdc6。
     # 方向 = T-20261024-05 批2：suffix 模板 syndromes 数组后增 excluded 行（行内续接
     # 形态，无前导缩进）。值来源 = UPDATE_SNAPSHOTS=true flutter test
@@ -1263,17 +1283,15 @@ CONST_REDLINE = {
     # 不输出诊断块，转为以引导为主：帮学习者补足材料，或直接进入教学。」（+58 逐字吻合；
     # 首版 +52 行为实测仍出卡，修订为显式豁免诊断块后定稿）。
     # 值来源 = UPDATE_SNAPSHOTS=true 重冻 prompt_const_anchor.json（len=1141）。
-    'kDiagnosisProtocolSuffix': (1141, '7c420b4f67e71c59'),
-}
+_CONST_REDLINE_KEYS = ['kChunkSystemPrompt', 'chunkExceptionGuideBlock', 'kDiagnosisProtocolSuffix']
+CONST_REDLINE = {k: _pin_pair('prompt_const.' + k) for k in _CONST_REDLINE_KEYS}
 
 # 下限自检：读数低于此值 ⇒ 疑量到空串 / 别的对象（不是「省了字」）。
 # 依据：kChunkSystemPrompt 含症候清单 + 五块常量；例外表实测 2,767（33 条例外行）。
 # （2026-10-28 刷新：旧值 2,544 停在批一a 之前；现值取自 CONST_REDLINE 同一份脚本输出，
 #   不手填 —— T-20261026-01 附带项②。）
-CONST_FLOOR = {
-    'kChunkSystemPrompt': 3000,
-    'chunkExceptionGuideBlock': 2000,
-}
+CONST_FLOOR = {k.split('.')[-1]: v['limit']
+              for k, v in _NON_EQ.items() if v['kind'] == 'floor'}
 
 
 # ─────────────────────────────────────────────────────────────
@@ -1306,10 +1324,9 @@ CONST_FLOOR = {
 #   不改这一行的后果 = ① 的三字段到不了学员面，整个包不成立。
 #   值来源 = python 源码字面量提取（len=970 fnv=1259224ae28b2f99），
 #   与 Dart 运行时同实现（`_fnv1a64_dart`）。
-MERGE_REDLINE = {
-    '_kMergeOutputRequirement': (970, '1259224ae28b2f99'),
-}
-MERGE_SRC = os.path.join(ROOT, 'lib', 'services', 'progressive_diagnosis.dart')
+MERGE_REDLINE = {_MERGE_KEY: (_DERIVED[_MERGE_KEY]['len'],
+                              _DERIVED[_MERGE_KEY]['fnv'])}
+MERGE_SRC = os.path.join(ROOT, _DERIVED[_MERGE_KEY]['derived_from'])
 _MERGE_LITERAL_RE = re.compile(
     r"const String _kMergeOutputRequirement = '''(.*?)'''", re.S)
 
@@ -1541,7 +1558,6 @@ def _check_hollow_families(out):
 # ─────────────────────────────────────────────────────────────
 
 # 键 = `快照名[消息下标]`；值 = (实测 len 上限, 冻结时的 fnv)。贴实测、余量 +0。
-USER_FACE_REDLINE = {
     # ★ 2026-10-30 第十七次重钉：fulltext[3] 1583→1644（+61）fnv 100f00a384794e7d→4c74e83aee3f265c；
     #   nofulltext[3] 1521→1582（+61）fnv 49d7de888531ca6d→6c29c09e0ac47f8c。
     #   方向 = T-20261024-05 批2 suffix 模板增 excluded 行（+61）；两 case 均注入 suffix ⇒ 两键同增。
@@ -1553,12 +1569,13 @@ USER_FACE_REDLINE = {
     # ★ 2026-11-12 第十九次重钉：fulltext[3] 1689→1747（+58）fnv →53c8c5a1454d7005；
     #   nofulltext[3] / attachment[3] 1627→1685（+58）fnv →356061c8d74ec655。
     #   方向 = 100 字基线边界句批 suffix +58（CONST_REDLINE 同因同步）；
-    'p2_yuesheng_diagnosis_fulltext[3]': (1747, '53c8c5a1454d7005'),
-    'p2_yuesheng_diagnosis_nofulltext[3]': (1685, '356061c8d74ec655'),
     #   2026-10-31 T-20261027-05 A1：附件例并入本表（与 nofulltext **逐值相同**——
     #   附件不改文本注入面；不并入则覆盖扫描判「注入已发生却无上限」）。
-    'p2_yuesheng_diagnosis_attachment[3]': (1685, '356061c8d74ec655'),
-}
+_USER_FACE_KEYS = ['p2_yuesheng_diagnosis_fulltext[3]',
+                   'p2_yuesheng_diagnosis_nofulltext[3]',
+                   'p2_yuesheng_diagnosis_attachment[3]']
+USER_FACE_REDLINE = {k: _pin_pair('message_sequence.' + k)
+                     for k in _USER_FACE_KEYS}
 
 # ── 附件面（T-20261027-05 A1）──────────────────────────────────────────
 # 为什么单开一张表：`len` 只量 `ChatMessage.content` 文本，**附件进的是
@@ -1569,39 +1586,22 @@ USER_FACE_REDLINE = {
 # 键 = `快照名[消息下标]`；值 = (实测 blocksLen 上限, 冻结时的 blocksFnv)。
 # blocksLen / blocksFnv 由锚点测试对 `contentBlocks` 按
 # `type \u0000 payload` + `\u0001` 拼接后取值（不是图片字节数，是拼接串长度）。
-USER_FACE_BLOCKS_REDLINE = {
     # ★ 2026-11-12 第十九次重钉：401666→401724（+58）blocksFnv →50efb7c791725b82。
     #   同因（100 字基线边界句批 suffix +58，随文本注入面同步）；值来源 = 检查器实测输出。
-    'p2_yuesheng_diagnosis_attachment[3]': (401724, '50efb7c791725b82'),
-}
+_USER_FACE_BLOCKS_KEYS = ['p2_yuesheng_diagnosis_attachment[3]']
+USER_FACE_BLOCKS_REDLINE = {k: _pin_blocks('message_sequence.' + k)
+                            for k in _USER_FACE_BLOCKS_KEYS}
 
 # ── 分块链 user 消息（T-20261027-05 A2）────────────────────────────────
 # 键 = `快照名[chunk 下标].user`；值 = (实测 len 上限, 冻结 fnv)。
 # ★ 这是**形状钉**（分块边界 + 正文逐字节），不是正文长度上限 —— 正文长度由
 #   用户输入决定；`single_paragraph_20000` 一例把「无分隔符长段整段成块」的
 #   现状钉住（见 chunk_message_anchor_test.dart 头注：真加切分上限须另立卡）。
-CHUNK_USER_REDLINE = {
-    'paragraphs_3x1199[0]': (2400, '43580d2a1d54585d'),
-    'paragraphs_3x1199[1]': (2400, '43580d2a1d54585d'),
     # T-20261031-02 第三级降级（句末切分 / 单句硬切）后的实测值：
-    'single_paragraph_6000[0]': (3000, '406095dc9bff0305'),
-    'single_paragraph_6000[1]': (3000, '406095dc9bff0305'),
-    'single_paragraph_20000[0]': (3000, '406095dc9bff0305'),
-    'single_paragraph_20000[1]': (3000, '406095dc9bff0305'),
-    'single_paragraph_20000[2]': (3000, '406095dc9bff0305'),
-    'single_paragraph_20000[3]': (3000, '406095dc9bff0305'),
-    'single_paragraph_20000[4]': (3000, '406095dc9bff0305'),
-    'single_paragraph_20000[5]': (3000, '406095dc9bff0305'),
-    'single_paragraph_20000[6]': (2000, '167d3db812ddb165'),
-    'prose_no_newline_6000[0]': (2993, '65149fde9de81cee'),
-    'prose_no_newline_6000[1]': (3212, '7bb401f1bed4f153'),
-    'prose_no_newline_20000[0]': (2993, '65149fde9de81cee'),
-    'prose_no_newline_20000[1]': (2993, '65149fde9de81cee'),
-    'prose_no_newline_20000[2]': (2993, '65149fde9de81cee'),
-    'prose_no_newline_20000[3]': (2993, '65149fde9de81cee'),
-    'prose_no_newline_20000[4]': (2993, '65149fde9de81cee'),
-    'prose_no_newline_20000[5]': (2993, '65149fde9de81cee'),
-    'prose_no_newline_20000[6]': (3272, '717169e221290031'),
+# 键集合也不手抄：由 pins.json 的 chunk_message.* 直接生成（20 条）
+CHUNK_USER_REDLINE = {
+    k.split('chunk_message.')[1].replace('.user[', '['): _pin_pair(k)
+    for k in _PINS if k.startswith('chunk_message.')
 }
 
 # 下限自检：注入后的 user 消息必须**至少**装得下协议后缀本体，否则说明
@@ -1624,31 +1624,20 @@ _USER_FACE_MIN_EXTRA = CONST_REDLINE['kDiagnosisProtocolSuffix'][0]
 #     该例 `chapterFullText` 为 null ⇒ `fullTextBlock` 段长 **0**（fnv 为空串指纹），
 #     其余四段与 fulltext 例**逐值相同**（8 / 977 / 349 / 185）—— 这正说明本轮只换了
 #     「有无全文」一个维度；若哪天其余四段也变了，就不是 C2 而是另有变量混入。
-USER_FACE_SEGMENTS = {
-    'p2_yuesheng_diagnosis_fulltext': {
-        'studentBody': (8, '2b56b05e131f4426'),
-        'fullTextBlock': (62, 'f1d182190e275c1'),
-        'protocolSuffix': (1141, '7c420b4f67e71c59'),
-        'directExplain': (349, '5d479de78f67ea3c'),
-        'fadingBlock': (185, '10523563b3b11eaf'),
-    },
-    'p2_yuesheng_diagnosis_nofulltext': {
-        'studentBody': (8, '2b56b05e131f4426'),
-        'fullTextBlock': (0, '4bf29ce484222325'),
-        'protocolSuffix': (1141, '7c420b4f67e71c59'),
-        'directExplain': (349, '5d479de78f67ea3c'),
-        'fadingBlock': (185, '10523563b3b11eaf'),
-    },
     # T-20261027-05 A1：附件例五段与 nofulltext **逐值相同** —— 这本身是证据：
     # 附件只走 `contentBlocks`，不改变文本注入面（所以必须另立 blocks 钉表）。
-    'p2_yuesheng_diagnosis_attachment': {
-        'studentBody': (8, '2b56b05e131f4426'),
-        'fullTextBlock': (0, '4bf29ce484222325'),
-        'protocolSuffix': (1141, '7c420b4f67e71c59'),
-        'directExplain': (349, '5d479de78f67ea3c'),
-        'fadingBlock': (185, '10523563b3b11eaf'),
-    },
-}
+def _face_segments():
+    out = {}
+    for k, v in _PINS.items():
+        p = 'injection_segments.'
+        if not k.startswith(p):
+            continue
+        case, seg = k[len(p):].split('.')
+        out.setdefault(case, {})[seg] = (v['len'], v['fnv'])
+    return out
+
+
+USER_FACE_SEGMENTS = _face_segments()
 
 # 段名 = 拼接顺序的真源；必须与 `InjectionSegments.names` 逐字一致。
 # 漂了就是「量错对象」⇒ 判据要红，不许静默跳过。

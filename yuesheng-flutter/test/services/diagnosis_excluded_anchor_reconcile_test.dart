@@ -27,8 +27,20 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/pins.dart';
+
+/// `pins.json` 的只读视图（T-20261204-12/-13：期望值单一真源）。
+Pins get _pins => Pins.instance;
+
 // 锚点基线钉值（02-前置实测 §1 旧基线 + 施工方写模式重冻后 E1 新基线，
 // 见 04-三面对账表.md 逐键 old→new）。
+//
+// ★ 2026-12-04（T-20261204-12/-13 · 舰长 §12-③）**字面锚保留**（4 处之一）：
+//   这一对值与「被测集合」无关 —— 它钉的是**对照 case 的 user 消息不得变化**
+//   （suffix 只注入诊断三 case；一旦扩散到对照 case 即为红）。
+//   若把它也改成读 `pins.json`，改真源时「锚」与「被测值」会同源同变 ⇒
+//   这条负对照条件失效（`DECISIONS §4-148`：期望值与被测值同函数算出 = 两边同错同对）。
+//   ⇒ 它必须留在测试源码里当**独立的第三方读数**。
 const int kControlUserLen = 22;
 const String kControlUserFnv = 'e44e287a4ac8d8f';
 
@@ -37,10 +49,17 @@ const String kControlUserFnv = 'e44e287a4ac8d8f';
 // 1689/1627 = +45（2026-11-12 协议后缀人格约束批，suffix +45 同因同步）→
 // 1747/1685 = +58（2026-11-12 批十一：100 字基线边界句定稿，suffix +58 同因同步）。
 // 值来源 = UPDATE_SNAPSHOTS=true 重冻 message_sequence_anchor.json（与门禁 18 实测互证）。
-const String kFulltextUserFnv = '53c8c5a1454d7005';
-const int kFulltextUserLen = 1747;
-const String kNoFulltextUserFnv = '356061c8d74ec655';
-const int kNoFulltextUserLen = 1685;
+// ★ 2026-12-04（T-20261204-12/-13）：以下 4 条的**期望值改取 `pins.json`**
+//   （唯一数值真源），不再手抄；被测值仍由 lib 当次算出（`message_sequence_anchor`
+//   的计算臂）。键名即「哪一个事实」，值一律来自真源 ⇒ 重冻后无需改本文件。
+String get kFulltextUserFnv =>
+    _pins.fnv('message_sequence.p2_yuesheng_diagnosis_fulltext[3]');
+int get kFulltextUserLen =>
+    _pins.len('message_sequence.p2_yuesheng_diagnosis_fulltext[3]');
+String get kNoFulltextUserFnv =>
+    _pins.fnv('message_sequence.p2_yuesheng_diagnosis_nofulltext[3]');
+int get kNoFulltextUserLen =>
+    _pins.len('message_sequence.p2_yuesheng_diagnosis_nofulltext[3]');
 
 // kDiagnosisProtocolSuffix 基线沿革：977→1038 = +61（excluded 行，设计批）；
 // 1038→1083 = +45（2026-11-12 协议后缀人格约束报批落地单：追加「结构化卡只向
@@ -49,8 +68,8 @@ const int kNoFulltextUserLen = 1685;
 // 1135→1141 = +58（定稿：显式豁免「不输出诊断块」，舰长批语义内收严）。
 // 值来源 = UPDATE_SNAPSHOTS=true
 // flutter test test/services/prompt_const_anchor_test.dart 写模式打印（len=1141）。
-const int kSuffixLen = 1141;
-const String kSuffixFnv = '7c420b4f67e71c59';
+int get kSuffixLen => _pins.len('prompt_const.kDiagnosisProtocolSuffix');
+String get kSuffixFnv => _pins.fnv('prompt_const.kDiagnosisProtocolSuffix');
 
 // skill_prompt 受控组新基线（index 模板 +107 落 diagnosis 两组）。
 // ★ 2026-10-31 随 `T-20261024-17` 去症清扫重冻**同步下移**（删字符方向，非提额）：
@@ -103,10 +122,11 @@ const String kSuffixFnv = '7c420b4f67e71c59';
 //   值来源 = UPDATE_SNAPSHOTS=true 重冻 `message_sequence_anchor.json` 后实测（16 值全 +17）。
 //   ⚠️ 附注（不属本文件钉值）：同批 `message_sequence_anchor.json` 里 `p3_sensei_advanced`
 //   的 fnv 打印串是 **15 位** `7ef35a2cc2ee64f`（前导零被剥），从打印串抄值时**不补零**。
-const String kDiagP1Fnv = '7f38bad60d1a0a05';
-const String kDiagYueFnv = '10d97fd329993a6e';
+String get kDiagP1Fnv => _pins.fnv('skill_prompt.prompt.diagnosis_p1_yuesheng');
+String get kDiagYueFnv => _pins.fnv('skill_prompt.prompt.diagnosis_yuesheng');
 // force 组红线：先验 +0 只对**当时那一批**成立；本批是正文清扫 ⇒ 随组同降。
-const String kForceFnv = '44c4d94fad3de839';
+String get kForceFnv =>
+    _pins.fnv('skill_prompt.prompt.beginner_p3_yuesheng_forceSceneFirst');
 
 const String kFulltextCase = 'p2_yuesheng_diagnosis_fulltext';
 const String kNoFulltextCase = 'p2_yuesheng_diagnosis_nofulltext';
@@ -163,6 +183,10 @@ void main() {
                 k != kAttachmentCase,
           )
           .toList();
+      // ★ 2026-12-04（T-20261204-12/-13 · 舰长 §12-③）**字面锚保留**（4 处之一）：
+      //   这个 8 与 `pins.json` 无关 —— 它锚的是「对照集合的**组数**」（11 case −
+      //   3 个注入 case），属于集合元素计数，不属任何 pin 键。改成从真源读就成了
+      //   「自己跟自己比」（`DECISIONS §4-148`），故必须留字面量。
       expect(
         controlCases,
         hasLength(8),
@@ -227,7 +251,7 @@ void main() {
       expect(
         suffix['len'],
         kSuffixLen,
-        reason: 'suffix len 钉死 $kSuffixLen（1083→1141 = +58，100 字基线边界句定稿）',
+        reason: 'suffix len 钉死 $kSuffixLen（沿革：旧 1083 → 100 字基线边界句定稿 +58）',
       );
       expect(suffix['fnv'], kSuffixFnv, reason: 'suffix fnv 钉死 $kSuffixFnv');
     });

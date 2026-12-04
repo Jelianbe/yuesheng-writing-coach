@@ -63,6 +63,11 @@ import 'package:writingcoach/services/syndrome_knowledge_base.dart';
 import 'package:writingcoach/services/syndrome_registry.dart';
 import 'package:writingcoach/types/teaching_types.dart';
 
+import '../helpers/pins.dart';
+
+/// `pins.json` 的只读视图（T-20261204-12/-13：期望值单一真源）。
+Pins get _pins => Pins.instance;
+
 /// v2 动作映射表小节锚（`skills_training_p4.dart:253`，小节位于该 skill 正文**末尾**）。
 const String _kSectionAnchor = '## 动作-症候参考映射（非强制）';
 
@@ -81,17 +86,31 @@ const String _kP031Name = '题材边界感缺失';
 ///   （示范句 +3 / 删 confidence 门槛 −19 = 净 −16）。⚠️ 本次位移**不是 v2 过滤造成的** ——
 ///   是 L1 常驻面本身变了，force 组作为「含 L1 但不含 v2」的组随之同降，
 ///   本用例「过滤不打到 force 组」的**语义未变**（它仍靠下列等差断言证明过滤边界）。
-const int _kForceLen = 66290;
-const String _kForceFnv = '44c4d94fad3de839';
+/// ★ 2026-12-04（T-20261204-12/-13）：期望值改取 `pins.json`（唯一数值真源），
+///   不再手抄 —— 这两个数原先与 `reconcile_test.dart` 的 `kForceFnv` **各抄一遍**，
+///   正是「漏抄概率不随经验下降」的最小样本（同一事实两处副本）。
+int get _kForceLen =>
+    _pins.len('skill_prompt.prompt.beginner_p3_yuesheng_forceSceneFirst');
+String get _kForceFnv =>
+    _pins.fnv('skill_prompt.prompt.beginner_p3_yuesheng_forceSceneFirst');
 
 /// 库常量等值钉（N2④；值来源 = 重冻后的 `skill_prompt_anchor.json`）。
 /// ★ 2026-12-04 重钉 4886/1e3360f0 → **4903/3b5459d4**：`T-20261204-08` A003
 ///   方法句改写「3 必答 + 2 进阶」，**+17 码元**（与 diagnosis 两组同源同幅）。
 ///   ⚠️ 本钉只随「coaching-actions-v2 正文长度」变；剔除面（P031 行）未动。
-const int _kV2ConstLen = 4903;
-const String _kV2ConstFnv = '3b5459d49b848909';
+/// ★ 2026-12-04（T-20261204-12/-13）：同批改取 `pins.json`；fnv 统一 16 位
+///   （旧注释里的 `3b5459d4` 是 8 位截断，字面量本身一直是 16 位）。
+int get _kV2ConstLen =>
+    _pins.len('skill_prompt.skillContent.coaching-actions-v2');
+String get _kV2ConstFnv =>
+    _pins.fnv('skill_prompt.skillContent.coaching-actions-v2');
 
 /// 剔除后表体应剩的行数（注册表 39 条 − P031 1 条）。
+///
+/// ★ 2026-12-04（T-20261204-12/-13 · 舰长 §12-③）**字面锚保留**（4 处之一）：
+///   这个数与 `pins.json` 的任何键都无关 —— 它锚的是**表体行数**（剔除只剔 1 行），
+///   与被测集合（pin 值）不同维度。改成从真源读就变成「自己跟自己比」
+///   （`DECISIONS §4-148`），本卡 AC1-负向② 明确禁止。
 const int _kExpectedRowCount = 37;
 
 /// 一个渲染面（ctx → 装配后的 system prompt）。
@@ -327,7 +346,7 @@ void main() {
   _checkN5();
   print(
     '[31-17] v2 动作映射表过滤判据全绿：7 个渲染面切片内 P031 逐字为零 · '
-    '库常量 3847/$_kV2ConstFnv 不动 · force 组 $_kForceLen/$_kForceFnv 不动 · '
+    '库常量 $_kV2ConstLen/$_kV2ConstFnv 不动 · force 组 $_kForceLen/$_kForceFnv 不动 · '
     '症名保留 $_kP031Name ×3',
   );
 }
