@@ -2,15 +2,19 @@
 // focus_card — 教学线 P1-4「当前焦点 + 下一步」卡
 //
 // 一卡三段（竖屏克制）：停滞条（可选）→ 当前焦点 → 下一步建议。
-// 纯展示组件：数据由 buildFocusCardData 组装（services 层），
-// 本文件只渲染。R-009：全部文案为系统建议，不强制。
+// 展示 + 单点跳转：点卡体进该症候的资料详情（T-20261204-07 a 案，
+// 零新增文案，只接通路；a 案不触 R-027）。
+// 数据由 buildFocusCardData 组装（services 层），本文件只渲染。
+// R-009：全部文案为系统建议，不强制。
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../config/app_palette.dart';
 import '../../config/app_theme.dart';
 import '../../services/focus_card_builder.dart';
+import '../../services/syndrome_learner_notes.dart';
 
 /// 当前焦点卡。data == null 时调用方不应渲染本组件。
 class FocusCard extends StatelessWidget {
@@ -18,13 +22,24 @@ class FocusCard extends StatelessWidget {
 
   const FocusCard({super.key, required this.data});
 
+  /// 点卡进资料详情。症候 ID 不在资料注册表内 ⇒ 静默降级：
+  /// 不崩、不跳空页（T-20261204-07 §五）。
+  void _openFocusDetail(BuildContext context) {
+    final note = syndromeLearnerNoteById(data.focusId);
+    if (note == null) return;
+    context.push('/syndrome-learner-detail/${note.id}', extra: note);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (data.stagnated) _StagnationBanner(reason: data.stagnationReason),
-        _Card(child: _CardBody(data: data)),
+        _Card(
+          onTap: () => _openFocusDetail(context),
+          child: _CardBody(data: data),
+        ),
       ],
     );
   }
@@ -113,18 +128,25 @@ class _StagnationBanner extends StatelessWidget {
 }
 
 /// 通用卡片（左侧 4dp 竹青色条，与成长页 _Card 视觉一致）。
+///
+/// 底色由 `Material` 承载（不再用 `Container(color:)`）：卡片一旦可点，
+/// 水波纹必须画在底色**之上**，而 `Container` 的不透明底色会把水波纹盖掉
+/// ⇒ 成了「有 InkWell 但点了没反馈」。与先例
+/// `diagnostic_reference_page.dart:62-66` 同构（`Material(color:) → InkWell`），
+/// 画面逐像素不变（同一 surface 色、同一 ClipRRect 圆角）。
 class _Card extends StatelessWidget {
   final Widget child;
+  final VoidCallback? onTap;
 
-  const _Card({required this.child});
+  const _Card({required this.child, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
-      child: Container(
-        decoration: BoxDecoration(color: context.palette.surface),
-        child: child,
+      child: Material(
+        color: context.palette.surface,
+        child: InkWell(onTap: onTap, child: child),
       ),
     );
   }
