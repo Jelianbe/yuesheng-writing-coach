@@ -149,8 +149,9 @@ MEMORY_ADMISSION_LOG="$OUT_DIR/memory_admission.txt"
 # ★ 判据在台账仓：`.ai/tools/check_anchor_verifiable.py`（跨仓引用，与 S6 同款）。
 # ★ 判什么：凡报批稿/判定留痕表里写了「文件:行」锚点，该锚点必须是真的
 #   （文件可定位 + 行号在界 + 给了内容指纹则必须真在该行）。
-# ★ 口径①：`--baseline` 只判**新增/变更**锚点，存量 41 条按内容指纹登记豁免
-#   （`anchor_baseline.json`）。★ 存量行内容一改 ⇒ 指纹变 ⇒ 豁免失效 ⇒ 报红（fail-closed）。
+# ★ 口径①：`--baseline` 只判**新增/变更**锚点，存量按内容指纹登记豁免
+#   （存量条数 = `anchor_baseline.json` 的 count，本文不复述）。
+#   ★ 存量行内容一改 ⇒ 指纹变 ⇒ 豁免失效 ⇒ 报红（fail-closed）。
 ANCHOR_VERIFY_LOG="$OUT_DIR/anchor_verify.txt"
 
 # P4b 证据文件：由 scripts/_run_flutter_test.sh 在决定 COV_FLAG 之后写入（T-20261025-04）。
@@ -1251,8 +1252,9 @@ fi
 # 【归因】前缀 `[WARN] 锚点可核验` 且不带 `[FAIL] P<n>` ⇒ 不污染门禁 2 的单点归因。
 #
 # 【口径① 的诚实边界（必须一起读）】
-#   `--baseline` 让它只判**新增/变更**锚点，存量 41 条按内容指纹登记豁免。
-#   ⇒ `待处置 = 0` 只说明**没有新增不可核验锚点**，**不说明那 41 条存量是对的**。
+#   `--baseline` 让它只判**新增/变更**锚点，存量按内容指纹登记豁免。
+#   ⇒ `待处置 = 0` 只说明**没有新增不可核验锚点**，**不说明存量是对的**；
+#   存量还剩多少以 `anchor_baseline.json` 的 count 为准（本文不复述该数字）。
 #   它们是已知债，不是已清偿。基线重生成时**勿**把新发现项顺手写进来 ——
 #   那正是本守卫要拦的行为（基线文件 `_note` 已写死此句）。
 echo "--> 约定层守卫: 锚点可核验（S7，WARN 级，2026-12-04 起接）"
@@ -1269,7 +1271,9 @@ else
   #   判据自身失败（rc=2，如基线缺失）也归 WARN，不当 SKIP —— 空扫等于没检查。
   if "$PY_BIN" "$ANCHOR_SCRIPT" --scope reports --baseline > "$ANCHOR_VERIFY_LOG" 2>&1; then
     ANCHOR_VERIFY_VERDICT="PASS"
-    echo "  [INFO] 锚点可核验 rc=0（= 无新增不可核验锚点，**不等于**存量 41 条已清偿）"
+    # ★ 2026-12-04 批4：此处原先每次都 echo 一句写死存量数字的 INFO，已按舰长口径删除
+    #   （存量账看 anchor_baseline.json 的 count，本文不复述）。
+    #   下面 sed 打的是守卫**当次实测**的读数（真值），不写死任何数字。
     sed -n 's/^  ★ 待处置/         待处置/p;s/^  ⏸ 基线豁免/         存量豁免/p' "$ANCHOR_VERIFY_LOG"
   else
     ANCHOR_VERIFY_VERDICT="WARN"
