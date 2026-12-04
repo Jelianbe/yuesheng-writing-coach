@@ -553,6 +553,52 @@ _NON_EQ = _PINS_DOC['non_equality']
 _DERIVED = _PINS_DOC['derived']
 _MERGE_KEY = '_kMergeOutputRequirement'
 
+# ── T-20261204-10 甲案：批准基线（不随 --write 重冻移动的人工批准上限）──────────
+# 上限 REDLINE / CONST_REDLINE / MERGE_REDLINE 取本文件；pin 仍取 pins.json 对照。
+# fail-closed：基线文件缺失 / 缺键 ⇒ 判红 rc=1，绝不回退读 pins 当上限、不记 SKIP。
+_BASELINE_PATH = os.path.join(ROOT, 'tool', 'approved_baseline.json')
+_BASELINE_ERROR = None
+try:
+    with io.open(_BASELINE_PATH, encoding='utf-8') as _bf:
+        _BASELINE_DOC = json.load(_bf)
+    if not isinstance(_BASELINE_DOC, dict):
+        _BASELINE_ERROR = '基线根节点不是对象：%s' % _BASELINE_PATH
+        _BASELINE_DOC = None
+except FileNotFoundError:
+    _BASELINE_ERROR = '批准基线文件不存在：%s' % _BASELINE_PATH
+    _BASELINE_DOC = None
+except (ValueError, OSError) as _be:
+    _BASELINE_ERROR = '批准基线文件解析失败：%r' % _be
+    _BASELINE_DOC = None
+
+
+def _baseline_node(group, key):
+    """取基线节点；返回 (node, err)。err 非空 = 文件不可用 / 缺组 / 缺键（fail-closed）。"""
+    if _BASELINE_ERROR is not None:
+        return None, _BASELINE_ERROR
+    grp = _BASELINE_DOC.get(group)
+    if not isinstance(grp, dict):
+        return None, '基线缺组：%s' % group
+    node = grp.get(key)
+    if not isinstance(node, dict):
+        return None, '基线缺键：%s.%s' % (group, key)
+    return node, None
+
+
+def _approved_len(group, key):
+    node, _err = _baseline_node(group, key)
+    if node is None:
+        return None
+    v = node.get('value')
+    return v if isinstance(v, int) else None
+
+
+def _approved_pair(group, key):
+    node, _err = _baseline_node(group, key)
+    if node is None:
+        return None, None
+    return node.get('value'), node.get('fnv')
+
 
 def _pin(key):
     if key not in _PINS:
@@ -702,7 +748,9 @@ ANCHOR = os.path.join(ROOT, 'test', 'snapshots', 'skill_prompt_anchor.json')
     #   （L1 常驻面同降；本表序列第二十七次）。⚠️ 第十八次的「66306 不动」已失效，
     #   保留作沿革。**删除字符，非额度回收**。
 _REDLINE_KEYS = ['diagnosis_yuesheng', 'diagnosis_p1_yuesheng', 'beginner_p3_yuesheng_forceSceneFirst']
-REDLINE = {k: _pin_len('skill_prompt.prompt.' + k) for k in _REDLINE_KEYS}
+# T-20261204-10 甲案：上限取批准基线 approved_baseline.json（不随重冻移动）；
+# pin 仍取 pins.json，仅作「基线滞后」WARN 对照，不再充当上限。
+REDLINE = {k: _approved_len('redline', k) for k in _REDLINE_KEYS}
 # 对照组：这些组本批不应增长（beginner 组不涉及新症候）
 MUST_NOT_GROW = [
     'beginner_gentle', 'beginner_yuesheng', 'beginner_sensei',
@@ -740,6 +788,79 @@ def _pin_verdict(out, key, act, lim, word):
     return True, 'OK'
 
 
+def _baseline_verdict(out, key, act, approved, pin, word):
+    """T-20261204-10 甲案：actual 对**批准基线** approved；pin 仅作滞后对照。
+
+    判据三条（不动 `_pin_verdict` 既有三态语义，本函数是新增通路）：
+      ① actual > approved ⇒ 记入 violations ⇒ rc=1（红），点名键名与差值；
+      ② actual ≤ approved 且 approved ≠ pin ⇒ WARN 不阻断（warnings，不进
+         violations）：合法重冻后基线本就该由人补批；
+      ③ 其余 OK。
+    返回 (ok, tag)。
+    """
+    if act > approved:
+        out['violations'].append('%s: %d > 批准基线 %d（超 %d）'
+                                 % (key, act, approved, act - approved))
+        return False, '★超%s' % word
+    if approved != pin:
+        msg = ('%s: 基线滞后：approved(%d) ≠ pin(%d)，待人工补批（不阻断）'
+               % (key, approved, pin))
+        out.setdefault('warnings', []).append(msg)
+        print('  ⚠ ' + msg)
+    return True, 'OK'
+
+
+def _baseline_pair_verdict(out, key, act, approved_pair, pin_pair, word):
+    """成对表（len+fnv）的基线判据：len 比基线，pair 整体比对 pin 出 WARN。"""
+    approved_lim, approved_fnv = approved_pair
+    pin_lim, pin_fnv = pin_pair
+    if act > approved_lim:
+        out['violations'].append('%s: %d > 批准基线 %d（超 %d）'
+                                 % (key, act, approved_lim, act - approved_lim))
+        return False, '★超%s' % word
+    if (approved_lim, approved_fnv) != (pin_lim, pin_fnv):
+        msg = ('%s: 基线滞后：approved(%d/%s) ≠ pin(%d/%s)，待人工补批（不阻断）'
+               % (key, approved_lim, approved_fnv, pin_lim, pin_fnv))
+        out.setdefault('warnings', []).append(msg)
+        print('  ⚠ ' + msg)
+    return True, 'OK'
+
+
+def _audit_baseline(out):
+    """fail-closed 审计：基线文件不可用 / 任一所控键缺键或形态错 ⇒ 记 violation。
+
+    不回退读 pins 当上限、不记 SKIP。返回 True = 基线可用。
+    """
+    ok = True
+    if _BASELINE_ERROR is not None:
+        out['violations'].append(
+            '批准基线 fail-closed：%s（不回退读 pins 当上限、不 SKIP）' % _BASELINE_ERROR)
+        return False
+    for k in _REDLINE_KEYS:
+        node, err = _baseline_node('redline', k)
+        if err is not None or not isinstance(node.get('value'), int):
+            out['violations'].append(
+                '批准基线缺键/形态错：redline.%s（%s）'
+                % (k, err or 'value 非 int'))
+            ok = False
+    for k in _CONST_REDLINE_KEYS:
+        node, err = _baseline_node('const', k)
+        if err is not None or not isinstance(node.get('value'), int) \
+                or not isinstance(node.get('fnv'), str):
+            out['violations'].append(
+                '批准基线缺键/形态错：const.%s（%s）'
+                % (k, err or 'pair 形态错（value int / fnv str）'))
+            ok = False
+    node, err = _baseline_node('merge', _MERGE_KEY)
+    if err is not None or not isinstance(node.get('value'), int) \
+            or not isinstance(node.get('fnv'), str):
+        out['violations'].append(
+            '批准基线缺键/形态错：merge.%s（%s）'
+            % (_MERGE_KEY, err or 'pair 形态错（value int / fnv str）'))
+        ok = False
+    return ok
+
+
 def main():
     if not os.path.exists(ANCHOR):
         print('[FAIL] 锚点快照不存在：%s' % ANCHOR)
@@ -763,19 +884,27 @@ def main():
         print('[FAIL] 只读到 %d 组 ⇒ 扫描面过窄（正对照未过）' % len(lens))
         return 1
 
-    out = {'redline': REDLINE, 'actual': {}, 'violations': []}
+    out = {'redline': REDLINE, 'actual': {}, 'violations': [], 'warnings': []}
 
-    print('=== 受控组（允许增长·有上限；上限来源：舰长裁定）===')
-    for k, lim in sorted(REDLINE.items()):
+    # T-20261204-10 甲案：批准基线 fail-closed（缺文件/缺键 ⇒ 红，不回退 pins、不 SKIP）。
+    if not _audit_baseline(out):
+        print('[FAIL] 批准基线不可用（fail-closed，不回退 pins 当上限、不 SKIP）')
+        for v in out['violations']:
+            print('  - ' + v)
+        return 1
+
+    print('=== 受控组（允许增长·有上限；上限来源：tool/approved_baseline.json 批准基线）===')
+    for k, approved in sorted(REDLINE.items()):
         act = lens.get(k)
         if act is None:
             print('  %-24s ★快照中无此组' % k)
             out['violations'].append('%s: 快照缺该组' % k)
             continue
         out['actual'][k] = act
-        _, tag = _pin_verdict(out, k, act, lim, '红线')
-        print('  %-24s %6d  红线 %6d  余量 %+6d  %s'
-              % (k, act, lim, lim - act, tag))
+        pin = _pin_len('skill_prompt.prompt.' + k)
+        _, tag = _baseline_verdict(out, k, act, approved, pin, '红线')
+        print('  %-24s %6d  基线 %6d  余量 %+6d  %s'
+              % (k, act, approved, approved - act, tag))
 
     print('\n=== 对照组（本批不应增长）===')
     for k in MUST_NOT_GROW:
@@ -830,6 +959,12 @@ def main():
     if '--json' in sys.argv:
         print('\n' + json.dumps(out, ensure_ascii=False, indent=2))
 
+    if out.get('warnings'):
+        print('[WARN] %d 项基线滞后（approved≠pin，待人工补批，不阻断）：'
+              % len(out['warnings']))
+        for w in out['warnings']:
+            print('  - ' + w)
+
     print('')
     if out['violations']:
         # 文案刻意不用「超限」：violations 里混着四类病因（超限 / 上限≠实测 /
@@ -840,7 +975,7 @@ def main():
         for v in out['violations']:
             print('  - ' + v)
         return 1
-    print('[OK] 受控组均未超红线、钉表与实测逐项相等，且对照组零增长')
+    print('[OK] 受控组均未超批准基线，对照组零增长（基线滞后项见上方 WARN，不阻断）')
 
 # 对照组基线 = **最近一次锚点重冻时的实测值**（读数变了就贴新值，理由见头注）。
 #
@@ -1284,7 +1419,8 @@ CONST_ANCHOR = os.path.join(ROOT, 'test', 'snapshots', 'prompt_const_anchor.json
     # 首版 +52 行为实测仍出卡，修订为显式豁免诊断块后定稿）。
     # 值来源 = UPDATE_SNAPSHOTS=true 重冻 prompt_const_anchor.json（len=1141）。
 _CONST_REDLINE_KEYS = ['kChunkSystemPrompt', 'chunkExceptionGuideBlock', 'kDiagnosisProtocolSuffix']
-CONST_REDLINE = {k: _pin_pair('prompt_const.' + k) for k in _CONST_REDLINE_KEYS}
+# T-20261204-10 甲案：成对表上限取批准基线；pin 仍取 pins.json 作滞后 WARN 对照。
+CONST_REDLINE = {k: _approved_pair('const', k) for k in _CONST_REDLINE_KEYS}
 
 # 下限自检：读数低于此值 ⇒ 疑量到空串 / 别的对象（不是「省了字」）。
 # 依据：kChunkSystemPrompt 含症候清单 + 五块常量；例外表实测 2,767（33 条例外行）。
@@ -1324,8 +1460,8 @@ CONST_FLOOR = {k.split('.')[-1]: v['limit']
 #   不改这一行的后果 = ① 的三字段到不了学员面，整个包不成立。
 #   值来源 = python 源码字面量提取（len=970 fnv=1259224ae28b2f99），
 #   与 Dart 运行时同实现（`_fnv1a64_dart`）。
-MERGE_REDLINE = {_MERGE_KEY: (_DERIVED[_MERGE_KEY]['len'],
-                              _DERIVED[_MERGE_KEY]['fnv'])}
+# T-20261204-10 甲案：成对表上限取批准基线；pin 仍取 _DERIVED 作滞后 WARN 对照。
+MERGE_REDLINE = {_MERGE_KEY: _approved_pair('merge', _MERGE_KEY)}
 MERGE_SRC = os.path.join(ROOT, _DERIVED[_MERGE_KEY]['derived_from'])
 _MERGE_LITERAL_RE = re.compile(
     r"const String _kMergeOutputRequirement = '''(.*?)'''", re.S)
@@ -1369,10 +1505,14 @@ def _check_merge_requirement(out):
         return
     body = m.group(1)
     lim, fnv_frozen = MERGE_REDLINE['_kMergeOutputRequirement']
+    pin_lim = _DERIVED[_MERGE_KEY]['len']
+    pin_fnv = _DERIVED[_MERGE_KEY]['fnv']
     act = len(body)
     fnv = _fnv1a64_dart(body)
     out.setdefault('merge_actual', {})['_kMergeOutputRequirement'] = act
-    _, tag = _pin_verdict(out, '_kMergeOutputRequirement', act, lim, '上限')
+    _, tag = _baseline_pair_verdict(
+        out, '_kMergeOutputRequirement', act, (lim, fnv_frozen),
+        (pin_lim, pin_fnv), '上限')
     print('  %-26s %6d  上限 %6d  余量 %+6d  %s'
           % ('_kMergeOutputRequirement', act, lim, lim - act, tag))
     if fnv != fnv_frozen:
@@ -1398,6 +1538,7 @@ def _check_consts(out):
 
     for key in sorted(CONST_REDLINE):
         lim, fnv_frozen = CONST_REDLINE[key]
+        pin_lim, pin_fnv = _pin_pair('prompt_const.' + key)
         node = d.get(key)
         if not isinstance(node, dict):
             print('  %-26s ★快照中无此键' % key)
@@ -1410,7 +1551,8 @@ def _check_consts(out):
             out['violations'].append('%s: 缺 int 型 len（%r）' % (key, act))
             continue
         out.setdefault('const_actual', {})[key] = act
-        _, tag = _pin_verdict(out, key, act, lim, '上限')
+        _, tag = _baseline_pair_verdict(
+            out, key, act, (lim, fnv_frozen), (pin_lim, pin_fnv), '上限')
         print('  %-26s %6d  上限 %6d  余量 %+6d  %s'
               % (key, act, lim, lim - act, tag))
         # fnv 一条专治「等长替换」与「重冻快照但没重钉上限」

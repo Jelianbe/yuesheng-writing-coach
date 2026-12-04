@@ -1,0 +1,90 @@
+{
+  "meta": {
+    "schema": "approved-baseline/v1",
+    "approved_at": "2026-12-05",
+    "basis": "舰长2026-12-05 甲案 + 报批稿T10",
+    "note": "受控上限批准基线：人工批准后才可改，不随 pins_derive.py --write 重冻移动。pin 仍取 pins.json 对照；approved != pin 仅 WARN 不阻断。本文件必须入库、可 diff、受评审，不得放入 outputs/。"
+  },
+  "redline": {
+    "diagnosis_yuesheng": {
+      "value": 58620,
+      "approved_at": "2026-12-05",
+      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+    },
+    "diagnosis_p1_yuesheng": {
+      "value": 56837,
+      "approved_at": "2026-12-05",
+      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+    },
+    "beginner_p3_yuesheng_forceSceneFirst": {
+      "value": 66290,
+      "approved_at": "2026-12-05",
+      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+    }
+  },
+  "const": {
+    "kChunkSystemPrompt": {
+      "value": 8896,
+      "fnv": "4832f2f7e473f5ad",
+      "approved_at": "2026-12-05",
+      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+    },
+    "chunkExceptionGuideBlock": {
+      "value": 2998,
+      "fnv": "61a70ef48a35c708",
+      "approved_at": "2026-12-05",
+      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+    },
+    "kDiagnosisProtocolSuffix": {
+      "value": 1141,
+      "fnv": "7c420b4f67e71c59",
+      "approved_at": "2026-12-05",
+      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+    }
+  },
+  "merge": {
+    "_kMergeOutputRequirement": {
+      "value": 970,
+      "fnv": "1259224ae28b2f99",
+      "approved_at": "2026-12-05",
+      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+    }
+  },
+  "ceiling": {
+    "beginner_gentle": {
+      "value": 64428,
+      "approved_at": "2026-12-05",
+      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+    },
+    "beginner_p1_yuesheng": {
+      "value": 64085,
+      "approved_at": "2026-12-05",
+      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+    },
+    "beginner_p3_yuesheng": {
+      "value": 65868,
+      "approved_at": "2026-12-05",
+      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+    },
+    "beginner_p4_yuesheng": {
+      "value": 65868,
+      "approved_at": "2026-12-05",
+      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+    },
+    "beginner_sensei": {
+      "value": 64262,
+      "approved_at": "2026-12-05",
+      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+    },
+    "beginner_yuesheng": {
+      "value": 64394,
+      "approved_at": "2026-12-05",
+      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+    },
+    "none_p0_yuesheng": {
+      "value": 30052,
+      "approved_at": "2026-12-05",
+      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+    }
+  }
+}
