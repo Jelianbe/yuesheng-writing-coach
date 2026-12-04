@@ -272,6 +272,17 @@ def do_check():
     pins = body['pins']
     non_eq = body['non_equality']
     face = [k for k in pins if k not in non_eq]
+    # 自洽臂（fail-closed）：meta 里记的规模必须与实际键数对得上。
+    # 否则「某个 case 整体消失」会连 meta 一起被重写，外部没有第二个数可比 ⇒
+    # 手工删键 / 结构性缩水都会静默过关。改前手写清单会在缺 case 处红。
+    meta = body.get('meta', {})
+    exp_face = meta.get('check_face')
+    exp_ne = meta.get('non_equality_keys')
+    if exp_face != len(face) or exp_ne != len(non_eq):
+        print(f'[pins][FAIL] meta 自洽臂红：meta.check_face={exp_face} / '
+              f'non_equality_keys={exp_ne}，实测 face={len(face)} / non_eq={len(non_eq)}'
+              ' ⇒ pins.json 被手工改过或结构性缩水')
+        return 1
 
     rc, dt, out = run_tests(update=False)
     if rc != 0:

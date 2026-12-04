@@ -1599,6 +1599,7 @@ USER_FACE_BLOCKS_REDLINE = {k: _pin_blocks('message_sequence.' + k)
 #   现状钉住（见 chunk_message_anchor_test.dart 头注：真加切分上限须另立卡）。
     # T-20261031-02 第三级降级（句末切分 / 单句硬切）后的实测值：
 # 键集合也不手抄：由 pins.json 的 chunk_message.* 直接生成（20 条）
+_CHUNK_KEYS_EXPECTED = 20  # ← 结构钉：case 增删须同步（见 _check_chunk_user 注释）
 CHUNK_USER_REDLINE = {
     k.split('chunk_message.')[1].replace('.user[', '['): _pin_pair(k)
     for k in _PINS if k.startswith('chunk_message.')
@@ -1635,6 +1636,11 @@ def _face_segments():
         case, seg = k[len(p):].split('.')
         out.setdefault(case, {})[seg] = (v['len'], v['fnv'])
     return out
+
+
+# 段数结构钉（同 _CHUNK_KEYS_EXPECTED 的理由）：本表由 pins.json 生成，
+# case 整体消失时表会跟着缩水、逐 key 比对不报错 ⇒ 用规模兜住。
+_FACE_CASES_EXPECTED = 3
 
 
 USER_FACE_SEGMENTS = _face_segments()
@@ -1711,6 +1717,11 @@ def _check_user_face_segments(out):
         out['violations'].append('分段快照缺失 ⇒ 分段判据不可判（缺失不是没变化）')
         return
     d = json.load(io.open(MSG_SEQ_SEGMENTS, encoding='utf-8'))
+    if len(USER_FACE_SEGMENTS) != _FACE_CASES_EXPECTED:
+        out['violations'].append(
+            'USER_FACE_SEGMENTS 规模 %d ≠ 结构钉 %d ⇒ 注入 case 增删过（与 _face_segments 同源，'
+            '逐 key 比对照不出来）' % (len(USER_FACE_SEGMENTS), _FACE_CASES_EXPECTED))
+        return
     for case, segs in sorted(USER_FACE_SEGMENTS.items()):
         node = d.get(case)
         if not isinstance(node, dict):
@@ -1891,6 +1902,15 @@ def _check_chunk_user(out):
     d = json.load(io.open(CHUNK_MSG, encoding='utf-8'))
 
     pinned = set(CHUNK_USER_REDLINE)
+    # 结构钉（与 §12-③ `hasLength(8)` 同类：锚集合**规模**，不锚 pin 值）：
+    # 本表由 pins.json 生成，若某个 case 从 anchor 测试里整体消失，快照与 pins 会
+    # 一同缩水 ⇒ 逐键比对「各自都比得上」而静默过关；改前的手写清单会在
+    # 「快照缺该 case」处红。钉住规模即保住那一层。合法新增 case 时同步改这个数。
+    if len(CHUNK_USER_REDLINE) != _CHUNK_KEYS_EXPECTED:
+        out['violations'].append(
+            'CHUNK_USER_REDLINE 规模 %d ≠ 结构钉 %d ⇒ 分块 case 增删过'
+            % (len(CHUNK_USER_REDLINE), _CHUNK_KEYS_EXPECTED))
+        return
     seen = set()
     for case in sorted(d):
         node = d[case]
