@@ -145,6 +145,14 @@ SELFTEST_EVID_LOG="$OUT_DIR/selftest_gate_evidence.txt"
 # 记忆准入守卫的日志（WARN 级守卫，不计入二十道）。T-20261127-02。
 MEMORY_ADMISSION_LOG="$OUT_DIR/memory_admission.txt"
 
+# 锚点可核验守卫的日志（WARN 级守卫，不计入二十道）。2026-12-04 舰长「先接闸」。
+# ★ 判据在台账仓：`.ai/tools/check_anchor_verifiable.py`（跨仓引用，与 S6 同款）。
+# ★ 判什么：凡报批稿/判定留痕表里写了「文件:行」锚点，该锚点必须是真的
+#   （文件可定位 + 行号在界 + 给了内容指纹则必须真在该行）。
+# ★ 口径①：`--baseline` 只判**新增/变更**锚点，存量 41 条按内容指纹登记豁免
+#   （`anchor_baseline.json`）。★ 存量行内容一改 ⇒ 指纹变 ⇒ 豁免失效 ⇒ 报红（fail-closed）。
+ANCHOR_VERIFY_LOG="$OUT_DIR/anchor_verify.txt"
+
 # P4b 证据文件：由 scripts/_run_flutter_test.sh 在决定 COV_FLAG 之后写入（T-20261025-04）。
 # 放在 OUT_DIR（已被 .gitignore 忽略）⇒ 不污染 git status。
 # ⚠️ 起跑时**立刻删掉**上一轮留下的那一份，本轮的证据只能由本轮的 wrapper 产生。
@@ -1216,6 +1224,62 @@ else
   fi
 fi
 
+# ---------- 约定层守卫：锚点可核验（S7 · 2026-12-04 起接，WARN 级）----------
+#
+# 背景（三次误判的机器执行点）：
+#   2026-12-04 一天内出现 3 次 R-027 射程判错，共同点是「规则定义四处都在、措辞一致，
+#   我一次都没去查原文」。补「第三视角审查者」不解决 —— 它同样要「去查」，会同样漏；
+#   且 2026-11-22 扩展方案稿 §三 已裁定「不建个体、建关卡」（实测：关卡救场、加人没救场）。
+#
+# 【四问准入】
+#   ① 量什么 = 报批稿与判定留痕表里每一个「文件:行」锚点，逐个核验：
+#       文件可定位 / 行号在界 / 给了内容指纹则必须真在该行；
+#   ② 上限 = **待处置锚点数必须 = 0**（容差 0，新增一个编造锚点即报红）；
+#   ③ 真源 = 文件系统本身（四仓索引：仓根顶层 + .ai/ + yuesheng-flutter/ + .trae/）
+#       + 判定域 = `.ai/AUDIT-LOG.md` + `.ai/reports/*报批稿*.md`；
+#   ④ 接不接 = 接，**约定层 WARN 级**（不计道次、不阻断收尾），理由见下。
+#
+# 【为什么是 WARN 不是 FAIL（第 21 道）】与 S5/S6 同理：它守的是**台账里的引文可信度**，
+#   不是产品。让它阻断产品交付，会让「某份三个月前的报批稿里一个锚点行号漂了」挡住上线。
+#   但**必须喊出来且必须进报告**：静默的 WARN 等于没跑。
+#   ★ 升阻断须舰长另裁 —— 加道 = 改门禁语义 = R-027 面二。
+#
+# 【为什么可以「不判」】判据在台账仓 `.ai/tools/`，干净 clone / CI 上没有。
+#   ⇒ 读不到就 SKIP，**不许**当成 PASS，也不许 FAIL（那是环境差异不是缺陷）。
+#   ★ 判据自身失败（rc=2，如基线缺失）归 **WARN 不当 SKIP** —— 空扫等于没检查。
+#
+# 【归因】前缀 `[WARN] 锚点可核验` 且不带 `[FAIL] P<n>` ⇒ 不污染门禁 2 的单点归因。
+#
+# 【口径① 的诚实边界（必须一起读）】
+#   `--baseline` 让它只判**新增/变更**锚点，存量 41 条按内容指纹登记豁免。
+#   ⇒ `待处置 = 0` 只说明**没有新增不可核验锚点**，**不说明那 41 条存量是对的**。
+#   它们是已知债，不是已清偿。基线重生成时**勿**把新发现项顺手写进来 ——
+#   那正是本守卫要拦的行为（基线文件 `_note` 已写死此句）。
+echo "--> 约定层守卫: 锚点可核验（S7，WARN 级，2026-12-04 起接）"
+ANCHOR_VERIFY_VERDICT="SKIP"
+ANCHOR_SCRIPT="$ROOT/../.ai/tools/check_anchor_verifiable.py"
+if [ -z "$PY_BIN" ]; then
+  echo "  [WARN] 未找到 python3 / python，跳过锚点可核验守卫"
+  echo "SKIP: (NOT EXECUTED) python not available" > "$ANCHOR_VERIFY_LOG"
+elif [ ! -f "$ANCHOR_SCRIPT" ]; then
+  echo "  [SKIP] 锚点可核验判据不在（$ANCHOR_SCRIPT）——台账仓未挂载时属正常，非漂移"
+  echo "SKIP: (NOT EXECUTED) check_anchor_verifiable.py not found" > "$ANCHOR_VERIFY_LOG"
+else
+  # --scope reports --baseline：口径①（存量按指纹豁免，只判增量）。
+  #   判据自身失败（rc=2，如基线缺失）也归 WARN，不当 SKIP —— 空扫等于没检查。
+  if "$PY_BIN" "$ANCHOR_SCRIPT" --scope reports --baseline > "$ANCHOR_VERIFY_LOG" 2>&1; then
+    ANCHOR_VERIFY_VERDICT="PASS"
+    echo "  [INFO] 锚点可核验 rc=0（= 无新增不可核验锚点，**不等于**存量 41 条已清偿）"
+    sed -n 's/^  ★ 待处置/         待处置/p;s/^  ⏸ 基线豁免/         存量豁免/p' "$ANCHOR_VERIFY_LOG"
+  else
+    ANCHOR_VERIFY_VERDICT="WARN"
+    echo "  [WARN] 锚点可核验失败——详见 $ANCHOR_VERIFY_LOG"
+    echo "         处置：给该行补「文件:行「首几字」」的真锚点，或确认它不是锚点则加 【锚点不核验】"
+    echo "         命令：python .ai/tools/check_anchor_verifiable.py --scope reports --baseline"
+    tail -n 12 "$ANCHOR_VERIFY_LOG"
+  fi
+fi
+
 # ---------- 汇总报告 ----------
 #
 # 判定一律以**退出码**为准（2026-09-03 实证）：旧版对循环依赖用
@@ -1281,8 +1345,9 @@ ${DEGRADED_BANNER}- 时间: $(date '+%Y-%m-%d %H:%M:%S')
 | S4 真源→出口对账 | ${SOURCE_EXIT_VERDICT} | outputs/gate/source_exit.txt |
 | S5 证据链判据自测 | ${SELFTEST_EVID_VERDICT} | outputs/gate/selftest_gate_evidence.txt |
 | S6 记忆准入（用户级记忆包） | ${MEMORY_ADMISSION_VERDICT} | outputs/gate/memory_admission.txt |
+| S7 锚点可核验（报批稿引文真伪） | ${ANCHOR_VERIFY_VERDICT} | outputs/gate/anchor_verify.txt |
 
-> 这 4 项**不是**二十道之一，**不进**上方「汇总」的 pass/fail/SKIP 计数。
+> 这 6 项**不是**二十道之一，**不进**上方「汇总」的 pass/fail/SKIP 计数。
 > 「不进道数」不等于「不用看」：任一「WARN」都表示对应守卫当场要处置（补读侧 / 登记豁免 / 查判据是否退化）。
 > 「SKIP」表示**未真正执行**（缺 python 或基线），与门禁道数里的 SKIP 同义。
 >
