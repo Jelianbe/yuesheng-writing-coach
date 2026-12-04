@@ -67,7 +67,8 @@ void main() {
     // 头部标题
     expect(find.text('教学资料'), findsOneWidget);
     // 列表项（ListView 懒加载，断言首条与条数来源数据）
-    expect(find.text('P001'), findsOneWidget);
+    // T-20261204-05：列表页不露裸编号，与详情页同口径；名称仍须在。
+    expect(find.text('P001'), findsNothing, reason: '列表页不得出现症候裸编号');
     expect(find.text('情绪标签化'), findsOneWidget);
     // 底部条目需滚动可见——直接断言数据源长度（UI 渲染由首条抽查代表）
     expect(kSyndromeLearnerNotes.length, expectedCount);
@@ -96,7 +97,7 @@ void main() {
       expect(find.text(actionNameOf(ref) ?? '训练动作'), findsOneWidget);
       expect(find.text(ref), findsNothing, reason: '学员面不得出现动作编号 $ref');
     }
-    // 详情页整行不露症候编号（列表页另批，不在本条守护范围）
+    // 详情页整行不露症候编号（列表页同口径，见 T-20261204-05）
     expect(find.text(note.id), findsNothing, reason: '详情页不得出现症候编号 ${note.id}');
   });
 

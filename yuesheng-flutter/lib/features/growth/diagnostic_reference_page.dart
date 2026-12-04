@@ -71,17 +71,10 @@ class _SyndromeListTile extends StatelessWidget {
                 left: BorderSide(width: 4, color: context.palette.primary),
               ),
             ),
+            // T-20261204-05：列表页不再露裸编号（与详情页同口径）。
+            // 编号仍是 note 的主键与路由标识，只是不上学员屏。
             child: Row(
               children: [
-                Text(
-                  note.id,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: context.palette.primary,
-                  ),
-                ),
-                const SizedBox(width: 10),
                 Expanded(child: _buildMainColumn(context)),
                 Icon(
                   Icons.chevron_right,
