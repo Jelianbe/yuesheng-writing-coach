@@ -912,6 +912,25 @@ void main() {
 
       expect(find.byType(EncouragementText), findsOneWidget);
     });
+
+    // 必修 6：新链路落 diagnosis_summary，鼓励文案判定须同样计入（旧格式用例保留）。
+    testWidgets('#B10-4b 诊断摘要卡消息（diagnosis_summary）→ 鼓励文案显示', (tester) async {
+      final appStateRepo = AppStateRepository(db);
+      await appStateRepo.setQuestionnaireCompleted(true);
+      final sessionRepo = SessionRepository(db);
+      final sId = await sessionRepo.createBlankSession(title: '测试会话');
+      await sessionRepo.addMessage(
+        sId,
+        'system',
+        '{"conclusion":"基本完整"}',
+        messageType: 'diagnosis_summary',
+      );
+
+      await tester.pumpWidget(buildChatPage());
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EncouragementText), findsOneWidget);
+    });
   });
 
   group('批次12：态度建议横幅', () {

@@ -8,6 +8,7 @@
 import 'dart:convert';
 
 import '../data/repositories/session_repository.dart';
+import 'discovery_card_payload.dart';
 import 'message_card_service.dart' show DiagnosisSyndromeCard;
 
 /// 双写 key 容错读取 —— 先 camel 后 snake；空串归一为 null。
@@ -85,6 +86,22 @@ class DiagnosisSummaryCardPayload {
   /// 教练建议（方向，不是改稿）；null / 空串 ⇒ 详情建议段整体不渲染。
   final String? advice;
 
+  /// 所属章节名（装配处由 sessions.chapterId → chapter.title 解析）；
+  /// null / 空串 ⇒ 不落 key、详情标题回退字面「诊断详情」。
+  final String? chapterTitle;
+
+  /// 未归类发现折叠条（S3 既有 DTO 原样透传）；null ⇒ 不落 key、S0 不渲染。
+  final DiscoverySectionCard? discovery;
+
+  /// 根因（轮次级成因）；null / 空串 ⇒ 不渲染。
+  final String? rootCauseAnalysis;
+
+  /// 本轮小结（轮次级收束话语）；null / 空串 ⇒ 不渲染。
+  final String? feedbackSummary;
+
+  /// 下一步重点；null / 空串 ⇒ 不渲染。
+  final String? nextFocus;
+
   const DiagnosisSummaryCardPayload({
     required this.conclusion,
     required this.keepCount,
@@ -94,6 +111,11 @@ class DiagnosisSummaryCardPayload {
     this.syndromes = const [],
     this.observations = const [],
     this.advice,
+    this.chapterTitle,
+    this.discovery,
+    this.rootCauseAnalysis,
+    this.feedbackSummary,
+    this.nextFocus,
   });
 
   factory DiagnosisSummaryCardPayload.fromJson(Map<String, dynamic> json) {
@@ -121,12 +143,31 @@ class DiagnosisSummaryCardPayload {
             ),
           )
           .toList(),
-      advice: _firstNonEmpty(json['advice'], json['advice']),
+      advice: _firstNonEmpty(json['advice'], null),
+      chapterTitle: _firstNonEmpty(json['chapterTitle'], json['chapter_title']),
+      discovery: json['discovery'] is Map
+          ? DiscoverySectionCard.fromJson(
+              Map<String, dynamic>.from(json['discovery'] as Map),
+            )
+          : null,
+      rootCauseAnalysis: _firstNonEmpty(
+        json['rootCauseAnalysis'],
+        json['root_cause_analysis'],
+      ),
+      feedbackSummary: _firstNonEmpty(
+        json['feedbackSummary'],
+        json['feedback_summary'],
+      ),
+      nextFocus: _firstNonEmpty(json['nextFocus'], json['next_focus']),
     );
   }
 
   Map<String, dynamic> toJson() {
     final trimmedAdvice = advice?.trim();
+    final trimmedChapter = chapterTitle?.trim();
+    final trimmedRootCause = rootCauseAnalysis?.trim();
+    final trimmedFeedback = feedbackSummary?.trim();
+    final trimmedNextFocus = nextFocus?.trim();
     return {
       'conclusion': conclusion,
       'keepCount': keepCount,
@@ -139,6 +180,15 @@ class DiagnosisSummaryCardPayload {
         'observations': observations.map((o) => o.toJson()).toList(),
       if (trimmedAdvice != null && trimmedAdvice.isNotEmpty)
         'advice': trimmedAdvice,
+      if (trimmedChapter != null && trimmedChapter.isNotEmpty)
+        'chapterTitle': trimmedChapter,
+      if (discovery != null) 'discovery': discovery!.toJson(),
+      if (trimmedRootCause != null && trimmedRootCause.isNotEmpty)
+        'rootCauseAnalysis': trimmedRootCause,
+      if (trimmedFeedback != null && trimmedFeedback.isNotEmpty)
+        'feedbackSummary': trimmedFeedback,
+      if (trimmedNextFocus != null && trimmedNextFocus.isNotEmpty)
+        'nextFocus': trimmedNextFocus,
     };
   }
 }

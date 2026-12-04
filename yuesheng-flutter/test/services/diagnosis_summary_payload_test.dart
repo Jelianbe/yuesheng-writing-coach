@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/discovery_card_payload.dart';
 import 'package:writingcoach/services/message_card_service.dart';
 
 DiagnosisObservationCard _observation({
@@ -103,6 +104,45 @@ void main() {
     test('advice 为 null 时不写 advice 键', () {
       final json = _buildPayload().toJson();
       expect(json.containsKey('advice'), isFalse);
+    });
+
+    test('chapterTitle 为空 / null 时不落 key；非空往返一致', () {
+      final empty = _buildPayload().toJson();
+      expect(empty.containsKey('chapterTitle'), isFalse);
+
+      final titled = DiagnosisSummaryCardPayload(
+        conclusion: '',
+        keepCount: 0,
+        watchCount: 0,
+        styleCount: 0,
+        diagnosisId: '',
+        chapterTitle: '  第三章  ',
+      );
+      final restored = DiagnosisSummaryCardPayload.fromJson(
+        jsonDecode(jsonEncode(titled.toJson())) as Map<String, dynamic>,
+      );
+      expect(restored.chapterTitle, '第三章');
+    });
+
+    test('discovery 原样往返（configured + 未归类条目）', () {
+      final payload = DiagnosisSummaryCardPayload(
+        conclusion: '',
+        keepCount: 0,
+        watchCount: 0,
+        styleCount: 0,
+        diagnosisId: '',
+        discovery: const DiscoverySectionCard(
+          configured: true,
+          unclassified: [
+            DiscoveryNoteCard(reason: '伏笔未回收', anchorQuotes: ['结尾一笔带过']),
+          ],
+        ),
+      );
+      final restored = DiagnosisSummaryCardPayload.fromJson(
+        jsonDecode(jsonEncode(payload.toJson())) as Map<String, dynamic>,
+      );
+      expect(restored.discovery?.configured, isTrue);
+      expect(restored.discovery?.unclassified.single.reason, '伏笔未回收');
     });
 
     test('observations / syndromes 为空列表时不写对应键', () {

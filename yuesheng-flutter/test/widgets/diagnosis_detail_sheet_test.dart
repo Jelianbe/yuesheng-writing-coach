@@ -5,8 +5,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/discovery_card_payload.dart';
 import 'package:writingcoach/services/message_card_service.dart';
 import 'package:writingcoach/widgets/diagnosis_detail_sheet.dart';
+import 'package:writingcoach/widgets/discovery_folded_section.dart';
 
 DiagnosisSummaryCardPayload _payload({String? advice}) =>
     DiagnosisSummaryCardPayload(
@@ -146,5 +148,76 @@ void main() {
     expect(find.text('概述代替呈现'), findsOneWidget);
     expect(find.text('“这段直接交代结论”'), findsOneWidget);
     expect(find.text('预计效果：读者没有被说服的过程'), findsOneWidget);
+  });
+
+  testWidgets('有章节名 → 标题「章节名 · 诊断详情」', (tester) async {
+    final titled = DiagnosisSummaryCardPayload(
+      conclusion: '基本完整',
+      keepCount: 0,
+      watchCount: 0,
+      styleCount: 0,
+      diagnosisId: '',
+      chapterTitle: '第三章',
+    );
+    await _open(tester, titled);
+    expect(find.text('第三章 · 诊断详情'), findsOneWidget);
+    expect(find.text('诊断详情'), findsNothing);
+  });
+
+  testWidgets('无章节名 → 标题回退「诊断详情」', (tester) async {
+    final plain = DiagnosisSummaryCardPayload(
+      conclusion: '本次未发现显著问题',
+      keepCount: 0,
+      watchCount: 0,
+      styleCount: 0,
+      diagnosisId: '',
+    );
+    await _open(tester, plain);
+    expect(find.text('诊断详情'), findsOneWidget);
+  });
+
+  testWidgets('根因 / 本轮小结 / 下一步重点 复用既有标签渲染为纯文本段', (tester) async {
+    final p = DiagnosisSummaryCardPayload(
+      conclusion: '',
+      keepCount: 0,
+      watchCount: 0,
+      styleCount: 0,
+      diagnosisId: '',
+      rootCauseAnalysis: '冲突铺垫不足',
+      feedbackSummary: '收束平稳',
+      nextFocus: '把人物动机再立住',
+    );
+    await _open(tester, p);
+
+    expect(find.text('根因'), findsOneWidget);
+    expect(find.text('冲突铺垫不足'), findsOneWidget);
+    expect(find.text('本轮小结'), findsOneWidget);
+    expect(find.text('收束平稳'), findsOneWidget);
+    expect(find.text('下一步重点：把人物动机再立住'), findsOneWidget);
+  });
+
+  testWidgets('discovery 非空时接回既有折叠条', (tester) async {
+    final p = DiagnosisSummaryCardPayload(
+      conclusion: '',
+      keepCount: 0,
+      watchCount: 0,
+      styleCount: 0,
+      diagnosisId: '',
+      discovery: const DiscoverySectionCard(configured: true, unclassified: []),
+    );
+    await _open(tester, p);
+    expect(find.byType(DiscoveryFoldedSection), findsOneWidget);
+  });
+
+  testWidgets('discovery 为 null 时不渲染折叠条', (tester) async {
+    final plain = DiagnosisSummaryCardPayload(
+      conclusion: '',
+      keepCount: 0,
+      watchCount: 0,
+      styleCount: 0,
+      diagnosisId: '',
+    );
+    await _open(tester, plain);
+    expect(find.byType(DiscoveryFoldedSection), findsNothing);
   });
 }

@@ -132,6 +132,14 @@ const Map<String, String> _kFormStructureLabels = {
   'narrative': '叙事流内',
 };
 
+/// 预计效果行标签公开真源：详情面板等外部 widget 复用，避免字面量双写漂移。
+const String kReaderImpactLabel = _CardText.readerImpactLabel;
+
+/// 根因 / 本轮小结 / 下一步重点标签公开真源（同上：外部 widget 复用，禁止新写字面量）。
+const String kRootCauseLabel = _CardText.rootCauseLabel;
+const String kFeedbackSummaryLabel = _CardText.feedbackSummaryLabel;
+const String kNextFocusLabel = _CardText.nextFocusLabel;
+
 class DiagnosisCard extends ConsumerStatefulWidget {
   final int syndromeCount;
   final List<DiagnosisSyndromeCard> syndromes;

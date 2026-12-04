@@ -297,12 +297,12 @@ class ChatTaskSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 批次 10：鼓励文案显示条件（对齐 RN showEncouragement：存在诊断结果消息）
+    // 批次 10：鼓励文案显示条件（对齐 RN；批 1 起 summary / result 均计入）。
     final hasDiagnosis = chatState.messages.any(
-      (m) => m.messageType == 'diagnosis_result',
+      (m) => isDiagnosisMessageType(m.messageType),
     );
     final encouragementSeed = chatState.messages
-        .where((m) => m.messageType == 'diagnosis_result')
+        .where((m) => isDiagnosisMessageType(m.messageType))
         .map((m) => m.timestamp)
         .fold<int>(0, (a, b) => a + b);
     final isP2 = phase == TeachingPhase.p2PracticeLoop;

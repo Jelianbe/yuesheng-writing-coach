@@ -13,6 +13,9 @@ import '../services/diagnosis_summary_card_payload.dart';
 import '../services/message_card_service.dart';
 import '../services/observation_tier.dart';
 import '../theme/app_typography.dart';
+import 'diagnosis_card.dart';
+import 'diagnosis_tail_plain_section.dart';
+import 'discovery_folded_section.dart';
 import 'yue_sheet.dart';
 
 // ── DSS 尺寸（授权常量，逐字不可改）──
@@ -30,9 +33,6 @@ const String kLayerPlotNote = '叙事怎么走的';
 const String kLayerExprNote = '字句上的技术问题';
 const String kAdviceTitle = '教练建议（方向，不是改稿）';
 const String kAdviceFooter = '不给成稿段落。怎么写，是你的活儿。';
-
-/// 预计效果行标签（与诊断卡同族口径，措辞逐字一致）。
-const String _readerImpactLabel = '预计效果：';
 
 /// 打开诊断详情面板。[focusTier] 非空时滚动定位到对应三档分组。
 Future<void> showDiagnosisDetailSheet(
@@ -105,6 +105,13 @@ class _DiagnosisDetailSheetState extends State<_DiagnosisDetailSheet> {
               _buildHeader(context),
               if (_payload.observations.isNotEmpty) _buildPlotSection(context),
               if (_payload.syndromes.isNotEmpty) _buildExprSection(context),
+              DiagnosisTailPlainSection(
+                rootCauseAnalysis: _payload.rootCauseAnalysis,
+                feedbackSummary: _payload.feedbackSummary,
+                nextFocus: _payload.nextFocus,
+              ),
+              if (_payload.discovery != null)
+                DiscoveryFoldedSection(section: _payload.discovery),
               if ((_payload.advice ?? '').trim().isNotEmpty)
                 _buildAdviceSection(context),
             ],
@@ -115,10 +122,14 @@ class _DiagnosisDetailSheetState extends State<_DiagnosisDetailSheet> {
   }
 
   Widget _buildHeader(BuildContext context) {
+    final chapter = _payload.chapterTitle?.trim();
+    final title = (chapter != null && chapter.isNotEmpty)
+        ? '$chapter$kDetailTitleSuffix'
+        : '诊断详情';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('诊断详情', style: context.text.titleLg),
+        Text(title, style: context.text.titleLg),
         const SizedBox(height: AppSpacing.xs),
         Text(kDetailHeadNote, style: context.text.caption),
         const SizedBox(height: AppSpacing.md),
@@ -178,7 +189,7 @@ class _DiagnosisDetailSheetState extends State<_DiagnosisDetailSheet> {
           if (item.evidence.isNotEmpty) _buildEvidence(context, item.evidence),
           if (item.readerImpact.isNotEmpty)
             Text(
-              '$_readerImpactLabel${item.readerImpact}',
+              '$kReaderImpactLabel${item.readerImpact}',
               style: context.text.caption,
             ),
         ],
@@ -221,7 +232,7 @@ class _DiagnosisDetailSheetState extends State<_DiagnosisDetailSheet> {
             _buildEvidence(context, syndrome.evidence),
           if ((syndrome.readerImpact ?? '').isNotEmpty)
             Text(
-              '$_readerImpactLabel${syndrome.readerImpact}',
+              '$kReaderImpactLabel${syndrome.readerImpact}',
               style: context.text.caption,
             ),
         ],

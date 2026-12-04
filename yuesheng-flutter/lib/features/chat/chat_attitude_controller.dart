@@ -27,6 +27,10 @@ import 'chat_diagnosis_controller.dart';
 import 'chat_page_host.dart';
 import '../../config/svc_copy.dart';
 
+/// 是否诊断呈现类消息：旧 `diagnosis_result` 存量 + 新 `diagnosis_summary`。
+bool isDiagnosisMessageType(String? type) =>
+    type == 'diagnosis_result' || type == 'diagnosis_summary';
+
 /// 聊天页态度档位与建议动作
 class ChatAttitudeController {
   final ChatPageHost host;
@@ -72,7 +76,7 @@ class ChatAttitudeController {
 
     final sessionRepo = SessionRepository(host.ref.read(appDatabaseProvider));
     final messages = await sessionRepo.listMessages(bootstrap.sessionId);
-    final syndromes = _extractSeverities(messages);
+    final syndromes = extractSeverities(messages);
 
     // B4：接入连续负反馈降档信号（否则降档逻辑为死代码）
     final consecutiveNegative = computeAttitudeDowngradeSignal(
@@ -96,9 +100,10 @@ class ChatAttitudeController {
   }
 
   /// 最新诊断消息 → 症候严重度列表（无诊断 = 空列表）。
-  List<Severity> _extractSeverities(List<Message> messages) {
+  @visibleForTesting
+  static List<Severity> extractSeverities(List<Message> messages) {
     final lastDiagnosis = messages
-        .where((m) => m.messageType == 'diagnosis_result')
+        .where((m) => isDiagnosisMessageType(m.messageType))
         .lastOrNull;
     final syndromes = <Severity>[];
     if (lastDiagnosis == null) return syndromes;

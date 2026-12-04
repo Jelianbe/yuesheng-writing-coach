@@ -747,6 +747,7 @@ class DiagnosisFlowHandler {
         diagnosis: diagnosis,
         messageId: messageId,
         advice: advice,
+        discovery: discovery,
       );
       await _diagnosisCommitter.applyPhaseMigration(
         sessionId: sessionId,
@@ -1440,12 +1441,14 @@ class DiagnosisFlowHandler {
     required ParsedDiagnosis diagnosis,
     required String messageId,
     String? advice,
+    DiscoverySectionCard? discovery,
   }) async {
     try {
       final observations = await _summaryObservationCards(sessionId);
       final keep = observations.where((o) => o.tier == 'keep').length;
       final watch = observations.where((o) => o.tier == 'watch').length;
       final style = observations.where((o) => o.tier == 'style').length;
+      final chapterTitle = await _resolveChapterTitle(sessionId);
       await insertDiagnosisSummaryCard(
         _sessionRepo,
         sessionId,
@@ -1458,10 +1461,31 @@ class DiagnosisFlowHandler {
           syndromes: _displayedSyndromeCards(diagnosis),
           observations: observations,
           advice: advice,
+          chapterTitle: chapterTitle,
+          discovery: discovery,
+          rootCauseAnalysis: diagnosis.rootCauseAnalysis,
+          feedbackSummary: diagnosis.feedbackSummary,
+          nextFocus: diagnosis.nextFocus,
         ),
       );
     } catch (e, s) {
       _logSafeRun('诊断摘要卡插入失败不阻断主流程', e, s);
+    }
+  }
+
+  /// 解析会话所属章节标题；失败 / 无章节 ⇒ null（不阻断卡片插入，详情标题回退字面）。
+  /// 章节 ID 取自主引用（refType='chapter' 的 refId）；读库失败静默置空。
+  Future<String?> _resolveChapterTitle(String sessionId) async {
+    try {
+      final ref = await _resolvePrimaryRef(sessionId);
+      final chapterId = ref.refType == 'chapter' ? ref.refId : null;
+      if (chapterId == null || chapterId.isEmpty) return null;
+      final chapter = await _chapterRepo.getChapter(chapterId);
+      final title = chapter?.title.trim();
+      return (title == null || title.isEmpty) ? null : title;
+    } catch (e, s) {
+      _logSafeRun('章节标题解析失败，详情标题回退默认', e, s);
+      return null;
     }
   }
 

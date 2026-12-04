@@ -46,6 +46,7 @@ import 'package:writingcoach/services/chat_context_builder.dart'
     show MaterialCapabilityImpl;
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/features/chat/chat_page.dart';
+import 'package:writingcoach/widgets/diagnosis_summary_card.dart';
 
 import '../helpers/mock_last_session_storage.dart';
 import '../helpers/seed_api_configured.dart';
@@ -330,12 +331,10 @@ void main() {
 
       await sendAndSettle(tester, '帮我分析这段人物描写');
 
-      // 对话流渲染诊断结果卡（症候名同时出现在诊断卡与活跃问题面板 → findsWidgets）
-      expect(find.text('本次诊断'), findsOneWidget);
-      expect(find.text('1 个问题'), findsOneWidget);
-      // B1(c) 回填后：夹具模型自报「情绪标签化」被纠正为注册表真名 P002=信息倾泻，
-      // 诊断卡渲染的是回填值——保留夹具自由名，正好验证回填生效。
-      expect(find.text('信息倾泻'), findsWidgets);
+      // 呈现口径随批 1 变更（诊断卡 → 摘要卡），判定与落库未变：
+      // 摘要卡结论句来自 payload，这里只断言摘要卡本体 + 详情入口，不再断言旧卡表头。
+      expect(find.byType(DiagnosisSummaryCard), findsOneWidget);
+      expect(find.text(kSummaryEntry), findsOneWidget);
 
       // 数据真实落库（非 seed，走 ChatService.sendMessage 链路）
       final diagRepo = DiagnosisRepository(db);
