@@ -79,7 +79,7 @@ const L2_MAP = {
   ],
   training: [
     ['coaching-actions-v2', '训练语境：动作卡直接执行指引'],
-    ['technique-library-index', null],
+    // web 不用技法索引：Dart 侧虚拟索引，CORPUS.skills 无此键（T-20261204-01）
     ['training-loop-v2', null],
     ['training-templates-index', null],
     ['training-evaluation-v2', null],
