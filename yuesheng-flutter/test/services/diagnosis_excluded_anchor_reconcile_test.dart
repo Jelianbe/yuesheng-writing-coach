@@ -96,8 +96,15 @@ const String kSuffixFnv = '7c420b4f67e71c59';
 //   （示范句原则化 +3 / 删 confidence 门槛 −19）。⚠️ 上一批的「force 组不动」
 //   已随本批失效 —— 本次改动**逐字落在 L1 常驻面**，force 组同样 −16，保留旧注释作沿革。
 //   值来源 = 重冻后 test/snapshots/skill_prompt_anchor.json 实测。
-const String kDiagP1Fnv = '1a984b57e552cbc8';
-const String kDiagYueFnv = '25d6846731b12cd5';
+// ★ 2026-12-04 第二十八次重钉（`T-20261204-08` A003 方法句「3 必答 + 2 进阶」）：
+//   diagnosis 两组各 **+17**（56820/1a984b57e552cbc8 → **56837/7f38bad60d1a0a05**；
+//     58603/25d6846731b12cd5 → **58620/10d97fd329993a6e**）。
+//   force 组实测**零漂移**（66290/44c4d94fad3de839 逐字节不变，天然负对照仍成立）。
+//   值来源 = UPDATE_SNAPSHOTS=true 重冻 `message_sequence_anchor.json` 后实测（16 值全 +17）。
+//   ⚠️ 附注（不属本文件钉值）：同批 `message_sequence_anchor.json` 里 `p3_sensei_advanced`
+//   的 fnv 打印串是 **15 位** `7ef35a2cc2ee64f`（前导零被剥），从打印串抄值时**不补零**。
+const String kDiagP1Fnv = '7f38bad60d1a0a05';
+const String kDiagYueFnv = '10d97fd329993a6e';
 // force 组红线：先验 +0 只对**当时那一批**成立；本批是正文清扫 ⇒ 随组同降。
 const String kForceFnv = '44c4d94fad3de839';
 

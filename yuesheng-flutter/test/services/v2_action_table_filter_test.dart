@@ -85,8 +85,11 @@ const int _kForceLen = 66290;
 const String _kForceFnv = '44c4d94fad3de839';
 
 /// 库常量等值钉（N2④；值来源 = 重冻后的 `skill_prompt_anchor.json`）。
-const int _kV2ConstLen = 4886;
-const String _kV2ConstFnv = '1e3360f061ed910e';
+/// ★ 2026-12-04 重钉 4886/1e3360f0 → **4903/3b5459d4**：`T-20261204-08` A003
+///   方法句改写「3 必答 + 2 进阶」，**+17 码元**（与 diagnosis 两组同源同幅）。
+///   ⚠️ 本钉只随「coaching-actions-v2 正文长度」变；剔除面（P031 行）未动。
+const int _kV2ConstLen = 4903;
+const String _kV2ConstFnv = '3b5459d49b848909';
 
 /// 剔除后表体应剩的行数（注册表 39 条 − P031 1 条）。
 const int _kExpectedRowCount = 37;
