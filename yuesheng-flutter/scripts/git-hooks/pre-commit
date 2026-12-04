@@ -10,7 +10,7 @@
 #   - 紧急跳过：    SKIP_GIT_GATE=1 git commit ...
 #
 # ★ 为什么调快道而不是全量 gate.sh（2026-09-17 口径收口）：
-#   本 hook 的历史版本直接调 `bash scripts/gate.sh`（十二道全量，约 4~6 分钟），
+#   本 hook 的历史版本直接调 `bash scripts/gate.sh`（当时的十二道全量，约 4~6 分钟），
 #   文案也写着「五道门禁」。但实测：`.git/hooks/` 里**一个 hook 都没装**
 #   （全是 `.sample`）、`core.hooksPath` 未设、安装脚本自身还有一个拼写 bug
 #   （见 install-git-hooks.ps1）。让「每次提交」等 4.5 分钟的设计方向是反的——

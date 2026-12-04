@@ -14,7 +14,7 @@
 #   wrapper 把「该跑哪条道」变成一次选择。
 #
 # 用法:
-#   bash scripts/gate-run.sh                # = 收尾道（19 道全量），默认即此项
+#   bash scripts/gate-run.sh                # = 收尾道（20 道全量），默认即此项
 #   bash scripts/gate-run.sh full           # 同上（显式）
 #   bash scripts/gate-run.sh fast           # = 快道 + 全量测试（gate-fast.sh --all）
 #   bash scripts/gate-run.sh quick          # = 快道 + 跳过测试（约 20s，只跑静态门禁）
@@ -112,8 +112,8 @@ T0=$(date +%s)
 #   这也是字段名必须是 `dirty_count` 而不能缩成 `dirty` 的原因：改名等于把计数偷偷降回布尔。
 #
 # 【为什么落在这里（每轮一行）而不是 hits.jsonl（每道一行）】
-#   hits.jsonl 是 19 行/轮，各跑一次 `git status`（本机实测约 111 ms）合计约 2 s，
-#   而同一轮内这 19 个值**完全相同** ⇒ 重复 19 份，零信息增量。
+#   hits.jsonl 是 20 行/轮，各跑一次 `git status`（本机实测约 111 ms）合计约 2 s，
+#   而同一轮内这 20 个值**完全相同** ⇒ 重复 20 份，零信息增量。
 #
 # 【读不到写 `-1`】`git status` 失败时 `wc -l` 仍会输出 0，那样「读不到」会被写成
 #   「干净」—— 正是本卡要治的假绿形态。用 -1 做哨兵，

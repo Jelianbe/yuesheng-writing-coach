@@ -17,6 +17,11 @@
      与 `gate.sh` / `flutter test` 实测一致；不一致即报红并指出正确值。
      ⚠️ **只校验「带明确量词」的声明**（如「十七道」「4726 例」），历史时戳
      快照（如「12/12 · 435.6s」）带日期与时戳，属史实，**不校验**。
+     ★ 2026-12-04 改判据形态：门禁道数只认**声明主语**（同行含「道数」这个词——
+      `门禁道数` / `总道数` / `当前道数` 都含它）。其余「数字+道」一律降级为
+     **WARN**（打印出来、不参与判定）。原因：本判据两次把**否认句**读成声明
+     （「原地扩写不新增第 21 道门」），而用「禁止 / 不新增 / 不得超过」这类
+     否定词表来豁免只是打补丁 —— 下一个写法又会漏。**认主语不认否定词**。
   F3 **新文件已登记**：本批新增的 `lib/**/*.dart` 必须在 `.ai/STATE.md` 或
      `.ai/reports/` 里有登记 —— 防「代码做了、台账没记」。
 
@@ -82,6 +87,11 @@ CN_WORD = {v: k for k, v in CN_NUM.items() if v >= 10}  # 数 -> 中文词
 # 历史叙述豁免：这些词出现在同行时，该行记的是**过去**，不是当前口径
 HISTORY_MARKERS = ("快照", "增至", "演进", "历史版本", "当时的", "曾", "已由")
 
+# ★ 门禁道数的**声明主语**（2026-12-04）：只认这个词，不认否定词表。
+#   `门禁道数` / `总道数` / `当前道数` / `现行道数` 全部含「道数」⇒ 以词「道数」
+#   作锚，避免逐个列举主语形态（列举表必漏，这正是本判据两次误报的根源）。
+GATE_COUNT_SUBJECT = "道数"
+
 
 def cross_file_counts(src: str, real_total: int, fails: list) -> None:
     """核对各文件的「N 道」声明与 gate.sh 实测一致（中文数字形态）。"""
@@ -125,9 +135,23 @@ def gate_numbers(src: str) -> set[int]:
     return {int(n) for n, _ in TAG_LINE.findall(src)}
 
 
-def declared_gate_counts(state: str) -> list[tuple[str, int]]:
-    """STATE 里「N 道」的声明（中文数字形式），带日期的快照不算。"""
-    out: list[tuple[str, int]] = []
+def declared_gate_counts(state: str) -> tuple[
+        list[tuple[str, int]], list[tuple[str, int]]]:
+    """STATE 里「N 道」的出现，按**主语**分成两拨：(声明, 非声明)。
+
+    ★ 2026-12-04（本判据第三次误报后改形态）：former 用
+      `re.finditer(r"...道")` 扫全文，把任意「数字+道」都当口径声明 ⇒ 上一轮把
+      「原地扩写不新增第 21 道门」这句**否认话**读成「已声明 21 道」并 FAIL。
+      两次栽在同一处 ⇒ 不是措辞问题，是判据形态问题：
+      **一句话是不是「声明」，由它的主语决定，不由它有没有否定词决定**。
+      ⇒ 只有同行出现主语「道数」（含 `门禁道数` / `总道数` / `当前道数`）才算声明；
+        其余「数字+道」是**叙述 / 泛指 / 否认 / 引用**，降级为 WARN（打印，不判定）。
+      保留的既有豁免（仍是对的，不动）：
+        · 同行有 4 位日期或「快照」⇒ 史实，不校验；
+        · `数字前紧邻字母/数字` 不算量词（`P003 例外` ≠ 「3 例」）。
+    """
+    decls: list[tuple[str, int]] = []
+    warns: list[tuple[str, int]] = []
     # ★ 同时支持中文数字与阿拉伯数字（首版只认中文 ⇒ 有人写「12 道」就漏检，
     #   而那正是本守卫要拦的形态之一）。
     for m in re.finditer(r"([零一二三四五六七八九十]{1,3}|\d{1,2})\s*道", state):
@@ -140,8 +164,12 @@ def declared_gate_counts(state: str) -> list[tuple[str, int]]:
         # 历史快照：同行有 4 位日期或「快照」字样 ⇒ 不校验
         if re.search(r"20\d\d-\d\d-\d\d", line) or "快照" in line:
             continue
-        out.append((line.strip()[:80], n))
-    return out
+        item = (line.strip()[:80], n)
+        if GATE_COUNT_SUBJECT in line:
+            decls.append(item)      # 有主语 ⇒ 是声明 ⇒ 参与判定
+        else:
+            warns.append(item)      # 无主语 ⇒ 叙述/泛指/否认 ⇒ 只提示
+    return decls, warns
 
 
 def declared_test_counts(state: str) -> list[tuple[str, int]]:
@@ -206,8 +234,15 @@ def main() -> int:
         fails.append(f"F1：门禁编号不连续，缺 {missing}（0..{real_total - 1}）")
 
     # ── F2 台账声明 vs 实测 ──
+    n_warn = 0
     if state:
-        for line, n in declared_gate_counts(state):
+        decls, warns = declared_gate_counts(state)
+        # 无「道数」主语的「N 道」= 叙述 / 泛指 / 否认 / 引用 ⇒ 打印但不判定
+        for line, n in warns:
+            n_warn += 1
+            print(f"[WARN] F2：「{n} 道」同行无「道数」主语 ⇒ 按叙述处理，"
+                  f"不参与判定 —— {line}")
+        for line, n in decls:
             if n != real_total:
                 fails.append(
                     f"F2：台账声明「{n} 道」与 gate.sh 实测 **{real_total} 道**不符 —— {line}"
@@ -267,7 +302,8 @@ def main() -> int:
         return 1
 
     print(f"[PASS] 台账新鲜度守卫：门禁道数自洽（{real_total} 道，"
-          f"编号 0..{real_total - 1} 连续）；台账声明与实测一致。")
+          f"编号 0..{real_total - 1} 连续）；台账声明与实测一致"
+          f"（无主语的「N 道」{n_warn} 处已 WARN，不参与判定）。")
     return 0
 
 
