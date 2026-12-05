@@ -23,6 +23,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:writingcoach/data/database/database.dart';
@@ -271,6 +272,15 @@ void main() {
       TrainingDropTrace.reset();
     });
 
+    // AC1：reject 留痕必须在 console 文案里可观测。覆写 debugPrint 收集到局部表，
+    // 用例结束后还原，避免污染其它用例。
+    final printed = <String>[];
+    final originalDebugPrint = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) {
+      printed.add(message ?? '');
+    };
+    addTearDown(() => debugPrint = originalDebugPrint);
+
     final handler = buildHandler(withTrainingResultRepo: true);
 
     // 臂 1：非空但无任何判定信号 ⇒ R2_TWO_TIER_NULL
@@ -313,6 +323,24 @@ void main() {
       TrainingDropTrace.twoTierNull,
       TrainingDropTrace.emptyDisplay,
     ]);
+
+    // AC1 日志文案：两个弃码各命中 1 行 `[Training][REJECT:<code>]`。
+    // 码名走 TrainingDropTrace 常量拼接，不硬编码字面量，改码名时不断链。
+    final twoTierLogs = printed
+        .where(
+          (l) =>
+              l.contains('[Training][REJECT:${TrainingDropTrace.twoTierNull}]'),
+        )
+        .toList();
+    final emptyLogs = printed
+        .where(
+          (l) => l.contains(
+            '[Training][REJECT:${TrainingDropTrace.emptyDisplay}]',
+          ),
+        )
+        .toList();
+    expect(twoTierLogs, hasLength(1), reason: 'R2 弃码必须留 1 行 reject 日志（不静默）');
+    expect(emptyLogs, hasLength(1), reason: 'R1 弃码必须留 1 行 reject 日志（不静默）');
 
     // 语义不变：丢弃仍不落库、不回调 onTrainingResult
     expect(
