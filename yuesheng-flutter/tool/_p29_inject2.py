@@ -1,0 +1,103 @@
+# -*- coding: utf-8 -*-
+"""P2-9b：injectReviewSchedule 方法插入（锚点修正版）。"""
+import sys
+
+MI = r"D:\ai-teacher\yuesheng-flutter\lib\services\message_injector.dart"
+d = open(MI, encoding="utf-8").read()
+
+# 修正 import 是否已加（前一轮跑了 0 处后即失败，import 未执行）
+A0 = "import 'package:writingcoach/services/syndrome_skill_levels.dart';"
+N0 = (
+    "import 'package:writingcoach/services/spaced_repetition.dart';\n"
+    "import 'package:writingcoach/services/syndrome_registry.dart'\n"
+    "    show effectiveSyndromeId;\n"
+    "import 'package:writingcoach/services/syndrome_skill_levels.dart';"
+)
+if A0 in d and "spaced_repetition" not in d:
+    d = d.replace(A0, N0, 1)
+    print("import added")
+
+# 方法插入：锚定「/// 6. 跨轮次诊断锁定注入」
+A1 = "  /// 6. 跨轮次诊断锁定注入"
+N1 = (
+    "  /// P2-9：症候复习调度注入（FSRS 间隔重复，P3 档）。\n"
+    "  ///\n"
+    "  /// 兑现 P3 prompt 承诺（skills_advanced_outline_p4.dart「P3 复习调度」）：\n"
+    "  /// 为每个活跃症候计算复习间隔，到期/临期者注入优先处理指引。\n"
+    "  /// 无活跃症候或全部 fresh → 不注入（P3 指引：无到期则继续当前循环）。\n"
+    "  Future<void> injectReviewSchedule({\n"
+    "    required String sessionId,\n"
+    "    required TeachingPhase phase,\n"
+    "    required List<ChatMessage> messages,\n"
+    "    required void Function(String) markStage,\n"
+    "  }) async {\n"
+    "    if (phase != TeachingPhase.p3Training) return;\n"
+    "    try {\n"
+    "      final active = await _diagnosisRepo.listActiveProblems(sessionId);\n"
+    "      if (active.isEmpty) return;\n"
+    "      final history = await _studentModelRepo.getTeachingHistory(sessionId);\n"
+    "      final now = nowSec();\n"
+    "      final due = <String>[];\n"
+    "      final upcoming = <String>[];\n"
+    "      for (final p in active) {\n"
+    "        final recs = history\n"
+    "            .where(\n"
+    "              (r) =>\n"
+    "                  r['type'] == 'training' &&\n"
+    "                  r['syndromeId'] is String &&\n"
+    "                  effectiveSyndromeId(r['syndromeId'] as String) ==\n"
+    "                      effectiveSyndromeId(p.syndromeId),\n"
+    "            )\n"
+    "            .toList()\n"
+    "          ..sort((a, b) {\n"
+    "            final ta = (a['timestamp'] as num?)?.toInt() ?? 0;\n"
+    "            final tb = (b['timestamp'] as num?)?.toInt() ?? 0;\n"
+    "            return ta.compareTo(tb);\n"
+    "          });\n"
+    "        if (recs.isEmpty) continue;\n"
+    "        var passes = 0;\n"
+    "        for (final r in recs.reversed) {\n"
+    "          if (r['result'] == 'passed') {\n"
+    "            passes++;\n"
+    "          } else {\n"
+    "            break;\n"
+    "          }\n"
+    "        }\n"
+    "        final lastTs = (recs.last['timestamp'] as num?)?.toInt() ?? now;\n"
+    "        final daysSince = ((now - lastTs) / 86400).floor();\n"
+    "        final status = reviewStatusFor(passes, daysSince);\n"
+    "        final label =\n"
+    "            '${p.syndromeId} ${p.syndromeName}（距上次训练 $daysSince 天，"
+    "间隔 ${fsrsIntervalDaysFor(passes)} 天）';\n"
+    "        if (status == ReviewStatus.due) {\n"
+    "          due.add(label);\n"
+    "        } else if (status == ReviewStatus.upcoming) {\n"
+    "          upcoming.add(label);\n"
+    "        }\n"
+    "      }\n"
+    "      if (due.isEmpty && upcoming.isEmpty) return;\n"
+    "      final sb = StringBuffer('### 症候复习调度（FSRS 间隔重复）\\n\\n');\n"
+    "      if (due.isNotEmpty) {\n"
+    "        sb.writeln('**到期需复习（本轮优先，至多 2 个）**：');\n"
+    "        for (final l in due.take(2)) {\n"
+    "          sb.writeln('- $l —— 学员可提取性低，容易遗忘，优先安排复习');\n"
+    "        }\n"
+    "      }\n"
+    "      if (upcoming.isNotEmpty) {\n"
+    "        sb.writeln('**即将到期（可预防性巩固）**：');\n"
+    "        for (final l in upcoming.take(3)) {\n"
+    "          sb.writeln('- $l');\n"
+    "        }\n"
+    "      }\n"
+    "      markStage(BudgetStageNames.reviewSchedule);\n"
+    "      messages.add(ChatMessage(role: 'system', content: sb.toString()));\n"
+    "    } catch (_) {\n"
+    "      // R-028 边界：复习调度解析失败不阻断发送（降级为不注入）\n"
+    "    }\n"
+    "  }\n\n"
+    "  /// 6. 跨轮次诊断锁定注入"
+)
+assert d.count(A1) == 1, d.count(A1)
+d = d.replace(A1, N1, 1)
+open(MI, "w", encoding="utf-8", newline="\n").write(d)
+print("OK injector method")
