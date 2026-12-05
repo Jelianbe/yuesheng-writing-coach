@@ -1342,4 +1342,112 @@ void main() {
       expect(find.text('发送失败，点击重试'), findsOneWidget);
     });
   });
+
+  // ── T-20261205-09：点「开始练习」后练习卡必须可见（AC1 可见出口 + AC2 双写一致） ──
+  group('T-20261205-09 开始练习可见出口', () {
+    testWidgets('点「开始练习」→ 练习卡落入视口 + adoptedAt 落库 + syndromeId 对齐', (
+      tester,
+    ) async {
+      final sessionRepo = SessionRepository(db);
+      final sid = await sessionRepo.getOrCreateSessionForChapter(
+        msId,
+        chapterId,
+      );
+
+      // ① 灌入足够多的普通消息，使列表内容溢出视口（否则「不滚也可见」，用例不可能红）
+      for (var i = 0; i < 28; i++) {
+        await sessionRepo.addMessage(
+          sid,
+          i.isEven ? 'user' : 'assistant',
+          '这是第 $i 条铺垫消息，用于把列表撑出视口，确保练习卡默认落在可见区之外。',
+        );
+      }
+
+      // ② 先落库建议行（供 AC2 查 adoptedAt）；messageId 外键指向一条占位消息
+      const targetSyndromeId = 'P001';
+      final placeholderMessageId = await sessionRepo.addMessage(
+        sid,
+        'assistant',
+        '诊断说明',
+      );
+      final suggestionId = await TeacherSuggestionRepository(db)
+          .insertTeacherSuggestion(
+            InsertTeacherSuggestionParams(
+              sessionId: sid,
+              messageId: placeholderMessageId,
+              source: 'diagnosis',
+              teachingDecision: 'guide',
+              targetSyndromeId: targetSyndromeId,
+              taskType: 'rewrite',
+              taskDescription: '找出 3 处情绪标签化表达，改写成动作与感官细节。',
+              difficulty: 'medium',
+              evaluationCriteria: const ['避免直接使用情绪词'],
+            ),
+          );
+
+      // ③ 建议卡消息（分派键 teacher_suggestion；payload 携带行 UUID，可被 fromJson 解析）
+      final payloadJson = jsonEncode({
+        'suggestionId': suggestionId,
+        'teachingDecision': 'guide',
+        'naturalLanguage': '情绪标签化让读者出戏，试着改成动作与细节。',
+        'taskType': 'rewrite',
+        'taskDescription': '找出 3 处情绪标签化表达，改写成动作与感官细节。',
+        'difficulty': 'medium',
+        'evaluationCriteria': ['避免直接使用情绪词'],
+        'targetSyndromeId': targetSyndromeId,
+        'targetSyndromeName': '情绪标签化',
+        'source': 'diagnosis',
+      });
+      await sessionRepo.addMessage(
+        sid,
+        'assistant',
+        payloadJson,
+        messageType: 'teacher_suggestion',
+      );
+
+      await tester.pumpWidget(buildPanel());
+      await tester.pumpAndSettle();
+
+      // 先把建议卡滚到可见区，再点「开始练习」
+      await tester.scrollUntilVisible(
+        find.text('开始练习'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('开始练习'));
+      await tester.pump();
+      await tester.pump();
+
+      // AC1-a：练习卡进入 widget 树
+      expect(find.byType(PracticeTaskCard), findsOneWidget);
+
+      // AC1-b：练习卡主体落入列表视口（可见），而非仅存在于树中却卡在视口之外。
+      // 纯矩形相交会把「底边探入几像素窄边」误判为可见，故用卡片中心是否
+      // 落在列表视口内判定。屏幕尺寸 physicalSize/dpr 仅作记录。
+      final viewSize = tester.view.physicalSize / tester.view.devicePixelRatio;
+      final listRect = tester.getRect(find.byType(ListView).first);
+      final cardRect = tester.getRect(find.byType(PracticeTaskCard));
+      expect(
+        listRect.contains(cardRect.center),
+        isTrue,
+        reason:
+            '练习卡中心应落入列表视口；在外即卡在视口之外（点了没反应）。'
+            'screen=$viewSize list=$listRect card=$cardRect',
+      );
+
+      // AC2-a：建议行 adoptedAt 已写（双写一致的仓储侧）
+      final rows = await db.select(db.teacherSuggestions).get();
+      expect(rows, hasLength(1));
+      expect(rows.first.adoptedAt, isNotNull);
+      expect(rows.first.status, 'resolved');
+
+      // AC2-b：活动练习任务的 syndromeId 与 payload.targetSyndromeId 对得上
+      // （PracticeTask 无 id 字段；卡面「任务 id 可查」落实为 syndromeId 对齐）
+      final practiceState = container.read(practiceStoreProvider);
+      expect(practiceState.activePracticeTask, isNotNull);
+      expect(practiceState.activePracticeTask!.syndromeId, targetSyndromeId);
+    });
+  });
 }

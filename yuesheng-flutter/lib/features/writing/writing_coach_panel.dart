@@ -31,6 +31,7 @@ import '../../data/repositories/app_state_repository.dart';
 import 'writing_coach_panel_bootstrapper.dart';
 import 'writing_coach_panel_host.dart';
 import 'writing_coach_panel_message_list.dart';
+import 'practice_reveal.dart';
 import 'writing_coach_panel_session_controller.dart';
 import 'writing_coach_panel_store.dart';
 import 'writing_coach_panel_teaching.dart';
@@ -313,22 +314,13 @@ class _WritingCoachPanelState extends ConsumerState<WritingCoachPanel>
     );
   }
 
-  /// 消息列表变化时自动滚动到底部。
+  /// 消息条数 / 练习任务出现时自动滚动到底部（委托 practice_reveal）。
   void _listenAutoScroll() {
-    ref.listen<ChatState>(writingCoachStoreProvider(widget.chapterId), (
-      previous,
-      next,
-    ) {
-      if (previous?.messages.length != next.messages.length) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (_scrollController.hasClients) {
-            _scrollController.jumpTo(
-              _scrollController.position.maxScrollExtent,
-            );
-          }
-        });
-      }
-    });
+    listenCoachPanelAutoScroll(
+      ref: ref,
+      chapterId: widget.chapterId,
+      scrollController: _scrollController,
+    );
   }
 
   /// 消息列表：独立 Widget 承载（状态 + 回调显式传入）。
