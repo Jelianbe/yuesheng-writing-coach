@@ -916,8 +916,25 @@ def main():
         # 用 2026-10-05 实测的 HEAD 读数钉住，避免本脚本自己漂移。
         base = MUST_NOT_GROW_BASE.get(k)
         if base is None:
-            print('  %-24s %6d  （无基线，仅读数）' % (k, act))
+            if k in _CEILING_SET:
+                # T-20261205-03：批准基线缺键 ⇒ fail-closed 判红，不回退 pins。
+                out['violations'].append(
+                    '%s: ceiling 批准基线缺键（approved_baseline.json fail-closed）' % k)
+                print('  %-24s ★批准基线缺键（fail-closed）' % k)
+            else:
+                print('  %-24s %6d  （无基线，仅读数）' % (k, act))
             continue
+        # T-20261205-03：approved 与 pin 现值不一致 ⇒ WARN 不阻断
+        # （沿用 T-20261204-10 已批口径：pin 仅作滞后对照，不阻断）。
+        if k in _CEILING_SET:
+            _pin_lim = next(
+                (v['limit'] for kk, v in _NON_EQ.items()
+                 if kk.split('skill_prompt.prompt.')[-1] == k
+                 and v['kind'] == 'ceiling'), None)
+            if _pin_lim is not None and _pin_lim != base:
+                out.setdefault('warnings', []).append(
+                    '%s: 基线滞后：approved(%d) ≠ pin(%d)，待人工补批（不阻断）'
+                    % (k, base, _pin_lim))
         ok = act <= base
         print('  %-24s %6d  基线 %6d  %+6d  %s'
               % (k, act, base, act - base, 'OK' if ok else '★增长'))
@@ -993,10 +1010,17 @@ def main():
     # ★ 2026-10-25 第十五次重贴（7 组各 +33，与 REDLINE 三键同值互证；
     # 来源 = T-20261024-16 skills_l1_core_p2.dart:123 L1 声明改写——
     # L1 常驻进每组，整行含缩进 105→138 字符）。逐键对账见头注第十五次。
-MUST_NOT_GROW_BASE = {
-    k.split('skill_prompt.prompt.')[-1]: v['limit']
+_CEILING_KEYS = [
+    k.split('skill_prompt.prompt.')[-1]
     for k, v in _NON_EQ.items() if v['kind'] == 'ceiling'
-}
+]
+_CEILING_SET = set(_CEILING_KEYS)
+# T-20261205-03（舰长 2026-12-05 批甲）：对照组 7 条上限改读批准基线
+# `tool/approved_baseline.json` 的 `ceiling` 段 —— 该段 `note` 声明「不随重冻移动」，
+# 而此前这 7 条仍从 `pins.non_equality.*.limit` 取数 ⇒ `pins_derive.py --write`
+# 重冻时 limit 跟着动 =「重冻即抬线」。`actual` 通路不动。
+# fail-closed：缺键即记 violation（绝不回退读 pins 当上限）。
+MUST_NOT_GROW_BASE = {k: _approved_len('ceiling', k) for k in _CEILING_KEYS}
 
 
 # ─────────────────────────────────────────────────────────────
