@@ -966,6 +966,31 @@ else
     RC_LEDGER_FRESH=1
     cat "$LEDGER_FRESH_LOG"
   fi
+  # ★ 2026-12-05（A3）：V 系列并入门禁 17，作为**本道的子检查**，不新开道次（道数仍 20）。
+  #   【为什么挂在 17】V-7 守的是「道数口径不被写死 / 不漂移」，正是 F1 的**元守卫**
+  #     ——「判据自己的判据」；V-1（分层）/ V-3（厂商·模型分支）同族：都是「代码里
+  #     不该出现的隐性口径」。三者共用「静态扫描 + 分母非空」这一判据族，故同处。
+  #   【接入纪律（2026-12-05 舰长）】**只接自身当前为绿的**；接一个坏守卫比不接更糟。
+  #     `check_v6_e2_not_gate.py` 单跑 rc=1（命中门禁 19 的 $ANCHOR_VERIFY_LOG /
+  #     $ANCHOR_VERIFY_SCRIPT / $ANCHOR_VERIFY_VERDICT 三处取数）⇒ **不接**，
+  #     原因登记在 `reports/2026-12-05-A批-元守卫接线.md` §A3，待裁。
+  #   【为什么不另立道次】见本文件 :1004 —— 新开一道会撞 V-7 自己守的道数口径。
+  VS_FAIL=""
+  for _vchk in check_v7_gate_count.py check_v1_layering.py \
+               check_v3_model_branch.py check_v3_vendor_literal.py; do
+    _vlog="$OUT_DIR/sub_${_vchk%.py}.txt"
+    if "$PY_BIN" "scripts/$_vchk" > "$_vlog" 2>&1; then
+      echo "  [VOK] $_vchk"
+    else
+      VS_FAIL="$VS_FAIL $_vchk"
+      echo "  [VFAIL] $_vchk（判据见 $OUT_DIR/sub_${_vchk%.py}.txt 末 20 行）"
+      tail -n 20 "$_vlog" | sed 's/^/        /'
+    fi
+  done
+  if [ -n "$VS_FAIL" ]; then
+    echo "  V 系列子检查未过：$VS_FAIL（并入本道判定，不新开道次）"
+    RC_LEDGER_FRESH=1
+  fi
 fi
 log_result "台账新鲜度" "$RC_LEDGER_FRESH"
 

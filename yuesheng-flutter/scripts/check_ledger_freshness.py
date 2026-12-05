@@ -79,9 +79,23 @@ TAG_LINE = re.compile(
 #   `gate-fast.sh` / `git-hooks/pre-commit` / `install-git-hooks.ps1` 里
 #   **还有 6 处「十七道」文案没跟** —— 而当时的守卫只看 gate.sh ⇒ 抓不到。
 #   ⇒ 凡出现「N 道」的文件一律纳入核对，且必须与 gate.sh 实测一致。
+# ★ 2026-12-05 扩射程（A2）：原 4 个文件只覆盖「脚本层」。**文档层与 CI 层**同样会写死
+#   道数（`.ai/CHECKS.md` 曾长期写「12 道」、workflow 曾写「十九道 0–18」），
+#   而它们恰好是「后来人最先读到的口径」⇒ 一并纳入。
+#   路径约定：以 `yuesheng-flutter/` 为基准；仓根下的文件用 `../` 前缀（见 _path）。
 COUNT_FILES = ["scripts/gate.sh", "scripts/gate-fast.sh",
-               "scripts/git-hooks/pre-commit", "scripts/install-git-hooks.ps1"]
+               "scripts/git-hooks/pre-commit", "scripts/install-git-hooks.ps1",
+               # 2026-12-05 新增：脚本层之外的 4 处口径
+               "scripts/gate-run.sh",
+               "../.github/workflows/flutter_ci.yaml",
+               "../.ai/CHECKS.md",
+               "../AGENTS.md"]
 CN_WORD = {v: k for k, v in CN_NUM.items() if v >= 10}  # 数 -> 中文词
+
+
+def _path(rel: str) -> str:
+    """COUNT_FILES 条目 → 绝对路径。`../` 开头表示仓根（D:/ai-teacher）下的文件。"""
+    return os.path.normpath(os.path.join(FLUTTER_ROOT, rel))
 
 
 # 历史叙述豁免：这些词出现在同行时，该行记的是**过去**，不是当前口径
@@ -100,7 +114,7 @@ def cross_file_counts(src: str, real_total: int, fails: list) -> None:
         fails.append(f"F1：无法把实测道数 {real_total} 映射为中文词（CN_NUM表未含）")
         return
     for rel in COUNT_FILES:
-        fp = os.path.join(FLUTTER_ROOT, rel)
+        fp = _path(rel)
         content = _read(fp)
         if content is None:
             continue
@@ -221,10 +235,11 @@ def main() -> int:
             f"混用多个道数口径（真实应为 {real_total}）。"
             f"★ 这正是「道数漂移」复发点：改一处忘其余。"
         )
-    # 跨文件道数口径核对（gate-fast / hook / 安装脚本）
+    # 跨文件道数口径核对（gate-fast / hook / 安装脚本 / gate-run / CI workflow /
+    # .ai/CHECKS.md / AGENTS.md —— 后者四处为 2026-12-05 扩射程）
     cross_file_counts(gate, real_total, fails)
     for rel in COUNT_FILES[1:]:
-        c = _read(os.path.join(FLUTTER_ROOT, rel))
+        c = _read(_path(rel))
         if c:
             cross_file_counts(c, real_total, fails)
 
