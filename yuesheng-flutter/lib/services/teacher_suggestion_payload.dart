@@ -9,6 +9,12 @@
 // 真源：message-card-service.ts TeacherSuggestionCardPayload
 // targetSyndromeName 存症候名称而非代号（记忆硬约束：显示症候名称而非代号）
 
+import 'package:writingcoach/services/diagnosis_drop_log.dart'
+    show trainingTaskJson;
+import 'package:writingcoach/services/teacher_validator.dart'
+    show TeacherResult;
+import 'package:writingcoach/types/teaching_types.dart' show ParsedDiagnosis;
+
 /// Teacher 建议卡片 Payload（D6）
 class TeacherSuggestionCardPayload {
   final String suggestionId;
@@ -90,4 +96,35 @@ class TeacherSuggestionCardPayload {
     // T-20261205-05：恒写该键（可为 null），见字段注释。
     'training_task': trainingTask,
   };
+}
+
+/// D6=乙：Teacher 建议卡 payload 装配的顶层纯函数（入参仅 suggestionId /
+/// teacherResult / diagnosis；不触仓储与异步，抽取前后逐字段等价）。
+TeacherSuggestionCardPayload buildSuggestionPayload({
+  required String suggestionId,
+  required TeacherResult teacherResult,
+  ParsedDiagnosis? diagnosis,
+}) {
+  final task = teacherResult.trainingTask;
+  String? targetName;
+  if (task?.targetSyndromeId != null && diagnosis != null) {
+    targetName = diagnosis.syndromes
+        .where((s) => s.syndromeId == task!.targetSyndromeId)
+        .map((s) => s.name)
+        .firstOrNull;
+  }
+  return TeacherSuggestionCardPayload(
+    suggestionId: suggestionId,
+    teachingDecision: teacherResult.teachingDecision,
+    naturalLanguage: teacherResult.naturalLanguage,
+    taskType: task?.taskType ?? '',
+    taskDescription: task?.taskDescription ?? '',
+    difficulty: task?.difficulty ?? '',
+    evaluationCriteria: task?.evaluationCriteria ?? const [],
+    targetSyndromeId: task?.targetSyndromeId,
+    targetSyndromeName: targetName,
+    source: 'diagnosis',
+    locationMarks: teacherResult.locationMarks,
+    trainingTask: trainingTaskJson(task), // T-20261205-05：任务本体镜像
+  );
 }

@@ -88,7 +88,7 @@ import 'package:writingcoach/services/message_card_service.dart'
     show
         DiagnosisSyndromeCard,
         GenuiCardPayload,
-        TeacherSuggestionCardPayload,
+        buildSuggestionPayload,
         insertGenuiCard,
         insertTeacherSuggestionCard;
 import 'package:writingcoach/services/diagnosis_summary_card_payload.dart'
@@ -1496,33 +1496,13 @@ class DiagnosisFlowHandler {
     required String suggestionId,
     required ParsedDiagnosis? diagnosis,
   }) async {
-    final targetTask = teacherResult.trainingTask;
-    String? targetName;
-    if (targetTask?.targetSyndromeId != null && diagnosis != null) {
-      targetName = diagnosis.syndromes
-          .where((s) => s.syndromeId == targetTask!.targetSyndromeId)
-          .map((s) => s.name)
-          .firstOrNull;
-    }
+    final payload = buildSuggestionPayload(
+      suggestionId: suggestionId,
+      teacherResult: teacherResult,
+      diagnosis: diagnosis,
+    );
     try {
-      await insertTeacherSuggestionCard(
-        _sessionRepo,
-        sessionId,
-        TeacherSuggestionCardPayload(
-          suggestionId: suggestionId,
-          teachingDecision: teacherResult.teachingDecision,
-          naturalLanguage: teacherResult.naturalLanguage,
-          taskType: targetTask?.taskType ?? '',
-          taskDescription: targetTask?.taskDescription ?? '',
-          difficulty: targetTask?.difficulty ?? '',
-          evaluationCriteria: targetTask?.evaluationCriteria ?? const [],
-          targetSyndromeId: targetTask?.targetSyndromeId,
-          targetSyndromeName: targetName,
-          source: 'diagnosis',
-          locationMarks: teacherResult.locationMarks,
-          trainingTask: trainingTaskJson(targetTask), // T-20261205-05：任务本体镜像
-        ),
-      );
+      await insertTeacherSuggestionCard(_sessionRepo, sessionId, payload);
     } catch (e, s) {
       _logSafeRun('建议卡片插入失败不阻断主流程', e, s);
     }
