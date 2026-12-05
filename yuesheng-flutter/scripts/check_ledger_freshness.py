@@ -106,9 +106,20 @@ HISTORY_MARKERS = ("快照", "增至", "演进", "历史版本", "当时的", "�
 #   作锚，避免逐个列举主语形态（列举表必漏，这正是本判据两次误报的根源）。
 GATE_COUNT_SUBJECT = "道数"
 
+# ★ 跨文件量词（2026-12-05 舰长「可以」，A 批第 2 条待裁）：
+#   原正则只认中文数字 ⇒ `.ai/CHECKS.md:628` 那句阿拉伯「12 道」长期**隐形**
+#   （A1 手工统一时实测确认）。现扩为「中文或阿拉伯」。
+#   数字下限仍为 10（`一道门禁` 这类泛指不算口径声明）。
+COUNT_PATTERN = re.compile(r"([零一二三四五六七八九十]{2,3}|\d{1,2})\s*道")
+
+# ★ 声明句限定（同批，防误报）：同行必须出现「门禁 / 全量 / 道数」之一。
+#   反例（不该判）：`# 这一步拆成 12 道工序`、`本节 20 道题`——有量词但不是在说门禁。
+#   正例：`（二十道全量）`、`二十道门禁`、`门禁道数：20`。
+DECL_KEYWORDS = ("门禁", "全量", "道数")
+
 
 def cross_file_counts(src: str, real_total: int, fails: list) -> None:
-    """核对各文件的「N 道」声明与 gate.sh 实测一致（中文数字形态）。"""
+    """核对各文件的「N 道」声明与 gate.sh 实测一致（中文或阿拉伯数字形态）。"""
     word = CN_WORD.get(real_total)
     if not word:
         fails.append(f"F1：无法把实测道数 {real_total} 映射为中文词（CN_NUM表未含）")
@@ -123,9 +134,11 @@ def cross_file_counts(src: str, real_total: int, fails: list) -> None:
             line_no += 1
             if line.lstrip().startswith("#") and "道" not in line:
                 continue
-            for m in re.finditer(r"([零一二三四五六七八九十]{2,3})\s*道", line):
+            if not any(k in line for k in DECL_KEYWORDS):
+                continue
+            for m in COUNT_PATTERN.finditer(line):
                 tok = m.group(1)
-                n = cn2int(tok)
+                n = int(tok) if tok.isdigit() else cn2int(tok)
                 if n is None or n < 10:
                     continue
                 # 历史快照行（含 4 位日期 / 「快照」/「由…增至」演进说明）不校验
@@ -237,11 +250,10 @@ def main() -> int:
         )
     # 跨文件道数口径核对（gate-fast / hook / 安装脚本 / gate-run / CI workflow /
     # .ai/CHECKS.md / AGENTS.md —— 后者四处为 2026-12-05 扩射程）
+    # ★ 只调用一次：`cross_file_counts` 内部已遍历 COUNT_FILES。
+    #   2026-12-05 前 main() 又套了一层 `for rel in COUNT_FILES[1:]` ⇒ 每个文件被扫
+    #   N 次、同一处失真被报 N 遍（8 个文件时同一行报 8 次）。纯输出重复，不涉判定。
     cross_file_counts(gate, real_total, fails)
-    for rel in COUNT_FILES[1:]:
-        c = _read(_path(rel))
-        if c:
-            cross_file_counts(c, real_total, fails)
 
     # 编号必须连续 0..N-1
     missing = sorted(set(range(real_total)) - nums)
