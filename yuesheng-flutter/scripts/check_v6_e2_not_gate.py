@@ -76,10 +76,17 @@ LIT_PATH = re.compile(r'"?\$?\{?OUT_DIR\}?/([A-Za-z0-9_.\-/]+)"?')
 # heredoc 起始重定向：<<EOF / <<'EOF' / <<-EOF（`<<<` here-string 不匹配：第三字符非字母）
 HEREDOC_RE = re.compile(r"<<-?\s*(?:'([A-Za-z_]\w*)'|\"([A-Za-z_]\w*)\"|([A-Za-z_]\w*))")
 # 段内赋值行：NAME=…（用于判断变量是否在本段有定义）
-LOCAL_ASSIGN = re.compile(r'^\s*([A-Z][A-Z0-9_]*)\s*=', re.MULTILINE)
+# 2026-12-05 补形态：`if ! NAME=…` / `elif ! NAME=…` / `while ! NAME=…` / `until ! NAME=…`
+#   旧式只认行首裸 `NAME=`，实测 `elif ! X=` 形态两套正则都不命中 ⇒ 该变量降级成「未定义」，
+#   与「本段确实赋过值」的事实相反（漏判方向：把真赋值当无定义）。负号前缀单独用 `!?` 兜。
+LOCAL_ASSIGN = re.compile(
+    r'^\s*(?:(?:elif|if|while|until|then|do)\s+)?!?\s*([A-Z][A-Z0-9_]*)\s*=',
+    re.MULTILINE)
 # 全文宽松赋值扫描：^\s*(?:export\s+)?NAME=…（只认「左值出现过赋值」，不解析右值，
 # 覆盖嵌套引号 / 命令替换形态；严格式 VAR_ASSIGN 解析不到右值的变量也算「存在」）
-LOOSE_ASSIGN = re.compile(r'^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=', re.MULTILINE)
+LOOSE_ASSIGN = re.compile(
+    r'^\s*(?:(?:export|elif|if|while|until)\s+)?!?\s*([A-Z][A-Z0-9_]*)\s*=',
+    re.MULTILINE)
 
 
 def parse_var_map(text: str) -> dict[str, str]:
