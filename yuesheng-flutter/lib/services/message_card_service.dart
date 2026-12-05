@@ -25,6 +25,8 @@ import 'package:writingcoach/services/genui_parser.dart';
 import 'package:writingcoach/services/syndrome_registry.dart'
     show syndromeNameOf;
 import 'package:writingcoach/types/teaching_types.dart';
+import 'teacher_suggestion_payload.dart';
+export 'teacher_suggestion_payload.dart';
 
 /// 诊断结果卡片 Payload
 /// 真源：message-card-service.ts DiagnosisResultCardPayload
@@ -431,72 +433,6 @@ Future<String> insertDiagnosisFailedCard(
     messageType: 'diagnosis_failed',
   );
   return messageId;
-}
-
-/// Teacher 建议卡片 Payload（D6）
-///
-/// 真源：message-card-service.ts TeacherSuggestionCardPayload
-/// targetSyndromeName 存症候名称而非代号（记忆硬约束：显示症候名称而非代号）
-class TeacherSuggestionCardPayload {
-  final String suggestionId;
-  final String teachingDecision; // 'guide' | 'train'
-  final String naturalLanguage;
-  final String taskType; // 'rewrite' | 'analyze' | 'compare' | 'generate'
-  final String taskDescription;
-  final String difficulty; // 'easy' | 'medium' | 'hard'
-  final List<String> evaluationCriteria;
-  final String? targetSyndromeId;
-  final String? targetSyndromeName;
-  final String source; // 'editor' | 'diagnosis'
-
-  /// 批次63（B62d）：位置清单（每项 = 段落位置 + 原文摘录），供「标注位置自查」
-  final List<String> locationMarks;
-
-  const TeacherSuggestionCardPayload({
-    required this.suggestionId,
-    required this.teachingDecision,
-    required this.naturalLanguage,
-    required this.taskType,
-    required this.taskDescription,
-    required this.difficulty,
-    required this.evaluationCriteria,
-    this.targetSyndromeId,
-    this.targetSyndromeName,
-    required this.source,
-    this.locationMarks = const [],
-  });
-
-  factory TeacherSuggestionCardPayload.fromJson(Map<String, dynamic> json) {
-    final criteriaRaw = json['evaluationCriteria'] as List<dynamic>? ?? [];
-    final locationRaw = json['locationMarks'] as List<dynamic>? ?? [];
-    return TeacherSuggestionCardPayload(
-      suggestionId: (json['suggestionId'] as String?) ?? '',
-      teachingDecision: (json['teachingDecision'] as String?) ?? 'guide',
-      naturalLanguage: (json['naturalLanguage'] as String?) ?? '',
-      taskType: (json['taskType'] as String?) ?? '',
-      taskDescription: (json['taskDescription'] as String?) ?? '',
-      difficulty: (json['difficulty'] as String?) ?? '',
-      evaluationCriteria: criteriaRaw.map((e) => e.toString()).toList(),
-      targetSyndromeId: (json['targetSyndromeId'] as String?),
-      targetSyndromeName: (json['targetSyndromeName'] as String?),
-      source: (json['source'] as String?) ?? 'diagnosis',
-      locationMarks: locationRaw.map((e) => e.toString()).toList(),
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-    'suggestionId': suggestionId,
-    'teachingDecision': teachingDecision,
-    'naturalLanguage': naturalLanguage,
-    'taskType': taskType,
-    'taskDescription': taskDescription,
-    'difficulty': difficulty,
-    'evaluationCriteria': evaluationCriteria,
-    'targetSyndromeId': targetSyndromeId,
-    'targetSyndromeName': targetSyndromeName,
-    'source': source,
-    'locationMarks': locationMarks,
-  };
 }
 
 /// Teacher 建议落库成功后，确定性插入建议卡片消息（D6）

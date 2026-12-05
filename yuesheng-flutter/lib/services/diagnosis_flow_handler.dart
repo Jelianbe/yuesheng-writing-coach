@@ -1520,6 +1520,7 @@ class DiagnosisFlowHandler {
           targetSyndromeName: targetName,
           source: 'diagnosis',
           locationMarks: teacherResult.locationMarks,
+          trainingTask: trainingTaskJson(targetTask), // T-20261205-05：任务本体镜像
         ),
       );
     } catch (e, s) {
@@ -1563,11 +1564,10 @@ class DiagnosisFlowHandler {
     // 数据可得性与粒度局限详见本函数 doc 注释「G13 已知限制」。
     final resolvedResult =
         trainingResult ?? _diagnosis.parseTrainingResult(displayContent);
-    // ★ T-20261202-06：解析不出结果 ≠ 用户没练。原实现此处直接 return，把
-    //   TH/TR 落库、training_completed 埋点、onTrainingResult 回调一并跳过（静默丢弃）。
-    //   改为留痕 + 走子阶段收尾；仍不发事件、不回调（无判定时伪造会污染语义）。
+    // ★ T-20261202-06 / T-20261205-05：解析不出结果 ≠ 用户没练；原实现直接 return 会把 TH/TR 落库、
+    //   training_completed、onTrainingResult 一并静默丢弃，现改为带 reject 码留痕（TrainingDropTrace）。
     if (resolvedResult == null) {
-      debugPrint('[Training] 解析不出结果 ⇒ 仅重置子阶段，不记 training_completed');
+      TrainingDropTrace.record(sessionId, displayContent);
     } else {
       await _recordTrainingFeedback(
         sessionId: sessionId,

@@ -189,6 +189,69 @@ void main() {
     },
   );
 
+  // ── T-20261205-05：卡片 payload 恒写 `training_task` 键（消除「任务从未生成」误判）──
+  //
+  // 为什么这条能红：改前 toJson 里没有该键、类里也没有该字段
+  //   ⇒ `containsKey('training_task')` 必为 false，用例直接失败。
+  test('T-20261205-05 · 无任务时仍写 training_task 键（值 null，不是缺键）', () {
+    const payload = TeacherSuggestionCardPayload(
+      suggestionId: 'sug-none',
+      teachingDecision: 'encourage',
+      naturalLanguage: '这段节奏稳住了，继续。',
+      taskType: '',
+      taskDescription: '',
+      difficulty: '',
+      evaluationCriteria: [],
+      source: 'diagnosis',
+    );
+    final json = payload.toJson();
+    expect(
+      json.containsKey('training_task'),
+      isTrue,
+      reason: '键必须存在（旧卡缺键 = 无法区分「没任务」与「没带上」）',
+    );
+    expect(json['training_task'], isNull, reason: '无任务 ⇒ 值为 null');
+
+    final back = TeacherSuggestionCardPayload.fromJson(
+      jsonDecode(jsonEncode(json)) as Map<String, dynamic>,
+    );
+    expect(back.trainingTask, isNull);
+  });
+
+  test('T-20261205-05 · 有任务时 training_task 含 6 个子字段且往返一致', () {
+    const task = <String, dynamic>{
+      'targetSyndromeId': 'P001',
+      'targetDimension': 'texture',
+      'taskType': 'rewrite',
+      'taskDescription': '改写 3 处情绪标签。',
+      'difficulty': 'medium',
+      'evaluationCriteria': ['避免情绪词'],
+    };
+    final payload = TeacherSuggestionCardPayload(
+      suggestionId: 'sug-task',
+      teachingDecision: 'train',
+      naturalLanguage: '先练这一段。',
+      taskType: 'rewrite',
+      taskDescription: '改写 3 处情绪标签。',
+      difficulty: 'medium',
+      evaluationCriteria: const ['避免情绪词'],
+      targetSyndromeId: 'P001',
+      source: 'diagnosis',
+      trainingTask: task,
+    );
+
+    final json = payload.toJson();
+    final written = json['training_task'] as Map<String, dynamic>;
+    expect(written.keys.toSet(), task.keys.toSet());
+    expect(written['taskType'], 'rewrite');
+
+    final back = TeacherSuggestionCardPayload.fromJson(
+      jsonDecode(jsonEncode(json)) as Map<String, dynamic>,
+    );
+    expect(back.trainingTask?['difficulty'], 'medium');
+    expect(back.trainingTask?['evaluationCriteria'], ['避免情绪词']);
+  });
+
   // ───────────────────────────────────────────────────────────
   // W-49：诊断话语三字段（rootCauseAnalysis / feedbackSummary / readerImpact）
   // 验收 A1–A3：字段加齐、camel/snake 双写容错、空值不落 key、往返稳定。

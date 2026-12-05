@@ -42,6 +42,7 @@ import 'package:writingcoach/services/chat_message_types.dart'
 import 'package:writingcoach/services/chat_training_parser.dart'
     show parseTrainingProtocol;
 import 'package:writingcoach/services/diagnosis_committer.dart';
+import 'package:writingcoach/services/diagnosis_drop_log.dart';
 import 'package:writingcoach/services/diagnosis_flow_handler.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart'
     show DiagnosisCapabilityImpl;
@@ -255,6 +256,70 @@ void main() {
     );
 
     expect(await trainingRepo.queryBySession(sessionId), isEmpty);
+  });
+
+  // ── T-20261205-05：解析不出结果**不许静默**（带 reject 码 + 进程内计数 + 钩子）──
+  //
+  // 为什么这条能红：改前 `resolvedResult == null` 分支只有一句固定文案 debugPrint，
+  //   既无计数也无码 ⇒ 本用例的 `trainingDropCounters` 断言必为 null、钩子必为空。
+  test('T-20261205-05 · 解析不出结果 ⇒ 计数 + reject 码留痕（不静默）', () async {
+    TrainingDropTrace.reset();
+    final seen = <String>[];
+    TrainingDropTrace.onDrop = (code, detail) => seen.add(code);
+    addTearDown(() {
+      TrainingDropTrace.onDrop = null;
+      TrainingDropTrace.reset();
+    });
+
+    final handler = buildHandler(withTrainingResultRepo: true);
+
+    // 臂 1：非空但无任何判定信号 ⇒ R2_TWO_TIER_NULL
+    await handler.handleTrainingResult(
+      sessionId: sessionId,
+      currentSubphase: TeachingSubphase.feedback,
+      displayContent: '嗯，我们再看看别的段落。',
+      userContent: '他很生气。',
+      trainingSyndromeId: 'P001',
+      activeProblems: const [],
+      callbacks: cb(),
+      trainingResult: null,
+    );
+    expect(
+      TrainingDropTrace.counters[TrainingDropTrace.twoTierNull],
+      1,
+      reason: '非空 displayContent 但两级判定皆空 ⇒ R2 计数 +1',
+    );
+    expect(seen, [
+      TrainingDropTrace.twoTierNull,
+    ], reason: '钩子必须被回调（不装配钩子时行为不变）');
+
+    // 臂 2：displayContent 只剩空白 ⇒ R1_EMPTY_DISPLAY
+    await handler.handleTrainingResult(
+      sessionId: sessionId,
+      currentSubphase: TeachingSubphase.feedback,
+      displayContent: '   \n ',
+      userContent: '他很生气。',
+      trainingSyndromeId: 'P001',
+      activeProblems: const [],
+      callbacks: cb(),
+      trainingResult: null,
+    );
+    expect(
+      TrainingDropTrace.counters[TrainingDropTrace.emptyDisplay],
+      1,
+      reason: '空 displayContent ⇒ R1 计数 +1（与 R2 分开分桶）',
+    );
+    expect(seen, [
+      TrainingDropTrace.twoTierNull,
+      TrainingDropTrace.emptyDisplay,
+    ]);
+
+    // 语义不变：丢弃仍不落库、不回调 onTrainingResult
+    expect(
+      await trainingRepo.queryBySession(sessionId),
+      isEmpty,
+      reason: '无判定不伪造 —— 仍不写 training_results',
+    );
   });
 
   test('#4 trainingResult 为 null ⇒ 回退 displayContent 关键词表（Tier 2）', () async {
