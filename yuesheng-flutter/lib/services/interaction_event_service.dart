@@ -14,7 +14,8 @@
 //
 // 【配置源】复用 PlatformQuotaConfig（构建期 dart-define 注入）。
 //   裸构建（无 WB_PLATFORM_ENDPOINT/KEY）⇒ isConfigured=false ⇒ record
-//   静默 no-op，行为与接入前逐字节一致；埋点只在带 define 的构建里生效。
+//   跳过发送；首条事件打一次未配置告警（进程内去重），sender 仍 0 次；
+//   埋点只在带 define 的构建里生效。
 //
 // 【隐私口径】对齐 web 先例（diagnose.html sendEvent 注释）：只传结构化
 //   标识（症候 ID / 章节与消息 ID），**不传稿件文本**。
@@ -110,22 +111,45 @@ class InteractionEventService {
   /// 由启动期注入（见 2.3.4）；为 null 或空串时不发 `anon_id` ⇒ 该行不可归因。
   static String? anonId;
 
-  /// 配置齐全才启用；裸构建恒 false ⇒ record 为 no-op。
+  /// 未配置告警进程内去重标志：同一进程只打一次，避免日志刷屏。
+  static bool _notConfiguredWarned = false;
+
+  /// 测试重置：告警标志跨用例会泄漏（K 用例断言恰一条，必须先复位）。
+  @visibleForTesting
+  static void resetNotConfiguredWarningForTest() {
+    _notConfiguredWarned = false;
+  }
+
+  /// 配置齐全才启用；裸构建恒 false ⇒ record 跳过发送。
   static bool get isConfigured =>
       debugConfiguredOverride ?? PlatformQuotaConfig.isConfigured;
 
   /// 记录一条埋点（同步返回，内部 fire-and-forget）。
   ///
   /// [eventType] 必须是云端 CHECK 白名单值（6 值，见 MEASUREMENT.md §2.1）；
-  /// 未配置时静默跳过；失败仅 debugPrint（不阻断）。
+  /// 未配置时跳过发送（首条事件告警一次，进程内去重）；失败仅 debugPrint（不阻断）。
   static void record({
     required String eventType,
     required Map<String, Object?> payload,
     required String sessionTag,
   }) {
-    if (!isConfigured) return;
+    if (!isConfigured) {
+      _warnNotConfiguredOnce();
+      return;
+    }
     unawaited(
       _send(eventType: eventType, payload: payload, sessionTag: sessionTag),
+    );
+  }
+
+  /// 未配置 ⇒ 唯一可辨识告警（进程内一次）；只报构建期变量名，
+  /// **不回显** endpoint/key 实际值（隐私红线）。
+  static void _warnNotConfiguredOnce() {
+    if (_notConfiguredWarned) return;
+    _notConfiguredWarned = true;
+    debugPrint(
+      '$_kTag 云端埋点未配置：WB_PLATFORM_ENDPOINT / WB_PLATFORM_KEY 为空，'
+      '本次及后续埋点已停用；需在带 dart-define 的构建中注入配置。',
     );
   }
 

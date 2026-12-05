@@ -8,8 +8,22 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/interaction_event_service.dart';
+
+/// 拦截 debugPrint 收集消息；用例结束自动还原原函数（防污染后续用例）。
+List<String> captureDebugPrint() {
+  final logs = <String>[];
+  final original = debugPrint;
+  debugPrint = (String? message, {int? wrapWidth}) => logs.add(message ?? '');
+  addTearDown(() => debugPrint = original);
+  return logs;
+}
+
+/// 未配置告警判据：同时含两个构建期变量名（区别于 HTTP xxx / 失败留痕）。
+bool _isNotConfiguredWarning(String l) =>
+    l.contains('WB_PLATFORM_ENDPOINT') && l.contains('WB_PLATFORM_KEY');
 
 void main() {
   tearDown(() {
@@ -19,6 +33,8 @@ void main() {
     InteractionEventService.debugKeyOverride = null;
     // §4-516：全局静态字段，不重置会跨用例泄漏（C 的 payload 严格等判据会红）。
     InteractionEventService.anonId = null;
+    // 未配置告警去重标志：不重置会跨用例泄漏（K 断言恰一条会红）。
+    InteractionEventService.resetNotConfiguredWarningForTest();
   });
 
   group('buildInteractionEventRow', () {
@@ -67,6 +83,45 @@ void main() {
       );
       await Future<void>.delayed(const Duration(milliseconds: 30));
       expect(calls, 0);
+    });
+
+    test('K：未配置 ⇒ 未配置告警恰一条，且含 WB_PLATFORM_ENDPOINT', () {
+      InteractionEventService.resetNotConfiguredWarningForTest();
+      final printed = captureDebugPrint();
+
+      expect(InteractionEventService.isConfigured, isFalse);
+      InteractionEventService.record(
+        eventType: 'diagnosed',
+        payload: const {},
+        sessionTag: 'sess-k',
+      );
+      InteractionEventService.record(
+        eventType: 'anchor_ack',
+        payload: const {},
+        sessionTag: 'sess-k',
+      );
+      // 条数按计数断言，不能只断言「出现过」。
+      final warnings = printed.where(_isNotConfiguredWarning).toList();
+      expect(warnings.length, 1);
+      expect(warnings.single, contains('WB_PLATFORM_ENDPOINT'));
+    });
+
+    test('L：已配置 ⇒ 未配置告警 0 条（反例）', () async {
+      InteractionEventService.resetNotConfiguredWarningForTest();
+      InteractionEventService.debugConfiguredOverride = true;
+      InteractionEventService.debugEndpointOverride = 'https://l.example.host';
+      InteractionEventService.debugKeyOverride = 'k';
+      final printed = captureDebugPrint();
+      InteractionEventService.debugSenderOverride =
+          (uri, headers, body) async => 201;
+      InteractionEventService.record(
+        eventType: 'diagnosed',
+        payload: const {},
+        sessionTag: 'sess-l',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      final warnings = printed.where(_isNotConfiguredWarning).toList();
+      expect(warnings, isEmpty);
     });
 
     test('C：配置 + 假 sender ⇒ 恰 1 次，uri/头/体形状正确', () async {
