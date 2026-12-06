@@ -280,7 +280,7 @@
     },
     {
       "file": "lib/features/writing/writing_coach_panel.dart",
-      "lines": 353
+      "lines": 345
     },
     {
       "file": "lib/features/writing/writing_coach_panel_diagnosis_runner.dart",
@@ -340,7 +340,7 @@
     },
     {
       "file": "lib/services/diagnosis_flow_handler.dart",
-      "lines": 1792
+      "lines": 1764
     },
     {
       "file": "lib/services/diagnosis_injection_service.dart",
@@ -404,7 +404,7 @@
     },
     {
       "file": "lib/services/message_card_service.dart",
-      "lines": 1038
+      "lines": 974
     },
     {
       "file": "lib/services/message_injector.dart",
