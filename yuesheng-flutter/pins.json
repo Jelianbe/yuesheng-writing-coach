@@ -3,12 +3,23 @@
  "meta": {
   "generator": "tool/pins_derive.py",
   "mode": "write",
-  "derive_wall_s": 8.4,
+  "derive_wall_s": 6.0,
   "threshold_s": 60.0,
   "source": "6 个 test/services/*_anchor_test.dart 写模式（乙案：从 lib 当次重算）",
   "non_equality_keys": 9,
   "check_face": 255,
-  "pins_fnv": "a3c7cb2821db2dc3"
+  "last_write": {
+   "ts": "2026-12-06T19:00:10+0800",
+   "keys_changed": 1,
+   "derived_changed": 0,
+   "non_equality_changed": 0,
+   "changed_groups": {
+    "l3_entry": 1
+   },
+   "manifest": "outputs/pins_write/pinwrite-20261206-190010.jsonl",
+   "manifest_sha256": "c79313c24af1d72e10d6b864fa3d534341859832ed54018144c2ef018767a9f0"
+  },
+  "pins_fnv": "79787434dbea7afc"
  },
  "pins": {
   "chunk_message.paragraphs_3x1199.user[0]": {
@@ -240,8 +251,8 @@
    "fnv": "2ec58287d28b2387"
   },
   "l3_entry.syndrome.P023": {
-   "len": 2639,
-   "fnv": "5d510a3cd5082955"
+   "len": 2775,
+   "fnv": "5410443b7e2514c7"
   },
   "l3_entry.syndrome.P024": {
    "len": 1456,

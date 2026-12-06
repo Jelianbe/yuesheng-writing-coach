@@ -70,7 +70,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "a3c7cb2821db2dc3"
+      "pins_keys_fnv": "79787434dbea7afc"
     }
   }
 }
