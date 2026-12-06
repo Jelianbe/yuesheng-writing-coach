@@ -5,7 +5,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/diagnosis_summary_card_payload.dart';
-import 'package:writingcoach/services/dimension_plain_language.dart';
 import 'package:writingcoach/services/discovery_card_payload.dart';
 import 'package:writingcoach/services/editor_validator.dart';
 import 'package:writingcoach/services/message_card_service.dart';
@@ -27,6 +26,7 @@ const Map<String, String> _dimensionNames = {
 };
 
 /// 九维齐全的 payload：每个维度一条观察，用于展开态一一对应断言。
+/// phenomenon 用与维度 key / 中文名无关的文本，确保「默认态不出现术语」的断言有效。
 DiagnosisSummaryCardPayload _nineDimensionPayload() =>
     DiagnosisSummaryCardPayload(
       conclusion: '九维观察',
@@ -35,13 +35,13 @@ DiagnosisSummaryCardPayload _nineDimensionPayload() =>
       styleCount: 0,
       diagnosisId: 'nine',
       observations: [
-        for (final dimension in kEditorDimensions)
+        for (var i = 0; i < kEditorDimensions.length; i++)
           DiagnosisObservationCard(
-            dimension: dimension,
-            dimensionName: _dimensionNames[dimension]!,
-            phenomenon: '现象-$dimension',
-            evidence: ['证据-$dimension'],
-            readerImpact: '影响-$dimension',
+            dimension: kEditorDimensions[i],
+            dimensionName: _dimensionNames[kEditorDimensions[i]]!,
+            phenomenon: '模型写下的现象 ${i + 1}',
+            evidence: ['证据 ${i + 1}'],
+            readerImpact: '影响 ${i + 1}',
             tier: 'watch',
           ),
       ],
@@ -258,23 +258,7 @@ void main() {
     expect(find.byType(DiscoveryFoldedSection), findsNothing);
   });
 
-  test('通俗说法覆盖 kEditorDimensions 九项，且不含英文 key', () {
-    for (final dimension in kEditorDimensions) {
-      final label = dimensionPlainLanguage(dimension);
-      expect(
-        label,
-        isNot(kDimensionPlainFallback),
-        reason: '缺少维度通俗说法: $dimension',
-      );
-      expect(
-        RegExp(r'[a-zA-Z]').hasMatch(label),
-        isFalse,
-        reason: '通俗说法不应含英文: $label',
-      );
-    }
-  });
-
-  testWidgets('AC1 必红：默认态不出现维度 key 与中文名，只出通俗说法', (tester) async {
+  testWidgets('AC1 必红：默认态只出模型写的现象，不出现维度 key 与中文名', (tester) async {
     await _open(tester, _nineDimensionPayload());
 
     for (final dimension in kEditorDimensions) {
@@ -288,10 +272,12 @@ void main() {
         findsNothing,
         reason: '默认态不应出现维度中文名: $dimension',
       );
+    }
+    for (var i = 0; i < kEditorDimensions.length; i++) {
       expect(
-        find.text(dimensionPlainLanguage(dimension)),
+        find.text('模型写下的现象 ${i + 1}'),
         findsOneWidget,
-        reason: '默认态应展示通俗说法: $dimension',
+        reason: '默认态应展示模型按文本写的现象',
       );
     }
     expect(find.text('术语'), findsNWidgets(kEditorDimensions.length));
@@ -310,7 +296,6 @@ void main() {
     for (final dimension in kEditorDimensions) {
       expect(find.text(dimension), findsOneWidget);
       expect(find.text(_dimensionNames[dimension]!), findsOneWidget);
-      expect(find.text(dimensionPlainLanguage(dimension)), findsOneWidget);
     }
   });
 

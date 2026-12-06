@@ -1,17 +1,16 @@
 // ─────────────────────────────────────────────────────────────
-// DiagnosisObservationItem — 剧情层单条观察（默认人话 + 术语可展开）
+// DiagnosisObservationItem — 剧情层单条观察（模型现象 + 术语可选展开）
 //
-// 默认态只出通俗说法 + 现象 / 证据 / 预计效果，不出现维度 key 与中文名；
-// 点行尾「术语」才展开维度中文名与 key。展开态纯本地状态，不重新取数。
+// 默认态直接展示诊断模型按实际文本生成的现象描述，不套维度名、不做固定
+// 文案映射；点行尾「术语」才展开维度中文名与 key。展开态纯本地状态，不重新取数。
 //
-// 文案真源：`services/dimension_plain_language.dart`（待舰长过目）。
+// 维度只是内部评估坐标，不承担默认表达：表达层交还给模型自己写。
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import '../services/diagnosis_summary_card_payload.dart';
-import '../services/dimension_plain_language.dart';
 import '../theme/app_typography.dart';
 import 'diagnosis_card.dart';
 
@@ -44,16 +43,12 @@ class _DiagnosisObservationItemState extends State<DiagnosisObservationItem> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(
-                  dimensionPlainLanguage(item.dimension),
-                  style: context.text.caption,
-                ),
+                child: Text(item.phenomenon, style: context.text.subBody),
               ),
               _buildTermToggle(context),
             ],
           ),
           if (_expanded) _buildTerminology(context, item),
-          Text(item.phenomenon, style: context.text.subBody),
           if (item.evidence.isNotEmpty) _buildEvidence(context, item.evidence),
           if (item.readerImpact.isNotEmpty)
             Text(
