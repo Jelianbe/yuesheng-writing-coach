@@ -118,6 +118,29 @@ class EditorObservationRepository {
         .get();
   }
 
+  /// 取本轮时间窗内（`timestamp >= sinceUnixSec`）最近 N 条 observation。
+  ///
+  /// 对齐口径：与本卡「本轮诊断」绑定，排除上一轮及更早的陈旧观察；
+  /// `sinceUnixSec` 由装配侧按上一条诊断落库时间给出（无上一条 ⇒ 0）。
+  Future<List<EditorObservationRow>> getObservationsSince(
+    String sessionId,
+    int sinceUnixSec, {
+    int limit = 1,
+  }) async {
+    return (_db.select(_db.editorObservations)
+          ..where(
+            (t) =>
+                t.sessionId.equals(sessionId) &
+                t.timestamp.isBiggerOrEqualValue(sinceUnixSec),
+          )
+          ..orderBy([
+            (t) =>
+                OrderingTerm(expression: t.timestamp, mode: OrderingMode.desc),
+          ])
+          ..limit(limit))
+        .get();
+  }
+
   /// 统计 session 的 observation 总数
   /// 真源：editor-observation-dao.ts countObservations
   Future<int> countObservations(String sessionId) async {
