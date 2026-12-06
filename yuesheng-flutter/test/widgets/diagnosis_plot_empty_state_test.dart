@@ -1,0 +1,80 @@
+// ─────────────────────────────────────────────────────────────
+// diagnosis_plot_empty_state_test — T-20261206-05 AC3 空态两分支可达性
+//
+// 锁定摘要卡两个空态分支都有可见标识、且互不串台：
+//   - absent（本轮无剧情观察 · 无数据）→ kPlotAbsentKey
+//   - present-empty（本轮剧情无异常 · 有记录无条目）→ kPlotClearKey
+// 文案已批：A1 = 本轮暂无剧情观察记录（absent） / B1 = 本轮剧情暂无明显可留意之处（clear）。
+// ─────────────────────────────────────────────────────────────
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:writingcoach/services/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/widgets/diagnosis_summary_card.dart';
+
+DiagnosisSummaryCardPayload _payload({
+  required String status,
+  bool withItems = false,
+}) => DiagnosisSummaryCardPayload(
+  conclusion: '基本完整',
+  keepCount: withItems ? 1 : 0,
+  watchCount: 0,
+  styleCount: withItems ? 1 : 0,
+  diagnosisId: 'msg-1',
+  observationStatus: status,
+  observations: withItems
+      ? const [
+          DiagnosisObservationCard(
+            dimension: 'pacing_control',
+            dimensionName: '节奏控制',
+            phenomenon: '节奏偏平',
+            evidence: ['前半段推进较慢'],
+            readerImpact: '容易平淡',
+            tier: 'keep',
+          ),
+        ]
+      : const [],
+);
+
+Widget _wrap(Widget child) => MaterialApp(home: Scaffold(body: child));
+
+void main() {
+  testWidgets('absent 分支：无数据占位标识可见，不串 clear 标识', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        DiagnosisSummaryCard(
+          payload: _payload(status: kObservationStatusAbsent),
+        ),
+      ),
+    );
+
+    expect(find.byKey(kPlotAbsentKey), findsOneWidget);
+    expect(find.byKey(kPlotClearKey), findsNothing);
+  });
+
+  testWidgets('present 空条目分支：无异常占位标识可见，不串 absent 标识', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        DiagnosisSummaryCard(
+          payload: _payload(status: kObservationStatusPresent),
+        ),
+      ),
+    );
+
+    expect(find.byKey(kPlotClearKey), findsOneWidget);
+    expect(find.byKey(kPlotAbsentKey), findsNothing);
+  });
+
+  testWidgets('有观察条目时：两个空态标识都不出现', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        DiagnosisSummaryCard(
+          payload: _payload(status: kObservationStatusPresent, withItems: true),
+        ),
+      ),
+    );
+
+    expect(find.byKey(kPlotAbsentKey), findsNothing);
+    expect(find.byKey(kPlotClearKey), findsNothing);
+  });
+}

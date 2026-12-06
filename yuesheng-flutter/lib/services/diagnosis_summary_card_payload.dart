@@ -18,6 +18,31 @@ String? _firstNonEmpty(Object? primary, Object? fallback) {
   return null;
 }
 
+/// 容错解析观察数据状态：显式值优先；缺省时按条目数兜底
+/// （存量旧卡无此字段：空条目 ⇒ absent，非空 ⇒ present）。
+String _observationStatusFromJson(Object? raw, int itemCount) {
+  if (raw == kObservationStatusAbsent) return kObservationStatusAbsent;
+  if (raw == kObservationStatusPresent) return kObservationStatusPresent;
+  return itemCount == 0 ? kObservationStatusAbsent : kObservationStatusPresent;
+}
+
+/// 剧情层观察数据状态（落库 / 往返字符串，稳定不随文案改）。
+///
+/// [kObservationStatusAbsent] = 本轮窗口内无观察记录（无数据）；
+/// [kObservationStatusPresent] = 本轮窗口内有观察记录（条目数组仍可能为空：
+/// 解析失败 / 空观察列表 —— 属「有数据但无条目」，不是「无数据」）。
+const String kObservationStatusPresent = 'present';
+const String kObservationStatusAbsent = 'absent';
+
+/// 空态已批文案常量（**已批复，逐字不可改；改字须重新报批**）。
+///
+/// 授权来源：舰长 2026-12-06 批复 A1 / B1，报批稿
+/// `.ai/tmp/2026-12-06-报批-T-20261206-05-空态文案.md`。
+/// [kPlotObservationAbsentPlaceholder] 对应「本轮无剧情观察」（无数据）；
+/// [kPlotObservationClearPlaceholder] 对应「本轮剧情无异常」（有数据无条目）。
+const String kPlotObservationAbsentPlaceholder = '本轮暂无剧情观察记录';
+const String kPlotObservationClearPlaceholder = '本轮剧情暂无明显可留意之处';
+
 /// 摘要卡 / 详情面板内的剧情层观察条目（批 1 · 裁点 1 乙：观察表接入）。
 ///
 /// 数据源：`editor_observation` 表该 session 最近一条记录的 observations 数组；
@@ -83,6 +108,10 @@ class DiagnosisSummaryCardPayload {
   final List<DiagnosisSyndromeCard> syndromes;
   final List<DiagnosisObservationCard> observations;
 
+  /// 本轮剧情观察数据状态（[kObservationStatusPresent] /
+  /// [kObservationStatusAbsent]）。存量旧卡无此字段 ⇒ 容错为 present。
+  final String observationStatus;
+
   /// 教练建议（方向，不是改稿）；null / 空串 ⇒ 详情建议段整体不渲染。
   final String? advice;
 
@@ -110,6 +139,7 @@ class DiagnosisSummaryCardPayload {
     required this.diagnosisId,
     this.syndromes = const [],
     this.observations = const [],
+    this.observationStatus = kObservationStatusPresent,
     this.advice,
     this.chapterTitle,
     this.discovery,
@@ -117,6 +147,9 @@ class DiagnosisSummaryCardPayload {
     this.feedbackSummary,
     this.nextFocus,
   });
+
+  /// 本轮窗口内是否有观察记录（false = 无数据；区别于「有数据但无条目」）。
+  bool get hasObservationData => observationStatus != kObservationStatusAbsent;
 
   factory DiagnosisSummaryCardPayload.fromJson(Map<String, dynamic> json) {
     final syndromesRaw = json['syndromes'] as List<dynamic>? ?? [];
@@ -143,6 +176,10 @@ class DiagnosisSummaryCardPayload {
             ),
           )
           .toList(),
+      observationStatus: _observationStatusFromJson(
+        json['observationStatus'],
+        observationsRaw.length,
+      ),
       advice: _firstNonEmpty(json['advice'], null),
       chapterTitle: _firstNonEmpty(json['chapterTitle'], json['chapter_title']),
       discovery: json['discovery'] is Map
@@ -178,6 +215,8 @@ class DiagnosisSummaryCardPayload {
         'syndromes': syndromes.map((s) => s.toJson()).toList(),
       if (observations.isNotEmpty)
         'observations': observations.map((o) => o.toJson()).toList(),
+      if (observationStatus == kObservationStatusAbsent)
+        'observationStatus': observationStatus,
       if (trimmedAdvice != null && trimmedAdvice.isNotEmpty)
         'advice': trimmedAdvice,
       if (trimmedChapter != null && trimmedChapter.isNotEmpty)

@@ -20,6 +20,10 @@ import 'diagnosis_detail_sheet.dart';
 /// 详情入口文案（授权常量，逐字不可改）。
 const String kSummaryEntry = '查看详情';
 
+/// 空态定位 Key（稳定标识，供测试断言；与占位文案分置，文案定稿不动 Key）。
+const Key kPlotAbsentKey = Key('plot-observation-absent');
+const Key kPlotClearKey = Key('plot-observation-clear');
+
 class DiagnosisSummaryCard extends StatelessWidget {
   final DiagnosisSummaryCardPayload payload;
 
@@ -52,8 +56,6 @@ class DiagnosisSummaryCard extends StatelessWidget {
     }
   }
 
-  bool get _hasObservations => payload.observations.isNotEmpty;
-
   void _openDetail(BuildContext context, {String? focusTier}) {
     showDiagnosisDetailSheet(context, payload: payload, focusTier: focusTier);
   }
@@ -75,7 +77,21 @@ class DiagnosisSummaryCard extends StatelessWidget {
         children: [
           if (payload.conclusion.isNotEmpty)
             Text(payload.conclusion, style: context.text.title),
-          if (_hasObservations) ...[
+          if (!payload.hasObservationData) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _buildEmptyState(
+              context,
+              key: kPlotAbsentKey,
+              placeholder: kPlotObservationAbsentPlaceholder,
+            ),
+          ] else if (payload.observations.isEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _buildEmptyState(
+              context,
+              key: kPlotClearKey,
+              placeholder: kPlotObservationClearPlaceholder,
+            ),
+          ] else ...[
             const SizedBox(height: AppSpacing.sm),
             _buildCountRow(context),
           ],
@@ -84,6 +100,14 @@ class DiagnosisSummaryCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Widget _buildEmptyState(
+    BuildContext context, {
+    required Key key,
+    required String placeholder,
+  }) {
+    return Text(key: key, placeholder, style: context.text.caption);
   }
 
   Widget _buildCountRow(BuildContext context) {

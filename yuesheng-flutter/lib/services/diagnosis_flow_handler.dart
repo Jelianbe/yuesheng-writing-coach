@@ -47,10 +47,7 @@ import 'package:writingcoach/data/repositories/chapter_repository.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart'
     show ActiveProblemView, DiagnosisInput, DiagnosisRepository;
 import 'package:writingcoach/data/repositories/editor_observation_repository.dart'
-    show
-        EditorObservationRepository,
-        deserializeObservations,
-        deserializeStrengths;
+    show EditorObservationRepository;
 import 'package:writingcoach/data/repositories/outline_repository.dart';
 import 'package:writingcoach/data/repositories/pilot_metrics_repository.dart'
     show PilotEventTypes, PilotMetricsRepository;
@@ -59,8 +56,6 @@ import 'package:writingcoach/data/repositories/student_model_repository.dart';
 import 'package:writingcoach/data/repositories/teacher_suggestion_repository.dart';
 import 'package:writingcoach/data/repositories/teaching_state_repository.dart';
 import 'package:writingcoach/data/repositories/training_result_repository.dart';
-import 'package:writingcoach/services/observation_tier.dart'
-    show classifyObservationTier, observationTierCode;
 import 'package:writingcoach/services/chat_context_builder.dart'
     show ReferenceItem;
 import 'package:writingcoach/services/chat_gates.dart'
@@ -93,9 +88,12 @@ import 'package:writingcoach/services/message_card_service.dart'
         insertTeacherSuggestionCard;
 import 'package:writingcoach/services/diagnosis_summary_card_payload.dart'
     show
-        DiagnosisObservationCard,
         DiagnosisSummaryCardPayload,
+        kObservationStatusAbsent,
+        kObservationStatusPresent,
         insertDiagnosisSummaryCard;
+import 'package:writingcoach/services/summary_observation_reader.dart'
+    show SummaryObservationReader, SummaryObservationSnapshot;
 import 'package:writingcoach/services/mastery_gate.dart';
 import 'package:writingcoach/services/message_injector.dart';
 import 'package:writingcoach/services/outline_parser.dart'
@@ -1397,30 +1395,17 @@ class DiagnosisFlowHandler {
     return (text == null || text.isEmpty) ? null : text;
   }
 
-  /// 摘要卡剧情层条目：读该 session 最近一条编辑观察并按三档归类。
+  /// 摘要卡剧情层快照：按本轮时间窗取观察（跨轮不串），区分无数据 / 有数据。
   ///
-  /// 仓储未装配 / 无记录 / 解析失败 ⇒ 空列表（不抛、不阻断主流程）。
-  Future<List<DiagnosisObservationCard>> _summaryObservationCards(
-    String sessionId,
-  ) async {
-    final repo = _editorObservationRepo;
-    if (repo == null) return const [];
-    final rows = await repo.getRecentObservations(sessionId, limit: 1);
-    if (rows.isEmpty) return const [];
-    final row = rows.first;
-    final observations = deserializeObservations(row.observations) ?? const [];
-    final strengths = deserializeStrengths(row.strengths) ?? const [];
-    return [
-      for (final o in observations)
-        DiagnosisObservationCard(
-          dimension: o.dimension,
-          dimensionName: o.dimensionName,
-          phenomenon: o.phenomenon,
-          evidence: o.evidence,
-          readerImpact: o.readerImpact,
-          tier: observationTierCode(classifyObservationTier(o, strengths)),
-        ),
-    ];
+  /// 仓储未装配 / 窗口内无记录 ⇒ 无数据快照（不抛、不阻断主流程）。
+  Future<SummaryObservationSnapshot> _summaryObservationSnapshot({
+    required String sessionId,
+    required String messageId,
+  }) async {
+    return SummaryObservationReader(
+      observationRepo: _editorObservationRepo,
+      diagnosisRepo: _diagnosisRepo,
+    ).readRound(sessionId: sessionId, diagnosisMessageId: messageId);
   }
 
   /// 摘要结论句：只挑一句已有的，不新造。回退链逐字：
@@ -1444,7 +1429,11 @@ class DiagnosisFlowHandler {
     DiscoverySectionCard? discovery,
   }) async {
     try {
-      final observations = await _summaryObservationCards(sessionId);
+      final snapshot = await _summaryObservationSnapshot(
+        sessionId: sessionId,
+        messageId: messageId,
+      );
+      final observations = snapshot.items;
       final keep = observations.where((o) => o.tier == 'keep').length;
       final watch = observations.where((o) => o.tier == 'watch').length;
       final style = observations.where((o) => o.tier == 'style').length;
@@ -1460,6 +1449,9 @@ class DiagnosisFlowHandler {
           diagnosisId: messageId,
           syndromes: _displayedSyndromeCards(diagnosis),
           observations: observations,
+          observationStatus: snapshot.hasData
+              ? kObservationStatusPresent
+              : kObservationStatusAbsent,
           advice: advice,
           chapterTitle: chapterTitle,
           discovery: discovery,
