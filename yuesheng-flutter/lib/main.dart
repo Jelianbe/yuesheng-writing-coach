@@ -31,6 +31,7 @@ import 'package:writingcoach/features/onboarding/onboarding_flow.dart';
 import 'package:writingcoach/features/landing/landing_gate.dart';
 import 'package:writingcoach/features/landing/web_landing_page.dart';
 import 'widgets/privacy_notice_dialog.dart';
+import 'widgets/whats_new_launcher.dart';
 import 'package:writingcoach/widgets/ui_overlay_host.dart';
 import 'config/app_localization.dart';
 
@@ -116,6 +117,7 @@ class _YueshengAppState extends ConsumerState<YueshengApp> {
       unawaited(_recordAppOpened(db));
       if (!mounted) return;
       setState(() => _introDone = done);
+      if (done) runWhatsNewCheck(rootNavigatorKey, AppStateRepository(db));
     } catch (_) {
       // DB 初始化失败：静默放行进主壳，引导不阻断核心使用
       if (!mounted) return;

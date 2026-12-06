@@ -87,6 +87,7 @@ dependencies:
   xml: ^7.0.1
   # image_picker：聊天/素材图片选择（I1），选图→bytes→base64→image_url content block
   image_picker: ^1.1.2
+  package_info_plus: ^9.0.1
 
 # ── 开发时依赖 ──
 dev_dependencies:
@@ -127,6 +128,9 @@ dependency_overrides:
 
 flutter:
   uses-material-design: true
+  # 更新公告单一真源（T-20261206-07）：版本 → 条目数组，代码里不得有第二份文案
+  assets:
+    - assets/changelog.json
 
 # ── 启动屏配置（月色竹青配色）────────────
 # 运行 `dart run flutter_native_splash:create` 后生成原生资源
