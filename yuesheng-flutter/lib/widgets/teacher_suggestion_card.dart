@@ -363,7 +363,7 @@ class _TeacherSuggestionCardState extends ConsumerState<TeacherSuggestionCard> {
       children: [
         Expanded(
           child: SizedBox(
-            height: 34,
+            height: 48,
             child: FilledButton(
               onPressed: _handleStartPractice,
               style: FilledButton.styleFrom(
@@ -381,7 +381,7 @@ class _TeacherSuggestionCardState extends ConsumerState<TeacherSuggestionCard> {
         const SizedBox(width: 8),
         Expanded(
           child: SizedBox(
-            height: 34,
+            height: 48,
             child: OutlinedButton(
               onPressed: _dismiss,
               style: OutlinedButton.styleFrom(
@@ -421,8 +421,8 @@ class _TeacherSuggestionCardState extends ConsumerState<TeacherSuggestionCard> {
           ),
       ],
       child: Container(
-        height: 34,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        height: 48,
+        padding: const EdgeInsets.symmetric(horizontal: 15),
         decoration: BoxDecoration(
           border: Border.all(color: context.palette.borderSoft),
           borderRadius: BorderRadius.circular(6),

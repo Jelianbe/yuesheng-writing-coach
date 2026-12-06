@@ -1,5 +1,5 @@
 // 建议卡内容完整性判据（T-20261206-02）：卡面被压扁 / 丢元素 / 按钮被裁 三类退化均可红。
-// 本文件只测布局完整性，不改生产行为；触控尺寸 Material 48 规范缺口另挂 T-20261206-03，不在此卡修。
+// 本文件只测布局完整性，不改生产行为；触控尺寸 Material 48 规范缺口已由 T-20261206-03 收口。
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -64,19 +64,19 @@ void main() {
     );
   });
 
-  testWidgets('AC2 可点区合同：三按钮高 ≥34，两个 Expanded 宽 ≥200，更多宽 ≥44', (tester) async {
+  testWidgets('AC2 可点区合同：三按钮高 ≥48，两个 Expanded 宽 ≥200，更多宽 ≥48', (tester) async {
     await _pumpCard(tester);
 
     final filled = tester.getSize(_filled);
     final outlined = tester.getSize(_outlined);
     final more = tester.getSize(_more);
 
-    expect(filled.height, greaterThanOrEqualTo(34.0), reason: '开始练习高度被压');
-    expect(outlined.height, greaterThanOrEqualTo(34.0), reason: '跳过此建议高度被压');
-    expect(more.height, greaterThanOrEqualTo(34.0), reason: '更多高度被压');
+    expect(filled.height, greaterThanOrEqualTo(48.0), reason: '开始练习高度被压');
+    expect(outlined.height, greaterThanOrEqualTo(48.0), reason: '跳过此建议高度被压');
+    expect(more.height, greaterThanOrEqualTo(48.0), reason: '更多高度被压');
     expect(filled.width, greaterThanOrEqualTo(200.0), reason: '开始练习宽度被裁');
     expect(outlined.width, greaterThanOrEqualTo(200.0), reason: '跳过此建议宽度被裁');
-    expect(more.width, greaterThanOrEqualTo(44.0), reason: '更多宽度被裁');
+    expect(more.width, greaterThanOrEqualTo(48.0), reason: '更多宽度被裁');
   });
 
   testWidgets('AC3 高度不被压：卡片高 ≥ 子项高之和（含垂直 padding 与间距），无渲染异常', (tester) async {
