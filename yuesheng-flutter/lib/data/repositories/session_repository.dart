@@ -427,24 +427,24 @@ class SessionRepository {
     });
   });
 
-  /// E-8：从 AI 回复中提取反思性问题并落库
-  /// 策略：以问号结尾、长度合理（8-80字）的句子，避免提取纯技术性问句
+  /// E-8：从 AI 回复中提取反思性问题并落库（策略：以问号结尾、正文 8-80 字，排除技术性问句）
   Future<void> _extractReflectionQuestions(
     String sessionId,
     String messageId,
     String content,
   ) async {
     final questions = <String>[];
-    // 按句号/问号/感叹号切句，保留问号句
-    final sentences = content.split(RegExp(r'[。！？!?\n]'));
+    // 按句号/感叹号/换行切句。★ 问号不能进分隔集：RegExp.split 丢弃分隔符，分片就
+    // 不可能以问号结尾（T-20261206-01 AC2 根因，表恒 0 行）
+    final sentences = content.split(RegExp(r'[。！!\n]'));
     for (final s in sentences) {
       final trimmed = s.trim();
       if (trimmed.isEmpty) continue;
-      // 必须含问号（原句以问号结尾）
-      final hasQuestion = s.contains(RegExp(r'[？?]'));
-      if (!hasQuestion) continue;
-      // 长度过滤：太短（<8）可能是标点残留，太长（>80）可能是复合句
-      if (trimmed.length < 8 || trimmed.length > 80) continue;
+      // 必须「以问号结尾」（？/ ? 都支持）；多问号分片取整句不拆
+      if (!trimmed.endsWith('？') && !trimmed.endsWith('?')) continue;
+      // 长度门限只测去问号后的正文（7 字 + 问号 = 8 字符仍须滤掉）
+      final core = trimmed.replaceFirst(RegExp(r'[？?]+$'), '');
+      if (core.length < 8 || core.length > 80) continue;
       // 排除纯技术性问句（含代码/符号过多）
       final symbolCount = RegExp(r'[`{}\[\]<>\\=]').allMatches(trimmed).length;
       if (symbolCount > 2) continue;
