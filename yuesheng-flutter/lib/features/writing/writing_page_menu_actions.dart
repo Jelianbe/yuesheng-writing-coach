@@ -36,7 +36,10 @@ import 'writing_page_host.dart';
 /// P0-5：未保存修改（dirty）时弹居中确认（破坏性丢弃，居中 Dialog 正确）；
 /// clean 时直接返回。返回逻辑抽到 [_popWritingBack] 保证单函数 ≤50 行。
 void handleWritingBack(WritingPageHost host) {
-  if (host.dirty) {
+  // 判据取 store 的 isDirty（保存成功即复位）。宿主 dirty 只是投影，
+  // 读取 store 可避免「刚保存完、投影还没来得及刷新」的竞态。
+  final dirty = host.ref.read(writingStoreProvider(host.chapterId)).isDirty;
+  if (dirty) {
     showDialog<void>(
       context: host.context,
       builder: (ctx) => AlertDialog(
@@ -50,6 +53,9 @@ void handleWritingBack(WritingPageHost host) {
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
+              // 真正放弃：阻止 dispose / 生命周期 flush 把内容再保存回去
+              host.discardOnDispose = true;
+              host.store?.cancelPendingTimers();
               _popWritingBack(host);
             },
             child: const Text('放弃修改'),

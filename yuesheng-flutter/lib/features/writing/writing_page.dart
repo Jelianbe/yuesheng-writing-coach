@@ -64,6 +64,9 @@ class _WritingPageState extends ConsumerState<WritingPage>
   late final TextEditingController _titleController;
   bool _dirty = false;
 
+  /// 用户在返回确认里选择「放弃修改」⇒ 置位，dispose 不得再强制保存
+  bool _discardOnDispose = false;
+
   /// 批次60：保存失败 SnackBar 已提示标志（避免连续失败刷屏）
   bool _saveErrorShown = false;
   // 在 build 中捕获，用于 dispose 时调用 saveNow（dispose 时 ref 已失效）
@@ -247,6 +250,10 @@ class _WritingPageState extends ConsumerState<WritingPage>
   bool get dirty => _dirty;
   @override
   set dirty(bool value) => _dirty = value;
+  @override
+  bool get discardOnDispose => _discardOnDispose;
+  @override
+  set discardOnDispose(bool value) => _discardOnDispose = value;
   @override
   bool get suppressSelectionMenu => _suppressSelectionMenu;
   @override

@@ -44,7 +44,10 @@ class WritingPageDocumentController {
         ).addRecycleBinItem(removed);
       }
     }
-    _host.store?.updateContent(content);
+    // 撤销快照带上光标位置：撤销后据此恢复选区（而非留在 -1 / 文末）
+    final sel = _host.editorController.selection;
+    final caret = sel.isValid ? sel.baseOffset : content.length;
+    _host.store?.updateContent(content, caret: caret);
     // 批次82：跨过写作目标线 → 轻提示一次（降回线下后再跨越可再次提示）
     final ws = _host.ref.read(writingStoreProvider(_host.chapterId));
     if (ws.goalWords > 0 && ws.wordCount >= ws.goalWords) {
@@ -114,6 +117,20 @@ class WritingPageDocumentController {
     _host.lastEditorText = text;
     // ADR-0002 阶段4：flag 开时回灌块模型（undo/redo/排版/时光机/store 同步）。
     _host.pushBlockEditorText(text);
+  }
+
+  /// 撤销/重做专用：写回整篇文本并恢复光标位置。
+  ///
+  /// 不能用 `syncEditorText`（`controller.text =`）—— 它会把 selection 清成
+  /// -1，之后点标点栏会插入到文末（本案原始缺陷）。这里显式给出合法折叠选区。
+  void syncEditorTextWithCaret(String text, int caret) {
+    final safe = caret.clamp(0, text.length);
+    _host.editorController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: safe),
+    );
+    _host.lastEditorText = text;
+    _host.pushBlockEditorText(text, caretOffset: safe);
   }
 
   /// 批次 36：标题变更 → 即时保存（对齐 RN handleTitleChange，无防抖）
@@ -234,13 +251,14 @@ class WritingPageDocumentController {
       );
   }
 
-  /// B7 撤销（对齐 RN useUndoRedo.undo）：回退到上一个提交点并同步 controller
+  /// B7 撤销（对齐 RN useUndoRedo.undo）：回退到上一个提交点并恢复光标
   void undo() {
     final store = _host.ref.read(
       writingStoreProvider(_host.chapterId).notifier,
     );
-    store.undo();
-    syncEditorText(store.currentContent);
+    final caret = store.undo();
+    if (caret == null) return; // 无可撤销：保持原样（不误清选区）
+    syncEditorTextWithCaret(store.currentContent, caret);
     _host.dirty = true;
   }
 
@@ -249,8 +267,9 @@ class WritingPageDocumentController {
     final store = _host.ref.read(
       writingStoreProvider(_host.chapterId).notifier,
     );
-    store.redo();
-    syncEditorText(store.currentContent);
+    final caret = store.redo();
+    if (caret == null) return;
+    syncEditorTextWithCaret(store.currentContent, caret);
     _host.dirty = true;
   }
 

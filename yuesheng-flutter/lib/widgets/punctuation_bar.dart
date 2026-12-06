@@ -58,6 +58,10 @@ class PunctuationBar extends StatelessWidget {
   final VoidCallback? onUndo;
   final VoidCallback? onRedo;
 
+  /// 撤销/重做是否可用（false = 置灰不可点）。由宿主传入 state.canUndo/canRedo。
+  final bool canUndo;
+  final bool canRedo;
+
   /// 批次94-4：暗夜编辑器背景联动取反——底色/标点文字/操作项图标可覆盖
   /// （null = 默认亮色令牌；写作页暗夜背景时传入取反色）
   final Color? backgroundColor;
@@ -71,6 +75,8 @@ class PunctuationBar extends StatelessWidget {
     this.customItems = const [],
     this.onUndo,
     this.onRedo,
+    this.canUndo = true,
+    this.canRedo = true,
     this.backgroundColor,
     this.itemColor,
     this.actionColor,
@@ -88,14 +94,17 @@ class PunctuationBar extends StatelessWidget {
   }
 
   /// 批次91-3：常驻操作项（撤销/重做图标，点击走 onUndo/onRedo）
+  /// 批次「撤销粒度」：不可用时置灰且不响应点击（此前常驻可点，易误触）。
   Widget _buildActionItem(
     BuildContext context,
     IconData icon,
-    VoidCallback? onTap,
-  ) {
+    VoidCallback? onTap, {
+    required bool enabled,
+  }) {
+    final base = actionColor ?? context.palette.textTertiary;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
+      onTap: enabled ? onTap : null,
       child: Container(
         constraints: const BoxConstraints(minWidth: 44),
         height: 36,
@@ -103,7 +112,7 @@ class PunctuationBar extends StatelessWidget {
         child: Icon(
           icon,
           size: 18,
-          color: actionColor ?? context.palette.textTertiary,
+          color: enabled ? base : base.withValues(alpha: 0.38),
         ),
       ),
     );
@@ -139,8 +148,8 @@ class PunctuationBar extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         children: [
           // 批次91-3：撤销/重做常驻最前两位（不随 visibleIds 隐藏；批次96-10 唯一入口）
-          _buildActionItem(context, Icons.undo, onUndo),
-          _buildActionItem(context, Icons.redo, onRedo),
+          _buildActionItem(context, Icons.undo, onUndo, enabled: canUndo),
+          _buildActionItem(context, Icons.redo, onRedo, enabled: canRedo),
           for (final item in items) _buildPunctItem(context, item),
         ],
       ),

@@ -249,6 +249,8 @@ class WritingEditorView extends StatelessWidget {
     final selectionMenu = buildWritingContextMenu(
       onDiagnose: onDiagnoseSelection,
       onSaveToLibrary: onSaveToLibrary,
+      // 原样粘贴：绕开自动缩进/段间空行/智能配对符（击键行为不受影响）
+      onPaste: onContentChanged,
     );
     return Padding(
       // X-039-Batch1：20→section / 16→lg
@@ -366,6 +368,9 @@ class WritingEditorView extends StatelessWidget {
       customItems: punctCustomItems,
       onUndo: onUndo,
       onRedo: onRedo,
+      // 撤销/重做不可用时置灰（由 store 的 canUndo/canRedo 决定）
+      canUndo: state.canUndo,
+      canRedo: state.canRedo,
       backgroundColor: darkUi ? palette.editorDarkPanel : null,
       itemColor: darkUi ? palette.editorDarkText : null,
       actionColor: darkUi ? palette.editorDarkMuted : null,

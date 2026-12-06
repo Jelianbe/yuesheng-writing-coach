@@ -3776,6 +3776,63 @@ void main() {
       expect(hostEditorController(tester).text, '可重做的内容');
     });
 
+    testWidgets('#91-5 撤销/重做不可用时标点栏置灰（canUndo/canRedo 接线）', (tester) async {
+      await tester.pumpWidget(buildWritingPage());
+      await tester.pumpAndSettle();
+
+      // 初始无历史 ⇒ 标点栏 canUndo/canRedo 均 false（旧行为：常驻可点、无禁用态）
+      var bar = tester.widget<PunctuationBar>(find.byType(PunctuationBar));
+      expect(bar.canUndo, isFalse, reason: 'canUndo 未接线 ⇒ 默认 true，本断言必红');
+      expect(bar.canRedo, isFalse);
+
+      // 编辑并停 1.5s 落历史点 ⇒ canUndo 变 true
+      await tester.enterText(editorFinder(), '可撤销内容');
+      await tester.pump(const Duration(milliseconds: 1600));
+      bar = tester.widget<PunctuationBar>(find.byType(PunctuationBar));
+      expect(bar.canUndo, isTrue, reason: '有历史后撤销按钮应恢复可用');
+    });
+
+    testWidgets('#91-6 撤销后光标恢复到快照位置（不再扔到文末）', (tester) async {
+      await tester.pumpWidget(buildWritingPage());
+      await tester.pumpAndSettle();
+      await tester.showKeyboard(editorFinder());
+
+      // 第 1 段：在「中间」写完，光标停在 2（不是文末，才能区分文末回退）
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'abcdef',
+          selection: TextSelection.collapsed(offset: 2),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 1600)); // 提交点 1（光标=2）
+
+      // 第 2 段：光标挪到 3 继续写
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'abXcdef',
+          selection: TextSelection.collapsed(offset: 3),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 1600)); // 提交点 2
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(PunctuationBar),
+          matching: find.byIcon(Icons.undo),
+        ),
+      );
+      await tester.pump();
+
+      final controller = hostEditorController(tester);
+      expect(controller.text, 'abcdef');
+      expect(controller.selection.isValid, isTrue);
+      expect(
+        controller.selection.baseOffset,
+        2,
+        reason: '应恢复快照光标 2；旧实现 controller.text= 会把光标落到文末 6（本断言必红）',
+      );
+    });
+
     testWidgets('#91-4 无效选区点击标点 → 不 RangeError，插入末尾', (tester) async {
       await tester.pumpWidget(buildWritingPage());
       await tester.pumpAndSettle();
@@ -4379,9 +4436,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 编辑正文触发 dirty
+      // 编辑正文触发 dirty（0ms：不进 300ms 自动保存窗口，保持「真有未保存内容」）
       await tester.enterText(editorTextFieldWidget(), '改过的内容。');
-      await tester.pumpAndSettle();
+      await tester.pump();
 
       // 点 AppBar ✕ → 弹居中确认，未直接返回
       await tester.tap(find.byIcon(Icons.close).first);
@@ -4395,12 +4452,93 @@ void main() {
       expect(backCalled, isFalse);
       expect(find.text('放弃未保存修改？'), findsNothing);
 
-      // 再点 ✕ → 弹确认 → 放弃修改 → 返回
+      // 重新制造未保存（重置 300ms 窗口），再点 ✕ → 放弃修改 → 返回
+      await tester.enterText(editorTextFieldWidget(), '又改了一句。');
+      await tester.pump();
       await tester.tap(find.byIcon(Icons.close).first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('放弃修改'));
       await tester.pumpAndSettle();
       expect(backCalled, isTrue);
+    });
+
+    testWidgets('#P0-5b 保存成功后 dirty 复位：点 ✕ 不再弹确认（提示诚实）', (tester) async {
+      final chRepo = ChapterRepository(db);
+      final id = await chRepo.createChapter(
+        manuscriptId,
+        title: '保存复位章',
+        content: '原文。',
+      );
+      bool backCalled = false;
+      await tester.pumpWidget(
+        buildWritingPage(
+          id: id,
+          msId: manuscriptId,
+          onBack: () => backCalled = true,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(editorTextFieldWidget(), '改过并保存。');
+      // 推进 300ms 自动保存 debounce → 落库 + isDirty 复位
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(writingStoreProvider(id)).isDirty,
+        isFalse,
+        reason: '自动保存成功后 isDirty 必须复位（旧行为从不复位）',
+      );
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.widgetWithIcon(IconButton, Icons.close),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('放弃未保存修改？'),
+        findsNothing,
+        reason: '旧行为：dirty 从不复位 ⇒ 每次返回都误弹确认（本断言必红）',
+      );
+      expect(backCalled, isTrue, reason: '无未保存改动时应直接返回');
+    });
+
+    testWidgets('#P0-5c 系统返回与 AppBar 返回走同一确认路径', (tester) async {
+      final chRepo = ChapterRepository(db);
+      final id = await chRepo.createChapter(
+        manuscriptId,
+        title: '系统返回章',
+        content: '原文。',
+      );
+      bool backCalled = false;
+      await tester.pumpWidget(
+        buildWritingPage(
+          id: id,
+          msId: manuscriptId,
+          onBack: () => backCalled = true,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(editorTextFieldWidget(), '改过。');
+      await tester.pump(); // dirty=true，尚未到 300ms 保存窗口
+
+      // 模拟 Android 系统返回（物理键 / 手势）
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('放弃未保存修改？'),
+        findsOneWidget,
+        reason: '旧行为：写作页无 PopScope ⇒ 系统返回不弹确认（本断言必红）',
+      );
+      expect(backCalled, isFalse);
+
+      await tester.tap(find.text('放弃修改'));
+      await tester.pumpAndSettle();
+      expect(backCalled, isTrue, reason: '系统返回也走同一条确认 + 返回路径');
     });
   });
 }

@@ -76,6 +76,13 @@ class WritingState {
   final bool isLoading;
   final bool isSaving;
 
+  /// 是否有未落库的编辑（保存成功后复位）。
+  ///
+  /// 这是「返回确认弹窗」与「dispose 强制保存」的唯一判据：此前用宿主
+  /// `_dirty` 布尔，但它只置 true、除「采纳 AI 建议」外**从不复位** ⇒ 每次
+  /// 返回都弹「放弃未保存修改」，而 dispose 又强制保存，提示与事实相反。
+  final bool isDirty;
+
   /// 加载/整体错误（触发整页错误视图 + 重试）
   final String? error;
 
@@ -111,6 +118,7 @@ class WritingState {
     this.lastSavedAt,
     this.isLoading = true,
     this.isSaving = false,
+    this.isDirty = false,
     this.error,
     this.saveError,
     this.autosavePaused = false,
@@ -139,6 +147,7 @@ class WritingState {
     DateTime? lastSavedAt,
     bool? isLoading,
     bool? isSaving,
+    bool? isDirty,
     String? error,
     bool clearError = false,
     String? saveError,
@@ -167,6 +176,7 @@ class WritingState {
       lastSavedAt: clearLastSavedAt ? null : (lastSavedAt ?? this.lastSavedAt),
       isLoading: isLoading ?? this.isLoading,
       isSaving: isSaving ?? this.isSaving,
+      isDirty: isDirty ?? this.isDirty,
       error: clearError ? null : (error ?? this.error),
       saveError: clearSaveError ? null : (saveError ?? this.saveError),
       autosavePaused: autosavePaused ?? this.autosavePaused,
@@ -213,15 +223,33 @@ class WritingStore extends StateNotifier<WritingState> {
   bool get hasPendingSave => _saveTimer != null;
 
   // ── B7 撤销/重做（复刻 RN hooks/useUndoRedo.ts）──
-  /// 历史上限（RN UNDO_REDO.MAX_HISTORY）
-  static const int maxHistory = 10;
+  /// 历史上限。批次「撤销粒度」：原为 10，配合「按内容变化落点」后上调 ——
+  /// 每个撤销点只覆盖一小段内容（见 [historyChunk]），10 条能回退的范围过短。
+  static const int maxHistory = 100;
+
+  /// 内容变化阈值：自上次提交以来累计改动 ≥ 该字数 ⇒ **立即**落一个撤销点。
+  ///
+  /// 动因（批次「撤销粒度与光标」）：原实现只在「停输入 [historyDebounce]」
+  /// 时提交，连续写几千字不停顿 ⇒ 全程只有 1 个历史点，一次撤销直接回到
+  /// 动笔之前。改为按内容变化计点后，单次撤销最多回退约一个阈值，可控。
+  static const int historyChunk = 80;
 
   /// 历史提交 debounce（批次91-2：撤销栈与保存完全独立，1.5s 停输入才提交）
-  /// 纯纯写作撤销栈独立于保存——保存是 300ms 合并写库，历史点是用户停输入才落
+  /// 保留「停输入」这一触发条件（慢速写作时也能及时落点），
+  /// 与 [historyChunk] 的「按内容变化」触发并存。
   static const Duration historyDebounce = Duration(milliseconds: 1500);
-  final List<String> _past = [];
-  final List<String> _future = [];
+  final List<_HistoryEntry> _past = [];
+  final List<_HistoryEntry> _future = [];
+
+  /// 最近一次已提交的内容及其光标位置（光标随快照一起存，撤销时一并恢复）。
   String _lastCommitted = '';
+  int _lastCommittedCaret = 0;
+
+  /// 实时光标位置（由 updateContent 的调用方传入；缺省为文末）。
+  int _liveCaret = 0;
+
+  /// 自上次提交以来累计的字符改动量（正负无关，只累计绝对值）。
+  int _charsSinceCommit = 0;
   Timer? _historyTimer;
 
   /// 入档批次：仓库工厂注入点（测试替身用，默认直接构造）
@@ -290,6 +318,7 @@ class WritingStore extends StateNotifier<WritingState> {
         localContent: chapter.content,
         wordCount: chapter.content.length,
         isLoading: false,
+        isDirty: false, // 刚加载 = 与库一致，无未保存改动
         hasDraft: hasDraft,
         clearError: true,
       );
@@ -341,9 +370,34 @@ class WritingStore extends StateNotifier<WritingState> {
   /// 更新编辑器内容（同步 wordCount）
   ///
   /// 注意：不在此处做 debounce，由 WritingPage 负责调度 saveNow。
-  /// B7：调度历史提交（debounce 500ms 后把上一次已提交值压栈，对齐 RN setValue）
-  void updateContent(String content) {
-    state = state.copyWith(localContent: content, wordCount: content.length);
+  ///
+  /// B7（批次「撤销粒度」）：历史点不再只靠「停输入 1.5s」，而是**按内容变化**
+  /// 累计 —— 自上次提交累计改动 ≥ [historyChunk] 立即落点，配合停输入 debounce，
+  /// 保证连续写作时单次撤销只回退一小段。`caret` 为该内容对应的光标位置
+  /// （缺省文末），随快照保存，供撤销后恢复选区。
+  void updateContent(String content, {int? caret}) {
+    final prev = state.localContent;
+    if (content == prev) {
+      if (caret != null) _liveCaret = caret.clamp(0, content.length);
+      return;
+    }
+    _liveCaret = (caret ?? content.length).clamp(0, content.length);
+    // 任何新编辑都使「重做」失效（重做栈只在撤销后成立）
+    _future.clear();
+    final delta = (content.length - prev.length).abs();
+    _charsSinceCommit += delta == 0 ? 1 : delta;
+    state = state.copyWith(
+      localContent: content,
+      wordCount: content.length,
+      isDirty: true,
+    );
+    if (_charsSinceCommit >= historyChunk) {
+      // 跨过内容变化阈值 ⇒ 立即落点（不再等停输入）
+      _historyTimer?.cancel();
+      _historyTimer = null;
+      _pushHistory();
+    }
+    _updateHistoryFlags();
     _scheduleHistoryPush();
   }
 
@@ -384,52 +438,95 @@ class WritingStore extends StateNotifier<WritingState> {
     });
   }
 
-  /// B7：把当前已提交值压入过去栈（对齐 RN pushHistory）
+  /// B7：把上次已提交的快照压入过去栈（对齐 RN pushHistory），
+  /// 连同其光标位置一起入栈。
   void _pushHistory() {
     final current = _lastCommitted;
     final next = state.localContent;
-    if (next == current) return;
-    _past.add(current);
+    // 内容已回到最后提交点 ⇒ 无历史可落；累计量也归零（避免下次提前触发）
+    if (next == current) {
+      _charsSinceCommit = 0;
+      return;
+    }
+    _past.add(_HistoryEntry(current, _lastCommittedCaret));
     if (_past.length > maxHistory) {
       _past.removeAt(0);
     }
     _future.clear();
     _lastCommitted = next;
+    _lastCommittedCaret = _liveCaret;
+    _charsSinceCommit = 0;
     _updateHistoryFlags();
   }
 
-  /// B7：立即提交历史（保存成功时调用，对齐 RN commit）
+  /// B7：立即提交历史（对齐 RN commit）
   void commitHistory() {
     _historyTimer?.cancel();
     _historyTimer = null;
     _pushHistory();
   }
 
-  /// B7：撤销到上一个提交点（对齐 RN undo）
-  void undo() {
+  /// B7：撤销一步。返回撤销后应恢复的光标位置（null = 无可撤销）。
+  ///
+  /// 批次「撤销粒度与光标」：
+  ///   ① 若当前内容与最后提交点不同（存在未提交的小段编辑），先退回该提交点
+  ///      —— 单步幅度 = 未提交增量，天然可控，绝不跳到写作起点；
+  ///   ② 否则回退到过去栈上一个快照（每个快照间隔已由 [historyChunk] 约束）。
+  ///   返回值供调用方把选区恢复到快照对应的光标位置，而不是留在 -1 / 文末。
+  int? undo() {
     _historyTimer?.cancel();
     _historyTimer = null;
-    if (_past.isEmpty) return;
+    final current = state.localContent;
+    if (current != _lastCommitted) {
+      // 未提交增量：退回最后提交点
+      _future.add(_HistoryEntry(current, _liveCaret));
+      _liveCaret = _lastCommittedCaret;
+      _charsSinceCommit = 0;
+      state = state.copyWith(
+        localContent: _lastCommitted,
+        wordCount: _lastCommitted.length,
+        isDirty: true,
+      );
+      _updateHistoryFlags();
+      return _lastCommittedCaret;
+    }
+    if (_past.isEmpty) return null;
     final prev = _past.removeLast();
-    _future.add(_lastCommitted);
-    _lastCommitted = prev;
-    state = state.copyWith(localContent: prev, wordCount: prev.length);
+    _future.add(_HistoryEntry(_lastCommitted, _lastCommittedCaret));
+    _lastCommitted = prev.content;
+    _lastCommittedCaret = prev.caret;
+    _liveCaret = prev.caret;
+    _charsSinceCommit = 0;
+    state = state.copyWith(
+      localContent: prev.content,
+      wordCount: prev.content.length,
+      isDirty: true,
+    );
     _updateHistoryFlags();
+    return prev.caret;
   }
 
-  /// B7：重做（对齐 RN redo）
-  void redo() {
+  /// B7：重做一步。返回重做后应恢复的光标位置（null = 无可重做）。
+  int? redo() {
     _historyTimer?.cancel();
     _historyTimer = null;
-    if (_future.isEmpty) return;
+    if (_future.isEmpty) return null;
     final next = _future.removeLast();
-    _past.add(_lastCommitted);
+    _past.add(_HistoryEntry(_lastCommitted, _lastCommittedCaret));
     if (_past.length > maxHistory) {
       _past.removeAt(0);
     }
-    _lastCommitted = next;
-    state = state.copyWith(localContent: next, wordCount: next.length);
+    _lastCommitted = next.content;
+    _lastCommittedCaret = next.caret;
+    _liveCaret = next.caret;
+    _charsSinceCommit = 0;
+    state = state.copyWith(
+      localContent: next.content,
+      wordCount: next.content.length,
+      isDirty: true,
+    );
     _updateHistoryFlags();
+    return next.caret;
   }
 
   /// B7：重置历史栈（对齐 RN reset）
@@ -439,6 +536,9 @@ class WritingStore extends StateNotifier<WritingState> {
     _past.clear();
     _future.clear();
     _lastCommitted = initial;
+    _lastCommittedCaret = initial.length;
+    _liveCaret = initial.length;
+    _charsSinceCommit = 0;
     _updateHistoryFlags();
   }
 
@@ -474,6 +574,7 @@ class WritingStore extends StateNotifier<WritingState> {
       state = state.copyWith(
         isSaving: false,
         lastSavedAt: DateTime.now(),
+        isDirty: false, // 保存成功 ⇒ 与库一致，复位未保存标记
         clearError: true,
         autosavePaused: false,
       );
@@ -510,7 +611,13 @@ class WritingStore extends StateNotifier<WritingState> {
     final appStateRepo = AppStateRepository(_db);
     final title = state.chapter?.title ?? '';
     await appStateRepo.saveChapterDraft(chapterId, title, state.localContent);
-    state = state.copyWith(isSaving: false, hasDraft: true, clearError: true);
+    // 离线草稿已本地落盘 ⇒ 同样视为「已保存」（不会丢内容），复位未保存标记
+    state = state.copyWith(
+      isSaving: false,
+      hasDraft: true,
+      isDirty: false,
+      clearError: true,
+    );
     // 批次82：跨 200 字边界 → 落版本快照（离线草稿同样留痕）
     await _maybeSnapshot();
     debugPrint(
@@ -537,6 +644,7 @@ class WritingStore extends StateNotifier<WritingState> {
       localContent: draft.content,
       wordCount: draft.content.length,
       hasDraft: true,
+      isDirty: true, // 草稿内容尚未落章节表
     );
     // B7：恢复草稿 → 重置历史栈（草稿为新编辑基线）
     _resetHistory(draft.content);
@@ -565,6 +673,7 @@ class WritingStore extends StateNotifier<WritingState> {
       state = state.copyWith(
         hasDraft: false,
         lastSavedAt: DateTime.now(),
+        isDirty: false, // 草稿已同步进章节表
         clearError: true,
       );
       debugPrint(
@@ -639,7 +748,11 @@ class WritingStore extends StateNotifier<WritingState> {
     await AppStateRepository(
       _db,
     ).addChapterVersion(chapterId, state.localContent);
-    state = state.copyWith(localContent: content, wordCount: content.length);
+    state = state.copyWith(
+      localContent: content,
+      wordCount: content.length,
+      isDirty: true, // 恢复的版本尚未落章节表
+    );
     // B7：恢复版本 → 重置历史栈（版本内容为新编辑基线）
     _resetHistory(content);
     // 从恢复后的字数重新播种快照阈值
@@ -766,6 +879,16 @@ class WritingStore extends StateNotifier<WritingState> {
   void clearError() {
     state = state.copyWith(clearError: true);
   }
+}
+
+/// 撤销历史快照：内容 + 该内容对应的光标位置。
+///
+/// 光标随快照一起保存，撤销/重做后恢复选区 —— 否则 `controller.text =` 会把
+/// 选区清成 -1，随后点标点栏会插入到文末（本案的原始缺陷）。
+class _HistoryEntry {
+  final String content;
+  final int caret;
+  const _HistoryEntry(this.content, this.caret);
 }
 
 /// family provider：每个 chapterId 一个独立的 WritingStore 实例

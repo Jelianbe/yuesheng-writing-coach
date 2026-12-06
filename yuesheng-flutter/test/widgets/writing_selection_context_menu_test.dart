@@ -291,4 +291,122 @@ void main() {
       );
     });
   });
+
+  // ─────────────────────────────────────────────────────────────
+  // 批次「粘贴缺陷」必红用例
+  //
+  // 现状缺陷：粘贴走 inputFormatters ⇒ ①多段文本被自动缩进/加空行，
+  // ②CRLF 的 \r 未归一化，③粘贴单个配对符被智能补全右符。
+  // 方案：自定义「原样粘贴」入口（绕过 formatters），用纯函数计算插入结果。
+  // ─────────────────────────────────────────────────────────────
+
+  group('computePasteInsertion 原样粘贴（保原文）', () {
+    test('#paste-1 多段文本：不补缩进、不加空行，CRLF 归一化为 LF', () {
+      final r = computePasteInsertion(
+        currentText: '',
+        selection: const TextSelection.collapsed(offset: 0),
+        clipboardText: '第一段。\r\n第二段。\r\n\r\n第三段。',
+      );
+
+      // 钉字面量：期望值来自「剪贴板原文 + 换行归一化」，不从被测实现反推
+      expect(r.text, '第一段。\n第二段。\n\n第三段。');
+      expect(
+        r.text.contains('\u3000'),
+        isFalse,
+        reason: '旧行为：ParagraphFormatFormatter 会给每个换行补全角缩进（本断言必红）',
+      );
+      expect(
+        r.text.contains('\r'),
+        isFalse,
+        reason: '旧行为：\r 未归一化会作为不可见字符留在正文（本断言必红）',
+      );
+      expect(r.caret, r.text.length);
+    });
+
+    test('#paste-2 粘贴单个配对标点「→ 不自动补右符」', () {
+      final r = computePasteInsertion(
+        currentText: '',
+        selection: const TextSelection.collapsed(offset: 0),
+        clipboardText: '「',
+      );
+
+      expect(r.text, '「');
+      expect(
+        r.text.contains('」'),
+        isFalse,
+        reason: '旧行为：SmartPunctuationFormatter 把粘贴当击键、自动补右符（本断言必红）',
+      );
+    });
+
+    test('#paste-3 替换选区：插到选区位置，光标落在插入内容之后', () {
+      final r = computePasteInsertion(
+        currentText: 'abcdef',
+        selection: const TextSelection(baseOffset: 2, extentOffset: 4),
+        clipboardText: 'XY',
+      );
+
+      expect(r.text, 'abXYef');
+      expect(r.caret, 4);
+    });
+
+    test('#paste-4 孤立 \\r 也归一化为 \\n', () {
+      final r = computePasteInsertion(
+        currentText: '',
+        selection: const TextSelection.collapsed(offset: 0),
+        clipboardText: 'a\rb',
+      );
+
+      expect(r.text, 'a\nb');
+    });
+  });
+
+  group('粘贴项接线：onPaste 覆盖系统 pasteText', () {
+    test('#paste-wire-1 提供 onPaste ⇒ 粘贴项回调被替换（旧行为直接用系统 pasteText）', () {
+      var system = 0;
+      var custom = 0;
+      final items = buildSelectionMenuItems(
+        systemItems: [
+          ContextMenuButtonItem(
+            type: ContextMenuButtonType.paste,
+            label: '粘贴',
+            onPressed: () => system++,
+          ),
+        ],
+        onDiagnose: () {},
+        onPaste: () => custom++,
+      );
+
+      items
+          .firstWhere((i) => i.type == ContextMenuButtonType.paste)
+          .onPressed!
+          .call();
+
+      expect(custom, 1, reason: '自定义原样粘贴入口必须被调用');
+      expect(
+        system,
+        0,
+        reason: '旧行为：仍用系统 pasteText（会跑 inputFormatters）（本断言必红）',
+      );
+    });
+
+    test('#paste-wire-2 未提供 onPaste ⇒ 保留系统粘贴回调（不误伤其它入口）', () {
+      var system = 0;
+      final items = buildSelectionMenuItems(
+        systemItems: [
+          ContextMenuButtonItem(
+            type: ContextMenuButtonType.paste,
+            label: '粘贴',
+            onPressed: () => system++,
+          ),
+        ],
+        onDiagnose: () {},
+      );
+
+      items
+          .firstWhere((i) => i.type == ContextMenuButtonType.paste)
+          .onPressed!
+          .call();
+      expect(system, 1);
+    });
+  });
 }

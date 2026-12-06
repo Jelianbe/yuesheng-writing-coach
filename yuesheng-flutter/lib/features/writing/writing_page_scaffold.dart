@@ -40,36 +40,46 @@ class WritingPageScaffold extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Scaffold(
-      key: host.scaffoldKey,
-      // 批次 X-037-P0-1 H4/C1：正文壳与当前预设配平。
-      // ★ 2026-09-22（批次 M1）：改由 `editorPaletteFor(key)` 统一驱动 ——
-      //   暗夜预设 ⇒ AppPalette.dark（底 0xFF1A1C1F），其余 ⇒ AppPalette.light。
-      //   与 AppBar / 编辑器正文取**同一套 palette**，消除原先「底色走 context.palette、
-      //   前景走 AppColors」的半迁移形态（该形态正是配对守卫的判据对象）。
-      //
-      // ★ 2026-09-22（批次 M5）：「跟随主题」预设下本底色随全局主题翻 ——
-      //   传 `globalIsDark` 使 auto 预设能解析出正确的 palette 实例。
-      backgroundColor: editorPaletteFor(
-        state.editorBackground,
-        globalIsDark: Theme.of(context).brightness == Brightness.dark,
-      ).background,
-      // 批次83：章节树抽屉（每次打开以新 key 重建 → 列表/标题保持最新）
-      drawer: controllers.chapterNav.buildChapterTreeDrawer(),
-      onDrawerChanged: controllers.chapterNav.handleDrawerChanged,
-      // 批次83：大纲边写边看（右侧抽屉；每次打开重建 + 失效缓存）
-      // N4-3：空态注入「打开教练面板」（先关抽屉再开面板，见控制器注释）
-      // N6：「章节结构」投影段注入跨章跳转（复用既有 handleJumpToChapter：
-      //     关抽屉 + 跳转；目标即当前章时只关抽屉）
-      endDrawer: controllers.chapterNav.buildOutlineDrawer(
-        onOpenCoach: controllers.fab.toggleAiPanel,
-        onJumpToChapter: controllers.chapterNav.handleJumpToChapter,
+    // 系统返回（Android 物理键 / 手势）与 AppBar 返回走同一条确认路径：
+    // 有未保存改动时 canPop=false，拦截后调用同一个 handleWritingBack 弹确认。
+    // （此前写作页无 PopScope，系统返回直接退出、不弹确认。）
+    return PopScope(
+      canPop: !state.isDirty,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        handleWritingBack(host);
+      },
+      child: Scaffold(
+        key: host.scaffoldKey,
+        // 批次 X-037-P0-1 H4/C1：正文壳与当前预设配平。
+        // ★ 2026-09-22（批次 M1）：改由 `editorPaletteFor(key)` 统一驱动 ——
+        //   暗夜预设 ⇒ AppPalette.dark（底 0xFF1A1C1F），其余 ⇒ AppPalette.light。
+        //   与 AppBar / 编辑器正文取**同一套 palette**，消除原先「底色走 context.palette、
+        //   前景走 AppColors」的半迁移形态（该形态正是配对守卫的判据对象）。
+        //
+        // ★ 2026-09-22（批次 M5）：「跟随主题」预设下本底色随全局主题翻 ——
+        //   传 `globalIsDark` 使 auto 预设能解析出正确的 palette 实例。
+        backgroundColor: editorPaletteFor(
+          state.editorBackground,
+          globalIsDark: Theme.of(context).brightness == Brightness.dark,
+        ).background,
+        // 批次83：章节树抽屉（每次打开以新 key 重建 → 列表/标题保持最新）
+        drawer: controllers.chapterNav.buildChapterTreeDrawer(),
+        onDrawerChanged: controllers.chapterNav.handleDrawerChanged,
+        // 批次83：大纲边写边看（右侧抽屉；每次打开重建 + 失效缓存）
+        // N4-3：空态注入「打开教练面板」（先关抽屉再开面板，见控制器注释）
+        // N6：「章节结构」投影段注入跨章跳转（复用既有 handleJumpToChapter：
+        //     关抽屉 + 跳转；目标即当前章时只关抽屉）
+        endDrawer: controllers.chapterNav.buildOutlineDrawer(
+          onOpenCoach: controllers.fab.toggleAiPanel,
+          onJumpToChapter: controllers.chapterNav.handleJumpToChapter,
+        ),
+        onEndDrawerChanged: controllers.chapterNav.handleEndDrawerChanged,
+        appBar: _buildAppBar(context, ref),
+        // 批次88-2：对话按钮从 Scaffold FAB 改为 body Stack 内可拖动浮层
+        // （长按拖动换位 + 松手持久化；⋮ 菜单可隐藏/显示，隐藏后菜单找回）
+        body: _buildBody(context),
       ),
-      onEndDrawerChanged: controllers.chapterNav.handleEndDrawerChanged,
-      appBar: _buildAppBar(context, ref),
-      // 批次88-2：对话按钮从 Scaffold FAB 改为 body Stack 内可拖动浮层
-      // （长按拖动换位 + 松手持久化；⋮ 菜单可隐藏/显示，隐藏后菜单找回）
-      body: _buildBody(context),
     );
   }
 

@@ -64,6 +64,7 @@ class WritingPageStoreSyncController {
       previous,
       next,
     ) {
+      syncDirtyFromState(next);
       syncEditorFromState(next);
       handleSaveErrorTransition(previous, next);
       syncTitleFromState(next);
@@ -71,6 +72,15 @@ class WritingPageStoreSyncController {
       maybeLocateSearchCursor();
       maybeShowDraftRestore(next);
     });
+  }
+
+  /// 批次「保存提示诚实」：把 store 的 isDirty 同步到宿主的 dirty 标志。
+  ///
+  /// 宿主的 dirty 原本只置 true、从不复位 ⇒ 每次返回都误弹「放弃未保存修改」。
+  /// 现统一以 store 的 isDirty（保存成功即复位）为真源，宿主 dirty 只是一个投影，
+  /// 供既有的 dispose 强制保存 / 生命周期 flush 判据继续使用。
+  void syncDirtyFromState(WritingState next) {
+    _host.dirty = next.isDirty;
   }
 
   /// 章节内容就绪 → 同步 controller（仅当 controller 尚空）
@@ -142,10 +152,22 @@ class WritingPageStoreSyncController {
   /// 加上 hasPendingSave 双保险，保证 300ms 窗口内返回页面时未落库内容不丢失）
   void forceSaveOnDispose() {
     final store = _host.store;
-    if ((_host.dirty || store?.hasPendingSave == true) && store != null) {
-      // 立即取消未决的保存/历史定时器（防 dispose 后回调访问已销毁状态，
-      // 以及测试 binding 报 pending timer）；保存走下一帧强制 saveNow
-      store.cancelPendingTimers();
+    if (store == null) return;
+    // ★ 无论是否还需要保存，先无条件取消未决的保存/历史定时器：
+    //   历史提交 timer 1.5s，若页面在「已保存(dirty=false)」状态下销毁，
+    //   旧判据会跳过 cancel ⇒ timer 悬挂（dispose 后回调 + 测试 pending timer）。
+    final hadPendingSave = store.hasPendingSave;
+    store.cancelPendingTimers();
+    // 批次「保存提示诚实」：用户在确认弹窗里选了「放弃修改」⇒ 真正丢弃，
+    // 不再像以前那样先弹「放弃」、dispose 又强制保存（提示与事实相反）。
+    if (_host.discardOnDispose) {
+      debugPrint(
+        '[WritingPage] dispose 跳过强制保存（用户选择放弃修改）: chapterId=${_host.chapterId}',
+      );
+      return;
+    }
+    if ((_host.dirty || hadPendingSave)) {
+      // 定时器已取消；保存走下一帧强制 saveNow
       // 延迟到下一帧执行：此时 widget 已完全卸载，ref.watch 依赖已清理，
       // state 变化不会触发已销毁 element 的 rebuild。
       debugPrint('[WritingPage] dispose 触发强制保存: chapterId=${_host.chapterId}');
@@ -184,6 +206,8 @@ class WritingPageStoreSyncController {
   void flushOnLifecycle() {
     final store = _host.store;
     if (store == null) return;
+    // 用户已选择「放弃修改」⇒ 不再 flush（否则放弃语义失效）
+    if (_host.discardOnDispose) return;
     // 与 dispose 强制保存同判据：有未保存改动或未决保存定时器才 flush，
     // 无改动时 saveNow 是冗余写库。
     if (!_host.dirty && !store.hasPendingSave) return;

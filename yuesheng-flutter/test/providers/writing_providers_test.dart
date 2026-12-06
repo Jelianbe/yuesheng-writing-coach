@@ -475,24 +475,24 @@ void main() {
       expect(container.read(writingStoreProvider(chapterId)).canUndo, true);
     });
 
-    test('#17 B7 历史上限 10：超过后只保留最近 10 个', () async {
+    test('#17 B7 历史上限 100：超过后只保留最近 100 个', () async {
       final container = buildContainer();
       final notifier = container.read(writingStoreProvider(chapterId).notifier);
       await notifier.loadChapter();
 
-      // 连续编辑 + 提交 15 次（past 上限 10）
-      for (int i = 0; i < 15; i++) {
+      // 连续编辑 + 提交 105 次（past 上限 100）
+      for (int i = 0; i < 105; i++) {
         notifier.updateContent('版本$i');
         notifier.commitHistory();
       }
 
-      // 连续撤销 10 次（应恰好用尽 past 栈）
-      for (int i = 0; i < 10; i++) {
+      // 连续撤销 100 次（应恰好用尽 past 栈）
+      for (int i = 0; i < 100; i++) {
         notifier.undo();
       }
       final state = container.read(writingStoreProvider(chapterId));
       expect(state.canUndo, false);
-      // 撤销 10 次后应回到第 5 个版本（版本4）
+      // 105 次提交中最早 5 个被裁掉，撤销 100 次后回到「版本4」
       expect(state.localContent, '版本4');
     });
 
@@ -883,6 +883,139 @@ void main() {
       expect(store.state.hasDraft, true);
       expect(store.state.saveError, isNull);
       expect(store.state.autosavePaused, isFalse);
+    });
+  });
+
+  // ── 批次「撤销粒度与光标」必红用例 ──────────────────────────────
+  group('撤销粒度与光标（按内容变化记点）', () {
+    /// 逐个追加 30 字，模拟「连续写作、全程不停顿」。
+    String appendChunk(String s) => '$s${'字' * 30}';
+
+    test('#B7-1 连续输入不停顿也按内容变化落历史点，单次撤销只回退一小段', () async {
+      final container = buildContainer();
+      final notifier = container.read(writingStoreProvider(chapterId).notifier);
+      await notifier.loadChapter(); // '初始内容'(4 字)
+
+      var content = '初始内容';
+      for (int i = 0; i < 10; i++) {
+        content = appendChunk(content);
+        notifier.updateContent(content);
+        // 刻意不等待 1.5s debounce：模拟「连续写几千字没停顿」
+      }
+
+      var state = container.read(writingStoreProvider(chapterId));
+      expect(
+        state.canUndo,
+        isTrue,
+        reason: '旧行为：只在停输入 1.5s 才提交 ⇒ 不停顿则 canUndo=false（本断言必红）',
+      );
+      final before = state.localContent;
+      expect(before.length, 4 + 30 * 10);
+
+      notifier.undo();
+      state = container.read(writingStoreProvider(chapterId));
+      expect(
+        state.localContent,
+        isNot('初始内容'),
+        reason: '一次撤销不得回到「写作开始前」（旧行为的核心缺陷）',
+      );
+      expect(
+        before.startsWith(state.localContent),
+        isTrue,
+        reason: '撤销应回退到当前内容的一个前缀快照（连续追加场景）',
+      );
+      expect(
+        before.length - state.localContent.length,
+        lessThanOrEqualTo(80 * 2),
+        reason: '单步回退幅度须受内容变化阈值约束（≤ 2 个阈值 = 160 字）',
+      );
+    });
+
+    test('#B7-2 undo 返回快照光标位置（恢复选区，而不是固定文末）', () async {
+      final container = buildContainer();
+      final notifier = container.read(writingStoreProvider(chapterId).notifier);
+      await notifier.loadChapter();
+
+      // 版本A 的光标在 2，版本B 的光标在 3
+      notifier.updateContent('版本A', caret: 2);
+      notifier.commitHistory();
+      notifier.updateContent('版本B', caret: 3);
+      notifier.commitHistory();
+
+      // 撤销回到「版本A」，应恢复其快照光标 2（旧实现 void / 文末都不满足）
+      final caret = notifier.undo();
+      expect(caret, 2, reason: '撤销必须回传历史快照里的光标位置');
+      expect(
+        container.read(writingStoreProvider(chapterId)).localContent,
+        '版本A',
+      );
+    });
+
+    test('#B7-3 连续输入后撤销一步：先退回最后提交点（不带未提交增量）', () async {
+      final container = buildContainer();
+      final notifier = container.read(writingStoreProvider(chapterId).notifier);
+      await notifier.loadChapter();
+
+      // 30*3 = 90 字跨过阈值 → 自动落一个历史点
+      var content = '初始内容';
+      for (int i = 0; i < 3; i++) {
+        content = appendChunk(content);
+        notifier.updateContent(content);
+      }
+      final committed = container
+          .read(writingStoreProvider(chapterId))
+          .localContent;
+
+      // 再来 10 字（未提交增量）
+      content = '$content${'字' * 10}';
+      notifier.updateContent(content);
+
+      final caret = notifier.undo();
+      expect(caret, isNotNull);
+      expect(
+        container.read(writingStoreProvider(chapterId)).localContent,
+        committed,
+        reason: '撤销应退回最后提交点，而不是吞掉整段未提交增量后再跳更早',
+      );
+    });
+  });
+
+  // ── 批次「保存提示诚实」必红用例 ────────────────────────────────
+  group('isDirty 保存成功复位（返回确认的唯一判据）', () {
+    test('#dirty-1 编辑置 true；saveNow 成功复位 false', () async {
+      final container = buildContainer();
+      final notifier = container.read(writingStoreProvider(chapterId).notifier);
+      await notifier.loadChapter();
+
+      expect(container.read(writingStoreProvider(chapterId)).isDirty, isFalse);
+
+      notifier.updateContent('改过的内容');
+      expect(
+        container.read(writingStoreProvider(chapterId)).isDirty,
+        isTrue,
+        reason: '编辑后必须标记为未保存',
+      );
+
+      await notifier.saveNow();
+      expect(
+        container.read(writingStoreProvider(chapterId)).isDirty,
+        isFalse,
+        reason: '旧行为：dirty 从不复位 ⇒ 每次返回都误弹「放弃未保存修改」',
+      );
+    });
+
+    test('#dirty-2 离线草稿保存成功同样复位 isDirty', () async {
+      final container = buildContainer();
+      final notifier = container.read(writingStoreProvider(chapterId).notifier);
+      await notifier.loadChapter();
+      await notifier.setOffline(true);
+
+      notifier.updateContent('离线内容');
+      await notifier.saveNow();
+
+      final state = container.read(writingStoreProvider(chapterId));
+      expect(state.hasDraft, isTrue);
+      expect(state.isDirty, isFalse, reason: '离线草稿已本地落盘，不应再被当成「会丢失的未保存修改」');
     });
   });
 }

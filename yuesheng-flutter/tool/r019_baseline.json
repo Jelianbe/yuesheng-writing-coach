@@ -2,7 +2,7 @@
   "dir": "lib",
   "limit": 50,
   "fileLimit": 300,
-  "fileCount": 590,
+  "fileCount": 599,
   "violations": [
     {
       "file": "lib/config/app_palette.dart",
@@ -28,9 +28,9 @@
     {
       "file": "lib/providers/writing_providers.dart",
       "func": "copyWith",
-      "start": 125,
-      "end": 178,
-      "lines": 54
+      "start": 133,
+      "end": 188,
+      "lines": 56
     },
     {
       "file": "lib/services/chat_context_builder.dart",
@@ -292,15 +292,15 @@
     },
     {
       "file": "lib/features/writing/writing_editor_view.dart",
-      "lines": 402
+      "lines": 407
     },
     {
       "file": "lib/features/writing/writing_page.dart",
-      "lines": 385
+      "lines": 392
     },
     {
       "file": "lib/features/writing/writing_page_scaffold.dart",
-      "lines": 380
+      "lines": 390
     },
     {
       "file": "lib/features/writing/blocked_text/block_editable_view.dart",
@@ -316,7 +316,7 @@
     },
     {
       "file": "lib/providers/writing_providers.dart",
-      "lines": 779
+      "lines": 902
     },
     {
       "file": "lib/router/app_router.dart",

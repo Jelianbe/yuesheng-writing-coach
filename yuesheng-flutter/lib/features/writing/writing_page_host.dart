@@ -68,6 +68,11 @@ abstract interface class WritingPageHost {
   bool get dirty;
   set dirty(bool value);
 
+  /// 用户在「放弃未保存修改？」里确认放弃 ⇒ dispose 时不得再强制保存
+  /// （否则「放弃」形同虚设，内容其实被保住了）。
+  bool get discardOnDispose;
+  set discardOnDispose(bool value);
+
   bool get suppressSelectionMenu;
   set suppressSelectionMenu(bool value);
 

@@ -18,11 +18,43 @@
 // builder，行为一致；不依赖任何 provider / 平台通道，可直接单测。
 // ─────────────────────────────────────────────────────────────
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// 菜单项标签（供测试与代码共同引用，避免字串漂移）。
 const String kSelectionMenuDiagnoseLabel = '引用诊断';
 const String kSelectionMenuSaveToLibraryLabel = '存入设定库';
+
+/// 剪贴板换行归一化：`\r\n` / 孤立 `\r` → `\n`。
+///
+/// Windows / 部分外部应用复制来的文本用 CRLF；编辑器分段只认 `\n`，
+/// 不归一化会把不可见的 `\r` 留在正文里。
+String normalizeClipboardNewlines(String raw) =>
+    raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+
+/// 「原样粘贴」结果：粘贴后的整篇文本 + 新光标位置。
+typedef PasteInsertion = ({String text, int caret});
+
+/// 计算原样粘贴后的文本与光标（**纯函数**，可单测）。
+///
+/// 语义：把剪贴板文本（仅归一化换行）整段替换当前选区 —— **不做**任何
+/// 段落缩进 / 段间空行 / 智能配对符补全。这些是「击键」行为，粘贴必须保原文。
+PasteInsertion computePasteInsertion({
+  required String currentText,
+  required TextSelection selection,
+  required String clipboardText,
+}) {
+  final normalized = normalizeClipboardNewlines(clipboardText);
+  final sel = selection.isValid
+      ? selection
+      : TextSelection.collapsed(offset: currentText.length);
+  final start = sel.start;
+  final end = sel.end;
+  final text = currentText.replaceRange(start, end, normalized);
+  return (text: text, caret: start + normalized.length);
+}
 
 /// 构造选择菜单的按钮项列表（纯函数，可直接单测）。
 ///
@@ -44,10 +76,12 @@ const String kSelectionMenuSaveToLibraryLabel = '存入设定库';
 ///
 /// [systemItems] 来自 `EditableTextState.contextMenuButtonItems`；
 /// [onDiagnose] 为「引用诊断」回调。
+/// [onPaste] 非空时替换系统粘贴回调（原样粘贴入口，绕过 inputFormatters）。
 List<ContextMenuButtonItem> buildSelectionMenuItems({
   required Iterable<ContextMenuButtonItem> systemItems,
   required VoidCallback onDiagnose,
   VoidCallback? onSaveToLibrary,
+  VoidCallback? onPaste,
 }) {
   // 保序副本：按 type 取走一个就从池里删一个；取不到返回 null ⇒ 该 type 本轮不渲染。
   final pool = systemItems.toList();
@@ -56,10 +90,18 @@ List<ContextMenuButtonItem> buildSelectionMenuItems({
     return index < 0 ? null : pool.removeAt(index);
   }
 
+  // 粘贴项：保留系统给的 label/tooltip（本地化），但把回调换成原样粘贴入口。
+  final systemPaste = take(ContextMenuButtonType.paste);
+  final paste = systemPaste == null
+      ? null
+      : onPaste == null
+      ? systemPaste
+      : systemPaste.copyWith(onPressed: onPaste);
+
   return <ContextMenuButtonItem>[
     _customItem(kSelectionMenuDiagnoseLabel, onDiagnose),
     ?take(ContextMenuButtonType.copy),
-    ?take(ContextMenuButtonType.paste),
+    ?paste,
     if (onSaveToLibrary != null)
       _customItem(kSelectionMenuSaveToLibraryLabel, onSaveToLibrary),
     ?take(ContextMenuButtonType.cut),
@@ -85,14 +127,39 @@ ContextMenuButtonItem _customItem(String label, VoidCallback onPressed) {
 EditableTextContextMenuBuilder buildWritingContextMenu({
   required VoidCallback onDiagnose,
   VoidCallback? onSaveToLibrary,
+
+  /// 原样粘贴回调：经 [computePasteInsertion] 计算后回传整篇新文本，
+  /// 供宿主同步 store / 触发自动保存。为 null 时退化为系统默认粘贴。
+  ValueChanged<String>? onPaste,
 }) {
   return (BuildContext context, EditableTextState editableTextState) {
+    Future<void> handlePaste() async {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final raw = data?.text ?? '';
+      if (raw.isEmpty) return;
+      final controller = editableTextState.widget.controller;
+      final result = computePasteInsertion(
+        currentText: controller.text,
+        selection: controller.selection,
+        clipboardText: raw,
+      );
+      // ★ 直接写 controller.value ⇒ **绕过 inputFormatters**：
+      //   粘贴不再触发自动首行缩进 / 段间空行 / 智能配对符补全，保住原文。
+      controller.value = TextEditingValue(
+        text: result.text,
+        selection: TextSelection.collapsed(offset: result.caret),
+      );
+      // 程序化写 controller 不触发 onChanged ⇒ 手动同步 store / 自动保存
+      onPaste?.call(result.text);
+    }
+
     return AdaptiveTextSelectionToolbar.buttonItems(
       anchors: editableTextState.contextMenuAnchors,
       buttonItems: buildSelectionMenuItems(
         systemItems: editableTextState.contextMenuButtonItems,
         onDiagnose: onDiagnose,
         onSaveToLibrary: onSaveToLibrary,
+        onPaste: onPaste == null ? null : () => unawaited(handlePaste()),
       ),
     );
   };
