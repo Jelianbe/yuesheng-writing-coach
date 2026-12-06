@@ -14,6 +14,7 @@ import '../services/message_card_service.dart';
 import '../services/observation_tier.dart';
 import '../theme/app_typography.dart';
 import 'diagnosis_card.dart';
+import 'diagnosis_observation_item.dart';
 import 'diagnosis_tail_plain_section.dart';
 import 'discovery_folded_section.dart';
 import 'yue_sheet.dart';
@@ -170,30 +171,9 @@ class _DiagnosisDetailSheetState extends State<_DiagnosisDetailSheet> {
       children: [
         Text('$label ${items.length}', style: context.text.formLabel),
         const SizedBox(height: AppSpacing.xs),
-        for (final item in items) _buildObservationItem(context, item),
+        for (final item in items) DiagnosisObservationItem(item: item),
         const SizedBox(height: AppSpacing.sm),
       ],
-    );
-  }
-
-  Widget _buildObservationItem(
-    BuildContext context,
-    DiagnosisObservationCard item,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(item.phenomenon, style: context.text.subBody),
-          if (item.evidence.isNotEmpty) _buildEvidence(context, item.evidence),
-          if (item.readerImpact.isNotEmpty)
-            Text(
-              '$kReaderImpactLabel${item.readerImpact}',
-              style: context.text.caption,
-            ),
-        ],
-      ),
     );
   }
 

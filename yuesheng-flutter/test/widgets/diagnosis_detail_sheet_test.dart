@@ -5,10 +5,47 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/dimension_plain_language.dart';
 import 'package:writingcoach/services/discovery_card_payload.dart';
+import 'package:writingcoach/services/editor_validator.dart';
 import 'package:writingcoach/services/message_card_service.dart';
 import 'package:writingcoach/widgets/diagnosis_detail_sheet.dart';
+import 'package:writingcoach/widgets/diagnosis_observation_item.dart';
 import 'package:writingcoach/widgets/discovery_folded_section.dart';
+
+/// 九个维度的中文名（与 `kEditorDimensions` 一一对应）。
+const Map<String, String> _dimensionNames = {
+  'character_agency': '角色主动性',
+  'character_depth': '角色立体度',
+  'pacing_control': '节奏控制',
+  'conflict_dynamics': '冲突动态',
+  'narrative_turn': '转折处理',
+  'theme_expression': '主题表达',
+  'plot_mechanics': '情节机制',
+  'world_consistency': '世界一致性',
+  'dialogue_dynamics': '对话动态',
+};
+
+/// 九维齐全的 payload：每个维度一条观察，用于展开态一一对应断言。
+DiagnosisSummaryCardPayload _nineDimensionPayload() =>
+    DiagnosisSummaryCardPayload(
+      conclusion: '九维观察',
+      keepCount: 0,
+      watchCount: kEditorDimensions.length,
+      styleCount: 0,
+      diagnosisId: 'nine',
+      observations: [
+        for (final dimension in kEditorDimensions)
+          DiagnosisObservationCard(
+            dimension: dimension,
+            dimensionName: _dimensionNames[dimension]!,
+            phenomenon: '现象-$dimension',
+            evidence: ['证据-$dimension'],
+            readerImpact: '影响-$dimension',
+            tier: 'watch',
+          ),
+      ],
+    );
 
 DiagnosisSummaryCardPayload _payload({String? advice}) =>
     DiagnosisSummaryCardPayload(
@@ -219,5 +256,95 @@ void main() {
     );
     await _open(tester, plain);
     expect(find.byType(DiscoveryFoldedSection), findsNothing);
+  });
+
+  test('通俗说法覆盖 kEditorDimensions 九项，且不含英文 key', () {
+    for (final dimension in kEditorDimensions) {
+      final label = dimensionPlainLanguage(dimension);
+      expect(
+        label,
+        isNot(kDimensionPlainFallback),
+        reason: '缺少维度通俗说法: $dimension',
+      );
+      expect(
+        RegExp(r'[a-zA-Z]').hasMatch(label),
+        isFalse,
+        reason: '通俗说法不应含英文: $label',
+      );
+    }
+  });
+
+  testWidgets('AC1 必红：默认态不出现维度 key 与中文名，只出通俗说法', (tester) async {
+    await _open(tester, _nineDimensionPayload());
+
+    for (final dimension in kEditorDimensions) {
+      expect(
+        find.text(dimension),
+        findsNothing,
+        reason: '默认态不应出现英文 key: $dimension',
+      );
+      expect(
+        find.text(_dimensionNames[dimension]!),
+        findsNothing,
+        reason: '默认态不应出现维度中文名: $dimension',
+      );
+      expect(
+        find.text(dimensionPlainLanguage(dimension)),
+        findsOneWidget,
+        reason: '默认态应展示通俗说法: $dimension',
+      );
+    }
+    expect(find.text('术语'), findsNWidgets(kEditorDimensions.length));
+  });
+
+  testWidgets('AC2：展开后九项维度名与 key 全部可达', (tester) async {
+    await _open(tester, _nineDimensionPayload());
+
+    for (final dimension in kEditorDimensions) {
+      final toggle = find.byKey(dimensionTermToggleKey(dimension));
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pump();
+    }
+
+    for (final dimension in kEditorDimensions) {
+      expect(find.text(dimension), findsOneWidget);
+      expect(find.text(_dimensionNames[dimension]!), findsOneWidget);
+      expect(find.text(dimensionPlainLanguage(dimension)), findsOneWidget);
+    }
+  });
+
+  testWidgets('AC3：切换展开态不重复取数（payload 只构建一次）', (tester) async {
+    var payloadBuilds = 0;
+    DiagnosisSummaryCardPayload buildPayload() {
+      payloadBuilds++;
+      return _nineDimensionPayload();
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () =>
+                  showDiagnosisDetailSheet(context, payload: buildPayload()),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(payloadBuilds, 1);
+
+    final toggle = find.byKey(dimensionTermToggleKey('character_agency'));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pump();
+    await tester.tap(toggle);
+    await tester.pump();
+
+    expect(payloadBuilds, 1, reason: '展开/收起不得重新取数');
   });
 }
