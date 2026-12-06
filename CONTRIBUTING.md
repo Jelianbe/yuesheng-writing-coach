@@ -90,7 +90,7 @@ bash scripts/gate-run.sh          # 统一入口，默认 = 收尾道（等价�
 收尾道 / 快道 / 命中率报告都从它进：
 
 ```bash
-bash scripts/gate-run.sh full     # 收尾道（19 道全量），与上面等价
+bash scripts/gate-run.sh full     # 收尾道（全量道数见 scripts/gate.sh 头部注释），与上面等价
 bash scripts/gate-run.sh fast     # 快道 + 全量测试
 bash scripts/gate-run.sh quick    # 快道 + 跳过测试（约 20s，只跑静态门禁）
 bash scripts/gate-run.sh hits     # 各道门禁的历史命中率（见下）

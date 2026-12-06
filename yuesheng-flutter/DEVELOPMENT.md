@@ -56,14 +56,7 @@ UPDATE_SNAPSHOTS=true flutter test test/services/skill_prompt_anchor_test.dart
 
 ## 质量门禁
 
-六道门禁，`bash scripts/gate.sh` 一键全跑：
-
-1. 代码格式（dart format）
-2. 静态分析（flutter analyze）
-3. 全量测试（2600+ 用例）
-4. 循环依赖检查
-5. 安全 / 密钥扫描
-6. R-019 函数行数硬上限（≤50 行/函数）
+一键全跑：`bash scripts/gate.sh`。**道数、逐道参数与执行命令一律以该脚本头部注释为准**（本文不复述，复述即漂移）。
 
 工程纪律：最小必要范围改动、函数行数硬上限、密钥零硬编码、ADR 决策记录。
 
