@@ -55,14 +55,18 @@ class _VerificationConfigSectionState extends State<VerificationConfigSection> {
     return (widget.storage ?? VerificationKeysStorage()).load();
   }
 
-  void _retry() => setState(() => _future = _read());
+  void _retry() => setState(() {
+    _future = _read();
+  });
 
   /// 与 `_openApiConfigPage()` 同构（settings_page.dart:217-221）：
   /// 子页保存/清空后返回 ⇒ 重新读取 storage，状态行翻为「已启用 / 未启用」。
   Future<void> _openPage() async {
     await context.push(AppRoutes.verificationConfig);
     if (!mounted) return;
-    setState(() => _future = _read());
+    setState(() {
+      _future = _read();
+    });
   }
 
   @override

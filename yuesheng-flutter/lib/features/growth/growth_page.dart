@@ -761,7 +761,11 @@ class _ReflectionQuestionsCardState
   Future<void> _markReviewed(String id) async {
     final db = ref.read(appDatabaseProvider);
     await ReflectionQuestionRepository(db).markReviewed(id);
-    if (mounted) setState(() => _future = _load());
+    if (mounted) {
+      setState(() {
+        _future = _load();
+      });
+    }
   }
 
   @override
