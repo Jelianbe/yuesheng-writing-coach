@@ -590,6 +590,26 @@ void main() {
       );
     }
 
+    // 判据 5 的前置自守（**防「名单自己少一条」**）：
+    // 判据 5 与判据 7 都以 `_kUpgradePathMissingIndexes` 当第二来源，但这份名单
+    // 本身若被删掉一条，两条判据会**同时沉默**——这与本卡原始病根**同构**
+    // （用被测对象给自己当期望值），只是抬了一层：变成「用一份手写名单给另一份
+    // 手写名单当第二来源」。
+    // 主理人实测坐实：把 `idx_diagnosis_target` 同时从 `schema_indexes.dart` 的
+    // 清单与这份名单里删掉 ⇒ 7 例全绿 rc=0。
+    // 故长度必须自守：名单的 11 是规格 §2.1 的留档数字，不是本文件的派生值，
+    // 它只该因「规格被重新裁定」而变，不该因「手滑删一行」而变。
+    expect(
+      _kUpgradePathMissingIndexes,
+      hasLength(11),
+      reason:
+          '11 条名单必须自守长度：清单与名单被同时删同一条时，'
+          '判据 5 与判据 7 会同时沉默（原始病根抬高一层）⇒ '
+          '该索引在老库与新装两条路径上一起消失且无人报警；'
+          '改坏点：从 _kUpgradePathMissingIndexes 删掉任一条'
+          '（与清单同删时判据 1–4 也全绿，只有本条能发现）',
+    );
+
     // 判据 5（**第三份独立证据，专门防「只在 onCreate 的那 11 条被悄悄删掉」**）：
     // 规格 §2.1 的机器比对留档列出了「升级路径永久缺失的 11 个索引」—— 这份名单
     // 是收敛**之前**从两条路径的源码差异算出来的，**不是从清单读出来的**，
@@ -735,14 +755,18 @@ class _ExpectedIndexColumns {
 /// 名单（11 个名字）来源：施工规格 §2.1 的 11 行表，逐条照抄。
 /// **列序列**来源：逐条自己核的业务查询（见每条 `evidence`），核法见下方说明。
 ///
-/// ⚠️ 两处诚实边界（不许当成已覆盖）：
-///   · `idx_diagnosis_message` / `idx_diagnosis_target` 在当前 `lib/` 里
-///     **找不到消费查询**（全仓 `select(_db.diagnosisResults)` 的 where 只有
-///     `session_id` / `status`；`messageId.equals` / `targetRefId.equals` 在
-///     diagnosis 侧零命中）。审计已将其判为死索引
-///     （`.ai/reports/2026-10-01-audit-5-diagnosis-completeness.md` P2-1）。
-///     故这两条的期望值来自**表定义列序 + 同语义姊妹索引同序**，不是查询反推，
-///     强度弱一档，单列在各自 `evidence` 里写明。
+/// ⚠️ 三条诚实边界（不许当成已覆盖）：
+///   · **名单长度另有 T5 内的 `hasLength(11)` 自守**（清单与名单被同删一条时，
+///     判据 5 与判据 7 会同时沉默 —— 不用本表的注释兜，用断言兜）。
+///   · `idx_diagnosis_message` / `idx_diagnosis_target` 在 SQL 谓词层**无消费者**
+///     （全仓 `select(_db.diagnosisResults)` 的 where 只有 `session_id` / `status`；
+///     `messageId.equals` / `targetRefId.equals` 在 diagnosis 侧零命中）。审计已判
+///     这两条**索引**为死索引（`.ai/reports/2026-10-01-audit-5-diagnosis-completeness.md`
+///     P2-1）。故期望值不是查询反推，强度弱一档，见各自 `evidence`。
+///     ★ 但**列本身是活列**，只是数据在 Dart 内存侧被消费（见各自 `evidence` 里
+///     的消费方行号）—— **不要**因「无 SQL 消费」就主张删列或删索引：删索引是
+///     DDL 变更，从 `kManualIndexDdls` 删掉只会让新装没有、老库还有，再制造一次
+///     两条路径分叉，正是本卡要消灭的东西。
 ///   · 只钉**列序列**，不钉每条列的 ASC/DESC 标志：`idx_sessions_updated_at` 是
 ///     `updated_at DESC`，而 `idx_messages_session` 是 ASC 列却服务 `ORDER BY
 ///     timestamp`（SQLite 可反向扫 B 树，ASC 索引同样服务 DESC 排序）⇒
@@ -813,26 +837,40 @@ const List<_ExpectedIndexColumns> _kUpgradePathMissingIndexes =
         'error_log_repository.dart:103 (createdAt >= since) + :110-111 / :129 '
             'orderBy(createdAt DESC)',
       ),
-      // ⚠️ 无消费查询：期望值来源弱一档（列存在性 + 单列无可换序）
+      // ⚠️ 无 SQL 层消费：期望值来源弱一档（列存在性 + 单列无可换序）
       _ExpectedIndexColumns(
         'idx_diagnosis_message',
         <String>['message_id'],
-        '【无业务消费查询】全仓 where(t.messageId...) 在 diagnosisResults 上零命中；'
-            '审计 P2-1 已判为死索引（.ai/reports/2026-10-01-audit-5-diagnosis-'
+        '【无 SQL 层消费】全仓 where(t.messageId...) 在 diagnosisResults 上零命中；'
+            '审计 P2-1 已判该索引为死索引（.ai/reports/2026-10-01-audit-5-diagnosis-'
             'completeness.md）。期望值来源 = 列在表上确实存在'
             '（database.g.dart:2832 message_id）+ 单列索引不存在换序余地 ⇒ '
-            '本条只能抓「改成了别的列」，抓不到「本该做复合索引却做成单列」',
+            '本条只能抓「改成了别的列」，抓不到「本该做复合索引却做成单列」。'
+            '★ 该列**是活列**，只是数据在 Dart 内存侧被消费、不走 SQL 谓词：'
+            'diagnosis_card.dart:307（getAllDiagnosisRows 取回后在 Dart 里做 '
+            'lastIndexWhere 定位本轮）、session_export_service.dart:81（导出时'
+            '逐行取值）。删它会打断这两处，不可当死列处理',
       ),
-      // ⚠️ 无消费查询：期望值来源弱一档（表定义列序 + 同语义姊妹索引同序）
+      // ⚠️ 无 SQL 层消费：期望值来源弱一档（表定义列序 + 姊妹索引写法一致）
       _ExpectedIndexColumns(
         'idx_diagnosis_target',
         <String>['target_ref_type', 'target_ref_id'],
-        '【无业务消费查询】targetRefType.equals / targetRefId.equals 在 '
+        '【无 SQL 层消费】targetRefType.equals / targetRefId.equals 在 '
             'diagnosisResults 上零命中（仅写入：diagnosis_repository.dart:198-199）。'
+            '★ 该两列**是活列**，数据在 Dart 内存侧被真实消费：'
+            'message_injector.dart:467（本书已诊断章节键集合）、'
+            'story_structure_profile.dart:51、m3_milestone_events.dart:86（里程碑'
+            '建图）—— 三处都是先 listDiagnosesForManuscript 取回、再在 Dart 里 '
+            'where(r.targetRefType == \'chapter\') ⇒ 不走 SQL 谓词，删列会打断它们。'
             '期望值来源 = ① 表定义列声明序 tables.dart:165-169'
-            '（targetRefType 在 targetRefId 之前）；② 同语义姊妹索引同序'
+            '（targetRefType 在 targetRefId 之前）；② 姊妹索引写法一致性 '
             'database.dart:336 idx_editor_observation_target ON '
-            'editor_observation(target_ref_type, target_ref_id)',
+            'editor_observation(target_ref_type, target_ref_id)。'
+            '⚠️ ② 只能证明「两处写法一致」，**不是**「有查询在用它」的证据：'
+            '柯有据 EXPLAIN QUERY PLAN 实测 idx_editor_observation_target 自身也是'
+            '死索引（editor_observation 的全部查询 —— repository:111/130/147/157/'
+            '171/181 共 6 处 —— 谓词只落在 session_id / message_id 上，无一走 '
+            'target 两列）',
       ),
     ];
 
