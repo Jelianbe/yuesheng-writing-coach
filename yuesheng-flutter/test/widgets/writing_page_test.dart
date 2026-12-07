@@ -18,6 +18,8 @@ import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -4539,6 +4541,189 @@ void main() {
       await tester.tap(find.text('放弃修改'));
       await tester.pumpAndSettle();
       expect(backCalled, isTrue, reason: '系统返回也走同一条确认 + 返回路径');
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────
+  // 批次「选区缺陷」：手柄拖动 / 跨段选中 / 跨段复制
+  //
+  // 复现手段：真·长按选中 + 真·拖动手柄（取 RenderEditable 的选区端点），
+  // 不是程序化 set selection —— 只有真拖动才能暴露「整页 setState 打断拖动」。
+  // ─────────────────────────────────────────────────────────────
+  group('选区层：手柄拖动 / 跨段选中', () {
+    Finder contentEditable() => find.descendant(
+      of: find.byKey(const Key('chapterContentField')),
+      matching: find.byType(EditableText),
+    );
+
+    RenderEditable renderEditableOf(WidgetTester tester) {
+      final RenderObject root = tester.renderObject(contentEditable());
+      late RenderEditable result;
+      void recursive(RenderObject child) {
+        if (child is RenderEditable) {
+          result = child;
+          return;
+        }
+        child.visitChildren(recursive);
+      }
+
+      root.visitChildren(recursive);
+      return result;
+    }
+
+    List<TextSelectionPoint> globalizePoints(
+      Iterable<TextSelectionPoint> points,
+      RenderBox box,
+    ) => points
+        .map((p) => TextSelectionPoint(box.localToGlobal(p.point), p.direction))
+        .toList();
+
+    Offset charPosition(WidgetTester tester, int offset) {
+      final re = renderEditableOf(tester);
+      final points = globalizePoints(
+        re.getEndpointsForSelection(TextSelection.collapsed(offset: offset)),
+        re,
+      );
+      return points.single.point + const Offset(0, -2);
+    }
+
+    /// 字符所在行的矩形中心（拖动到此处才能可靠跨行）。
+    Offset caretCenter(WidgetTester tester, int offset) {
+      final re = renderEditableOf(tester);
+      final rect = re.getLocalRectForCaret(TextPosition(offset: offset));
+      return re.localToGlobal(rect.center);
+    }
+
+    Future<void> longPressAt(WidgetTester tester, int offset) async {
+      final gesture = await tester.startGesture(charPosition(tester, offset));
+      await tester.pump(const Duration(seconds: 2));
+      await gesture.up();
+      await tester.pump();
+      // 跳过分隔线（toolbar/handle）透明度为 0 的那一帧
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    Future<void> dragRightHandle(
+      WidgetTester tester,
+      int toOffset, {
+      int dragLinesDown = 0,
+    }) async {
+      // 取「右侧手柄」实际绘制盒的中心（_SelectionHandleOverlay 本身是整层，
+      // 只有其内部 CustomPaint 才定位到手柄处）。
+      final paintFinder = find.descendant(
+        of: find.byWidgetPredicate(
+          (w) => '${w.runtimeType}' == '_SelectionHandleOverlay',
+        ),
+        matching: find.byType(CustomPaint),
+      );
+      final centers =
+          paintFinder
+              .evaluate()
+              .map((e) => tester.getCenter(find.byWidget(e.widget)))
+              .toList()
+            ..sort((a, b) => a.dx.compareTo(b.dx));
+      expect(centers.length, 2, reason: '应存在左右两个选区手柄');
+      final handlePos = centers.last;
+
+      // ★ 必须分多步小位移拖动：单次 moveTo 大跳不会触发 PanGestureRecognizer
+      //   的 onUpdate（实测选区不动），这是 widget 测试模拟真实拖动的关键。
+      // ★ 跨行：框架 `_getHandleDy` 把纵向位移按 `preferredLineHeight` 取整
+      //   （floor(dy / lineHeight)），不足一行不换行；且手柄拖动在越过 touch
+      //   slop 后才开始记起点（DragStartBehavior.start）⇒ 实际有效下拖距离
+      //   要再比目标行数多约一行才能可靠跨行。
+      final caret = caretCenter(tester, toOffset);
+      final target = dragLinesDown == 0
+          ? caret
+          : Offset(
+              caret.dx,
+              handlePos.dy +
+                  renderEditableOf(tester).preferredLineHeight * dragLinesDown +
+                  1,
+            );
+      final delta = target - handlePos;
+      final gesture = await tester.startGesture(handlePos);
+      const steps = 10;
+      for (var i = 1; i <= steps; i++) {
+        await gesture.moveTo(handlePos + delta * (i / steps));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pumpContent(WidgetTester tester, String content) async {
+      final id = await ChapterRepository(
+        db,
+      ).createChapter(manuscriptId, title: '选区章', content: content);
+      await tester.pumpWidget(buildWritingPage(id: id, msId: manuscriptId));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('#sel-1 选区可从 5 字拖手柄扩到 8 字', (tester) async {
+      await pumpContent(tester, 'abcde fghij klmno');
+      final controller = hostEditorController(tester);
+
+      // 长按 'c' → 选中单词 'abcde'（5 字）
+      await longPressAt(tester, 2);
+      expect(
+        controller.selection,
+        const TextSelection(baseOffset: 0, extentOffset: 5),
+        reason: '前置条件：长按应选中 5 字',
+      );
+
+      await dragRightHandle(tester, 8);
+      expect(
+        controller.selection,
+        const TextSelection(baseOffset: 0, extentOffset: 8),
+        reason: '旧行为：选区每变一次就 hostSetState 整页重建，重建打断手柄拖动 ⇒ 拖不动/回退（本断言必红）',
+      );
+    });
+
+    testWidgets('#sel-2 可跨段选中并复制出完整原文', (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            final args = call.arguments as Map?;
+            copied = args?['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        );
+      });
+
+      await pumpContent(tester, 'first line\nsecond line');
+      final controller = hostEditorController(tester);
+
+      await longPressAt(tester, 2);
+      expect(
+        controller.selection,
+        const TextSelection(baseOffset: 0, extentOffset: 5),
+        reason: '前置条件：长按应选中第一段首词',
+      );
+
+      // 拖右手柄一路向下跨过换行到全文末尾 → 同时选中第一段与第二段
+      // （dragLinesDown: 2：touch slop 会吃掉约一行的有效下拖距离，故多拖一行）
+      await dragRightHandle(tester, 22, dragLinesDown: 2);
+      final sel = controller.selection;
+      expect(sel.start, 0);
+      expect(sel.end, 22, reason: '旧行为：跨段拖手柄被整页重建打断 ⇒ 无法同时选中第一段和第二段（本断言必红）');
+
+      final selected = controller.text.substring(sel.start, sel.end);
+      expect(selected, 'first line\nsecond line');
+
+      // 真·复制（Ctrl+C）→ 剪贴板应拿到跨段完整原文（含换行）
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(copied, selected, reason: '跨段复制必须得到包含换行的完整原文');
     });
   });
 }

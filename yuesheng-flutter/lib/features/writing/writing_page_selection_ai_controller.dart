@@ -35,18 +35,15 @@ class WritingPageSelectionAiController {
     //   · 不再手写 RenderEditable 定位（避免键盘弹起位置陈旧导致遮挡）；
     //   · 不再与系统 cut/copy/share 菜单并存（消除多选弹窗）。
     final selection = _host.editorController.selection;
-    if (!selection.isValid || selection.start == selection.end) {
-      if (_host.selectedText.isNotEmpty) {
-        _host.hostSetState(() => _host.selectedText = '');
-      }
-      return;
-    }
-    final text = _host.editorController.text.substring(
-      selection.start,
-      selection.end,
-    );
-    if (text != _host.selectedText) {
-      _host.hostSetState(() => _host.selectedText = text);
+    final next = (!selection.isValid || selection.start == selection.end)
+        ? ''
+        : _host.editorController.text.substring(selection.start, selection.end);
+    // ★ 只更新记录，**不 hostSetState**：选区每变一次就整页重建，会打断
+    //   正在进行的选区手柄拖动（拖不动 / 一拖就回退），并使跨段选中无法扩展。
+    //   selectedText 仅被「引用诊断 / 存入设定库」在点击时读取，没有任何
+    //   Widget 依赖它重建 ⇒ 无需 setState，选区通知照样保留。
+    if (next != _host.selectedText) {
+      _host.selectedText = next;
     }
   }
 
