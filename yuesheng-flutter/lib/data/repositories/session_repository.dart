@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../database/database.dart';
 import '../database/utils.dart';
 import 'repository_write_guard.dart';
+import 'reflection_question_extractor.dart';
 import '../../services/error_handler.dart';
 import '../../services/manuscript_scope.dart';
 
@@ -389,7 +390,7 @@ class SessionRepository {
     final id = generateUuid();
     final now = nowSec();
 
-    return _db.transaction(() async {
+    await _db.transaction(() async {
       await _db
           .into(_db.messages)
           .insert(
@@ -418,60 +419,31 @@ class SessionRepository {
         await (_db.update(_db.sessions)..where((t) => t.id.equals(sessionId)))
             .write(SessionsCompanion(updatedAt: Value(now)));
       }
-
-      // E-8：从 assistant 消息中提取思考题（间隔重复回收）
-      if (role == 'assistant' && messageType == 'chat') {
-        await _extractReflectionQuestions(sessionId, id, content);
-      }
-      return id;
     });
-  });
 
-  /// E-8：从 AI 回复中提取反思性问题并落库（策略：以问号结尾、正文 8-80 字，排除技术性问句）
-  Future<void> _extractReflectionQuestions(
-    String sessionId,
-    String messageId,
-    String content,
-  ) async {
-    final questions = <String>[];
-    // 按句号/感叹号/换行切句。★ 问号不能进分隔集：RegExp.split 丢弃分隔符，分片就
-    // 不可能以问号结尾（T-20261206-01 AC2 根因，表恒 0 行）
-    final sentences = content.split(RegExp(r'[。！!\n]'));
-    for (final s in sentences) {
-      final trimmed = s.trim();
-      if (trimmed.isEmpty) continue;
-      // 必须「以问号结尾」（？/ ? 都支持）；多问号分片取整句不拆
-      if (!trimmed.endsWith('？') && !trimmed.endsWith('?')) continue;
-      // 长度门限只测去问号后的正文（7 字 + 问号 = 8 字符仍须滤掉）
-      final core = trimmed.replaceFirst(RegExp(r'[？?]+$'), '');
-      if (core.length < 8 || core.length > 80) continue;
-      // 排除纯技术性问句（含代码/符号过多）
-      final symbolCount = RegExp(r'[`{}\[\]<>\\=]').allMatches(trimmed).length;
-      if (symbolCount > 2) continue;
-      questions.add(trimmed);
-    }
-    if (questions.isEmpty) return;
-
-    for (final q in questions) {
-      final exists =
-          await (_db.select(_db.reflectionQuestions)..where(
-                (t) => t.messageId.equals(messageId) & t.question.equals(q),
-              ))
-              .getSingleOrNull();
-      if (exists == null) {
-        await _db
-            .into(_db.reflectionQuestions)
-            .insert(
-              ReflectionQuestionsCompanion.insert(
-                id: generateUuid(),
-                sessionId: sessionId,
-                messageId: Value(messageId),
-                question: q,
-              ),
-            );
+    // E-8：思考题抽取在**主事务之外**独立执行（卡 A · 事务边界解耦）。
+    // 表缺失等异常只留痕、绝不 rethrow —— 否则它会穿出 addMessage，
+    // 让上层把「消息已成功落库」误判成发送失败（真机：正文消失 + ⚠ 发送失败）。
+    if (role == 'assistant' && messageType == 'chat') {
+      try {
+        await ReflectionQuestionExtractor(_db).extractAndPersist(
+          sessionId: sessionId,
+          messageId: id,
+          content: content,
+        );
+      } catch (e, st) {
+        debugPrint('[SessionRepo] 思考题抽取失败（消息已落库，不影响主流程）: $e');
+        ErrorHandler.instance.captureError(
+          level: 'warn',
+          category: 'database',
+          message: '思考题抽取失败，主消息已正常落库',
+          context: {'sessionId': sessionId, 'messageId': id, 'error': '$e'},
+          stack: '$st',
+        );
       }
     }
-  }
+    return id;
+  });
 
   /// 更新消息内容（quiz 答题状态内联持久化，按 messageId 关联）
   /// 仅重写 content 列；不更新 preview/sessions（卡片类消息不污染列表预览）。
