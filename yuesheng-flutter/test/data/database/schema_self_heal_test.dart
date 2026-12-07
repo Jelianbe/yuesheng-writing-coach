@@ -19,10 +19,16 @@
 //   T2 负向：**同一份夹具**、仅把自愈关掉 → 表仍缺（paired 差分，证明 T1 非恒真）
 //   T3 幂等：同一文件连开两次 → 不抛错、表数与索引数逐项相同
 //   T4 红线：已存在的表缺列 → 自愈**不补列**（防职责被扩展成 ALTER）
-//   T5 新装：关掉自愈后开空内存库 → 索引数 == kManualIndexDdls.length（只测 onCreate）
+//   T5 新装：关掉自愈后开空内存库 → 索引集合/列序全对且覆盖升级路径（判据 1–7）
 //   T6 开关：关掉自愈后开 v39 最小库 → event_fact 仍不存在（v39:196 契约自愈自扛）
 //
 // ⚠️ T4 ≠ T6：T4 钉「自愈不补列」，T6 钉「测试环境不自愈」。两条语义不重叠，都不许删。
+//
+// ⚠️ T5 的判据 1–4 期望值全部以 `kManualIndexDdls` 为源 ⇒ 清单自己列写错时两边
+//   一起错、恒真。故必须有**判据 7**：11 条「升级路径曾永久缺失」的索引，列序列
+//   期望值取自业务查询反推（每条带 file:line），与清单不同源。实测（注入 A）：
+//   把 `idx_messages_session` 改成 `ON messages(timestamp)` 后，判据 1–5 全绿、
+//   只有判据 7 红（`schema_self_heal_test.dart` 判据 7 的 expect 行）。
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:io';
@@ -553,8 +559,9 @@ void main() {
     //   · 列序列：清单里该索引的列写错 ⇒ 老库（走 onUpgrade）与新装（走清单）
     //     拿到**两个不同**的索引，分叉以更隐蔽的形态复活
     // 判据 1/2/3 抓不到这两类：它们全部以清单为期望值，清单自身被改时同源同错。
-    // ⚠️ 覆盖面诚实边界：onUpgrade 只有 25 条，故「只在 onCreate 的 11 条」的
-    //    列正确性**不被本条覆盖**（没有第二份独立来源），已在文件尾登记。
+    // ⚠️ 覆盖面：onUpgrade 只有 25 条，故「只在 onCreate 的 11 条」**不被本条覆盖**。
+    //    那一类由判据 7（业务查询反推列序列）补上 —— 本条仍然抓不到它，
+    //    因为 onUpgrade 里根本没有那 11 条的字面量。
     final upgradeSpecs = _indexSpecsInUpgradeSource();
     expect(
       upgradeSpecs,
@@ -592,12 +599,43 @@ void main() {
     // 但老库用户永久缺这条 —— 正是本卡要修的病本身。
     expect(
       declaredNames,
-      containsAll(_kUpgradePathWasMissingIndexes),
+      containsAll(_kUpgradePathMissingIndexes.map((e) => e.name)),
       reason:
           '清单漏了规格 §2.1 留档「升级路径永久缺失」的索引 ⇒ 老库升上来的用户'
           '永久缺这条（onCreate 有、onUpgrade 没有的历史分叉没被收敛干净）；'
           '改坏点：从 kManualIndexDdls 里删掉 idx_messages_session 等条目',
     );
+
+    // 判据 7（**判据 5 与判据 3 的交叉，专治「名字对、列写错」**）：
+    // 判据 5 只比名字，判据 3 的期望值来自清单 ⇒ 这 11 条里**清单自己把列写错**时，
+    // 判据 1/2/3/4/5 全部照绿。柯有据注入 A 已实测坐实这一处真红：
+    // 把 `idx_messages_session` 的 `(session_id, timestamp)` 改成 `(timestamp)`，
+    // 7 例全绿 rc=0 —— 而生产上「按会话列消息」再也走不到这条索引，与没建等价。
+    //
+    // 期望值来自 [_kUpgradePathMissingIndexes] 的**业务查询反推**（每条带 file:line
+    // 证据），与清单不同源；实际值取 `PRAGMA index_info`（SQLite 真正据以决策的
+    // 列序列），不比对 DDL 文本（空白/大小写会假红）。
+    for (final expected in _kUpgradePathMissingIndexes) {
+      final actualCols = await _indexColumns(db, expected.name);
+      expect(
+        actualCols,
+        isNotEmpty,
+        reason:
+            '索引 ${expected.name} 在新建库上不存在 ⇒ 判据 7 对该条空转；'
+            '先修判据 2/3（清单里该条没被 onCreate 建出）。证据应来自 '
+            '${expected.evidence}',
+      );
+      expect(
+        actualCols,
+        expected.columns,
+        reason:
+            '索引 ${expected.name} 的实际列序列 $actualCols ≠ 业务查询反推的期望 '
+            '${expected.columns}（证据：${expected.evidence}）⇒ '
+            '索引建了但真实查询走不到它，与「没建」等价；'
+            '改坏点：把清单里 ${expected.name} 的 ON 子句列写错/漏列'
+            '（名字与数量都不变，只有本条与判据 3 交叉后才能发现）',
+      );
+    }
 
     // 判据 6（**反向的那一条**）：规格 §2.1 同时留档「只在 onUpgrade、全新安装
     // 永久缺」的 `idx_world_fact_manuscript`。判据 5 覆盖不到它，
@@ -663,26 +701,140 @@ List<String> _columnsViaRawSqlite(String path, String table) {
   }
 }
 
+/// 一条「升级路径曾永久缺失」索引的期望口径：**名字 + 列序列 + 证据出处**。
+///
+/// [columns] 是**期望值**，取自该索引在业务代码里**实际服务的查询**
+/// （谁按什么条件过滤、按什么排序），**不是**抄 `kManualIndexDdls`，
+/// 也**不是**从 `PRAGMA` / `database.g.dart` 回读。
+///
+/// 为什么必须另找来源：判据 1/2/3/4 的期望值全部以清单为源，清单自己列写错时
+/// 两边一起错 ⇒ 恒真。柯有据注入 A 实测坐实：把 `idx_messages_session` 的
+/// `ON messages(session_id, timestamp)` 改成 `ON messages(timestamp)`，
+/// 索引名与数量都不变、判据 1–5 **全部照绿 rc=0**，而生产上就是
+/// 「索引建了但按会话列消息走不到它」——病与「没建」等价。
+class _ExpectedIndexColumns {
+  const _ExpectedIndexColumns(this.name, this.columns, this.evidence);
+
+  /// 索引名（与 `kManualIndexDdls` 里的条目同名，用于交叉）。
+  final String name;
+
+  /// 期望列序列：按 `PRAGMA index_info` 的 seqno 升序。
+  final List<String> columns;
+
+  /// 「这条索引服务哪个查询、在哪个文件哪一行」—— 红的时候照着这行复核即可。
+  final String evidence;
+}
+
 /// 规格 §2.1 机器比对留档：**收敛前**「只在 onCreate 建、升级路径永久缺」的 11 个索引。
 ///
-/// 这份名单**故意硬编码**，不 import 任何生产常量 —— 它是本卡唯一能与
+/// 这份表**故意硬编码**，不 import 任何生产常量 —— 它是本卡唯一能与
 /// `kManualIndexDdls` **互相独立**的第三份证据。若改成从清单派生，就等于
 /// 「用被测对象给自己当期望值」，删清单条目时两边一起少、断言恒真
 /// （实测：判据 1–4 在删掉 `idx_chapters_sort_order` 之外的条目时全部照绿）。
-/// 名单来源：施工规格 §2.1 的 11 行表（含 `database.dart` 行号），逐条照抄。
-const List<String> _kUpgradePathWasMissingIndexes = <String>[
-  'idx_active_problem_session',
-  'idx_diagnosis_message',
-  'idx_diagnosis_session',
-  'idx_diagnosis_target',
-  'idx_error_logs_category',
-  'idx_error_logs_created',
-  'idx_error_logs_level',
-  'idx_messages_session',
-  'idx_sessions_manuscript',
-  'idx_sessions_updated_at',
-  'idx_student_model_session',
-];
+///
+/// 名单（11 个名字）来源：施工规格 §2.1 的 11 行表，逐条照抄。
+/// **列序列**来源：逐条自己核的业务查询（见每条 `evidence`），核法见下方说明。
+///
+/// ⚠️ 两处诚实边界（不许当成已覆盖）：
+///   · `idx_diagnosis_message` / `idx_diagnosis_target` 在当前 `lib/` 里
+///     **找不到消费查询**（全仓 `select(_db.diagnosisResults)` 的 where 只有
+///     `session_id` / `status`；`messageId.equals` / `targetRefId.equals` 在
+///     diagnosis 侧零命中）。审计已将其判为死索引
+///     （`.ai/reports/2026-10-01-audit-5-diagnosis-completeness.md` P2-1）。
+///     故这两条的期望值来自**表定义列序 + 同语义姊妹索引同序**，不是查询反推，
+///     强度弱一档，单列在各自 `evidence` 里写明。
+///   · 只钉**列序列**，不钉每条列的 ASC/DESC 标志：`idx_sessions_updated_at` 是
+///     `updated_at DESC`，而 `idx_messages_session` 是 ASC 列却服务 `ORDER BY
+///     timestamp`（SQLite 可反向扫 B 树，ASC 索引同样服务 DESC 排序）⇒
+///     「列标志必须等于查询排序方向」不是有效不变式，钉它等于钉实现细节。
+const List<_ExpectedIndexColumns> _kUpgradePathMissingIndexes =
+    <_ExpectedIndexColumns>[
+      // 按会话列消息，再按时间升序 —— where session_id = ? order by timestamp
+      _ExpectedIndexColumns(
+        'idx_messages_session',
+        <String>['session_id', 'timestamp'],
+        'session_repository.dart:505-508 listMessages: '
+            'where(t.sessionId.equals(sessionId)) + '
+            'orderBy(OrderingTerm(expression: t.timestamp))',
+      ),
+      // 按作品查/复用会话
+      _ExpectedIndexColumns(
+        'idx_sessions_manuscript',
+        <String>['manuscript_id'],
+        'session_repository.dart:114-123 getOrCreateSessionForManuscript: '
+            'where(t.manuscriptId.equals(manuscriptId))',
+      ),
+      // 会话列表按更新时间倒序；按章节找最近更新会话
+      _ExpectedIndexColumns(
+        'idx_sessions_updated_at',
+        <String>['updated_at'],
+        'session_repository.dart:290-294 listSessions + :198-202 '
+            'findSessionForChapter: orderBy(updatedAt DESC)',
+      ),
+      // 取最新诊断 / 诊断历史：where session_id = ? order by timestamp DESC
+      _ExpectedIndexColumns(
+        'idx_diagnosis_session',
+        <String>['session_id', 'timestamp'],
+        'diagnosis_repository.dart:329-335 getLatestDiagnosis + :342-348 '
+            'listDiagnosisHistory: where(sessionId) + orderBy(timestamp DESC)',
+      ),
+      // 列活跃 / 被驳回症候：where session_id = ? and status = ?
+      _ExpectedIndexColumns(
+        'idx_active_problem_session',
+        <String>['session_id', 'status'],
+        'diagnosis_repository.dart:502-509 listActiveProblems + :541-546 '
+            'listRejectedProblems: where(sessionId & status.equals(...))',
+      ),
+      // 学生模型全部读写都按 session 定位
+      _ExpectedIndexColumns(
+        'idx_student_model_session',
+        <String>['session_id'],
+        'student_model_repository.dart:25/114/172/215/309/378: '
+            '全部 where(t.sessionId.equals(sessionId))，无其它过滤维度',
+      ),
+      // 按级别过滤 + 时间倒序
+      _ExpectedIndexColumns(
+        'idx_error_logs_level',
+        <String>['level', 'created_at'],
+        'error_log_repository.dart:100 (t.level.equals) + '
+            ':110-111 orderBy(createdAt DESC)',
+      ),
+      // 按分类过滤 + 时间倒序
+      _ExpectedIndexColumns(
+        'idx_error_logs_category',
+        <String>['category', 'created_at'],
+        'error_log_repository.dart:101 (t.category.equals) + '
+            ':110-111 orderBy(createdAt DESC)',
+      ),
+      // 纯时间倒序 / 按 since 过滤
+      _ExpectedIndexColumns(
+        'idx_error_logs_created',
+        <String>['created_at'],
+        'error_log_repository.dart:103 (createdAt >= since) + :110-111 / :129 '
+            'orderBy(createdAt DESC)',
+      ),
+      // ⚠️ 无消费查询：期望值来源弱一档（列存在性 + 单列无可换序）
+      _ExpectedIndexColumns(
+        'idx_diagnosis_message',
+        <String>['message_id'],
+        '【无业务消费查询】全仓 where(t.messageId...) 在 diagnosisResults 上零命中；'
+            '审计 P2-1 已判为死索引（.ai/reports/2026-10-01-audit-5-diagnosis-'
+            'completeness.md）。期望值来源 = 列在表上确实存在'
+            '（database.g.dart:2832 message_id）+ 单列索引不存在换序余地 ⇒ '
+            '本条只能抓「改成了别的列」，抓不到「本该做复合索引却做成单列」',
+      ),
+      // ⚠️ 无消费查询：期望值来源弱一档（表定义列序 + 同语义姊妹索引同序）
+      _ExpectedIndexColumns(
+        'idx_diagnosis_target',
+        <String>['target_ref_type', 'target_ref_id'],
+        '【无业务消费查询】targetRefType.equals / targetRefId.equals 在 '
+            'diagnosisResults 上零命中（仅写入：diagnosis_repository.dart:198-199）。'
+            '期望值来源 = ① 表定义列声明序 tables.dart:165-169'
+            '（targetRefType 在 targetRefId 之前）；② 同语义姊妹索引同序'
+            'database.dart:336 idx_editor_observation_target ON '
+            'editor_observation(target_ref_type, target_ref_id)',
+      ),
+    ];
 
 /// 一条 `CREATE INDEX` DDL 的解析结果：索引名 + 所属表 + 列序列。
 class _IndexSpec {
