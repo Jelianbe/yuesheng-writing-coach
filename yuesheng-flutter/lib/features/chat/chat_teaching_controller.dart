@@ -17,7 +17,6 @@ import '../../providers/growth_dirty_signal.dart';
 import '../../providers/practice_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../services/chat_message_types.dart';
-import '../../services/diagnosis_failure_reason.dart';
 import '../../services/diagnosis_failure_tracker.dart';
 import '../../types/teaching_types.dart';
 import '../onboarding/api_config_nudge.dart';
