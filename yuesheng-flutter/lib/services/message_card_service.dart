@@ -2,16 +2,12 @@
 // 消息卡片服务 — 确定性触发机制
 // 复刻 yuesheng-android/src/services/message-card-service.ts
 //
-// 解决 AUDIT-REF-5：卡片触发不再依赖 AI 自然语言输出中的标记，
-// 而是由系统事件确定性地插入消息卡片到消息流中。
-//
-// 已实现卡片类型：
-//   - insertDiagnosisResultCard（诊断结果卡片）
-//   - insertTeacherSuggestionCard（Teacher 建议卡片，D6）
-//   - insertReferenceChangeCard / insertPhaseUpgradeCard（批次 9）
-//   - partial_agreement / phase_summary / diagnosis_failed（批次 17，渲染层
-//     三卡由 message_list 分派 + fromMessageContent 构造）
-//   - insertOutlineConfirmationCard（大纲记忆确认卡片，批次73）
+// 解决 AUDIT-REF-5：卡片触发不再依赖 AI 自然语言输出中的标记，而由系统事件
+// 确定性插入消息卡片到消息流。已实现：insertDiagnosisResultCard（诊断结果卡片）/
+// insertTeacherSuggestionCard（Teacher 建议卡片，D6）/ insertReferenceChangeCard /
+// insertPhaseUpgradeCard（批次 9）/ partial_agreement / phase_summary /
+// diagnosis_failed（批次 17，渲染层三卡由 message_list 分派 + fromMessageContent
+// 构造）/ insertOutlineConfirmationCard（大纲记忆确认卡片，批次73）。
 // 未实现卡片类型（implicit_user）延后到需要时再补。
 // ─────────────────────────────────────────────────────────────
 
@@ -185,11 +181,9 @@ class DiagnosisResultCardPayload {
 }
 
 /// W-22 G1：诊断卡「候选焦点」区的一项（W-21 A3 候选的 payload 形态）。
-///
-/// 字段口径与 `TeachingFocusCandidate`（整合层）一一对应；
-/// `name` 由 syndrome registry 补（候选本身只有 ID）。
-/// `rationale` 是代码拼接的评分分解说明（非 LLM），直接展示给学员——
-/// 与 W-21 §四「分量可解释」同一约定。
+/// 字段口径与 `TeachingFocusCandidate`（整合层）一一对应；`name` 由 syndrome registry 补
+/// （候选本身只有 ID）。`rationale` 是代码拼接的评分分解说明（非 LLM），直接展示给学员
+/// ——与 W-21 §四「分量可解释」同一约定。
 class FocusCandidateCard {
   final String syndromeId;
   final String name;
@@ -266,16 +260,12 @@ class DiagnosisSyndromeCard {
   /// 批次 D-Evidence：由 Syndrome.evidence 透传，供诊断卡展开查看。
   final List<String> evidence;
 
-  /// 症候教学解释（诊断 payload `syndromes[].explanation`）。
-  ///
-  /// AI 侧定义为「问题描述 + 判断理由（合并写，自然语言）」——
-  /// 即**该症候为什么被判定存在**，是 N10 命题的正解字段。
-  ///
-  /// 批次 N10：该字段此前只落 `diagnosis_results.syndromes` JSON，
-  /// **从未进入卡片 payload**，因而用户侧完全不可见（走查报告
-  /// `.ai/reports/2026-09-18-N10-走查.md` §1.3）。此处把它接出来，
-  /// 属**已有数据接线**，不是新造数据。
-  /// null / 空串时该行不渲染（数据诚实：不编造理由）。
+  /// 症候教学解释（诊断 payload `syndromes[].explanation`）：AI 侧定义为「问题描述 +
+  /// 判断理由（合并写，自然语言）」——即**该症候为什么被判定存在**，是 N10 命题的正解字段。
+  /// 批次 N10：该字段此前只落 `diagnosis_results.syndromes` JSON、**从未进入卡片 payload**，
+  /// 因而用户侧完全不可见（走查报告 `.ai/reports/2026-09-18-N10-走查.md` §1.3）；此处
+  /// 把它接出来属**已有数据接线**，不是新造数据。null / 空串时该行不渲染（数据诚实：
+  /// 不编造理由）。
   final String? explanation;
 
   /// W-19-A：干预价值档位（'high' | 'medium' | 'low'，null = 未评定）。
@@ -288,12 +278,10 @@ class DiagnosisSyndromeCard {
   /// null/false 时不渲染（与「数据诚实：不编造」同一约定）。
   final bool? pendingContext;
 
-  /// W-49：该症候**对读者的具体影响**（一句话）。
-  ///
-  /// 由 `Syndrome.readerImpact` 透传（症候合并层 `merge_convergence` 已显式 merge，
-  /// 见其 `keep.readerImpact ?? other.readerImpact`）。此前产出/落库/导出全通，
-  /// **UI 零消费**（`git grep reader_impact -- lib/features/ lib/widgets/` = 0 命中）。
-  /// null / 空串 ⇒ 该行不渲染（数据诚实：不编造读者影响）。
+  /// W-49：该症候**对读者的具体影响**（一句话）。由 `Syndrome.readerImpact` 透传（症候合并层
+  /// `merge_convergence` 已显式 merge，见其 `keep.readerImpact ?? other.readerImpact`）。此前
+  /// 产出/落库/导出全通、**UI 零消费**（`git grep reader_impact -- lib/features/ lib/widgets/`
+  /// = 0 命中）。null / 空串 ⇒ 该行不渲染（数据诚实：不编造读者影响）。
   final String? readerImpact;
 
   /// T-20261021-01：成段事实条数（单句带过 = 1；形式类症候专有）。
@@ -385,10 +373,8 @@ class DiagnosisSyndromeCard {
 
 /// 诊断完成后，确定性插入诊断结果卡片
 /// 真源：message-card-service.ts insertDiagnosisResultCard
-///
-/// 在 commitDiagnosisWithHistory 成功后调用。
-/// 卡片以 system 角色 + diagnosis_result 类型写入 messages 表，
-/// content 为 JSON 字符串，渲染端按 message_type 分派到对应卡片组件。
+/// 在 commitDiagnosisWithHistory 成功后调用：卡片以 system 角色 + diagnosis_result 类型
+/// 写入 messages 表，content 为 JSON 字符串，渲染端按 message_type 分派到对应卡片组件。
 Future<String> insertDiagnosisResultCard(
   SessionRepository sessionRepo,
   String sessionId,
@@ -408,31 +394,47 @@ Future<String> insertDiagnosisResultCard(
 class DiagnosisFailedCardPayload {
   final int failureCount;
 
-  const DiagnosisFailedCardPayload({required this.failureCount});
+  /// 失败原因码（`diagnosis_failure_reason.dart` 六码之一）。**nullable 只为读旧数据**：
+  /// 本字段引入前落库的行无该键 ⇒ null，渲染层归入 legacy 分支（原样旧文案）。
+  final String? reason;
+
+  const DiagnosisFailedCardPayload({required this.failureCount, this.reason});
 
   factory DiagnosisFailedCardPayload.fromJson(Map<String, dynamic> json) {
     return DiagnosisFailedCardPayload(
       failureCount: (json['failureCount'] as num?)?.toInt() ?? 0,
+      reason: json['reason'] as String?,
     );
   }
 
-  Map<String, dynamic> toJson() => {'failureCount': failureCount};
+  Map<String, dynamic> toJson() => {
+    'failureCount': failureCount,
+    if (reason != null) 'reason': reason,
+  };
 }
 
 /// 诊断失败时，确定性插入诊断失败卡片（assistant 角色）
 /// 真源：message-card-service.ts insertDiagnosisFailedCard
+///
+/// [reason] 为 **required**（非 nullable）：编译期堵死「新代码忘传码」；
+/// 读旧数据的兼容只发生在 [DiagnosisFailedCardPayload.fromJson]，与本签名无关。
 Future<String> insertDiagnosisFailedCard(
   SessionRepository sessionRepo,
   String sessionId,
-  int failureCount,
-) async {
-  final messageId = await sessionRepo.addMessage(
+  int failureCount, {
+  required String reason,
+}) {
+  return sessionRepo.addMessage(
     sessionId,
     'assistant',
-    jsonEncode(DiagnosisFailedCardPayload(failureCount: failureCount).toJson()),
+    jsonEncode(
+      DiagnosisFailedCardPayload(
+        failureCount: failureCount,
+        reason: reason,
+      ).toJson(),
+    ),
     messageType: 'diagnosis_failed',
   );
-  return messageId;
 }
 
 /// Teacher 建议落库成功后，确定性插入建议卡片消息（D6）
@@ -831,10 +833,8 @@ Future<String> insertGenuiCard(
 }
 
 /// 会话收口卡 Payload（T-20261018-02 · A 议题 · 2026-10-18 舰长批）
-///
-/// 「本次收获」——诊断完成后的会话级事实小结。全卡只陈述事实
-/// （计数/对比/快照），无任何评价语（R-009 红线，设计批 §二；
-/// 措辞形态对齐 EvaluationReportPanel E-1 复诊行先例）。
+/// 「本次收获」——诊断完成后的会话级事实小结。全卡只陈述事实（计数/对比/快照），无任何
+/// 评价语（R-009 红线，设计批 §二；措辞形态对齐 EvaluationReportPanel E-1 复诊行先例）。
 /// 各节可空：null/空集合 ⇒ 该节不渲染（fromJson 归一、不落 key，往返稳定）。
 class SessionHarvestPayload {
   /// 会话累计诊断次数（含本次）。

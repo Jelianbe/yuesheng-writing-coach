@@ -21,6 +21,7 @@ import '../../providers/practice_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../services/chat_message_types.dart'
     show SendMessageCallbacks, SendMessageOptions;
+import '../../services/diagnosis_failure_tracker.dart';
 import '../../types/teaching_types.dart';
 import '../onboarding/api_config_nudge.dart';
 import 'whole_chapter_mode_provider.dart';
@@ -106,6 +107,18 @@ class WritingCoachChatRunner {
     }
   }
 
+  /// 卡 B：发送失败只出失败卡（store 已绑定本轮 sid）。
+  void _recordSendFailure(String sid, ChatStore store, String reason) {
+    store.markLastUserMessageFailed();
+    recordSendFailureCard(
+      sessionRepo: SessionRepository(_ref.read(appDatabaseProvider)),
+      sessionId: sid,
+      reason: reason,
+      replaceMessages: store.setMessages,
+      addMessage: store.addMessage,
+    );
+  }
+
   /// ChatService.sendMessage 调用 + 流式回调。
   Future<void> _runSendMessage({
     required String sid,
@@ -116,6 +129,7 @@ class WritingCoachChatRunner {
     required CancelToken cancelToken,
   }) async {
     final chatService = _ref.read(chatServiceProvider);
+
     await chatService.sendMessage(
       sid,
       text,
@@ -130,7 +144,8 @@ class WritingCoachChatRunner {
           // 批次49：复位阶段标签
           if (_host.isMounted) _host.streamStageLabel = null;
         },
-        onError: store.setError,
+        onErrorWithReason: (_, reason) =>
+            _recordSendFailure(sid, store, reason),
         onCancelled: store.cancelStreaming,
         // T-20261201-02 D1-c：训练结果已由 handler 落库 ⇒ 先置脏再转交
         onTrainingResult: growthDirtyTrainingCallback(_ref, onTrainingResult),

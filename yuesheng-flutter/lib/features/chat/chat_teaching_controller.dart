@@ -1,13 +1,7 @@
-// ─────────────────────────────────────────────────────────────
 // chat_teaching_controller — 聊天页发送/训练动作控制器
-//
-// 从 chat_teaching.dart（原 part/extension）真分解而来：handleSend /
-//   cancelGeneration / submitPractice / buildEvaluationReportForLastMessage /
-//   handleTeachPrinciple。原 174 行 `_handleSend` 超限方法拆为 handleSend
-//   （薄编排）+ _buildCallbacks + _buildOptions（@ 引用解析另拆
-//   chat_mention_resolver.dart），满足 R-019。
-// 依赖经 [ChatPageHost] 显式注入；取消令牌由本控制器私有持有。
-// ─────────────────────────────────────────────────────────────
+// 从 chat_teaching.dart（原 part/extension）真分解而来（满足 R-019）：handleSend /
+// cancelGeneration / submitPractice / buildEvaluationReportForLastMessage / handleTeachPrinciple；
+// 依赖经 [ChatPageHost] 显式注入，取消令牌本控制器私有持有（原 174 行 _handleSend 已拆）。
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +17,8 @@ import '../../providers/growth_dirty_signal.dart';
 import '../../providers/practice_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../services/chat_message_types.dart';
+import '../../services/diagnosis_failure_reason.dart';
+import '../../services/diagnosis_failure_tracker.dart';
 import '../../types/teaching_types.dart';
 import '../onboarding/api_config_nudge.dart';
 import 'chat_mention_resolver.dart';
@@ -95,16 +91,13 @@ class ChatTeachingController {
     }
   }
 
-  /// C2 引导（R-019 自 [handleSend] 拆出）：首次在对话里发起真实请求且未配 API
-  /// ⇒ 弹一次性「配置 API」引导。与发送流程本身无关，故独立成函数。
+  /// C2 引导（R-019 自 [handleSend] 拆出）：首次真实请求且未配 API ⇒ 弹一次性引导。
   Future<void> _maybeShowApiNudge() =>
       maybeShowApiConfigNudge(host.context, host.ref.read(appDatabaseProvider));
 
   /// 发送前的 UI 切换（R-019 自 [handleSend] 拆出）：置流式标志 + 清空输入栏。
-  ///
-  /// - `setStreaming(true, stageLabel:)`：让输入栏进入发送中态并显示阶段标签。
-  /// - 清空输入栏（ADR-C84）：消息已发出，输入栏立即可编辑下一条；
-  ///   `mounted` 守卫防止跨 async gap 后宿主已卸载。
+  /// - `setStreaming(true, stageLabel:)`：输入栏进入发送中态并显示阶段标签。
+  /// - 清空输入栏（ADR-C84）：消息已发出，输入栏立即可编辑下一条；`mounted` 守卫防卸载后调用。
   void _beginSendUi(String? stageLabel) {
     host.ref
         .read(chatStoreProvider.notifier)
@@ -119,11 +112,10 @@ class ChatTeachingController {
     int gen,
   ) {
     // A4：闭包捕获的 sessionId 必须仍是当前激活会话，否则旧会话 chunk/完成/错误一律丢弃。
-    bool isCurrentSession() =>
-        host.ref.read(sessionBootstrapProvider).valueOrNull?.sessionId ==
-        sessionId;
+    bool isCurrentSession() => _isActiveSession(sessionId);
     // 代际守卫：同会话内上一轮（已暂停/已完结）run 的迟到回调一律丢弃（暂停混流修复）。
     bool isCurrentGeneration() => _generation == gen;
+
     return SendMessageCallbacks(
       // ADR-C84：用户消息落库即上屏（流式中断/失败也保证消息可见）
       onUserMessagePersisted: (message) {
@@ -142,34 +134,44 @@ class ChatTeachingController {
             .read(chatStoreProvider.notifier)
             .markMessageTruncated(messageId);
       },
-      onError: (error) {
-        if (!isCurrentSession() || !isCurrentGeneration()) return;
-        host.ref.read(chatStoreProvider.notifier).setError(error);
-      },
+      onErrorWithReason: (_, reason) =>
+          _recordSendFailure(sessionId, gen, reason),
       onCancelled: () {
         if (!isCurrentGeneration()) return;
         host.ref.read(chatStoreProvider.notifier).cancelStreaming();
       },
       onTeacherPhase: (teacherActive) {
         if (!isCurrentGeneration()) return;
-        // 两段式流透明化：保留已显示的回复，仅切换阶段文案
         host.ref
             .read(chatStoreProvider.notifier)
             .updateStreamingStageLabel(teacherActive ? '正在生成教学建议…' : null);
       },
       onTeacherCancelled: _showTeacherCancelledSnack,
-      // T-20261201-02 D1-c：训练已落库（handler 的 _persistTrainingResult 在其前）
-      // ⇒ 先置脏再转交。本处覆盖 submitPractice / handleSend 两条入口。
+      // T-20261201-02 D1-c：训练已落库 ⇒ 先置脏再转交（覆盖 submitPractice / handleSend 两条入口）。
       onTrainingResult: growthDirtyTrainingCallback(host.ref, onTrainingResult),
     );
   }
 
-  /// 流式完成：回读消息列表展示已落库诊断卡；仅当代际仍是当前 run 时才复位
-  /// 流式标志并触发态度检查，避免旧 onComplete 清掉新一轮气泡（见 Bug2 修复）。
+  void _recordSendFailure(String sessionId, int gen, String reason) {
+    if (!_isActiveSession(sessionId) || _generation != gen) return;
+    final store = host.ref.read(chatStoreProvider.notifier);
+    store.markLastUserMessageFailed();
+    recordSendFailureCard(
+      sessionRepo: SessionRepository(host.ref.read(appDatabaseProvider)),
+      sessionId: sessionId,
+      reason: reason,
+      replaceMessages: store.setMessages,
+      addMessage: store.addMessage,
+    );
+  }
+
+  bool _isActiveSession(String sessionId) =>
+      host.ref.read(sessionBootstrapProvider).valueOrNull?.sessionId ==
+      sessionId;
+
+  /// 流式完成：回读消息展示落库诊断卡；仅当仍是当前 run 才复位流式并触发态度检查。
   Future<void> _onStreamComplete(String sessionId, int gen) async {
-    bool stillHere() =>
-        host.ref.read(sessionBootstrapProvider).valueOrNull?.sessionId ==
-        sessionId;
+    bool stillHere() => _isActiveSession(sessionId);
     if (!stillHere()) return;
     final isCurrentGen = _generation == gen;
     final sessionRepo = SessionRepository(host.ref.read(appDatabaseProvider));
@@ -220,12 +222,8 @@ class ChatTeachingController {
 
   /// 主动停止当前生成（「停止生成」按钮回调）。
   ///
-  /// 除取消 HTTP 请求外，还要：
-  /// 1. 代际号 +1 —— 让本轮（被暂停的 run）所有在途回调失效，迟到的
-  ///    onStream 增量不会拼到用户接下来发的「原因/反馈」新一轮气泡里；
-  /// 2. 立即清空待渲染的 streamingContent —— Teacher 段被软取消时
-  ///    onTeacherCancelled 只弹提示、缓冲要等 onComplete 才清，这个窗口里
-  ///    残留的旧诊断/教学建议文本必须当场清掉，不留给下一轮。
+  /// 除取消 HTTP 请求外还要：① 代际号 +1，让本轮在途回调失效（迟到增量不拼进
+  /// 下一轮气泡）；② 立即清空 streamingContent，软取消窗口里的旧诊断文本不留到下一轮。
   void cancelGeneration() {
     _generation++;
     _cancelToken?.cancel('用户取消生成');

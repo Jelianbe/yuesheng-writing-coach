@@ -993,13 +993,13 @@ extension ChatServiceSend on ChatService {
     if (cancelled) {
       callbacks.onCancelled?.call();
     } else {
-      callbacks.onError(e is Exception ? e.toString() : '发送失败');
+      final msg = e is Exception ? e.toString() : '发送失败';
+      callbacks.emitError(msg, classifyDiagnosisFailureError(e));
       _logSendFailure(e, options);
     }
   }
 
-  /// 发送失败落库留痕（ADR-C84 / A2）——实现已迁至 `diagnosis_failure_reason.dart`。
-  /// 搬迁原因：该文件是发送侧与解析侧 event 键的唯一真源，且本块需回落行数。
+  /// 发送失败落库留痕（ADR-C84 / A2）——实现已迁至 `diagnosis_failure_reason.dart`（该文件是收发两侧 event 键的唯一真源）。
   void _logSendFailure(Object e, SendMessageOptions options) {
     recordSendFailureLog(
       error: e,

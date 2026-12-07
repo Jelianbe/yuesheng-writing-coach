@@ -32,7 +32,14 @@ class SendMessageCallbacks {
   final void Function(String delta) onStream;
   final FutureOr<void> Function(String fullContent, String messageId)
   onComplete;
-  final void Function(String error) onError;
+
+  /// 失败回调（不带原因码）。保留给不区分原因的调用方；同时提供
+  /// [onErrorWithReason] 时只触发后者，二者择一即可。
+  final void Function(String error)? onError;
+
+  /// 失败回调（携带已归类原因码，卡 B）。供需要在失败时落失败卡 / 按码
+  /// 展示的对话面使用；优先级高于 [onError]。
+  final void Function(String error, String reason)? onErrorWithReason;
 
   /// 训练结果回调（subphase==FEEDBACK 且 parseTrainingResult 命中时触发）
   final void Function(TrainingResult result)? onTrainingResult;
@@ -62,14 +69,29 @@ class SendMessageCallbacks {
   const SendMessageCallbacks({
     required this.onStream,
     required this.onComplete,
-    required this.onError,
+    this.onError,
+    this.onErrorWithReason,
     this.onTrainingResult,
     this.onCancelled,
     this.onUserMessagePersisted,
     this.onTeacherPhase,
     this.onTeacherCancelled,
     this.onStreamTruncated,
-  });
+  }) : assert(
+         onError != null || onErrorWithReason != null,
+         '必须提供 onError 或 onErrorWithReason',
+       );
+
+  /// 分派一次发送失败（卡 B）：有 [onErrorWithReason] 走原因码路径，
+  /// 否则回落历史 [onError]。
+  void emitError(String message, String reason) {
+    final withReason = onErrorWithReason;
+    if (withReason != null) {
+      withReason(message, reason);
+    } else {
+      onError?.call(message);
+    }
+  }
 }
 
 /// 发送消息选项

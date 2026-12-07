@@ -202,17 +202,17 @@ class ChatStore extends StateNotifier<ChatState> {
     );
   }
 
+  /// 最后一条 user 消息 id（无则 null）——`setError` / [markLastUserMessageFailed] 共用。
+  String? _lastUserMessageId() {
+    for (var i = state.messages.length - 1; i >= 0; i--) {
+      if (state.messages[i].role == 'user') return state.messages[i].id;
+    }
+    return null;
+  }
+
   /// 设置错误：标记最后一条 user 消息为 failed + 重置 isStreaming + 清空 streamingContent
   void setError(String error) {
-    // 找到最后一条 user 消息，标记为 failed（复刻 RN chat-store.ts:147-152）
-    final msgs = [...state.messages];
-    String? failedId;
-    for (var i = msgs.length - 1; i >= 0; i--) {
-      if (msgs[i].role == 'user') {
-        failedId = msgs[i].id;
-        break;
-      }
-    }
+    final failedId = _lastUserMessageId();
     final newFailedIds = failedId != null
         ? {...state.failedMessageIds, failedId}
         : state.failedMessageIds;
@@ -222,6 +222,21 @@ class ChatStore extends StateNotifier<ChatState> {
       streamingContent: '',
       error: error,
       failedMessageIds: newFailedIds,
+    );
+  }
+
+  /// 仅标记最后一条 user 消息失败，不设置 `error`（不弹错误条）。
+  ///
+  /// 卡 B：发送失败改由失败卡承载后，仍保留气泡内「点击重试」入口；`error`
+  /// 字段是错误条的唯一开关，此处刻意不写，避免同一失败出现两个出口。
+  void markLastUserMessageFailed() {
+    final failedId = _lastUserMessageId();
+    state = state.copyWith(
+      isStreaming: false,
+      streamingContent: '',
+      failedMessageIds: failedId != null
+          ? {...state.failedMessageIds, failedId}
+          : state.failedMessageIds,
     );
   }
 

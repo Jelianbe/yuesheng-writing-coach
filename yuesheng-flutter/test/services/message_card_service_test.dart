@@ -14,6 +14,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
+import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 import 'package:writingcoach/services/message_card_service.dart';
 
 void main() {
@@ -111,7 +112,12 @@ void main() {
     () async {
       final sessionId = await sessRepo.createBlankSession();
 
-      final messageId = await insertDiagnosisFailedCard(sessRepo, sessionId, 3);
+      final messageId = await insertDiagnosisFailedCard(
+        sessRepo,
+        sessionId,
+        3,
+        reason: kDiagnosisFailureUnknown,
+      );
 
       final messages = await sessRepo.listMessages(sessionId);
       expect(messages.length, 1);

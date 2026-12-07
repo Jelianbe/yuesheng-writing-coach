@@ -23,10 +23,58 @@
 // 调用方不该看见下划线前缀，而字段不该公开。二者无法用 this._x 合并。
 // ignore_for_file: prefer_initializing_formals
 
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:writingcoach/data/database/database.dart' show Message;
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 import 'package:writingcoach/services/message_card_service.dart'
-    show insertDiagnosisFailedCard;
+    show DiagnosisFailedCardPayload, insertDiagnosisFailedCard;
+
+/// 发送失败：插一张失败卡并回读消息（卡 B，聊天面 / 写作面板共用）。
+///
+/// fire-and-forget：**落库不可用时退化为内存态失败卡**，保证「发送失败」始终
+/// 有一个可读出口（原 4s 错误条被裁掉）；两种失败都只 `debugPrint` 留痕，
+/// 不向上抛 —— 原始发送失败已由 `chat_service` 的 `recordSendFailureLog` 落库。
+/// [replaceMessages] / [addMessage] 传各自 store 的同名方法，使本文件不依赖
+/// UI / provider 层。
+void recordSendFailureCard({
+  required SessionRepository sessionRepo,
+  required String sessionId,
+  required String reason,
+  required void Function(List<Message>) replaceMessages,
+  required void Function(Message) addMessage,
+}) {
+  unawaited(() async {
+    try {
+      await insertDiagnosisFailedCard(
+        sessionRepo,
+        sessionId,
+        1,
+        reason: reason,
+      );
+      replaceMessages(await sessionRepo.listMessages(sessionId));
+    } catch (e) {
+      debugPrint('[SendFailureCard] 落库失败，改用内存态失败卡: $e');
+      addMessage(_memoryFailureCard(sessionId, reason));
+    }
+  }());
+}
+
+/// 内存态失败卡（落库不可写时唯一可上屏的形态，不写入数据库）。
+Message _memoryFailureCard(String sessionId, String reason) => Message(
+  id: 'local-diagnosis-failed-${DateTime.now().microsecondsSinceEpoch}',
+  sessionId: sessionId,
+  role: 'assistant',
+  content: jsonEncode(
+    DiagnosisFailedCardPayload(failureCount: 1, reason: reason).toJson(),
+  ),
+  timestamp: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+  messageType: 'diagnosis_failed',
+  truncated: 0,
+);
 
 /// 诊断失败跟踪器（B1 阈值门控 + A2 原因留痕）。
 ///
@@ -88,7 +136,13 @@ class DiagnosisFailureTracker {
       syndromeCount: syndromeCount,
     );
     try {
-      await insertDiagnosisFailedCard(_sessionRepo, sessionId, count);
+      // 卡 B：失败卡带上原因码，与上面 `_log` 用**同一个值**（不另编一份）。
+      await insertDiagnosisFailedCard(
+        _sessionRepo,
+        sessionId,
+        count,
+        reason: reason ?? kDiagnosisFailureUnknown,
+      );
     } catch (e, s) {
       // 插卡失败不阻断主流程（原逻辑一字未改：由调用方决定如何留痕）。
       onInsertFailed?.call('诊断失败卡插入失败不阻断主流程', e, s);

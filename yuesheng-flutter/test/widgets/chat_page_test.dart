@@ -36,6 +36,7 @@ import 'package:writingcoach/providers/practice_providers.dart';
 import 'package:writingcoach/providers/session_providers.dart';
 import 'package:writingcoach/services/chat_service.dart';
 import 'package:writingcoach/services/diagnosis_committer.dart';
+import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 import 'package:writingcoach/services/message_injector.dart';
 import 'package:writingcoach/services/chat_context_builder.dart'
     show MaterialCapabilityImpl;
@@ -2363,7 +2364,7 @@ class _RetryFakeChatService extends _FakeChatService {
 
     if (calls == 1) {
       // 首轮失败：user 消息已落库上屏，随后报错（标记 failed，露出重试按钮）
-      callbacks.onError('network down');
+      callbacks.emitError('network down', kDiagnosisFailureLlmCallFailed);
       return;
     }
     // 重试成功：assistant 落库并完成

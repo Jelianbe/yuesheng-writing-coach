@@ -9,8 +9,7 @@
 //   - _handleTrainingResult
 //
 // ★ 现状披露（2026-10-12 D5-B1 订正，外部评审 N3）：上述「4 个方法」是
-//   **K-9 迁入时的起点**，不是当前职责面。本类现已承载落库序列、阶段迁移、
-//   Teacher 触发、GenUI 卡片、事实抽取、V3 埋点、风格画像旁路等多类关注点；
+//   **K-9 迁入时的起点**，不是当前职责面。本类现已承载落库序列、阶段迁移、Teacher 触发、GenUI 卡片、事实抽取、V3 埋点、风格画像旁路等多类关注点；
 //   ADR-0005 D3 又新增 5 阀裁决链的调用透传。行数与成员数以 `wc -l` / grep
 //   实测为准，**不以本头注为准**（头注只写迁入史；U7 排期见
 //   `.ai/reports/2026-10-12-诊断链二次排期-0005与0006合并序列.md` D5 节）。
@@ -67,6 +66,7 @@ import 'package:writingcoach/services/chat_training_parser.dart'
     show parseTrainingProtocol, stripTrainingBlock;
 import 'package:writingcoach/services/diagnosis_committer.dart';
 import 'package:writingcoach/services/diagnosis_drop_log.dart';
+import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 import 'package:writingcoach/services/diagnosis_failure_tracker.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart';
 import 'package:writingcoach/services/diagnosis_service.dart';
@@ -1088,7 +1088,7 @@ class DiagnosisFlowHandler {
     );
     if (resolved.aborted) {
       debugPrint('[ChatService] 步骤10: combinedContent 为空，触发 onError');
-      callbacks.onError('AI 返回为空');
+      callbacks.emitError('AI 返回为空', kDiagnosisFailureLlmCallFailed);
       return _abortedResult(
         displayContent: parsed.displayContent,
         diagnosis: parsed.diagnosis,

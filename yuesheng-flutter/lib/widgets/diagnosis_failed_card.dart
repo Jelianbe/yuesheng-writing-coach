@@ -35,6 +35,12 @@ class DiagnosisFailedCard extends StatelessWidget {
   /// `null` = 本字段引入前落库的历史行 / 未注入 ⇒ 走 legacy 文案（原样输出旧串）。
   final String? reason;
 
+  /// 是否在标题里拼出机器码（debug 形态）。默认 = [kDebugMode]。
+  ///
+  /// 显式入参只为让 AC5 能在同进程内断言 debug / release 两形态
+  /// （`flutter test` 下 [kDebugMode] 恒真，无法切换）。
+  final bool debugShowReasonCode;
+
   /// 建议列表，不传则使用默认建议
   final List<String> suggestions;
 
@@ -48,6 +54,7 @@ class DiagnosisFailedCard extends StatelessWidget {
     super.key,
     required this.failureCount,
     this.reason,
+    this.debugShowReasonCode = kDebugMode,
     this.suggestions = const [],
     this.onAddContent,
     this.onContinueChat,
@@ -68,6 +75,7 @@ class DiagnosisFailedCard extends StatelessWidget {
       return DiagnosisFailedCard(
         key: key,
         failureCount: payload.failureCount,
+        reason: payload.reason,
         onAddContent: onAddContent,
         onContinueChat: onContinueChat,
       );
@@ -170,7 +178,7 @@ class DiagnosisFailedCard extends StatelessWidget {
     };
     return [
       Text(
-        kDebugMode && !isLegacy ? '$title（$reason）' : title,
+        debugShowReasonCode && !isLegacy ? '$title（$reason）' : title,
         textAlign: TextAlign.center,
         style: TextStyle(
           fontSize: 16,
