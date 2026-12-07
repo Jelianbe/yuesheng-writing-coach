@@ -11,8 +11,9 @@
 //   **逐字等价**（含 ABN-02 Windows release 回退语义、迁移前备份三件套复制、
 //   关闭前 WAL checkpoint）。拆分只搬位置，不改逻辑。
 //
-// ★ 本文件**不 import 任何项目内文件**（只依赖 drift / path / path_provider），
-//   ⇒ 不会与 `database.dart` 形成文件级环（门禁 3 零新增）。
+// ★ 本文件唯一 import 的项目内文件是 `schema_self_heal.dart`（叶子：只依赖
+//   drift + `schema_indexes.dart`，用于读 `forceSelfHealInTests` 开关）。
+//   它**不**引用本文件、也不引用 `database.dart` ⇒ 无文件级环（门禁 3 零新增）。
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:developer';
@@ -23,6 +24,9 @@ import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+
+// 读测试开关 `forceSelfHealInTests`（见上方依赖方向说明）。
+import 'schema_self_heal.dart';
 
 /// 关闭前把 WAL 内容 checkpoint 回主库（TRUNCATE 截断 WAL），
 /// 收尾持久化 + 防 WAL 文件异常增长；失败留痕不阻断关闭。
@@ -38,6 +42,19 @@ Future<void> walCheckpointBeforeClose(DatabaseConnectionUser db) async {
 /// path_provider 无 binding）直接跳过，不阻断任何迁移。
 bool preMigrateBackupDisabled() =>
     Platform.environment['FLUTTER_TEST'] == 'true';
+
+/// schema 自愈巡检是否跳过：`flutter test` 下默认跳过。
+///
+/// 理由：迁移测试的夹具是**人工合成的最小 schema**（如 v39 #4 只建
+/// `manuscripts` 一张表、`user_version=38`），真实库不存在这种形态。
+/// 自愈会在 `beforeOpen` 把这些表全部补建 ⇒ 该用例的
+/// 「缺失表不得被凭空建出」断言被拦死，而那条断言守的是
+/// 「onUpgrade 遇缺表不许崩」——**不该为了自愈把它删掉**。
+///
+/// 需要验证自愈本身的用例，把它置 true 显式开启（见
+/// `test/data/database/schema_self_heal_test.dart` 的 setUpAll）。
+bool schemaSelfHealDisabled() =>
+    Platform.environment['FLUTTER_TEST'] == 'true' && !forceSelfHealInTests;
 
 /// 迁移前备份的目标（备份目录 + 主库文件）。
 ///

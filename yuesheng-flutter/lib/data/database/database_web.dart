@@ -30,6 +30,10 @@ Future<void> walCheckpointBeforeClose(DatabaseConnectionUser db) async {
 /// 迁移前备份是否跳过 —— web 侧**恒跳过**（浏览器无文件系统）。
 bool preMigrateBackupDisabled() => true;
 
+/// schema 自愈巡检是否跳过 —— web 侧不跑（wasm 库每次新装即全量建表，
+/// 不存在「老库缺表」形态；且与 `preMigrateBackupDisabled()` 同构）。
+bool schemaSelfHealDisabled() => true;
+
 /// 迁移前备份的目标（web 侧占位）：浏览器无文件系统 ⇒ 恒为空占位。
 ///
 /// ★ 与 io 侧 `preMigrateBackupTarget()` **同名同形**（同名 + 同返回类型）——

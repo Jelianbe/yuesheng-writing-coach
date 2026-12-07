@@ -12,6 +12,8 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path/path.dart' as p;
 
 import 'backup_retention.dart';
+import 'schema_indexes.dart';
+import 'schema_self_heal.dart';
 import 'tables.dart';
 
 // T-20261031-03 §九 #1：条件导入拆分 —— 平台 io 库的落点全部移出本文件。
@@ -102,121 +104,12 @@ class AppDatabase extends _$AppDatabase {
       // drift 自动建所有表的最终形态（v13）
       await m.createAll();
 
-      // 创建普通索引（drift 不会自动生成，需手动）
-      // 严格复刻 schema.ts 中的所有 CREATE INDEX
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_chapters_manuscript_id ON chapters(manuscript_id)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_chapters_sort_order ON chapters(manuscript_id, sort_order)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_sessions_manuscript ON sessions(manuscript_id)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_sessions_updated_at ON sessions(updated_at DESC)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, timestamp)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_messages_type ON messages(message_type)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_diagnosis_session ON diagnosis_results(session_id, timestamp)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_diagnosis_message ON diagnosis_results(message_id)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_diagnosis_target ON diagnosis_results(target_ref_type, target_ref_id)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_teaching_state_session ON teaching_state(session_id)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_active_problem_session ON active_problem(session_id, status)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_student_model_session ON student_model(session_id)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_session_reference_session ON session_reference(session_id)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_session_reference_target ON session_reference(ref_type, ref_id)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_error_logs_level ON error_logs(level, created_at DESC)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_error_logs_category ON error_logs(category, created_at DESC)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_error_logs_created ON error_logs(created_at DESC)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_attached_files_book ON attached_files(book_id, sort_order)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_attached_files_role ON attached_files(book_id, file_role)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_teacher_suggestion_session ON teacher_suggestion(session_id, status)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_editor_observation_session ON editor_observation(session_id, timestamp)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_editor_observation_target ON editor_observation(target_ref_type, target_ref_id)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_character_fact_manuscript ON character_fact(manuscript_id)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_event_fact_manuscript ON event_fact(manuscript_id)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_subplot_fact_manuscript ON subplot_fact(manuscript_id)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_outline_entity_manuscript ON outline_entity(manuscript_id)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_outline_impression_entity ON outline_impression(entity_id)',
-      );
-      // 批次89：卷分组索引
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_volumes_manuscript ON volumes(manuscript_id, sort_order)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_chapters_volume ON chapters(volume_id)',
-      );
-      // X-041a P0：训练结果索引（会话级查询 + 症候级追溯）
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_training_results_session ON training_results(session_id, created_at DESC)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_training_results_syndrome ON training_results(syndrome_id, created_at DESC)',
-      );
-      // v29：备份历史索引（按创建时间倒序查最近备份）
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_backup_history_created ON backup_history(created_at DESC)',
-      );
-      // v43：写作修改事件索引（按章节/会话查事件序列）
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_edit_diff_event_chapter '
-        'ON edit_diff_event(chapter_id, created_at DESC)',
-      );
-      // v44：书籍资料库事件表索引（按作品/会话查记录与资料条目）
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_record_entry_manuscript '
-        'ON record_entry(manuscript_id, status, created_at DESC)',
-      );
-      await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_material_entry_manuscript '
-        'ON material_entry(manuscript_id, created_at DESC)',
-      );
+      // 手写索引（drift 不生成普通索引）：清单真源见 schema_indexes.dart。
+      // 此前这份清单在 onCreate / onUpgrade 各写一遍，已实测分叉（11 个索引
+      // 只在 onCreate ⇒ 老库永久缺；1 个只在 onUpgrade ⇒ 新装永久缺）。
+      for (final ddl in kManualIndexDdls) {
+        await customStatement(ddl);
+      }
     },
 
     // ─────────────────────────────────────────────────────────────
@@ -1439,6 +1332,14 @@ class AppDatabase extends _$AppDatabase {
         }
       } catch (_) {
         // 自愈失败不阻断启动（多数路径已由 onUpgrade 保证）
+      }
+      // 整表 / 整索引自愈巡检（schema_self_heal.dart）。
+      // 覆盖 reflection_question 缺表（真机实证：assistant 消息落库时查该表抛
+      // SqliteException ⇒ 事务回滚 ⇒ 诊断回复丢失 + 屏幕「⚠ 发送失败」）
+      // 与 11 个只在 onCreate 建的索引（老库永久缺）。
+      // ★ 只补整表/整索引，不补列 —— 列归 onUpgrade + 每版本夹具测试。
+      if (!schemaSelfHealDisabled()) {
+        await selfHealSchema(this, exists: tableExists);
       }
       // 入档批次：启动快速完整性校验（quick_check 是 integrity_check 的轻量版，
       // 只查页面级损坏，大库启动成本可忽略；异常时留痕供诊断）
