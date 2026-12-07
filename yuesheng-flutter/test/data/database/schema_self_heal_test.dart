@@ -582,6 +582,33 @@ void main() {
             '只有本条能发现）',
       );
     }
+
+    // 判据 5（**第三份独立证据，专门防「只在 onCreate 的那 11 条被悄悄删掉」**）：
+    // 规格 §2.1 的机器比对留档列出了「升级路径永久缺失的 11 个索引」—— 这份名单
+    // 是收敛**之前**从两条路径的源码差异算出来的，**不是从清单读出来的**，
+    // 因此判据 1–4 全部以清单为期望值时抓不到的那一类，只有它能抓：
+    // 把这 11 条中的任一条从 `kManualIndexDdls` 删掉，数量 / 名字 / 列序列 /
+    // onUpgrade 覆盖**全部照绿**（删了之后清单与库仍自洽），
+    // 但老库用户永久缺这条 —— 正是本卡要修的病本身。
+    expect(
+      declaredNames,
+      containsAll(_kUpgradePathWasMissingIndexes),
+      reason:
+          '清单漏了规格 §2.1 留档「升级路径永久缺失」的索引 ⇒ 老库升上来的用户'
+          '永久缺这条（onCreate 有、onUpgrade 没有的历史分叉没被收敛干净）；'
+          '改坏点：从 kManualIndexDdls 里删掉 idx_messages_session 等条目',
+    );
+
+    // 判据 6（**反向的那一条**）：规格 §2.1 同时留档「只在 onUpgrade、全新安装
+    // 永久缺」的 `idx_world_fact_manuscript`。判据 5 覆盖不到它，
+    // 故单列一条钉它确实进了清单 —— 否则「新装用户永久缺这条」的病原样保留。
+    expect(
+      declaredNames,
+      contains('idx_world_fact_manuscript'),
+      reason:
+          '规格 §2.1 留档「只在 onUpgrade、全新安装永久缺」的那 1 个索引没进清单 ⇒ '
+          '新装用户仍永久缺它（收敛没覆盖反向分叉）',
+    );
   });
 
   // ── T6 开关契约：测试环境默认不自愈 ───────────────────────
@@ -635,6 +662,27 @@ List<String> _columnsViaRawSqlite(String path, String table) {
     raw.dispose();
   }
 }
+
+/// 规格 §2.1 机器比对留档：**收敛前**「只在 onCreate 建、升级路径永久缺」的 11 个索引。
+///
+/// 这份名单**故意硬编码**，不 import 任何生产常量 —— 它是本卡唯一能与
+/// `kManualIndexDdls` **互相独立**的第三份证据。若改成从清单派生，就等于
+/// 「用被测对象给自己当期望值」，删清单条目时两边一起少、断言恒真
+/// （实测：判据 1–4 在删掉 `idx_chapters_sort_order` 之外的条目时全部照绿）。
+/// 名单来源：施工规格 §2.1 的 11 行表（含 `database.dart` 行号），逐条照抄。
+const List<String> _kUpgradePathWasMissingIndexes = <String>[
+  'idx_active_problem_session',
+  'idx_diagnosis_message',
+  'idx_diagnosis_session',
+  'idx_diagnosis_target',
+  'idx_error_logs_category',
+  'idx_error_logs_created',
+  'idx_error_logs_level',
+  'idx_messages_session',
+  'idx_sessions_manuscript',
+  'idx_sessions_updated_at',
+  'idx_student_model_session',
+];
 
 /// 一条 `CREATE INDEX` DDL 的解析结果：索引名 + 所属表 + 列序列。
 class _IndexSpec {
