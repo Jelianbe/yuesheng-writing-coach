@@ -90,3 +90,26 @@ String kEmptyContentSavedNotice({int? syndromeCount, int? entityCount}) {
 /// 会把「没诊断成」说成「已完成」（FIX-1 真机证据：诊断结果无落库，用户只见四字），
 /// 改为诚实告知未拿到结论 + 两个可操作下一步，与 [kEmptyContentSavedNotice] 同范式。
 const String kDiagnosisEmptyFallback = '这次没拿到可读的诊断结论，可以再说一句，或者换个说法再试一次';
+
+// ── 诊断失败原因码 → 用户可见短语（卡 B · R-027 已批：release 短语 / debug 拼码）──
+//
+// 口径（与 `chat_page_sections.dart:201` 既有的 kDebugMode 范式一致）：
+//   · release 只显示中文短语，机器码不上屏；
+//   · debug 由渲染层拼成「短语（码）」，本表不含码。
+//
+// ★ `empty_match` 一条**不在失败卡与错误条使用**：它是成功语义（零症候），
+//   其用户可见表达已由摘要卡的「本次未发现显著问题」承担（`diagnosis_flow_handler.dart:1419`）。
+//   保留该条只为日志导出与将来「零症候」提示复用，防止两处各写一遍。
+const Map<String, String> kDiagnosisFailurePhrases = {
+  'llm_call_failed': '模型调用失败',
+  'parse_failed': '诊断解析失败',
+  'empty_match': '未识别到症候',
+  'timeout': '请求超时',
+  'unknown': '未知原因',
+  'storage_failed': '数据保存失败',
+};
+
+/// 原因码 → 中文短语。未登记的码 / null 一律回落「未知原因」，
+/// **不返回 null**：调用方要拿它直接渲染，null 会在 UI 层变成空白。
+String diagnosisFailurePhrase(String? reason) =>
+    kDiagnosisFailurePhrases[reason] ?? kDiagnosisFailurePhrases['unknown']!;

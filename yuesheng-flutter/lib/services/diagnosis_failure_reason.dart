@@ -24,6 +24,12 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart' show DioException, DioExceptionType;
+// `SqliteException` 在本项目里只有一处官方导出点：`package:drift/native.dart`
+// （drift 侧显式 `export 'package:sqlite3/sqlite3.dart' show SqliteException`）。
+// 不用 `package:sqlite3/sqlite3.dart`：sqlite3 在本 pubspec 里只作 dev_dependency
+// 声明（迁移测试用），lib 直接 import 会触发 `depend_on_referenced_packages`。
+// 类型来源不改变判据（报批稿 §2.2 括注）。
+import 'package:drift/native.dart' show SqliteException;
 import 'package:writingcoach/services/error_handler.dart';
 
 /// LLM 调用失败（网络 / 鉴权 / 供应商 5xx / 空流出错等，非超时）。
@@ -47,7 +53,14 @@ const String kDiagnosisFailureTimeout = 'timeout';
 /// 无法归类时的兜底码（**不吞**：出现即说明分类器需要补一类）。
 const String kDiagnosisFailureUnknown = 'unknown';
 
-/// 失败原因码全集（A2 要求至少四类，本表五类）。
+/// 落库失败（诊断已产出但写不进本机：表缺失 / 约束冲突 / 整库不可写）。
+///
+/// ★ 与 [kDiagnosisFailureLlmCallFailed] 的分界：`SqliteException` 属本码，
+///   不属 LLM 调用失败。分类器必须**先**判落库异常再判 `Exception`，
+///   否则会被 `:98` 的 `if (error is Exception)` 吞成 `llm_call_failed`。
+const String kDiagnosisFailureStorageFailed = 'storage_failed';
+
+/// 失败原因码全集（A2 要求至少四类，卡 B 增第六码后本表六类）。
 ///
 /// 顺序 = 报告呈现顺序，与 [classifyDiagnosisFailureError] 的判定优先级无关。
 const List<String> kDiagnosisFailureReasons = [
@@ -56,6 +69,7 @@ const List<String> kDiagnosisFailureReasons = [
   kDiagnosisFailureEmptyMatch,
   kDiagnosisFailureTimeout,
   kDiagnosisFailureUnknown,
+  kDiagnosisFailureStorageFailed,
 ];
 
 /// `error_logs.context.event` 的唯一取值。
@@ -95,6 +109,10 @@ String classifyDiagnosisFailureError(Object error) {
   if (msg.contains('timeout') || msg.contains('timed out')) {
     return kDiagnosisFailureTimeout;
   }
+  // 落库失败（表缺失 / 约束冲突 / 整库不可写）必须**先于** `Exception` 兜底判定：
+  // `SqliteException` 自身就是 `Exception`，排在兜底之后会被永久吞成
+  // `llm_call_failed`（真机：老库缺表 ⇒ 屏幕只说「模型调用失败」，归因全错）。
+  if (error is SqliteException) return kDiagnosisFailureStorageFailed;
   if (error is Exception) return kDiagnosisFailureLlmCallFailed;
   return kDiagnosisFailureUnknown;
 }

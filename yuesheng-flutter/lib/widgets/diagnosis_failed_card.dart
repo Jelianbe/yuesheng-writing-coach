@@ -11,6 +11,7 @@
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 
 import '../config/app_palette.dart';
@@ -29,6 +30,11 @@ const List<String> defaultDiagnosisSuggestions = [
 class DiagnosisFailedCard extends StatelessWidget {
   final int failureCount;
 
+  /// 失败原因码（`kDiagnosisFailureReasons` 之一；卡 B 引入）。
+  ///
+  /// `null` = 本字段引入前落库的历史行 / 未注入 ⇒ 走 legacy 文案（原样输出旧串）。
+  final String? reason;
+
   /// 建议列表，不传则使用默认建议
   final List<String> suggestions;
 
@@ -41,6 +47,7 @@ class DiagnosisFailedCard extends StatelessWidget {
   const DiagnosisFailedCard({
     super.key,
     required this.failureCount,
+    this.reason,
     this.suggestions = const [],
     this.onAddContent,
     this.onContinueChat,
@@ -74,9 +81,22 @@ class DiagnosisFailedCard extends StatelessWidget {
     }
   }
 
-  /// 展示建议：外部注入优先，否则默认建议
-  List<String> get _displaySuggestions =>
-      suggestions.isNotEmpty ? suggestions : defaultDiagnosisSuggestions;
+  /// 展示建议：外部注入优先 → 按 reason 分型 → legacy 默认三条。
+  ///
+  /// legacy 三条全是「你补内容」，在失败场景下是错误归因；但它被
+  /// `diagnosis_failed_card_test.dart:35-37` 钉住 ⇒ 只在 reason 为 null 时使用。
+  List<String> get _displaySuggestions {
+    if (suggestions.isNotEmpty) return suggestions;
+    return _suggestionsByReason[reason] ?? defaultDiagnosisSuggestions;
+  }
+
+  static const Map<String, List<String>> _suggestionsByReason = {
+    'llm_call_failed': ['到设置页检查 API 配置', '确认网络可用后重试'],
+    'parse_failed': ['再试一次（同一段即可，不必改内容）', '若连续出现，把这轮篇幅缩短后再试'],
+    'timeout': ['网络不稳时稍后再试', '缩短本轮诊断的章节篇幅'],
+    'storage_failed': ['重试保存', '若反复出现，先到设置页备份数据'],
+    'unknown': ['再试一次', '换个说法描述你遇到的问题'],
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -123,10 +143,34 @@ class DiagnosisFailedCard extends StatelessWidget {
     );
   }
 
+  /// 标题与说明：按 reason 分支；`null` 与 `empty_match` 走 legacy（原样输出旧文案）。
+  ///
+  /// ★ legacy 分支的文案**不是**新造表达：`empty_match` 是成功语义（零症候），
+  ///   按 R-027 §2.1 本就不在失败卡使用；万一历史行带该码，也必须原样显示旧串（AC2）。
+  /// ★ debug 拼码只在**有真实原因码**时启用：legacy 分支必须逐字保持旧串，
+  ///   否则 `find.text('未检测到明显问题')` 在 debug 态（测试态 `kDebugMode` 恒真）
+  ///   会整体失配 ⇒ 八处既有断言零改动不成立（实测：不加这道闸时 3 红）。
   List<Widget> _buildTitleBlock(BuildContext context) {
+    final isLegacy = reason == null || reason == 'empty_match';
+    final title = switch (reason) {
+      null || 'empty_match' => '未检测到明显问题',
+      'llm_call_failed' => '模型调用失败',
+      'parse_failed' => '诊断解析失败',
+      'timeout' => '请求超时',
+      'storage_failed' => '数据保存失败',
+      _ => '诊断没能完成',
+    };
+    final detail = switch (reason) {
+      null || 'empty_match' => '你可以尝试补充更多写作内容或具体描述遇到的问题。',
+      'llm_call_failed' => '这次没拿到模型回复，通常是网络或 API 配置的问题。',
+      'parse_failed' => '模型有回复，但诊断内容没按格式给出，所以没能出结果。',
+      'timeout' => '等了太久，没收到模型的完整回复。',
+      'storage_failed' => '诊断已经出来了，但没能存到本机，所以看不到结果。',
+      _ => '这次没拿到可读的诊断结论，可以重试一次。',
+    };
     return [
       Text(
-        '未检测到明显问题',
+        kDebugMode && !isLegacy ? '$title（$reason）' : title,
         textAlign: TextAlign.center,
         style: TextStyle(
           fontSize: 16,
@@ -136,7 +180,7 @@ class DiagnosisFailedCard extends StatelessWidget {
       ),
       const SizedBox(height: 6),
       Text(
-        '你可以尝试补充更多写作内容或具体描述遇到的问题。',
+        detail,
         textAlign: TextAlign.center,
         style: context.text.body.copyWith(height: 1.4),
       ),
