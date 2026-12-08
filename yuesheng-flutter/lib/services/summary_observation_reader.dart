@@ -8,13 +8,16 @@
 // 见施工回执 §对齐键）。
 //
 // 窗口口径：本轮起点 = 同 session 上一条诊断（排除本轮 messageId）的落库
-// 时间戳；无上一条诊断 ⇒ 起点 0（会话内全部观察计入本轮）。只取窗口内
-// 最近一条观察行，避免跨轮读到陈旧观察。
+// 时间戳；无上一条诊断 ⇒ 起点 0（会话内全部观察计入本轮）。窗口内全部观察
+// 行合并取并集，按维度 + 现象去重（T-20261207-11 AC6）；上一轮入口自动行
+// 携带上一轮诊断 messageId，按归属排除，不跨轮串数据。
 //
 // 路线约束（AC4）：不新增 LLM 调用、不改 prompt、不改判定；本类只做取数
 // 与三档归类透传，不产剧情数据。
 // ─────────────────────────────────────────────────────────────
 
+import 'package:writingcoach/data/database/database.dart'
+    show EditorObservationRow;
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
 import 'package:writingcoach/services/diagnosis_summary_card_payload.dart';
@@ -56,6 +59,10 @@ class SummaryObservationReader {
   ///
   /// [sessionId] 会话；[diagnosisMessageId] 本轮诊断消息 id（用于排除本轮自身，
   /// 定位上一条诊断作为窗口起点）。
+  ///
+  /// 取数口径（T-20261207-11 AC6）：合并本轮窗口内**全部**观察行（不再只取
+  /// 最近一条），按 `dimension + phenomenon` 去重，同键重复只留最近写入一条；
+  /// 条目归类沿用三档判据透传，不产出新判断。
   Future<SummaryObservationSnapshot> readRound({
     required String sessionId,
     required String diagnosisMessageId,
@@ -64,27 +71,71 @@ class SummaryObservationReader {
     if (repo == null) return SummaryObservationSnapshot.absent;
 
     final sinceSec = await _roundStartSec(sessionId, diagnosisMessageId);
-    final rows = await repo.getObservationsSince(sessionId, sinceSec, limit: 1);
+    final rows = await repo.getObservationsSince(
+      sessionId,
+      sinceSec,
+      limit: _windowRowLimit,
+    );
     if (rows.isEmpty) return SummaryObservationSnapshot.absent;
 
-    final row = rows.first;
-    final observations = deserializeObservations(row.observations) ?? const [];
-    final strengths = deserializeStrengths(row.strengths) ?? const [];
+    // §A 轮次归属：入口自动观察行与本轮诊断同 messageId；上一轮自动行携带
+    // 上一轮诊断 messageId，须排除，避免下一轮窗口把它读成本轮观察（跨轮串数据）。
+    final diagnosisMessageIds = await _diagnosisMessageIds(sessionId);
+    final kept = rows
+        .where(
+          (r) =>
+              r.messageId == diagnosisMessageId ||
+              !diagnosisMessageIds.contains(r.messageId),
+        )
+        .toList();
+    if (kept.isEmpty) return SummaryObservationSnapshot.absent;
+
+    final dedup = _dedupByLatest(kept);
 
     return SummaryObservationSnapshot(
       hasData: true,
-      items: [
-        for (final o in observations)
-          DiagnosisObservationCard(
-            dimension: o.dimension,
-            dimensionName: o.dimensionName,
-            phenomenon: o.phenomenon,
-            evidence: o.evidence,
-            readerImpact: o.readerImpact,
-            tier: observationTierCode(classifyObservationTier(o, strengths)),
-          ),
-      ],
+      items: dedup.values.toList(),
     );
+  }
+
+  /// 本轮窗口内最多合并的观察行数（本轮观察行数量级为个位数，上限留足余量）。
+  static const int _windowRowLimit = 50;
+
+  /// 按「维度 + 现象」去重（AC6）：rows 已按 timestamp DESC ⇒ 先出现即最新，
+  /// 同键首次入表后不再覆盖，实现「同键留最近写入一条」。
+  Map<String, DiagnosisObservationCard> _dedupByLatest(
+    List<EditorObservationRow> rows,
+  ) {
+    final dedup = <String, DiagnosisObservationCard>{};
+    for (final row in rows) {
+      final observations =
+          deserializeObservations(row.observations) ?? const [];
+      final strengths = deserializeStrengths(row.strengths) ?? const [];
+      for (final o in observations) {
+        final key = '${o.dimension}$_dedupSeparator${o.phenomenon}';
+        if (dedup.containsKey(key)) continue;
+        dedup[key] = DiagnosisObservationCard(
+          dimension: o.dimension,
+          dimensionName: o.dimensionName,
+          phenomenon: o.phenomenon,
+          evidence: o.evidence,
+          readerImpact: o.readerImpact,
+          tier: observationTierCode(classifyObservationTier(o, strengths)),
+        );
+      }
+    }
+    return dedup;
+  }
+
+  /// 去重键分隔符（维度 / 现象文本不可能出现的控制字符）。
+  static const String _dedupSeparator = '\u001F';
+
+  /// 会话内全部诊断消息 id 集合（用于排除上一轮自动观察行）。
+  Future<Set<String>> _diagnosisMessageIds(String sessionId) async {
+    final diagRepo = _diagnosisRepo;
+    if (diagRepo == null) return const {};
+    final history = await diagRepo.listDiagnosisHistory(sessionId);
+    return history.map((r) => r.messageId).toSet();
   }
 
   /// 本轮窗口起点：上一条诊断（排除本轮 messageId）的落库时间戳；

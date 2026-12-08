@@ -66,6 +66,7 @@ import 'package:writingcoach/services/chat_training_parser.dart'
     show parseTrainingProtocol, stripTrainingBlock;
 import 'package:writingcoach/services/diagnosis_committer.dart';
 import 'package:writingcoach/services/diagnosis_drop_log.dart';
+import 'package:writingcoach/services/diagnosis_entry_observation_service.dart';
 import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 import 'package:writingcoach/services/diagnosis_failure_tracker.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart';
@@ -735,33 +736,65 @@ class DiagnosisFlowHandler {
           isTeachingRound: isTeachingRound,
         ),
       );
+      // T-20261207-11：诊断成功收尾后跑一次入口自动轻观察（不写消息、失败不阻断）。
+      // 必须在摘要卡取数之前落库，本轮摘要卡 / 详情面板才能读到本条观察。
+      await _runEntryObservation(
+        sessionId: sessionId,
+        messageId: messageId,
+        materialText: materialText,
+        refType: refType,
+        refId: refId,
+      );
       try {
         await _stateRepo.updateSubphase(sessionId, null);
       } catch (e, s) {
         _logSafeRun('诊断后重置子阶段', e, s);
       }
-      await _insertDiagnosisSummaryCard(
+      await _afterDiagnosisCommitted(
         sessionId: sessionId,
-        diagnosis: diagnosis,
         messageId: messageId,
+        diagnosis: diagnosis,
         advice: advice,
         discovery: discovery,
-      );
-      await _diagnosisCommitter.applyPhaseMigration(
-        sessionId: sessionId,
-        diagnosis: diagnosis,
-      );
-      await _persistStyleProfileIfAny(sessionId, diagnosis.styleProfile);
-      // 批十六（§4-513 续）：落库序列全成功后恰 1 次；只传结构化标识（症候 ID），不传稿件原文。
-      // §4-516 续：text_len 恒发；text_fp 仅 ≥200 字符且算得出时发（缺键 = 不可判）；失败不阻断。
-      InteractionEventService.recordDiagnosed(
-        sessionId,
-        diagnosis.syndromes.map((s) => s.syndromeId).toList(),
         materialText: materialText,
       );
     } catch (e, s) {
       _logSafeRun('诊断写入', e, s);
     }
+  }
+
+  /// 落库成功后的收尾段（摘要卡 → 阶段迁移 → 风格画像 → 埋点）。
+  ///
+  /// **顺序是载荷顺序，不是编排偏好**：摘要卡必须在阶段迁移之前（卡面读的是
+  /// 迁移前的解锁态）；`applyPhaseMigration` 必须读**解锁后**的 active_problems
+  /// （见 `_runDiagnosisCommitSequence` 头部 M4-A 说明）。调整前须重跑实验 B1。
+  Future<void> _afterDiagnosisCommitted({
+    required String sessionId,
+    required String messageId,
+    required ParsedDiagnosis diagnosis,
+    String? advice,
+    DiscoverySectionCard? discovery,
+    String? materialText,
+  }) async {
+    await _insertDiagnosisSummaryCard(
+      sessionId: sessionId,
+      diagnosis: diagnosis,
+      messageId: messageId,
+      advice: advice,
+      discovery: discovery,
+    );
+    await _diagnosisCommitter.applyPhaseMigration(
+      sessionId: sessionId,
+      diagnosis: diagnosis,
+    );
+    await _persistStyleProfileIfAny(sessionId, diagnosis.styleProfile);
+    // 批十六（§4-513 续）：落库序列全成功后恰 1 次；只传结构化标识（症候 ID），不传稿件原文。
+    // §4-516 续：text_len 恒发；text_fp 仅 ≥200 字符且算得出时发（缺键 = 不可判）；失败不阻断。
+    InteractionEventService.recordDiagnosed(
+      sessionId,
+      diagnosis.syndromes.map((s) => s.syndromeId).toList(),
+      materialText: materialText,
+    );
   }
 
   /// 私有 helper：构造诊断落库输入（两条路径共用，消除超长参数列表）。
@@ -1393,6 +1426,32 @@ class DiagnosisFlowHandler {
   String? _teacherAdviceText(TeacherResult? teacherResult) {
     final text = teacherResult?.naturalLanguage.trim();
     return (text == null || text.isEmpty) ? null : text;
+  }
+
+  /// T-20261207-11：诊断收尾入口自动轻观察。服务内部已短路（无仓储 / 无原文 /
+  /// 同 messageId 已有记录）并吞掉观察侧异常；此处再加一层兜底 try/catch，
+  /// 即使服务层意外逃逸也不截断诊断落库序列（AC2 不阻断）。
+  Future<void> _runEntryObservation({
+    required String sessionId,
+    required String messageId,
+    required String? materialText,
+    String? refType,
+    String? refId,
+  }) async {
+    try {
+      await DiagnosisEntryObservationService(
+        llmClient: _llmClient,
+        observationRepo: _editorObservationRepo,
+      ).runOnce(
+        sessionId: sessionId,
+        messageId: messageId,
+        materialText: materialText,
+        targetRefType: refType,
+        targetRefId: refId,
+      );
+    } catch (e, s) {
+      _logSafeRun('诊断入口自动轻观察兜底跳过', e, s);
+    }
   }
 
   /// 摘要卡剧情层快照：按本轮时间窗取观察（跨轮不串），区分无数据 / 有数据。

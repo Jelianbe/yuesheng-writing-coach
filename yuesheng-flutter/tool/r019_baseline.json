@@ -2,7 +2,7 @@
   "dir": "lib",
   "limit": 50,
   "fileLimit": 300,
-  "fileCount": 599,
+  "fileCount": 603,
   "violations": [
     {
       "file": "lib/config/app_palette.dart",
@@ -72,7 +72,7 @@
     },
     {
       "file": "lib/data/database/database.dart",
-      "lines": 1513
+      "lines": 1414
     },
     {
       "file": "lib/data/database/tables.dart",
@@ -104,7 +104,7 @@
     },
     {
       "file": "lib/data/repositories/session_repository.dart",
-      "lines": 613
+      "lines": 585
     },
     {
       "file": "lib/data/repositories/student_model_repository.dart",
@@ -180,7 +180,7 @@
     },
     {
       "file": "lib/features/chat/chat_teaching_controller.dart",
-      "lines": 315
+      "lines": 312
     },
     {
       "file": "lib/features/chat/message_list.dart",
@@ -340,7 +340,7 @@
     },
     {
       "file": "lib/services/diagnosis_flow_handler.dart",
-      "lines": 1764
+      "lines": 1823
     },
     {
       "file": "lib/services/diagnosis_injection_service.dart",

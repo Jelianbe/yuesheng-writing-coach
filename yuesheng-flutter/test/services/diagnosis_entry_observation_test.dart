@@ -1,0 +1,599 @@
+// ─────────────────────────────────────────────────────────────
+// diagnosis_entry_observation_test — T-20261207-11 AC1–AC6 覆盖
+//
+// AC1 正向：两轮诊断均不点快速观察，第二轮摘要卡无 kPlotAbsentKey，详情面板
+//   出现剧情层分区；第一轮自动行不串到第二轮。
+// AC2 负向-不阻断：观察调用强制抛错 ⇒ 诊断仍落摘要卡（A1 占位），无失败卡。
+// AC3 负向-不重复写：同 messageId 两次触发 ⇒ 落库一行、第二次不计费。
+// AC4 变异可红：触发点注释掉 ⇒ AC1 必红（实跑记录见施工回执）。
+// AC5 成本可核：一次诊断内 Editor 模型调用 +1（fake 计数口径；token 口径见回执）。
+// AC6 本轮多条合并：手动行 + 自动行取并集；按维度 + 现象去重，最近写入优先。
+// ─────────────────────────────────────────────────────────────
+
+// ignore_for_file: no_leading_underscores_for_local_identifiers
+
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:writingcoach/data/database/database.dart';
+import 'package:writingcoach/data/database/utils.dart';
+import 'package:writingcoach/data/repositories/chapter_repository.dart';
+import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
+import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
+import 'package:writingcoach/data/repositories/manuscript_repository.dart';
+import 'package:writingcoach/data/repositories/reference_repository.dart';
+import 'package:writingcoach/data/repositories/session_repository.dart';
+import 'package:writingcoach/data/repositories/student_model_repository.dart';
+import 'package:writingcoach/data/repositories/teacher_suggestion_repository.dart';
+import 'package:writingcoach/data/repositories/teaching_state_repository.dart';
+import 'package:writingcoach/services/chat_context_builder.dart'
+    show MaterialCapabilityImpl;
+import 'package:writingcoach/services/diagnosis_committer.dart';
+import 'package:writingcoach/services/diagnosis_entry_observation_service.dart';
+import 'package:writingcoach/services/diagnosis_flow_handler.dart';
+import 'package:writingcoach/services/diagnosis_parser.dart'
+    show DiagnosisCapabilityImpl;
+import 'package:writingcoach/services/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/genui_parser.dart' show GenUiParser;
+import 'package:writingcoach/services/llm_client.dart';
+import 'package:writingcoach/services/llm_retry.dart';
+import 'package:writingcoach/services/message_injector.dart';
+import 'package:writingcoach/services/summary_observation_reader.dart';
+import 'package:writingcoach/types/teaching_types.dart';
+import 'package:writingcoach/widgets/diagnosis_detail_sheet.dart';
+import 'package:writingcoach/widgets/diagnosis_summary_card.dart';
+
+// ── 夹具 ──────────────────────────────────────────────────────
+
+String _editorJson(String dimension, String dimensionName, String phenomenon) =>
+    '''
+{
+  "possible_intent": "表达情绪",
+  "intent_confidence": "moderate",
+  "observations": [
+    {
+      "dimension": "$dimension",
+      "dimension_name": "$dimensionName",
+      "phenomenon": "$phenomenon",
+      "evidence": ["第3段"],
+      "reader_impact": "读者难以代入",
+      "observation_visibility": "subtle",
+      "intent_alignment": "aligned"
+    },
+    {
+      "dimension": "dialogue_dynamics",
+      "dimension_name": "对话动态",
+      "phenomenon": "填充现象-对话节奏",
+      "evidence": ["对话段落"],
+      "reader_impact": "信息适中",
+      "observation_visibility": "subtle",
+      "intent_alignment": "aligned"
+    },
+    {
+      "dimension": "character_depth",
+      "dimension_name": "角色立体度",
+      "phenomenon": "填充现象-人物层次",
+      "evidence": ["人物描写"],
+      "reader_impact": "形象尚可",
+      "observation_visibility": "subtle",
+      "intent_alignment": "aligned"
+    }
+  ],
+  "overall_impression": "整体有潜力",
+  "strengths": ["$dimension"]
+}''';
+
+const _round1Phenomenon = '甲现象-人物被动';
+const _round2Phenomenon = '乙现象-节奏偏快';
+
+String _diagnosisResp() =>
+    '诊断完成。'
+    '\n[YS_DIAGNOSIS]'
+    '\n{"syndromes":[{"syndrome_id":"s1","name":"叙事含糊","severity":"L2",'
+    '"evidence":[],"explanation":"测试"}],"suggested_actions":[],'
+    '"confidence":0.8}'
+    '\n[/YS_DIAGNOSIS]';
+
+/// 计数 Fake LLM：覆盖非流式入口，记录调用次数与入参。
+class _CountingLlm extends LlmClient {
+  _CountingLlm({this.response, this.error});
+
+  final String? response;
+  final Exception? error;
+  int metaCalls = 0;
+  List<ChatMessage> captured = [];
+
+  @override
+  Future<ChatCompletionResult> chatCompletionWithMeta(
+    List<ChatMessage> messages, {
+    int? maxTokens,
+    Map<String, dynamic>? extraBody,
+    CancelToken? cancelToken,
+    LlmRetryPolicy retryPolicy = LlmRetryPolicy.standard,
+  }) async {
+    metaCalls++;
+    captured = messages;
+    if (error != null) throw error!;
+    return ChatCompletionResult(content: response ?? '', finishReason: 'stop');
+  }
+
+  @override
+  Future<void> streamChat(
+    List<ChatMessage> messages,
+    void Function(LlmStreamResponse response) callback, {
+    CancelToken? cancelToken,
+    Map<String, dynamic>? extraBody,
+  }) async {
+    callback(const LlmStreamResponse(content: '', isDone: true));
+  }
+}
+
+/// 查表必抛的仓储：仅覆写 getObservationByMessage，其余方法走真实内存库。
+class _ThrowingReadObservationRepo extends EditorObservationRepository {
+  _ThrowingReadObservationRepo(AppDatabase db) : super(db);
+
+  @override
+  Future<EditorObservationRow?> getObservationByMessage(String messageId) =>
+      Future.error(Exception('观察表读失败'));
+}
+
+void main() {
+  late AppDatabase db;
+  late SessionRepository sessionRepo;
+  late TeachingStateRepository stateRepo;
+  late DiagnosisRepository diagnosisRepo;
+  late StudentModelRepository studentModelRepo;
+  late EditorObservationRepository observationRepo;
+  late String sessionId;
+
+  setUp(() async {
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    sessionRepo = SessionRepository(db);
+    stateRepo = TeachingStateRepository(db);
+    diagnosisRepo = DiagnosisRepository(db);
+    studentModelRepo = StudentModelRepository(db);
+    observationRepo = EditorObservationRepository(db);
+    sessionId = await sessionRepo.createBlankSession();
+    await stateRepo.updatePhase(sessionId, TeachingPhase.p0Engage.value);
+    await stateRepo.updateBeginnerLevel(
+      sessionId,
+      BeginnerLevel.n3Diagnose.value,
+    );
+  });
+
+  tearDown(() async => db.close());
+
+  // ── 仓储直插夹具（reader 级用例）──────────────────────────────
+
+  Future<void> _insertMessage(String id) async {
+    await db
+        .into(db.messages)
+        .insert(
+          MessagesCompanion.insert(
+            id: id,
+            sessionId: sessionId,
+            role: 'assistant',
+            content: 'fixture',
+          ),
+        );
+  }
+
+  Future<void> _insertDiagnosis({
+    required String messageId,
+    required int ts,
+  }) async {
+    await db
+        .into(db.diagnosisResults)
+        .insert(
+          DiagnosisResultsCompanion.insert(
+            id: generateUuid(),
+            sessionId: sessionId,
+            messageId: messageId,
+            syndromes: const Value('[]'),
+            suggestedActions: const Value('[]'),
+            confidence: const Value(0.0),
+            timestamp: Value(ts),
+            createdAt: Value(ts),
+          ),
+        );
+  }
+
+  Future<void> _insertObservation({
+    required String messageId,
+    required int ts,
+    required String dimension,
+    required String phenomenon,
+    String? dimensionName,
+  }) async {
+    await db
+        .into(db.messages)
+        .insert(
+          MessagesCompanion.insert(
+            id: messageId,
+            sessionId: sessionId,
+            role: 'assistant',
+            content: 'fixture',
+          ),
+        );
+    await db
+        .into(db.editorObservations)
+        .insert(
+          EditorObservationsCompanion.insert(
+            id: generateUuid(),
+            sessionId: sessionId,
+            messageId: messageId,
+            possibleIntent: '表达情绪',
+            intentConfidence: 'moderate',
+            observations: jsonEncode([
+              {
+                'dimension': dimension,
+                'dimension_name': dimensionName ?? '维度名',
+                'phenomenon': phenomenon,
+                'evidence': ['证据'],
+                'reader_impact': '影响',
+                'observation_visibility': 'subtle',
+                'intent_alignment': 'aligned',
+              },
+            ]),
+            overallImpression: '整体有潜力',
+            timestamp: Value(ts),
+            createdAt: Value(ts),
+          ),
+        );
+  }
+
+  // ── Handler 装配（对齐 diagnosis_commit_order_test）───────────
+
+  DiagnosisCommitter _buildCommitter() => DiagnosisCommitter(
+    sessionRepo: sessionRepo,
+    stateRepo: stateRepo,
+    diagnosisRepo: diagnosisRepo,
+    studentModelRepo: studentModelRepo,
+    referenceRepo: ReferenceRepository(db),
+    chapterRepo: ChapterRepository(db),
+  );
+
+  DiagnosisFlowHandler _buildHandler(
+    _CountingLlm llm, {
+    EditorObservationRepository? obsRepo,
+  }) => DiagnosisFlowHandler(
+    sessionRepo: sessionRepo,
+    stateRepo: stateRepo,
+    diagnosisRepo: diagnosisRepo,
+    studentModelRepo: studentModelRepo,
+    referenceRepo: ReferenceRepository(db),
+    chapterRepo: ChapterRepository(db),
+    teacherSuggestionRepo: TeacherSuggestionRepository(db),
+    llmClient: llm,
+    messageInjector: MessageInjector(
+      sessionRepo: sessionRepo,
+      diagnosisRepo: DiagnosisRepository(db),
+      studentModelRepo: StudentModelRepository(db),
+      referenceRepo: ReferenceRepository(db),
+      chapterRepo: ChapterRepository(db),
+      manuscriptRepo: ManuscriptRepository(db),
+      diagnosisCommitter: _buildCommitter(),
+      material: const MaterialCapabilityImpl(),
+    ),
+    diagnosisCommitter: _buildCommitter(),
+    diagnosis: const DiagnosisCapabilityImpl(),
+    genUi: const GenUiParser(),
+    editorObservationRepo: obsRepo ?? observationRepo,
+  );
+
+  Future<DiagnosisSummaryCardPayload?> _lastSummaryPayload() async {
+    final msgs = await sessionRepo.listMessages(sessionId);
+    final summary = msgs
+        .where((m) => m.messageType == 'diagnosis_summary')
+        .toList();
+    if (summary.isEmpty) return null;
+    return DiagnosisSummaryCardPayload.fromJson(
+      jsonDecode(summary.last.content) as Map<String, dynamic>,
+    );
+  }
+
+  // ── AC3：同 messageId 两次触发，落库一行、第二次不计费 ──────────
+
+  test('AC3 同 messageId 重复触发：落库仅一行，第二次不调用模型', () async {
+    await _insertMessage('dup-1');
+    final llm = _CountingLlm(
+      response:
+          '[YS_EDITOR]\n${_editorJson('character_agency', '人物能动性', '重复现象')}\n[/YS_EDITOR]',
+    );
+    final svc = DiagnosisEntryObservationService(
+      llmClient: llm,
+      observationRepo: observationRepo,
+    );
+
+    final first = await svc.runOnce(
+      sessionId: sessionId,
+      messageId: 'dup-1',
+      materialText: '待观察正文',
+    );
+    final second = await svc.runOnce(
+      sessionId: sessionId,
+      messageId: 'dup-1',
+      materialText: '待观察正文',
+    );
+
+    expect(first.persisted, isTrue);
+    expect(second.skipped, isTrue, reason: '查表短路，不得二次计费');
+    expect(llm.metaCalls, 1, reason: '第二次不进入模型调用');
+    expect(await observationRepo.countObservations(sessionId), 1);
+  });
+
+  // ── AC5：一次诊断内 Editor 调用 +1（fake 计数口径）─────────────
+
+  test('AC5 单次入口观察进入一次 Editor 模型调用', () async {
+    await _insertMessage('cost-1');
+    final llm = _CountingLlm(
+      response:
+          '[YS_EDITOR]\n${_editorJson('pacing_control', '节奏控制', '成本口径现象')}\n[/YS_EDITOR]',
+    );
+    final svc = DiagnosisEntryObservationService(
+      llmClient: llm,
+      observationRepo: observationRepo,
+    );
+
+    final outcome = await svc.runOnce(
+      sessionId: sessionId,
+      messageId: 'cost-1',
+      materialText: '待观察正文',
+    );
+
+    expect(outcome.editorCalls, 1);
+    expect(llm.metaCalls, 1);
+    // 轻通道约束 system 消息已附加（复用既有常量，零新增 prompt）。
+    final systemContents = llm.captured
+        .where((m) => m.role == 'system')
+        .map((m) => m.content)
+        .toList();
+    expect(systemContents.length, 2);
+  });
+
+  // ── AC2（服务级）：观察失败不上抛 ─────────────────────────────
+
+  test('AC2 观察调用抛错：服务不抛出、不落库，诊断侧可继续收尾', () async {
+    final llm = _CountingLlm(error: Exception('网络错误'));
+    final svc = DiagnosisEntryObservationService(
+      llmClient: llm,
+      observationRepo: observationRepo,
+    );
+
+    DiagnosisEntryObservationOutcome? outcome;
+    Object? caught;
+    try {
+      outcome = await svc.runOnce(
+        sessionId: sessionId,
+        messageId: 'fail-1',
+        materialText: '待观察正文',
+      );
+    } catch (e) {
+      caught = e;
+    }
+
+    expect(caught, isNull, reason: '观察失败不得上抛连累诊断');
+    expect(outcome!.persisted, isFalse);
+    expect(await observationRepo.countObservations(sessionId), 0);
+  });
+
+  // ── AC2 复核补洞（服务级）：查表抛错也不得上抛、不进模型、不落库 ──
+
+  test('AC2 查表抛错：runOnce 不上抛、persisted=false、editorCalls=0、落库 0 行', () async {
+    final throwingRepo = _ThrowingReadObservationRepo(db);
+    final llm = _CountingLlm(
+      response:
+          '[YS_EDITOR]\n${_editorJson('pacing_control', '节奏控制', '查表抛错现象')}\n[/YS_EDITOR]',
+    );
+    final svc = DiagnosisEntryObservationService(
+      llmClient: llm,
+      observationRepo: throwingRepo,
+    );
+
+    DiagnosisEntryObservationOutcome? outcome;
+    Object? caught;
+    try {
+      outcome = await svc.runOnce(
+        sessionId: sessionId,
+        messageId: 'read-fail-1',
+        materialText: '待观察正文',
+      );
+    } catch (e) {
+      caught = e;
+    }
+
+    expect(caught, isNull, reason: '查表抛错不得上抛连累诊断');
+    expect(outcome!.persisted, isFalse);
+    expect(outcome.editorCalls, 0);
+    expect(llm.metaCalls, 0, reason: '查表阶段即失败，不得进入模型调用');
+    expect(await observationRepo.countObservations(sessionId), 0);
+  });
+
+  // ── AC6：本轮多条合并 + 维度/现象去重（最近优先）────────────────
+
+  test('AC6 手动行 + 自动行取并集；同维度同现象去重保留最近写入', () async {
+    await _insertDiagnosis(messageId: 'd1', ts: 100);
+    await _insertDiagnosis(messageId: 'd2', ts: 200);
+    // 第一轮自动行（绑定 d1）：时间落在第二轮窗口内，但按归属排除。
+    await _insertObservation(
+      messageId: 'd1',
+      ts: 101,
+      dimension: 'character_agency',
+      dimensionName: '人物能动性',
+      phenomenon: _round1Phenomenon,
+    );
+    // 第二轮窗口：旧重复行（同键，较早）+ 手动行 + 本轮自动行。
+    await _insertObservation(
+      messageId: 'manual-old',
+      ts: 120,
+      dimension: 'pacing_control',
+      dimensionName: '节奏控制',
+      phenomenon: '乙现象-节奏偏快',
+    );
+    await _insertObservation(
+      messageId: 'manual-1',
+      ts: 150,
+      dimension: 'conflict_dynamics',
+      dimensionName: '冲突动态',
+      phenomenon: '丙现象-冲突偏弱',
+    );
+    await _insertObservation(
+      messageId: 'd2',
+      ts: 201,
+      dimension: 'pacing_control',
+      dimensionName: '节奏控制',
+      phenomenon: '乙现象-节奏偏快',
+    );
+
+    final reader = SummaryObservationReader(
+      observationRepo: observationRepo,
+      diagnosisRepo: diagnosisRepo,
+    );
+    final snap = await reader.readRound(
+      sessionId: sessionId,
+      diagnosisMessageId: 'd2',
+    );
+
+    expect(snap.hasData, isTrue);
+    final phenomena = snap.items.map((o) => o.phenomenon).toList();
+    // 并集：节奏（乙）+ 冲突（丙）；第一轮自动行（甲）不得串入。
+    expect(phenomena, contains('乙现象-节奏偏快'));
+    expect(phenomena, contains('丙现象-冲突偏弱'));
+    expect(phenomena, isNot(contains(_round1Phenomenon)));
+    // 同键去重：乙只留一条。
+    expect(phenomena.where((p) => p == '乙现象-节奏偏快').length, 1);
+  });
+
+  // ── AC1（Handler 级）：两轮诊断，第二轮摘要卡 / 详情面板有剧情层 ──
+
+  testWidgets('AC1 两轮诊断不点快速观察：第二轮无占位空态，详情面板出剧情层', (tester) async {
+    final llm1 = _CountingLlm(
+      response:
+          '[YS_EDITOR]\n${_editorJson('character_agency', '人物能动性', _round1Phenomenon)}\n[/YS_EDITOR]',
+    );
+    await _buildHandler(llm1).commitDiagnosisFromContent(
+      sessionId: sessionId,
+      fullContent: _diagnosisResp(),
+      chapterContent: '第一轮正文：雨夜，主角独自走在长街上。',
+    );
+
+    final llm2 = _CountingLlm(
+      response:
+          '[YS_EDITOR]\n${_editorJson('pacing_control', '节奏控制', _round2Phenomenon)}\n[/YS_EDITOR]',
+    );
+    await _buildHandler(llm2).commitDiagnosisFromContent(
+      sessionId: sessionId,
+      fullContent: _diagnosisResp(),
+      chapterContent: '第二轮正文：茶楼里，两人对话推进得很快。',
+    );
+
+    final payload = await _lastSummaryPayload();
+    expect(payload, isNotNull, reason: '第二轮诊断必须落摘要卡');
+    expect(payload!.observationStatus, kObservationStatusPresent);
+    expect(payload.observations, isNotEmpty);
+    expect(
+      payload.observations.any((o) => o.phenomenon == _round2Phenomenon),
+      isTrue,
+    );
+    expect(
+      payload.observations.any((o) => o.phenomenon == _round1Phenomenon),
+      isFalse,
+      reason: '第一轮自动行不得串到第二轮摘要卡',
+    );
+
+    // 摘要卡：不得出现 absent 占位 Key。
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: DiagnosisSummaryCard(payload: payload)),
+      ),
+    );
+    expect(find.byKey(kPlotAbsentKey), findsNothing);
+
+    // 详情面板：必须出现「剧情层 · 叙事怎么走的」分区。
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () =>
+                  showDiagnosisDetailSheet(context, payload: payload),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text(kLayerPlot), findsOneWidget);
+    expect(find.textContaining(kLayerPlotNote), findsOneWidget);
+  });
+
+  // ── AC2（Handler 级）：观察抛错不阻断，摘要卡走 A1 占位 ──────────
+
+  testWidgets('AC2 观察调用抛错：诊断仍落摘要卡（absent 占位），无失败卡', (tester) async {
+    final llm = _CountingLlm(error: Exception('观察链路网络错误'));
+    await _buildHandler(llm).commitDiagnosisFromContent(
+      sessionId: sessionId,
+      fullContent: _diagnosisResp(),
+      chapterContent: '待观察正文。',
+    );
+
+    final msgs = await sessionRepo.listMessages(sessionId);
+    final summaries = msgs.where((m) => m.messageType == 'diagnosis_summary');
+    expect(summaries, isNotEmpty, reason: '诊断本身必须成功收尾并落摘要卡');
+    expect(
+      msgs.where((m) => m.messageType == 'diagnosis_failed'),
+      isEmpty,
+      reason: '观察失败不得产生失败卡',
+    );
+
+    final payload = DiagnosisSummaryCardPayload.fromJson(
+      jsonDecode(summaries.last.content) as Map<String, dynamic>,
+    );
+    expect(payload.observationStatus, kObservationStatusAbsent);
+    expect(payload.observations, isEmpty);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: DiagnosisSummaryCard(payload: payload)),
+      ),
+    );
+    expect(find.byKey(kPlotAbsentKey), findsOneWidget);
+  });
+
+  // ── AC2 复核补洞（Handler 级）：查表抛错不截断诊断落库序列 ──────────
+
+  testWidgets('AC2 查表抛错：诊断仍落摘要卡（absent 占位），无失败卡', (tester) async {
+    final throwingRepo = _ThrowingReadObservationRepo(db);
+    final llm = _CountingLlm(
+      response:
+          '[YS_EDITOR]\n${_editorJson('pacing_control', '节奏控制', '查表抛错现象')}\n[/YS_EDITOR]',
+    );
+    await _buildHandler(llm, obsRepo: throwingRepo).commitDiagnosisFromContent(
+      sessionId: sessionId,
+      fullContent: _diagnosisResp(),
+      chapterContent: '待观察正文。',
+    );
+
+    final msgs = await sessionRepo.listMessages(sessionId);
+    final summaries = msgs.where((m) => m.messageType == 'diagnosis_summary');
+    expect(summaries, isNotEmpty, reason: '查表抛错不得跳过摘要卡落库');
+    expect(
+      msgs.where((m) => m.messageType == 'diagnosis_failed'),
+      isEmpty,
+      reason: '查表抛错不得产生失败卡',
+    );
+    final payload = DiagnosisSummaryCardPayload.fromJson(
+      jsonDecode(summaries.last.content) as Map<String, dynamic>,
+    );
+    expect(payload.observationStatus, kObservationStatusAbsent);
+    expect(payload.observations, isEmpty);
+    expect(llm.metaCalls, 0, reason: '查表阶段即失败，不得进入模型调用');
+  });
+}
