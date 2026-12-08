@@ -91,6 +91,14 @@ String kEmptyContentSavedNotice({int? syndromeCount, int? entityCount}) {
 /// 改为诚实告知未拿到结论 + 两个可操作下一步，与 [kEmptyContentSavedNotice] 同范式。
 const String kDiagnosisEmptyFallback = '这次没拿到可读的诊断结论，可以再说一句，或者换个说法再试一次';
 
+/// E 类静默缺口（T-20261207-07）：诊断摘要卡插入失败 / 诊断写入失败、
+/// 失败卡也插不进时，正文气泡下方的内存态内联提示。
+///
+/// 「结果」二字不可省：既要覆盖 `parse_failed`（没出结果），也要覆盖
+/// `empty_match`（结果是零症候、但摘卡片没落）；说「诊断未保存」在后者
+/// 场景归因不符。
+const String kDiagnosisSaveGapNotice = '本轮诊断结果未保存';
+
 // ── 诊断失败原因码 → 用户可见短语（卡 B · R-027 已批：release 短语 / debug 拼码）──
 //
 // 口径（与 `chat_page_sections.dart:201` 既有的 kDebugMode 范式一致）：

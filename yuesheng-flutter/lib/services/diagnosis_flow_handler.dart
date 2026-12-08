@@ -69,6 +69,7 @@ import 'package:writingcoach/services/diagnosis_drop_log.dart';
 import 'package:writingcoach/services/diagnosis_entry_observation_service.dart';
 import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 import 'package:writingcoach/services/diagnosis_failure_tracker.dart';
+import 'package:writingcoach/services/diagnosis_save_gap.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart';
 import 'package:writingcoach/services/diagnosis_service.dart';
 // S3（T-20261108-02 · R-027 已批）：出口三折叠条 payload 随诊断卡落库
@@ -279,13 +280,10 @@ class DiagnosisFlowHandler {
        _pilotMetricsRepo = pilotMetricsRepo,
        _onFactBatch = onFactBatch;
 
-  /// SafeRun 降级统一留痕（CR-51）。
-  ///
-  /// 本类的失败路径一律「不阻断主流程」——异常已被 catch 处理、不会上抛，
-  /// 按 V1.4 P0-2 处置判据缺的是**留痕**不是捕获。此前只有 debugPrint，
-  /// 而 release 构建不输出 → 生产环境这些降级全程静默、无法归因。
-  /// 保留 debugPrint（开发期即时可见）+ captureError 落 error_logs。
-  void _logSafeRun(String stage, Object e, StackTrace s) {
+  /// SafeRun 降级统一留痕（CR-51）：失败路径不阻断主流程，debugPrint +
+  /// captureError 落 error_logs。[unsavedFor] 非空 = 「诊断结果本轮未落库」
+  /// 族，同步登记内存态缺口表；其余 18 处无关降级不传此参，不会误报。
+  void _logSafeRun(String stage, Object e, StackTrace s, [String? unsavedFor]) {
     debugPrint('[SafeRun] $stage: $e');
     ErrorHandler.instance.captureError(
       level: 'error',
@@ -293,6 +291,7 @@ class DiagnosisFlowHandler {
       message: '[SafeRun] $stage: $e',
       stack: s.toString(),
     );
+    if (unsavedFor != null) diagnosisSaveGapStore.register(unsavedFor);
   }
 
   /// FR-10：count > 0 才登记（无新增不发提示卡——「沉淀 N 条」必须真实）。
@@ -759,7 +758,7 @@ class DiagnosisFlowHandler {
         materialText: materialText,
       );
     } catch (e, s) {
-      _logSafeRun('诊断写入', e, s);
+      _logSafeRun('诊断写入', e, s, messageId);
     }
   }
 
@@ -1520,7 +1519,7 @@ class DiagnosisFlowHandler {
         ),
       );
     } catch (e, s) {
-      _logSafeRun('诊断摘要卡插入失败不阻断主流程', e, s);
+      _logSafeRun('诊断摘要卡插入失败不阻断主流程', e, s, messageId);
     }
   }
 

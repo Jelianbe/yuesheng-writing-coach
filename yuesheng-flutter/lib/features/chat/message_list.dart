@@ -29,8 +29,10 @@ import '../../providers/fact_batch_providers.dart';
 import '../../providers/practice_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../router/app_routes.dart';
+import '../../services/diagnosis_save_gap.dart';
 import '../../types/display_types.dart';
 import '../../types/teaching_types.dart';
+import '../../widgets/diagnosis_save_gap_notice.dart';
 import '../../widgets/fact_batch_card.dart';
 import '../../widgets/message_bubble.dart';
 import '../../widgets/message_card_dispatcher.dart';
@@ -212,16 +214,19 @@ class _MessageListState extends ConsumerState<MessageList> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
-  /// C78 批次3（FR-10）：assistant 消息有批次沉淀记录 → 尾部追加系统提示卡
-  /// （数据来自 [MessageList.factBatches]；流式虚拟消息 id 不会命中）。
+  /// C78 批次3（FR-10）/ T-20261207-07：assistant 消息有批次沉淀记录或
+  /// 诊断结果未落库登记 → 尾部追加系统提示条（流式虚拟消息 id 不会命中）。
   Widget _withFactBatchCard(Widget child, Message msg) {
+    if (msg.role != 'assistant') return child;
     final record = widget.factBatches[msg.id];
-    if (record == null || msg.role != 'assistant') return child;
+    final gap = diagnosisSaveGapStore.contains(msg.id);
+    if (record == null && !gap) return child;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         child,
-        FactBatchCard(record: record),
+        if (record != null) FactBatchCard(record: record),
+        if (gap) const DiagnosisSaveGapNotice(),
       ],
     );
   }
@@ -272,9 +277,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     );
     if (action == 'copy') {
       await Clipboard.setData(ClipboardData(text: message.content));
-      // 此处 context 是 State.context ⇒ 守卫须用 State 的 mounted（同文件 164/183 行同例）。
-      // 写成 context.mounted 会被判为「unrelated mounted check」（lint 只看守卫形式，
-      // 而 State.context 与 BuildContext.mounted 的配对不是它认可的形式）。
+      // State.context 守卫须用 State 的 mounted（context.mounted 不被 lint 认可）。
       if (mounted) {
         ScaffoldMessenger.of(
           context,
@@ -388,10 +391,7 @@ class _MessageListState extends ConsumerState<MessageList> {
   @override
   void didUpdateWidget(MessageList oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // ADR-C84 后续：用户主动发送（新 user 消息上屏）→ 无条件滚到底。
-    // 发送是强意图（键盘弹起时 _isAtBottom 会因视口压缩误判，导致
-    // 键盘收起后列表停在旧位置、新消息不可见）；B18 的「不劫持」仅
-    // 适用于流式 token 追加（用户看历史时不被拉回）。
+    // 用户主动发送（强意图，ADR-C84）→ 无条件滚到底；B18「不劫持」仅适用流式 token 追加。
     final hasNewUserMessage =
         widget.messages.length > oldWidget.messages.length &&
         widget.messages.any(
@@ -399,11 +399,7 @@ class _MessageListState extends ConsumerState<MessageList> {
               m.role == 'user' &&
               !oldWidget.messages.any((om) => om.id == m.id),
         );
-    // 强制滚底（单帧 flag）：两条强意图路径——ADR-C122 新手注入、会话切换。
-    // 「不劫持」仅适用于常规流式/assistant 追加。会话切换可能切到等长或更短
-    // 的会话（长度不增），故除「长度增长」外再补「整体替换」分支：新旧首条
-    // 消息 sessionId 不同即视为整个列表被换成新会话，必须强滚到底，否则用户
-    // 停在旧会话滚动位置、看不到新会话末条。切到空会话无可滚内容，无需处理。
+    // 强制滚底（单帧 flag，ADR-C122）：新手注入 / 会话切换；整体替换（sessionId 变）也强滚到底。
     final hasNewForcedMessage =
         widget.forceScrollToBottom &&
         (widget.messages.length > oldWidget.messages.length ||

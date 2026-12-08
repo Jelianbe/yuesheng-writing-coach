@@ -24,6 +24,8 @@ import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/chapter_repository.dart';
 import 'package:writingcoach/data/repositories/manuscript_repository.dart';
 import 'package:writingcoach/providers/app_providers.dart';
+import 'package:writingcoach/config/svc_copy.dart';
+import 'package:writingcoach/services/diagnosis_save_gap.dart';
 import 'package:writingcoach/widgets/diagnosis_failed_card.dart';
 import 'package:writingcoach/widgets/message_bubble.dart';
 import 'package:writingcoach/features/chat/message_list.dart';
@@ -115,6 +117,8 @@ Future<void> _pumpList(
 
 void main() {
   group('MessageList', () {
+    setUp(diagnosisSaveGapStore.clear);
+    tearDown(diagnosisSaveGapStore.clear);
     testWidgets('渲染多条消息', (tester) async {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(db.close);
@@ -357,6 +361,62 @@ void main() {
 
       expect(retried, isTrue);
       expect(continued, isTrue);
+    });
+
+    testWidgets('AC1 诊断结果未落库：正文气泡下方出现内联提示，正文逐字不变', (tester) async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      diagnosisSaveGapStore.clear();
+      diagnosisSaveGapStore.register('m2');
+
+      const body = '这段的开头张力立住了，但中段节奏偏平，建议压缩铺垫。';
+      await _pumpList(
+        tester,
+        db,
+        messages: [
+          _msg(id: 'm1', role: 'user', content: '帮我看看这段'),
+          _msg(id: 'm2', role: 'assistant', content: body),
+        ],
+      );
+
+      expect(find.text(kDiagnosisSaveGapNotice), findsOneWidget);
+      expect(find.text(body), findsOneWidget, reason: '正文逐字不变，提示是附加条');
+    });
+
+    testWidgets('AC2 零症候（empty_match）+ 摘要卡没落：同一内联提示出现', (tester) async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      diagnosisSaveGapStore.clear();
+      // diagnosis != null 且 syndromes.isEmpty；摘要卡插入失败 → 登记缺口。
+      diagnosisSaveGapStore.register('m2');
+
+      await _pumpList(
+        tester,
+        db,
+        messages: [
+          _msg(id: 'm1', role: 'user', content: '这轮有毛病吗'),
+          _msg(id: 'm2', role: 'assistant', content: '本次回复已出，但摘要卡没落库。'),
+        ],
+      );
+
+      expect(find.text(kDiagnosisSaveGapNotice), findsOneWidget);
+    });
+
+    testWidgets('AC3 成功路径：无缺口登记 → 不出现提示（提示不说谎）', (tester) async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      diagnosisSaveGapStore.clear();
+
+      await _pumpList(
+        tester,
+        db,
+        messages: [
+          _msg(id: 'm1', role: 'user', content: '你好'),
+          _msg(id: 'm2', role: 'assistant', content: '你好，我是月笙'),
+        ],
+      );
+
+      expect(find.text(kDiagnosisSaveGapNotice), findsNothing);
     });
 
     testWidgets('partial_agreement 提交反馈/快速选项/跳过 → 透传到宿主回调', (tester) async {
