@@ -151,7 +151,13 @@ class EditorObservationRepository {
     return row.read(_db.editorObservations.id.count()) ?? 0;
   }
 
-  /// 统计 session 中教师触发的 observation 数（teacher_triggered=1）
+  /// 统计 session 中教师触发的 observation 数（teacher_triggered=1）。
+  ///
+  /// 单通道登记（T-20261207-16，U1 裁定②撤除）：当前**无生产来源**——教师
+  /// 触发通道未接线，生产端两处写入点均硬写 `teacherTriggered: false`：
+  /// `diagnosis_entry_observation_service.dart:122`、
+  /// `realtime_observation_service.dart:189`（入口自动观察不计入教师触发）。
+  /// 函数保留供历史读数与将来重接线；审计卡展示口径已摘除本统计。
   /// 真源：editor-observation-dao.ts countTriggeredObservations
   Future<int> countTriggeredObservations(String sessionId) async {
     final query = _db.selectOnly(_db.editorObservations)

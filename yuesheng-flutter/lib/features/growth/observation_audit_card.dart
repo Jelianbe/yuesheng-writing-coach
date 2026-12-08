@@ -2,9 +2,13 @@
 // ObservationAuditCard — Editor 观察记录审计卡片（成长页）
 //
 // 复刻 yuesheng-android/src/components/profile/ObservationAuditCard.tsx
-// 展示 Editor 对学员写作的叙事层观察记录统计：
-//   - 总数 / 教练触发数 / 触发率
-//   - 最近 N 条 observation 摘要（默认 5）
+// 展示 Editor 对学员写作的叙事层观察记录统计：总数 + 最近 N 条摘要（默认 5）。
+//
+// 单通道登记（T-20261207-16，U1 裁定②撤除）：「教师触发」通道 2026-12-07
+// 裁定不接线——生产端只有「诊断入口自动观察」一条自动通道。teacher_triggered
+// 列保留（不删列、不迁移，存量可读），但审计卡不再展示触发数 / 触发率 /
+// 触发标签。两处写入点均硬写 false：diagnosis_entry_observation_service.dart:122、
+// realtime_observation_service.dart:189（入口自动观察不计入教师触发）。
 //
 // 视觉（月色竹青）：
 //   折叠态：标题 + 摘要 + 箭头；展开态：统计 + 列表 + 刷新
@@ -40,7 +44,6 @@ class _ObservationAuditCardState extends ConsumerState<ObservationAuditCard> {
   bool _loading = false;
   String? _error;
   int? _total;
-  int? _triggered;
   List<EditorObservationRow> _recent = [];
 
   Future<void> _load() async {
@@ -54,14 +57,12 @@ class _ObservationAuditCardState extends ConsumerState<ObservationAuditCard> {
       final repo = EditorObservationRepository(ref.read(appDatabaseProvider));
       final results = await Future.wait([
         repo.countObservations(sessionId),
-        repo.countTriggeredObservations(sessionId),
         repo.getRecentObservations(sessionId, limit: widget.recentLimit),
       ]);
       if (!mounted) return;
       setState(() {
         _total = results[0] as int;
-        _triggered = results[1] as int;
-        _recent = results[2] as List<EditorObservationRow>;
+        _recent = results[1] as List<EditorObservationRow>;
         _loading = false;
       });
     } catch (e) {
@@ -73,16 +74,9 @@ class _ObservationAuditCardState extends ConsumerState<ObservationAuditCard> {
     }
   }
 
-  String get _rate {
-    final total = _total ?? 0;
-    if (total == 0) return '—';
-    final triggered = _triggered ?? 0;
-    return '${(triggered / total * 100).toStringAsFixed(1)}%';
-  }
-
   String get _collapsedSummary {
     if (_total != null) {
-      return '共 $_total 条 · 教练触发 $_triggered 次';
+      return '共 $_total 条';
     }
     return 'Editor 对你写作的叙事层观察记录';
   }
@@ -225,23 +219,16 @@ class _ObservationAuditCardState extends ConsumerState<ObservationAuditCard> {
     ];
   }
 
-  /// 统计行：总数 / 教练触发 / 触发率
+  /// 统计行：总数（教师触发数 / 触发率口径已随 T-20261207-16 撤除）
   Widget _buildStatRow(BuildContext context) {
     return Row(
-      children: [
-        _StatItem(value: '$_total', label: '总数'),
-        const SizedBox(width: 8),
-        _StatItem(value: '$_triggered', label: '教练触发'),
-        const SizedBox(width: 8),
-        _StatItem(value: _rate, label: '触发率'),
-      ],
+      children: [_StatItem(value: '$_total', label: '总数')],
     );
   }
 
-  /// 最近 observation 列表（每条：时间·触发·命中 + 摘要预览）
+  /// 最近 observation 列表（每条：时间 · 命中 + 摘要预览）
   List<Widget> _buildRecentList(BuildContext context) {
     return _recent.map((obs) {
-      final triggerTag = obs.teacherTriggered == 1 ? '触发' : '未触发';
       final impression = obs.overallImpression.isEmpty
           ? '—'
           : obs.overallImpression;
@@ -257,7 +244,7 @@ class _ObservationAuditCardState extends ConsumerState<ObservationAuditCard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '${_formatTime(obs.timestamp)} · $triggerTag · '
+              '${_formatTime(obs.timestamp)} · '
               'pronounced ${obs.pronouncedCount} / against ${obs.againstCount}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

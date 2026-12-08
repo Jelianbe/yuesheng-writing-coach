@@ -3,7 +3,7 @@
 //
 // 覆盖路径：
 //   #1 折叠态：标题显示 + 统计摘要
-//   #2 展开 + 有数据：总数/教练触发/触发率 + 最近列表
+//   #2 展开 + 有数据：总数 + 最近列表（教师触发数 / 触发率 / 触发标签已撤除）
 //   #3 展开 + 无数据：空态提示
 //   #4 无 sessionId：无当前会话空态
 // ─────────────────────────────────────────────────────────────
@@ -132,17 +132,18 @@ void main() {
       await tester.tap(find.text('Editor 观察记录'));
       await tester.pumpAndSettle();
 
-      // 统计：总数 2 / 教练触发 1 / 触发率 50.0%
+      // 统计：只保留总数 2；教练触发 / 触发率口径已撤除
       expect(find.text('总数'), findsOneWidget);
       expect(find.text('2'), findsWidgets);
-      expect(find.text('教练触发'), findsOneWidget);
-      expect(find.text('1'), findsWidgets);
-      expect(find.text('触发率'), findsOneWidget);
-      expect(find.text('50.0%'), findsOneWidget);
+      expect(find.text('教练触发'), findsNothing);
+      expect(find.text('触发率'), findsNothing);
+      expect(find.text('50.0%'), findsNothing);
+      expect(find.textContaining('教练触发'), findsNothing);
 
-      // 最近列表（2 条）：触发/未触发标签
-      expect(find.textContaining('· 触发 ·'), findsOneWidget);
-      expect(find.textContaining('· 未触发 ·'), findsOneWidget);
+      // 最近列表（2 条）：不再出现「触发 / 未触发」标签
+      expect(find.textContaining('· 触发 ·'), findsNothing);
+      expect(find.textContaining('· 未触发 ·'), findsNothing);
+      expect(find.textContaining('未触发'), findsNothing);
       expect(find.textContaining('pronounced 2 / against 1'), findsOneWidget);
 
       // 刷新按钮
