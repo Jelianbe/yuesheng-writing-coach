@@ -121,6 +121,8 @@ class SummaryObservationReader {
           evidence: o.evidence,
           readerImpact: o.readerImpact,
           tier: observationTierCode(classifyObservationTier(o, strengths)),
+          intentAlignment: o.intentAlignment,
+          visibility: o.observationVisibility,
         );
       }
     }

@@ -54,7 +54,11 @@ Widget detailHeader(BuildContext context, DiagnosisSummaryCardPayload payload) {
   );
 }
 
-/// 分区标题：左侧 3×16 色条区分布局层（剧情层 primary / 表达层 矿物黄）。
+/// 分区标题：左侧 3×16 色条。
+///
+/// ★ 2026-12-08 真机实测后收敛（T-20261208-12）：色条**不再按层取色**，
+///   两段统一取 [sectionBarColor] 的中性深墨；颜色只留给档位/严重度一个语义，
+///   层的区分由字号、字重与分区之间的 1px 分隔线承担。
 Widget detailSectionTitle(
   BuildContext context,
   String layer,
@@ -106,7 +110,7 @@ Widget detailPlotSection(
         context,
         kLayerPlot,
         kLayerPlotNote,
-        accent: context.palette.primary,
+        accent: sectionBarColor(context.palette),
       ),
       const SizedBox(height: AppSpacing.sm),
       if (placeholder != null)

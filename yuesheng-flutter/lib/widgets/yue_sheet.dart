@@ -22,6 +22,14 @@ import '../config/app_theme.dart';
 /// 月笙统一底部弹层入口（替代散落的 showModalBottomSheet）
 /// 批次88-3：默认 useSafeArea: true——弹层内容避让系统状态栏/导航条，
 /// 避免排版设置等长弹层侵占系统按键交互区；特殊弹层可显式传 false 覆盖。
+///
+/// ★ 2026-12-08 修「弹层罩不住底部 Tab」（T-20261208-10）：应用外壳是
+///   `StatefulShellRoute.indexedStack`，每个 Tab 分支各有自己的 Navigator。
+///   此前不传 `useRootNavigator`（默认 false）⇒ 从 Tab 页打开的弹层被压进
+///   **分支 Navigator**，只覆盖 body 区，底部 Tab 栏既不被遮罩、也仍可点，
+///   面板看起来像"页面中间的一层浮纸"（诊断详情面板真机实测）。
+///   现默认 `useRootNavigator: true`（弹层挂根 Navigator，遮罩覆盖全屏）；
+///   需要"只在本分支内弹出"的特例可显式传 false。
 Future<T?> showYueModalBottomSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -30,6 +38,7 @@ Future<T?> showYueModalBottomSheet<T>({
   bool isDismissible = true,
   bool enableDrag = true,
   bool? showDragHandle,
+  bool useRootNavigator = true,
   Color? backgroundColor,
 }) {
   return showModalBottomSheet<T>(
@@ -40,6 +49,7 @@ Future<T?> showYueModalBottomSheet<T>({
     isDismissible: isDismissible,
     enableDrag: enableDrag,
     showDragHandle: showDragHandle,
+    useRootNavigator: useRootNavigator,
     backgroundColor: backgroundColor ?? context.palette.surfaceWhite,
     barrierColor: context.palette.overlay,
     shape: const RoundedRectangleBorder(

@@ -56,6 +56,14 @@ class DiagnosisObservationCard {
   final String readerImpact;
   final String tier;
 
+  /// 判据标签的原生事实（设计稿 §4.2 要求条目上屏「违背意图」「显著」）。
+  ///
+  /// 2026-12-08 补：此前 DTO 只有 `tier`，界面上两枚判据标签整体丢失，
+  /// 「为什么这条例进需要留意」在 UI 上没有依据。这里只透传模型的
+  /// `intent_alignment` / `observation_visibility`，不新增判断。
+  final String intentAlignment;
+  final String visibility;
+
   const DiagnosisObservationCard({
     required this.dimension,
     required this.dimensionName,
@@ -63,6 +71,8 @@ class DiagnosisObservationCard {
     required this.readerImpact,
     required this.tier,
     this.evidence = const [],
+    this.intentAlignment = '',
+    this.visibility = '',
   });
 
   factory DiagnosisObservationCard.fromJson(Map<String, dynamic> json) {
@@ -71,6 +81,14 @@ class DiagnosisObservationCard {
       json['dimensionName'],
     );
     final impact = _firstNonEmpty(json['reader_impact'], json['readerImpact']);
+    final alignment = _firstNonEmpty(
+      json['intent_alignment'],
+      json['intentAlignment'],
+    );
+    final vis = _firstNonEmpty(
+      json['observation_visibility'],
+      json['observationVisibility'],
+    );
     return DiagnosisObservationCard(
       dimension: json['dimension'] is String ? json['dimension'] as String : '',
       dimensionName: dimName ?? '',
@@ -82,6 +100,8 @@ class DiagnosisObservationCard {
           const [],
       readerImpact: impact ?? '',
       tier: (json['tier'] as String?) ?? 'style',
+      intentAlignment: alignment ?? '',
+      visibility: vis ?? '',
     );
   }
 

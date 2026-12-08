@@ -28,7 +28,7 @@ Widget detailExprSection(
         context,
         kLayerExpr,
         kLayerExprNote,
-        accent: context.palette.l2Text,
+        accent: sectionBarColor(context.palette),
       ),
       const SizedBox(height: AppSpacing.sm),
       for (final syndrome in payload.syndromes)
@@ -37,10 +37,15 @@ Widget detailExprSection(
   );
 }
 
+/// 症候条目：**与剧情层观察条目共用同一骨架**（左侧 2px 档位色条 + 8px 内缩）。
+///
+/// ★ 2026-12-08 真机实测补（T-20261208-11）：此前症候只有 padding、没有左侧色条，
+///   同一面板上下两段的条目左边界差 8px、一段有引导条一段没有，看起来是"两套排版"。
 Widget _syndromeItem(BuildContext context, DiagnosisSyndromeCard syndrome) {
   final accent = severityAccent(context.palette, syndrome.severity);
-  return Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+  return Container(
+    decoration: BoxDecoration(border: entryAccentBorder(accent.accent)),
+    padding: const EdgeInsets.only(left: kEntryBarInset, bottom: AppSpacing.sm),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

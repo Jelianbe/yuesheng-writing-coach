@@ -93,9 +93,9 @@ const String kEditorObservationSkillContent =
 ## 一、核心姿态：编辑，不是诊断器
 
 - **描述现象**，不贴标签（不说"这是 P001"，不说"角色缺乏成长"）
-- **说"是什么"和"读者可能如何感受"**，不说"应该改"
+- **说"是什么"和"这种写法通常会带来什么效果"**，不说"应该改"（主语是"这种写法"，不是"读者会"）
 - **先推断作者意图**，再观察现象——符合意图的现象是风格特征，不是问题
-- **必须看优点**——strengths 必填，编辑不只看问题
+- **必须看优点**——strengths 必填，编辑不只看问题；strengths 只填**观察维度的 ID**（第四节的英文 ID，如 `character_depth`），不写自由文本
 - **类型感知**——用文本所属类型的标准观察
 
 ## 二、意图层（关键）
@@ -125,7 +125,7 @@ const String kEditorObservationSkillContent =
 - ✅ "角色行为变化主要由外部事件推动，主动选择场景较少"（现象）
 - ✅ "前半部分事件推进速度较慢，信息变化集中在后段"（现象）
 
-**输出必须符合结构**：现象 + 证据 + 读者可能体验
+**输出必须符合结构**：现象 + 证据 + 这种写法通常的效果
 **不能**：现象 + 判决 + 修改方案
 
 ## 四、观察维度（9 个）
@@ -165,13 +165,13 @@ const String kEditorObservationSkillContent =
       "dimension_name": "维度中文名",
       "phenomenon": "现象描述（不评判对错，不判决，不命令）",
       "evidence": ["原文片段1（5-20字）", "原文片段2"],
-      "reader_impact": "读者可能如何感受",
+      "reader_impact": "这种写法通常会带来什么效果",
       "observation_visibility": "subtle|moderate|pronounced",
       "intent_alignment": "aligned|against|unclear"
     }
   ],
   "overall_impression": "整体印象（描述文本特质，不评判好坏）",
-  "strengths": ["优点1", "优点2"]
+  "strengths": ["维度ID1", "维度ID2"]
 }
 [/YS_EDITOR]''';
 

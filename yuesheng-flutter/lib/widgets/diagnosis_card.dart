@@ -129,6 +129,12 @@ const Map<String, String> _kFormStructureLabels = {
 /// 预计效果行标签公开真源：详情面板等外部 widget 复用，避免字面量双写漂移。
 const String kReaderImpactLabel = _CardText.readerImpactLabel;
 
+/// 判据标签（设计稿 §4.2「[违背意图][显著]」）公开真源。
+///
+/// 2026-12-08 补：DTO 缺这两个字段时条目只剩档位，读者看不到"为什么进这一档"。
+const String kTagIntentAgainst = '违背意图';
+const String kTagVisibilityPronounced = '显著';
+
 /// 根因 / 本轮小结 / 下一步重点标签公开真源（同上：外部 widget 复用，禁止新写字面量）。
 const String kRootCauseLabel = _CardText.rootCauseLabel;
 const String kFeedbackSummaryLabel = _CardText.feedbackSummaryLabel;

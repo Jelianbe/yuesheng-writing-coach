@@ -8,6 +8,9 @@
 //   · 严重度：L1/L2/L3 = 竹青淡 / 矿物黄 / 矿物红（与流内 `DiagnosisCard` 同源）
 // 消费方：`diagnosis_detail_sheet.dart`、`diagnosis_observation_item.dart`、
 // `diagnosis_summary_card.dart`、`diagnosis_card.dart`。
+//
+// ★ 2026-12-08：颜色语义收敛为「只表示严重度/档位」，层的区分交给排版
+//   （见文件末尾「一条颜色，一个语义」）。
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
@@ -45,3 +48,33 @@ DiagnosisAccent severityAccent(AppPalette p, String severity) =>
       'L3' => DiagnosisAccent(p.l3Text, p.l3),
       _ => DiagnosisAccent(p.primary, p.l1),
     };
+
+// ─────────────────────────────────────────────────────────────
+// 一条颜色，一个语义（2026-12-08 真机实测后收敛，T-20261208-12）
+//
+// 上一版让「分区条按层取色」（剧情层 primary 绿 / 表达层 l2Text 棕），而「分组色点、
+// 严重度徽章按档位取色」（L1 也是绿、L2 也是黄）⇒ 同一屏上绿色同时表示「剧情层」
+// 与「L1」，读者无从判断色点指向层还是档位。
+// 收敛口径：**颜色只承担严重度/档位一个语义**；层的区分只由排版承担
+// （字号、字重、分区之间 1px 分隔线）。因此分区条两段同色同形，取中性深墨。
+// ─────────────────────────────────────────────────────────────
+
+/// 分区标题前的 3px 色条颜色：两段（剧情层 / 表达层）**必须同色同形**。
+Color sectionBarColor(AppPalette p) => p.textInk;
+
+/// 条目左侧档位色条的宽度（剧情层观察条目与表达层症候条目共用）。
+const double kEntryBarWidth = 2;
+
+/// 条目左侧档位色条的透明度（弱于分组色点，避免与标题争视觉）。
+const double kEntryBarAlpha = 0.35;
+
+/// 条目左侧档位色条（两层条目**共用同一个骨架**，T-20261208-11）。
+BoxBorder entryAccentBorder(Color accent) => Border(
+  left: BorderSide(
+    color: accent.withValues(alpha: kEntryBarAlpha),
+    width: kEntryBarWidth,
+  ),
+);
+
+/// 条目内容相对色条的左内边距（两层共用）。
+const double kEntryBarInset = 8;
