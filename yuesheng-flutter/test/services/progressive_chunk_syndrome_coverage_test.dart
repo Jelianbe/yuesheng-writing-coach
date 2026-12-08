@@ -110,7 +110,7 @@ void main() {
             'kChunkSystemPrompt 缺少 ${missing.length} 个症候：${missing.join(', ')}\n'
             '（ADR-C69 §4：原硬编码清单只到 P017，漏掉后段 20 个。\n'
             ' 逐条断言而非总数判据——总数允许「缺一个、别处重复一个」蒙混过关，'
-            '见 AGENTS.md V4.8）',
+            '见 .ai/TRAPS.md V4.8）',
       );
     });
 

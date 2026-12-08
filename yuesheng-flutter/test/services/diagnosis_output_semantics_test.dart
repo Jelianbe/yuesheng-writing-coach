@@ -24,7 +24,7 @@
 //      防止「存在但不再就近」，退化为 ADR-C67 那种 6 行外的旁注
 //   ④ 反向断言：既有规则原文不得被改写（D-6 已按舰长批准改「收敛报出」，
 //      本组基线随之更新为收敛规则原文；其余只补不删）
-//   ⑤ 逐处断言：N36 两段各自独立断言，不求和（AGENTS.md V4.8）
+//   ⑤ 逐处断言：N36 两段各自独立断言，不求和（.ai/TRAPS.md V4.8）
 //
 // 变异验证（预期）：
 //   A 删掉 N35 段落                     → ① 失败
@@ -70,7 +70,7 @@ String _readSrc(String relPath) {
 /// 片段在源码中的出现次数。
 ///
 /// 一律用次数而非 `contains` —— contains 是假判据：同一标识符在多处出现时，
-/// 改坏其中一处不改变布尔结果（AGENTS.md V4.7）。
+/// 改坏其中一处不改变布尔结果（.ai/TRAPS.md V4.7）。
 int _count(String src, String needle) => needle.allMatches(src).length;
 
 const String kDiagnosisP1 = 'lib/services/skills_diagnosis_p1.dart';
@@ -347,7 +347,7 @@ void main() {
         reason:
             '$kSyndromeKb 中「$kN36JsonNote」应出现 1 次。\n'
             '（ADR-C68 §3.2 改动 ③。两段分开计数：若用「两段合计 ≥ 2」，'
-            '删掉任一段后另一段重复一次也能蒙混过关——与 AGENTS.md V4.7 同类）',
+            '删掉任一段后另一段重复一次也能蒙混过关——与 .ai/TRAPS.md V4.7 同类）',
       );
     });
 

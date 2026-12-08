@@ -9,7 +9,7 @@
 //
 // 修法：删掉示例里的具体数字，并显式要求"不得照抄示例措辞"。
 //
-// 本护栏（按**出现位置**判，不用 contains —— 见 AGENTS.md V4.7 假判据教训）：
+// 本护栏（按**出现位置**判，不用 contains —— 见 .ai/TRAPS.md V4.7 假判据教训）：
 //   ① 注入侧（progressive_diagnosis.dart 的 buildMergePrompt）示例行无 `N 字`
 //   ② 手册侧（syndrome_kb_content.dart，虽非注入区，同源缺陷一并守）
 //   ③ 反向自检：护栏正则本身有效（对含「前 200 字」的样本必命中）

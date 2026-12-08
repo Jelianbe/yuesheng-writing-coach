@@ -10,7 +10,7 @@
     python scripts/check_content_metadata.py --file <path> # 只扫单个文件（脚本自身变异验证用）
 
 退出码：0 = advisory 通过或无 finding；1 = --strict 且有 finding；2 = 环境错误（失败关闭，
-绝不因路径/编码问题静默放行——AGENTS.md V4.15）。
+绝不因路径/编码问题静默放行——.ai/TRAPS.md V4.15）。
 """
 
 from __future__ import annotations

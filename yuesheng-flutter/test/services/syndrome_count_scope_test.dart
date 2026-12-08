@@ -13,7 +13,7 @@
 // 本护栏守四条不变量：
 //   ① 收敛侧有「只约束诊断块 JSON」的分工说明
 //   ② 封顶侧三处各有「只约束本轮讲解」的分工说明（按**出现次数**判，
-//      不用 contains —— 见 ADR-C66 §4.2 / AGENTS.md V4.7 的假判据教训）
+//      不用 contains —— 见 ADR-C66 §4.2 / .ai/TRAPS.md V4.7 的假判据教训）
 //   ③ 双向成对：任一侧的说明必须提及对向，防止只补一侧
 //   ④ 数量规则没被偷偷改回「全量识别」（D-6 ≠ 可逆开关）
 //   ⑤ **生效性**：分工说明必须落在会被注入的 kSyndromeIndexContent 区间内，
@@ -78,7 +78,7 @@ String _stripCommentLines(String src) {
 /// 片段在**生效内容**（剥离注释行后）中的出现次数。
 ///
 /// 一律用次数而非 `contains` —— contains 是假判据：同一标识符在多处出现时，
-/// 改坏其中一处不改变布尔结果（AGENTS.md V4.7）。
+/// 改坏其中一处不改变布尔结果（.ai/TRAPS.md V4.7）。
 ///
 /// 计数锚定生效内容而非整文件（V4.25-b）：注释里写一百遍也不算数，模型看
 /// 不到——这与 ⑤「说明必须落在 kSyndromeIndexContent 区间」是同一个道理
@@ -151,7 +151,7 @@ void main() {
       );
 
       // 逐处断言，不用「总数 >= 处数」——总数判据允许某处缺失被别处重复掩盖，
-      // 与 AGENTS.md V4.7 是同一类假判据，只是更隐蔽（实测：变异 B 时 ③ 漏网）。
+      // 与 .ai/TRAPS.md V4.7 是同一类假判据，只是更隐蔽（实测：变异 B 时 ③ 漏网）。
       for (final file in kCappedScopeNotes.keys) {
         expect(
           _count(_readSrc(file), '诊断块'),
