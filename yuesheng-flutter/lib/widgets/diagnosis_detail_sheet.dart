@@ -1,9 +1,8 @@
 // ─────────────────────────────────────────────────────────────
 // DiagnosisDetailSheet — 诊断详情面板（批 1）
-//
 // 载体：bottom sheet（可拖到 92%），无页签、单一纵向流。
 // 分区顺序：标题 → 顶部说明 → 剧情层（需要留意 → 值得保留 → 风格特征）→ 表达层（症候）→ 建议段（段首含下一步重点）→ discovery 折叠条。
-// 无观察数据 ⇒ 剧情层分区不渲染；advice 与 nextFocus 均为空 ⇒ 建议段整体不渲染。
+// 无观察数据 ⇒ 剧情层出 D1 占位；advice 与 nextFocus 均为空 ⇒ 建议段整体不渲染。
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
@@ -33,6 +32,11 @@ const String kLayerPlotNote = '叙事怎么走的';
 const String kLayerExprNote = '字句上的技术问题';
 const String kAdviceTitle = '教练建议（方向，不是改稿）';
 const String kAdviceFooter = '不给成稿段落。怎么写，是你的活儿。';
+
+const String kDetailPlotAbsentPlaceholder = '本轮未能获取剧情观察，字句诊断不受影响';
+const String kDetailPlotClearPlaceholder = '本轮已观察，没有值得展开的现象';
+const Key kDetailPlotAbsentKey = Key('detail-plot-absent'),
+    kDetailPlotClearKey = Key('detail-plot-clear');
 
 /// 打开诊断详情面板。[focusTier] 非空时滚动定位到对应三档分组。
 Future<void> showDiagnosisDetailSheet(
@@ -107,7 +111,7 @@ class _DiagnosisDetailSheetState extends State<_DiagnosisDetailSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildHeader(context),
-              if (_payload.observations.isNotEmpty) _buildPlotSection(context),
+              _buildPlotSection(context),
               if (_payload.syndromes.isNotEmpty) _buildExprSection(context),
               if (_hasAdviceOrNextFocus) _buildAdviceSection(context),
               if (_payload.discovery != null)
@@ -135,9 +139,8 @@ class _DiagnosisDetailSheetState extends State<_DiagnosisDetailSheet> {
     );
   }
 
-  // ── 剧情层 ──
-
   Widget _buildPlotSection(BuildContext context) {
+    final placeholder = _plotPlaceholderBody(context);
     final groups = <({String tier, String label})>[
       (tier: 'watch', label: kTierWatch),
       (tier: 'keep', label: kTierKeep),
@@ -148,11 +151,24 @@ class _DiagnosisDetailSheetState extends State<_DiagnosisDetailSheet> {
       children: [
         _sectionTitle(context, kLayerPlot, kLayerPlotNote),
         const SizedBox(height: AppSpacing.sm),
-        for (final group in groups)
-          _buildPlotGroup(context, tier: group.tier, label: group.label),
+        if (placeholder != null)
+          placeholder
+        else
+          for (final group in groups)
+            _buildPlotGroup(context, tier: group.tier, label: group.label),
         const SizedBox(height: AppSpacing.md),
       ],
     );
+  }
+
+  Widget? _plotPlaceholderBody(BuildContext context) {
+    final absent = _payload.observationStatus == kObservationStatusAbsent;
+    if (!absent && _payload.observations.isNotEmpty) return null;
+    final text = absent
+        ? kDetailPlotAbsentPlaceholder
+        : kDetailPlotClearPlaceholder;
+    final key = absent ? kDetailPlotAbsentKey : kDetailPlotClearKey;
+    return Text(text, key: key, style: context.text.caption);
   }
 
   Widget _buildPlotGroup(

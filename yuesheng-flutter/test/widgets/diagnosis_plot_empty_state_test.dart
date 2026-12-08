@@ -10,6 +10,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/widgets/diagnosis_detail_sheet.dart';
 import 'package:writingcoach/widgets/diagnosis_summary_card.dart';
 
 DiagnosisSummaryCardPayload _payload({
@@ -37,6 +38,52 @@ DiagnosisSummaryCardPayload _payload({
 );
 
 Widget _wrap(Widget child) => MaterialApp(home: Scaffold(body: child));
+
+// ── 详情面板三态（T-20261207-12：D1/D2 面板专用占位，与摘要卡 A1/B1 不同句）──
+
+DiagnosisSummaryCardPayload _panelPayload({
+  required String status,
+  bool withItems = false,
+}) => DiagnosisSummaryCardPayload(
+  conclusion: '基本完整',
+  keepCount: 0,
+  watchCount: 0,
+  styleCount: 0,
+  diagnosisId: 'msg-1',
+  observationStatus: status,
+  observations: withItems
+      ? const [
+          DiagnosisObservationCard(
+            dimension: 'pacing_control',
+            dimensionName: '节奏控制',
+            phenomenon: '节奏偏平',
+            evidence: ['前半段推进较慢'],
+            readerImpact: '容易平淡',
+            tier: 'keep',
+          ),
+        ]
+      : const [],
+);
+
+Widget _panelHost(DiagnosisSummaryCardPayload payload) => MaterialApp(
+  home: Scaffold(
+    body: Builder(
+      builder: (context) => ElevatedButton(
+        onPressed: () => showDiagnosisDetailSheet(context, payload: payload),
+        child: const Text('open'),
+      ),
+    ),
+  ),
+);
+
+Future<void> _openPanel(
+  WidgetTester tester,
+  DiagnosisSummaryCardPayload payload,
+) async {
+  await tester.pumpWidget(_panelHost(payload));
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   testWidgets('absent 分支：无数据占位标识可见，不串 clear 标识', (tester) async {
@@ -76,5 +123,33 @@ void main() {
 
     expect(find.byKey(kPlotAbsentKey), findsNothing);
     expect(find.byKey(kPlotClearKey), findsNothing);
+  });
+
+  testWidgets('面板 absent：剧情层标题 + D1 占位标识可见，不串 clear 标识', (tester) async {
+    await _openPanel(tester, _panelPayload(status: kObservationStatusAbsent));
+
+    expect(find.text(kLayerPlot), findsOneWidget);
+    expect(find.byKey(kDetailPlotAbsentKey), findsOneWidget);
+    expect(find.byKey(kDetailPlotClearKey), findsNothing);
+  });
+
+  testWidgets('面板 present 空条目：剧情层标题 + D2 占位标识可见，不串 absent 标识', (tester) async {
+    await _openPanel(tester, _panelPayload(status: kObservationStatusPresent));
+
+    expect(find.text(kLayerPlot), findsOneWidget);
+    expect(find.byKey(kDetailPlotClearKey), findsOneWidget);
+    expect(find.byKey(kDetailPlotAbsentKey), findsNothing);
+  });
+
+  testWidgets('面板有观察条目：两个空态标识都不出现，三档分组照常', (tester) async {
+    await _openPanel(
+      tester,
+      _panelPayload(status: kObservationStatusPresent, withItems: true),
+    );
+
+    expect(find.text(kLayerPlot), findsOneWidget);
+    expect(find.byKey(kDetailPlotAbsentKey), findsNothing);
+    expect(find.byKey(kDetailPlotClearKey), findsNothing);
+    expect(find.text('值得保留 1'), findsOneWidget);
   });
 }

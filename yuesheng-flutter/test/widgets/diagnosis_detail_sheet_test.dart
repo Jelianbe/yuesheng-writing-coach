@@ -133,7 +133,7 @@ void main() {
     expect(keep, lessThan(style));
   });
 
-  testWidgets('无观察数据时剧情层分区不渲染', (tester) async {
+  testWidgets('absent 时剧情层标题与 D1 占位可见，表达层照旧渲染', (tester) async {
     await _open(
       tester,
       const DiagnosisSummaryCardPayload(
@@ -142,6 +142,7 @@ void main() {
         watchCount: 0,
         styleCount: 0,
         diagnosisId: '',
+        observationStatus: kObservationStatusAbsent,
         syndromes: [
           DiagnosisSyndromeCard(
             syndromeId: 'P001',
@@ -154,7 +155,9 @@ void main() {
       ),
     );
 
-    expect(find.text(kLayerPlot), findsNothing);
+    expect(find.text(kLayerPlot), findsOneWidget);
+    expect(find.byKey(kDetailPlotAbsentKey), findsOneWidget);
+    expect(find.byKey(kDetailPlotClearKey), findsNothing);
     expect(find.text(kLayerExpr), findsOneWidget);
   });
 
