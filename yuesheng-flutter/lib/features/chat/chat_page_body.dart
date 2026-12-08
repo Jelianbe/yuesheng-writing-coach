@@ -130,7 +130,7 @@ class ChatPageBody extends ConsumerWidget {
             forceScrollToBottom: forceScrollToBottom,
           ),
         ),
-        if (chatState.error != null) ChatErrorBar(chatState: chatState),
+        if (chatState.error != null) buildChatErrorBar(ref, messages),
         _buildComposer(ref, context, reasoningTier),
       ],
     );

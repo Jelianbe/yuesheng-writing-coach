@@ -64,7 +64,7 @@ class WritingCoachMessageList extends ConsumerWidget {
   /// 部分认同：跳过此症候
   final VoidCallback onPartialAgreementSkip;
 
-  /// 三卡「返回对话 / 补充内容 / 继续对话」→ 聚焦输入栏
+  /// 三卡「返回对话 / 继续对话」→ 聚焦输入栏；失败卡「重试」→ 重发失败消息
   final VoidCallback onFocusInput;
 
   /// 长按消息 → 删除
@@ -72,6 +72,7 @@ class WritingCoachMessageList extends ConsumerWidget {
 
   /// 失败消息「重试」→ 以原文重发（对齐聊天页 message_list 的 onRetry）
   final void Function(String messageId) onRetry;
+  final VoidCallback? onCardRetry;
 
   /// T3：练习任务卡提交（复用发送链路，由会话动作承接）
   final void Function(String content, TrainingSelfAssessment? assessment)
@@ -92,6 +93,7 @@ class WritingCoachMessageList extends ConsumerWidget {
     required this.onFocusInput,
     required this.onDeleteMessage,
     required this.onRetry,
+    this.onCardRetry,
     required this.onPracticeSubmit,
   });
 
@@ -276,9 +278,7 @@ class WritingCoachMessageList extends ConsumerWidget {
         ),
       );
     }
-    // 批次74：普通气泡长按删除（对齐对话页长按删除心智）
-    // 失败气泡：接 isFailed/onRetry（对齐聊天页 message_list:557-558）——
-    // 此前写作教练面板未接，AI 报错时用户无法原地重试，只能重开面板。
+    // 批次74：普通气泡长按删除；失败气泡接 isFailed/onRetry（对齐聊天页 message_list）
     final isFailed = chatState.failedMessageIds.contains(msg.id);
     return RepaintBoundary(
       key: ValueKey('coach-item-${msg.id}'),
@@ -318,7 +318,7 @@ class WritingCoachMessageList extends ConsumerWidget {
           ref.read(practiceStoreProvider.notifier).retryPractice(),
       onViewProfile: () => context.push(AppRoutes.growthDetail),
       onBackToChat: onFocusInput,
-      onAddContent: onFocusInput,
+      onRetry: onCardRetry,
       onContinueChat: onFocusInput,
       onPartialAgreementSubmit: onPartialAgreementSubmit,
       onPartialAgreementSkip: onPartialAgreementSkip,

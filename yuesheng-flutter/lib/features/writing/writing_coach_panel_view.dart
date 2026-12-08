@@ -3,18 +3,30 @@
 //
 // R-019 真分解：从 _WritingCoachPanelState 抽出的纯展示组件——
 //   WritingCoachButtonRow    按钮行（快速观察 | 诊断本章 | ✕ 关闭）
-//   WritingCoachErrorBanner  错误横幅
 //   WritingCoachInputBar     输入栏（TextField + 发送/停止按钮）
 // 所有状态与回调都通过构造参数显式传入，不隐式依赖任何 State 私有成员。
 // ─────────────────────────────────────────────────────────────
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../config/app_theme.dart';
 import '../../providers/chat_store.dart';
 import '../../config/app_palette.dart';
-import '../../config/svc_copy.dart';
+import '../../widgets/send_failure_bar.dart';
+
+/// 发送失败错误条装配（写作面板侧；重试 / 清错回调由宿主注入）。
+Widget buildPanelErrorBar(
+  ChatState chatState,
+  VoidCallback? onRetry,
+  VoidCallback onDismiss,
+) {
+  return SendFailureBar(
+    debugError: chatState.error!,
+    reason: chatState.errorReason,
+    onRetry: onRetry,
+    onDismiss: onDismiss,
+  );
+}
 
 /// 按钮行：快速观察 | 诊断本章（左）| 关闭 ✕（右）
 ///
@@ -81,47 +93,6 @@ class WritingCoachButtonRow extends StatelessWidget {
       onPressed: onPressed,
       icon: Icon(icon, color: color),
       label: Text(label, style: TextStyle(fontSize: 13, color: color)),
-    );
-  }
-}
-
-/// 错误横幅：浅红底 + 错误图标 + 错误文本 + 关闭按钮
-class WritingCoachErrorBanner extends StatelessWidget {
-  /// 原始错误文本（release 下静默，不展示技术细节）
-  final String error;
-
-  /// 关闭（清除错误）回调
-  final VoidCallback onDismiss;
-
-  const WritingCoachErrorBanner({
-    super.key,
-    required this.error,
-    required this.onDismiss,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: context.palette.dangerBg,
-      // X-039-Batch1：12→md
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Row(
-        children: [
-          Icon(Icons.error_outline, color: context.palette.danger, size: 20),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              // release 静默：不向用户展示异常技术细节（对齐 P2-7 铁律）
-              kDebugMode ? error : kOperationFailed('发送'),
-              style: TextStyle(color: context.palette.danger, fontSize: 13),
-            ),
-          ),
-          GestureDetector(
-            onTap: onDismiss,
-            child: Icon(Icons.close, size: 16, color: context.palette.danger),
-          ),
-        ],
-      ),
     );
   }
 }

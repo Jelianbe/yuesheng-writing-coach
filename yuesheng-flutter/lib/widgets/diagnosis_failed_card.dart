@@ -5,7 +5,7 @@
 // 展示型卡片：诊断未检出明显问题时触发——
 //   1. 搜索图标圆底 + 「未检测到明显问题」
 //   2. 建议列表（默认 3 条 / 可外部注入）
-//   3. 双按钮：补充内容 / 继续对话
+//   3. 双按钮：重试 / 继续对话
 //   4. failureCount ≥ 阈值时显示多次失败提示
 // ─────────────────────────────────────────────────────────────
 
@@ -44,8 +44,8 @@ class DiagnosisFailedCard extends StatelessWidget {
   /// 建议列表，不传则使用默认建议
   final List<String> suggestions;
 
-  /// 补充内容回调（对齐 RN onAddContent）
-  final VoidCallback? onAddContent;
+  /// 重试回调：以原文重发本轮失败消息（对齐 RN onAddContent 语义）
+  final VoidCallback? onRetry;
 
   /// 继续对话回调（对齐 RN onContinueChat）
   final VoidCallback? onContinueChat;
@@ -56,7 +56,7 @@ class DiagnosisFailedCard extends StatelessWidget {
     this.reason,
     this.debugShowReasonCode = kDebugMode,
     this.suggestions = const [],
-    this.onAddContent,
+    this.onRetry,
     this.onContinueChat,
   });
 
@@ -65,7 +65,7 @@ class DiagnosisFailedCard extends StatelessWidget {
   static DiagnosisFailedCard fromMessageContent(
     String content, {
     Key? key,
-    VoidCallback? onAddContent,
+    VoidCallback? onRetry,
     VoidCallback? onContinueChat,
   }) {
     try {
@@ -76,14 +76,14 @@ class DiagnosisFailedCard extends StatelessWidget {
         key: key,
         failureCount: payload.failureCount,
         reason: payload.reason,
-        onAddContent: onAddContent,
+        onRetry: onRetry,
         onContinueChat: onContinueChat,
       );
     } catch (_) {
       return DiagnosisFailedCard(
         key: key,
         failureCount: 0,
-        onAddContent: onAddContent,
+        onRetry: onRetry,
         onContinueChat: onContinueChat,
       );
     }
@@ -113,7 +113,7 @@ class DiagnosisFailedCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         child: Container(
           decoration: BoxDecoration(
             color: context.palette.surfaceWhite,
@@ -125,11 +125,11 @@ class DiagnosisFailedCard extends StatelessWidget {
           child: Column(
             children: [
               _buildIcon(context),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               ..._buildTitleBlock(context),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               _buildSuggestions(context),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               _buildButtonRow(context),
               if (showHint) ..._buildHint(context),
             ],
@@ -180,11 +180,7 @@ class DiagnosisFailedCard extends StatelessWidget {
       Text(
         debugShowReasonCode && !isLegacy ? '$title（$reason）' : title,
         textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-          color: context.palette.textPrimary,
-        ),
+        style: context.text.title,
       ),
       const SizedBox(height: 6),
       Text(
@@ -201,7 +197,9 @@ class DiagnosisFailedCard extends StatelessWidget {
       Text(
         '提示：多次诊断失败后建议主动描述问题',
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 12, color: context.palette.disabledText),
+        style: context.text.caption.copyWith(
+          color: context.palette.disabledText,
+        ),
       ),
     ];
   }
@@ -230,8 +228,7 @@ class DiagnosisFailedCard extends StatelessWidget {
                 children: [
                   Text(
                     '•',
-                    style: TextStyle(
-                      fontSize: 13,
+                    style: context.text.subBody.copyWith(
                       fontWeight: FontWeight.w600,
                       color: context.palette.primary,
                     ),
@@ -251,39 +248,37 @@ class DiagnosisFailedCard extends StatelessWidget {
     );
   }
 
-  /// 按钮行：补充内容（primary）| 继续对话（描边）
+  /// 按钮行：重试（primary）| 继续对话（描边）
   Widget _buildButtonRow(BuildContext context) {
     return Row(
       children: [
         Expanded(
           child: SizedBox(
-            height: 38,
+            height: 48,
             child: FilledButton(
-              onPressed: onAddContent ?? () {},
+              onPressed: onRetry ?? () {},
               style: FilledButton.styleFrom(
                 backgroundColor: context.palette.primary,
                 padding: EdgeInsets.zero,
-                textStyle: const TextStyle(
-                  fontSize: 14,
+                textStyle: context.text.body.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              child: const Text('补充内容'),
+              child: const Text('重试'),
             ),
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
           child: SizedBox(
-            height: 38,
+            height: 48,
             child: OutlinedButton(
               onPressed: onContinueChat ?? () {},
               style: OutlinedButton.styleFrom(
                 foregroundColor: context.palette.textTertiary,
                 side: BorderSide(color: context.palette.border),
                 padding: EdgeInsets.zero,
-                textStyle: const TextStyle(
-                  fontSize: 14,
+                textStyle: context.text.body.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),

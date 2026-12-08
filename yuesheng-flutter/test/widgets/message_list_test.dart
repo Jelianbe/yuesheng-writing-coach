@@ -84,7 +84,7 @@ Future<void> _pumpList(
   VoidCallback? onContinueTraining,
   VoidCallback? onViewProfile,
   VoidCallback? onBackToChat,
-  VoidCallback? onAddContent,
+  VoidCallback? onCardRetry,
   VoidCallback? onContinueChat,
   void Function(String feedback, String? quickOption)? onPartialAgreementSubmit,
   VoidCallback? onPartialAgreementSkip,
@@ -102,7 +102,7 @@ Future<void> _pumpList(
             onContinueTraining: onContinueTraining,
             onViewProfile: onViewProfile,
             onBackToChat: onBackToChat,
-            onAddContent: onAddContent,
+            onCardRetry: onCardRetry,
             onContinueChat: onContinueChat,
             onPartialAgreementSubmit: onPartialAgreementSubmit,
             onPartialAgreementSkip: onPartialAgreementSkip,
@@ -334,7 +334,7 @@ void main() {
     testWidgets('diagnosis_failed 双按钮 → 透传到宿主回调', (tester) async {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(db.close);
-      var added = false;
+      var retried = false;
       var continued = false;
       await _pumpList(
         tester,
@@ -347,15 +347,15 @@ void main() {
             messageType: 'diagnosis_failed',
           ),
         ],
-        onAddContent: () => added = true,
+        onCardRetry: () => retried = true,
         onContinueChat: () => continued = true,
       );
 
-      await tester.tap(find.text('补充内容'));
+      await tester.tap(find.text('重试'));
       await tester.tap(find.text('继续对话'));
       await tester.pump();
 
-      expect(added, isTrue);
+      expect(retried, isTrue);
       expect(continued, isTrue);
     });
 

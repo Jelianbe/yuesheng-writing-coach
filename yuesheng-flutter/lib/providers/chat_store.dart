@@ -36,6 +36,10 @@ class ChatState {
   /// null = 默认「正在思考…」）
   final String? streamStageLabel;
   final String? error;
+
+  /// 失败原因码（`kDiagnosisFailureReasons` 之一；null = 无码路径）。
+  /// 错误条据此映射用户可见短语；与 [error] 同生同灭（clearError 一并清空）。
+  final String? errorReason;
   final Set<String> failedMessageIds;
 
   /// 未见结束标记（`[DONE]`）的 assistant 消息 id（ADR-0010）。
@@ -48,6 +52,7 @@ class ChatState {
     this.streamingContent = '',
     this.streamStageLabel,
     this.error,
+    this.errorReason,
     this.failedMessageIds = const {},
     this.truncatedMessageIds = const {},
   });
@@ -67,7 +72,9 @@ class ChatState {
     String? streamingContent,
     String? streamStageLabel,
     String? error,
+    String? errorReason,
     bool clearError = false,
+    bool clearErrorReason = false,
     bool clearStreamStageLabel = false,
     Set<String>? failedMessageIds,
     Set<String>? truncatedMessageIds,
@@ -81,6 +88,9 @@ class ChatState {
           ? null
           : (streamStageLabel ?? this.streamStageLabel),
       error: clearError ? null : (error ?? this.error),
+      errorReason: (clearError || clearErrorReason)
+          ? null
+          : (errorReason ?? this.errorReason),
       failedMessageIds: failedMessageIds ?? this.failedMessageIds,
       truncatedMessageIds: truncatedMessageIds ?? this.truncatedMessageIds,
     );
@@ -211,7 +221,9 @@ class ChatStore extends StateNotifier<ChatState> {
   }
 
   /// 设置错误：标记最后一条 user 消息为 failed + 重置 isStreaming + 清空 streamingContent
-  void setError(String error) {
+  ///
+  /// [reason] 为失败原因码（可选；null = 会话缺失等无码路径，错误条回落通用兜底文案）。
+  void setError(String error, {String? reason}) {
     final failedId = _lastUserMessageId();
     final newFailedIds = failedId != null
         ? {...state.failedMessageIds, failedId}
@@ -221,6 +233,8 @@ class ChatStore extends StateNotifier<ChatState> {
       isStreaming: false,
       streamingContent: '',
       error: error,
+      errorReason: reason,
+      clearErrorReason: reason == null,
       failedMessageIds: newFailedIds,
     );
   }

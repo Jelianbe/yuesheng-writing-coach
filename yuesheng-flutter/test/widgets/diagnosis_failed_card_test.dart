@@ -6,7 +6,7 @@
 //   1. 渲染（标题/提示/默认 3 条建议/双按钮）
 //   2. 自定义建议注入
 //   3. failureCount >= 阈值 → 多次失败提示；< 阈值 → 不显示
-//   4. 双按钮回调（补充内容/继续对话）
+//   4. 双按钮回调（重试/继续对话）
 //   5. fromMessageContent 合法 JSON 渲染
 //   6. fromMessageContent 非法 JSON 兜底渲染
 // ─────────────────────────────────────────────────────────────
@@ -35,8 +35,22 @@ void main() {
     expect(find.text('上传一段你最近写的文章'), findsOneWidget);
     expect(find.text('描述你写作时卡住的场景'), findsOneWidget);
     expect(find.text('具体说说遇到的问题'), findsOneWidget);
-    expect(find.text('补充内容'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
     expect(find.text('继续对话'), findsOneWidget);
+
+    // AC4：双按钮触控命中区 ≥ 48dp（Android Material 基线）
+    final primary = tester.widget<FilledButton>(find.byType(FilledButton));
+    final secondary = tester.widget<OutlinedButton>(
+      find.byType(OutlinedButton),
+    );
+    expect(
+      tester.getSize(find.byWidget(primary)).height,
+      greaterThanOrEqualTo(48),
+    );
+    expect(
+      tester.getSize(find.byWidget(secondary)).height,
+      greaterThanOrEqualTo(48),
+    );
   });
 
   testWidgets('#2 自定义建议注入优先', (tester) async {
@@ -71,24 +85,24 @@ void main() {
   });
 
   testWidgets('#5 双按钮回调触发', (tester) async {
-    var added = false;
+    var retried = false;
     var chatted = false;
 
     await tester.pumpWidget(
       buildCard(
         DiagnosisFailedCard(
           failureCount: 1,
-          onAddContent: () => added = true,
+          onRetry: () => retried = true,
           onContinueChat: () => chatted = true,
         ),
       ),
     );
 
-    await tester.tap(find.text('补充内容'));
+    await tester.tap(find.text('重试'));
     await tester.tap(find.text('继续对话'));
     await tester.pump();
 
-    expect(added, isTrue);
+    expect(retried, isTrue);
     expect(chatted, isTrue);
   });
 

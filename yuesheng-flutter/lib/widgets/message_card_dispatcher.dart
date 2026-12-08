@@ -42,7 +42,7 @@ import '../config/app_palette.dart';
 ///   [onContinueTraining] PhaseSummaryCard「继续训练」回调
 ///   [onViewProfile] PhaseSummaryCard「查看学员画像」回调
 ///   [onBackToChat] PhaseSummaryCard「返回对话」回调
-///   [onAddContent] DiagnosisFailedCard「补充内容」回调
+///   [onRetry] DiagnosisFailedCard「重试」回调
 ///   [onContinueChat] DiagnosisFailedCard「继续对话」回调
 ///   [onPartialAgreementSubmit] PartialAgreementCard「提交反馈/快速选项」回调
 ///   [onPartialAgreementSkip] PartialAgreementCard「跳过此症候」回调
@@ -58,7 +58,7 @@ Widget? dispatchMessageCard({
   VoidCallback? onContinueTraining,
   VoidCallback? onViewProfile,
   VoidCallback? onBackToChat,
-  VoidCallback? onAddContent,
+  VoidCallback? onRetry,
   VoidCallback? onContinueChat,
   void Function(String feedback, String? quickOption)? onPartialAgreementSubmit,
   VoidCallback? onPartialAgreementSkip,
@@ -72,7 +72,7 @@ Widget? dispatchMessageCard({
     onContinueTraining: onContinueTraining,
     onViewProfile: onViewProfile,
     onBackToChat: onBackToChat,
-    onAddContent: onAddContent,
+    onRetry: onRetry,
     onContinueChat: onContinueChat,
   );
   if (card != null) return _wrapWithVerticalPadding(card);
@@ -101,7 +101,7 @@ Widget? _cardForMessageType(
   VoidCallback? onContinueTraining,
   VoidCallback? onViewProfile,
   VoidCallback? onBackToChat,
-  VoidCallback? onAddContent,
+  VoidCallback? onRetry,
   VoidCallback? onContinueChat,
 }) {
   return switch (msg.messageType) {
@@ -131,7 +131,7 @@ Widget? _cardForMessageType(
     ),
     'diagnosis_failed' => _buildDiagnosisFailedCard(
       msg,
-      onAddContent,
+      onRetry,
       onContinueChat,
     ),
     'genui' => GenUICard.fromMessageContent(msg.content, messageId: msg.id),
@@ -187,11 +187,11 @@ Widget _buildPhaseSummaryCard(
 
 Widget _buildDiagnosisFailedCard(
   Message msg,
-  VoidCallback? onAddContent,
+  VoidCallback? onRetry,
   VoidCallback? onContinueChat,
 ) => DiagnosisFailedCard.fromMessageContent(
   msg.content,
-  onAddContent: onAddContent,
+  onRetry: onRetry,
   onContinueChat: onContinueChat,
 );
 

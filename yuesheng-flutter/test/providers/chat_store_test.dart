@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/providers/chat_store.dart';
+import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 
 Message _msg({
   required String id,
@@ -337,6 +338,28 @@ void main() {
       expect(s.isStreaming, isFalse);
       expect(s.messages.length, 1);
       expect(s.error, isNull);
+    });
+
+    test('#14 CR-34 回归：第二轮无码 setError 不得沿用旧原因码', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(chatStoreProvider.notifier);
+
+      notifier.setError('A', reason: kDiagnosisFailureStorageFailed);
+      expect(
+        container.read(chatStoreProvider).errorReason,
+        kDiagnosisFailureStorageFailed,
+      );
+
+      // 第二轮不带 reason：旧码必须被显式清空，错误条回落兜底句，不得串味
+      notifier.setError('B');
+      final s = container.read(chatStoreProvider);
+      expect(s.error, 'B');
+      expect(
+        s.errorReason,
+        isNull,
+        reason: '无码 setError 须清空旧码（copyWith 漏传默认值取 null 同类踩雷）',
+      );
     });
   });
 }

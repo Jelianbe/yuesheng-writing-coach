@@ -24,6 +24,12 @@ abstract final class AppMotion {
   /// 翻页滑动（PageView 等横向整页滚动）
   static const Duration durationLong = Duration(milliseconds: 250);
 
+  /// 错误条驻留时长（发送失败瞬时条自动消失前的可见窗口）。
+  ///
+  /// 与上面四个动效时长不同档：这是**行为驻留参数**而非转场动画，4s 供用户读完
+  /// 一句失败短语；聊天面与写作面板两处共用同一真源，禁裸写 `Duration(seconds: 4)`。
+  static const Duration durationErrorBarDwell = Duration(seconds: 4);
+
   /// 标准缓出曲线（起步快、收尾缓，切换/弹出「快」的感知来源）
   static const Curve curveStandard = Curves.easeOutCubic;
 

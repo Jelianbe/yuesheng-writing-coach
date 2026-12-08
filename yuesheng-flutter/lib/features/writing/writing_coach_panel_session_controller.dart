@@ -119,6 +119,20 @@ class WritingCoachSessionController {
     await _chat.handleSend();
   }
 
+  /// 失败卡 / 错误条「重试」→ 重发最后一条失败消息；无失败消息 ⇒ null。
+  void Function()? get retryLastFailed {
+    final state = _ref.read(writingCoachStoreProvider(_chapterId));
+    final lastId = state.failedMessageIds.isEmpty
+        ? null
+        : state.failedMessageIds.last;
+    if (lastId == null) return null;
+    return () => handleRetry(lastId);
+  }
+
+  /// 清错（错误条关闭 / 驻留到期）。
+  void clearError() =>
+      _ref.read(writingCoachStoreProvider(_chapterId).notifier).clearError();
+
   // ───────────────────────── 长按删除 ─────────────────────────
 
   /// 批次74：长按删除教练面板消息（对齐对话页长按删除心智）

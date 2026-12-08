@@ -295,11 +295,10 @@ class _WritingCoachPanelState extends ConsumerState<WritingCoachPanel>
           // （纯页面引导，零对话注入；按需介入 prompt 注入属批2，本批不碰）
           WholeChapterModeBar(chapterId: widget.chapterId),
           if (chatState.error != null)
-            WritingCoachErrorBanner(
-              error: chatState.error!,
-              onDismiss: () => ref
-                  .read(writingCoachStoreProvider(widget.chapterId).notifier)
-                  .clearError(),
+            buildPanelErrorBar(
+              chatState,
+              _session.retryLastFailed,
+              _session.clearError,
             ),
           Expanded(child: _buildMessageList(chatState)),
           WritingCoachInputBar(
@@ -339,6 +338,7 @@ class _WritingCoachPanelState extends ConsumerState<WritingCoachPanel>
       onFocusInput: _session.focusInput,
       onDeleteMessage: _session.confirmDeleteMessage,
       onRetry: _session.handleRetry,
+      onCardRetry: _session.retryLastFailed,
       onPracticeSubmit: _session.submitPractice,
     );
   }

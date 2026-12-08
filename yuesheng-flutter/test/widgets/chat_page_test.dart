@@ -2105,18 +2105,22 @@ void main() {
       expect(find.text('GROWTH_REAL'), findsOneWidget);
     });
 
-    testWidgets('#B81-3 diagnosis_failed「补充内容」→ 聚焦输入框', (tester) async {
+    testWidgets('#B81-3 diagnosis_failed「重试」→ 重试链路（不再聚焦输入框）', (tester) async {
       await seedCardMessage(
         'diagnosis_failed',
         jsonEncode({'failureCount': 1}),
       );
       await pumpChat(tester);
 
-      await tester.tap(find.text('补充内容'));
+      await tester.tap(find.text('重试'));
       await tester.pump();
 
       final editable = tester.widget<EditableText>(find.byType(EditableText));
-      expect(editable.focusNode.hasFocus, isTrue);
+      expect(
+        editable.focusNode.hasFocus,
+        isFalse,
+        reason: '失败卡主按钮走重试链路，不再聚焦输入框',
+      );
     });
 
     testWidgets('#B81-4 partial_agreement 提交反馈 → 用户消息落库（杜绝静默清空）', (

@@ -55,6 +55,16 @@ class ChatMessagesController {
   /// （同跳 [AppRoutes.growthDetail]，复用批次78 修复的 push 入口）
   void handleOpenGrowth() => handleOpenProfile();
 
+  /// 失败卡 / 错误条「重试」→ 重发最后一条失败的 user 消息；无失败消息 ⇒ null。
+  void Function()? get retryLastFailed {
+    final state = host.ref.read(chatStoreProvider);
+    final lastId = state.failedMessageIds.isEmpty
+        ? null
+        : state.failedMessageIds.last;
+    if (lastId == null) return null;
+    return () => handleRetry(lastId);
+  }
+
   /// H1「返回对话」/ H2「补充内容」「继续对话」→ 聚焦输入框继续对话
   void handleFocusChatInput() {
     host.chatInputKey.currentState?.focusInput();

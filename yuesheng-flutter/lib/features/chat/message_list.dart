@@ -86,9 +86,9 @@ class MessageList extends ConsumerStatefulWidget {
   final VoidCallback? onViewProfile;
 
   /// 批次81 H1/H2：PhaseSummaryCard「返回对话」/ DiagnosisFailedCard
-  /// 「继续对话」「补充内容」回调（聚焦输入框继续对话）
+  /// 「继续对话」回调；失败卡「重试」回调（以原文重发本轮失败消息）
   final VoidCallback? onBackToChat;
-  final VoidCallback? onAddContent;
+  final VoidCallback? onCardRetry;
   final VoidCallback? onContinueChat;
 
   /// 批次81 H3：PartialAgreementCard「提交反馈/快速选项」回调
@@ -144,7 +144,7 @@ class MessageList extends ConsumerStatefulWidget {
     this.onContinueTraining,
     this.onViewProfile,
     this.onBackToChat,
-    this.onAddContent,
+    this.onCardRetry,
     this.onContinueChat,
     this.onPartialAgreementSubmit,
     this.onPartialAgreementSkip,
@@ -675,7 +675,7 @@ class _MessageListState extends ConsumerState<MessageList> {
       onContinueTraining: widget.onContinueTraining,
       onViewProfile: widget.onViewProfile,
       onBackToChat: widget.onBackToChat,
-      onAddContent: widget.onAddContent,
+      onRetry: widget.onCardRetry,
       onContinueChat: widget.onContinueChat,
       onPartialAgreementSubmit: widget.onPartialAgreementSubmit,
       onPartialAgreementSkip: widget.onPartialAgreementSkip,

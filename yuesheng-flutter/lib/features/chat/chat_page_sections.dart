@@ -26,7 +26,18 @@ import 'chat_welcome.dart';
 import 'message_list.dart';
 import '../../theme/app_typography.dart';
 import '../../config/app_palette.dart';
-import '../../config/svc_copy.dart';
+import '../../widgets/send_failure_bar.dart';
+
+/// 发送失败错误条装配（清错走 chatStore；重试重发最后一条失败消息）。
+Widget buildChatErrorBar(WidgetRef ref, ChatMessagesController messages) {
+  final state = ref.read(chatStoreProvider);
+  return SendFailureBar(
+    debugError: state.error!,
+    reason: state.errorReason,
+    onRetry: messages.retryLastFailed,
+    onDismiss: () => ref.read(chatStoreProvider.notifier).clearError(),
+  );
+}
 
 /// 消息列表分区（含练习卡 / 评估报告 / 空态欢迎）
 class ChatMessageSection extends ConsumerWidget {
@@ -93,7 +104,7 @@ class ChatMessageSection extends ConsumerWidget {
       onContinueTraining: messages.handleContinueTraining,
       onViewProfile: messages.handleViewProfile,
       onBackToChat: messages.handleFocusChatInput,
-      onAddContent: messages.handleFocusChatInput,
+      onCardRetry: messages.retryLastFailed,
       onContinueChat: messages.handleFocusChatInput,
       onPartialAgreementSubmit: messages.handlePartialAgreementSubmit,
       onPartialAgreementSkip: messages.handlePartialAgreementSkip,
@@ -172,40 +183,6 @@ class ChatBootstrapErrorView extends StatelessWidget {
               ),
               textAlign: TextAlign.center,
             ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 发送失败错误条（release 静默：不展示异常技术细节，对齐 P2-7 铁律）
-class ChatErrorBar extends ConsumerWidget {
-  final ChatState chatState;
-
-  const ChatErrorBar({super.key, required this.chatState});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
-        vertical: AppSpacing.sm,
-      ),
-      color: context.palette.dangerBg,
-      child: Row(
-        children: [
-          const Icon(Icons.error_outline, size: 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              kDebugMode ? chatState.error! : kOperationFailed('发送'),
-              style: TextStyle(fontSize: 13, color: context.palette.danger),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.close, size: 16),
-            onPressed: () => ref.read(chatStoreProvider.notifier).clearError(),
-          ),
         ],
       ),
     );
