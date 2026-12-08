@@ -213,7 +213,7 @@ void main() {
     expect(find.text('诊断详情'), findsOneWidget);
   });
 
-  testWidgets('根因 / 本轮小结 / 下一步重点 复用既有标签渲染为纯文本段', (tester) async {
+  testWidgets('根因 / 本轮小结 已下线：标签与正文均不在面板出现', (tester) async {
     final p = DiagnosisSummaryCardPayload(
       conclusion: '',
       keepCount: 0,
@@ -222,15 +222,59 @@ void main() {
       diagnosisId: '',
       rootCauseAnalysis: '冲突铺垫不足',
       feedbackSummary: '收束平稳',
+    );
+    await _open(tester, p);
+
+    expect(find.text('根因'), findsNothing);
+    expect(find.text('冲突铺垫不足'), findsNothing);
+    expect(find.text('本轮小结'), findsNothing);
+    expect(find.text('收束平稳'), findsNothing);
+  });
+
+  testWidgets('advice 与 nextFocus 均非空：下一步重点 在建议标题之后、advice 正文之前', (
+    tester,
+  ) async {
+    final p = DiagnosisSummaryCardPayload(
+      conclusion: '',
+      keepCount: 0,
+      watchCount: 0,
+      styleCount: 0,
+      diagnosisId: '',
+      advice: '先把核心冲突立住。',
       nextFocus: '把人物动机再立住',
     );
     await _open(tester, p);
 
-    expect(find.text('根因'), findsOneWidget);
-    expect(find.text('冲突铺垫不足'), findsOneWidget);
-    expect(find.text('本轮小结'), findsOneWidget);
-    expect(find.text('收束平稳'), findsOneWidget);
+    final titleDy = tester.getTopLeft(find.text(kAdviceTitle)).dy;
+    final focusDy = tester.getTopLeft(find.text('下一步重点：把人物动机再立住')).dy;
+    final adviceDy = tester.getTopLeft(find.text('先把核心冲突立住。')).dy;
+    expect(titleDy, lessThan(focusDy));
+    expect(focusDy, lessThan(adviceDy));
+  });
+
+  testWidgets('advice 为 null、nextFocus 非空：建议标题与下一步重点可见，收尾句不渲染', (tester) async {
+    final p = DiagnosisSummaryCardPayload(
+      conclusion: '',
+      keepCount: 0,
+      watchCount: 0,
+      styleCount: 0,
+      diagnosisId: '',
+      nextFocus: '把人物动机再立住',
+    );
+    await _open(tester, p);
+
+    expect(find.text(kAdviceTitle), findsOneWidget);
     expect(find.text('下一步重点：把人物动机再立住'), findsOneWidget);
+    expect(find.text(kAdviceFooter), findsNothing);
+  });
+
+  testWidgets('顶部说明逐字锁定：范围收窄到剧情层/表达层，末句承认建议段性质', (tester) async {
+    const expected =
+        '下面「剧情层」「表达层」不是评分，也不是读者调查：只写文本里有什么、这样写通常会带来什么效果，判断留给你。末段「教练建议」是方向，不是判决。';
+    await _open(tester, _payload());
+
+    expect(find.text(kDetailHeadNote), findsOneWidget);
+    expect(kDetailHeadNote, expected);
   });
 
   testWidgets('discovery 非空时接回既有折叠条', (tester) async {

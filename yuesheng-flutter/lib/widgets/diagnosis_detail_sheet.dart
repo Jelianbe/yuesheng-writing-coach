@@ -2,8 +2,8 @@
 // DiagnosisDetailSheet — 诊断详情面板（批 1）
 //
 // 载体：bottom sheet（可拖到 92%），无页签、单一纵向流。
-// 分区顺序：剧情层（需要留意 → 值得保留 → 风格特征）→ 表达层（症候）→ 建议段。
-// 无观察数据 ⇒ 剧情层分区不渲染；建议 null/空 ⇒ 建议段整体不渲染。
+// 分区顺序：标题 → 顶部说明 → 剧情层（需要留意 → 值得保留 → 风格特征）→ 表达层（症候）→ 建议段（段首含下一步重点）→ discovery 折叠条。
+// 无观察数据 ⇒ 剧情层分区不渲染；advice 与 nextFocus 均为空 ⇒ 建议段整体不渲染。
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
@@ -15,7 +15,6 @@ import '../services/observation_tier.dart';
 import '../theme/app_typography.dart';
 import 'diagnosis_card.dart';
 import 'diagnosis_observation_item.dart';
-import 'diagnosis_tail_plain_section.dart';
 import 'discovery_folded_section.dart';
 import 'yue_sheet.dart';
 
@@ -27,7 +26,7 @@ const double kDetailMax = 0.92;
 // ── 授权文案常量（逐字不可改 / 不可增）──
 const String kDetailTitleSuffix = ' · 诊断详情';
 const String kDetailHeadNote =
-    '观察不是评分，也不是读者调查：只写「文本里有什么」和「这样写通常会带来什么效果」，判断留给你。';
+    '下面「剧情层」「表达层」不是评分，也不是读者调查：只写文本里有什么、这样写通常会带来什么效果，判断留给你。末段「教练建议」是方向，不是判决。';
 const String kLayerPlot = '剧情层';
 const String kLayerExpr = '表达层';
 const String kLayerPlotNote = '叙事怎么走的';
@@ -66,6 +65,10 @@ class _DiagnosisDetailSheetState extends State<_DiagnosisDetailSheet> {
   };
 
   DiagnosisSummaryCardPayload get _payload => widget.payload;
+
+  bool get _hasAdviceOrNextFocus =>
+      (_payload.advice ?? '').trim().isNotEmpty ||
+      (_payload.nextFocus ?? '').trim().isNotEmpty;
 
   @override
   void initState() {
@@ -106,15 +109,9 @@ class _DiagnosisDetailSheetState extends State<_DiagnosisDetailSheet> {
               _buildHeader(context),
               if (_payload.observations.isNotEmpty) _buildPlotSection(context),
               if (_payload.syndromes.isNotEmpty) _buildExprSection(context),
-              DiagnosisTailPlainSection(
-                rootCauseAnalysis: _payload.rootCauseAnalysis,
-                feedbackSummary: _payload.feedbackSummary,
-                nextFocus: _payload.nextFocus,
-              ),
+              if (_hasAdviceOrNextFocus) _buildAdviceSection(context),
               if (_payload.discovery != null)
                 DiscoveryFoldedSection(section: _payload.discovery),
-              if ((_payload.advice ?? '').trim().isNotEmpty)
-                _buildAdviceSection(context),
             ],
           ),
         );
@@ -237,14 +234,23 @@ class _DiagnosisDetailSheetState extends State<_DiagnosisDetailSheet> {
   // ── 建议段 ──
 
   Widget _buildAdviceSection(BuildContext context) {
+    final advice = _payload.advice?.trim();
+    final nextFocus = _payload.nextFocus?.trim();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(kAdviceTitle, style: context.text.formLabel),
-        const SizedBox(height: AppSpacing.xs),
-        Text(_payload.advice!.trim(), style: context.text.subBody),
-        const SizedBox(height: AppSpacing.xs),
-        Text(kAdviceFooter, style: context.text.caption),
+        if (nextFocus != null && nextFocus.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text('$kNextFocusLabel$nextFocus', style: context.text.caption),
+        ],
+        if (advice != null && advice.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(advice, style: context.text.subBody),
+          const SizedBox(height: AppSpacing.xs),
+          Text(kAdviceFooter, style: context.text.caption),
+        ],
+        const SizedBox(height: AppSpacing.md),
       ],
     );
   }
