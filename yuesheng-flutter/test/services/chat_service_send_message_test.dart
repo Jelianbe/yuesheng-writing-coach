@@ -115,6 +115,33 @@ class _TeacherCancelLlmClient extends LlmClient {
   }
 }
 
+/// 按调用次数行为的 Fake：第 1 次主回复，第 2 次（Teacher 流）回给定响应。
+/// 用于 T-20261208-03：教师二次流把诊断块垃圾带回主聊天落库链路。
+class _TwoStageLlmClient extends LlmClient {
+  _TwoStageLlmClient(this.mainResponse, this.teacherResponse);
+  final String mainResponse;
+  final String teacherResponse;
+  int callCount = 0;
+
+  @override
+  Future<void> streamChat(
+    List<ChatMessage> messages,
+    void Function(LlmStreamResponse response) callback, {
+    CancelToken? cancelToken,
+    Map<String, dynamic>? extraBody,
+  }) async {
+    callCount++;
+    final response = callCount == 1 ? mainResponse : teacherResponse;
+    for (var i = 0; i < response.length; i += 10) {
+      final end = i + 10 < response.length ? i + 10 : response.length;
+      callback(
+        LlmStreamResponse(content: response.substring(i, end), isDone: false),
+      );
+    }
+    callback(const LlmStreamResponse(content: '', isDone: true));
+  }
+}
+
 void main() {
   late AppDatabase db;
   late SessionRepository sessionRepo;
@@ -1385,5 +1412,154 @@ void main() {
           'attempted 的判据是「输出含 [YS_DIAGNOSIS] 块」，与它在全文中的**位置**无关；'
           '训练块在前不应把诊断块「藏起来」',
     );
+  });
+
+  // ─────────────────────────────────────────────────────────────
+  // T-20261208-03：主聊天 [YS_DIAGNOSIS] 协议块上屏 / 入库双闸
+  // 上屏（onStream / completeContent）与入库（messages 行）分别取证。
+  // ─────────────────────────────────────────────────────────────
+  test('★#T03-① 主聊天完整诊断块：落库 assistant 行不含标记/JSON，自然语言保留', () async {
+    const mainResponse =
+        '你的文本节奏偏快。\n'
+        '[YS_DIAGNOSIS]\n'
+        '{"syndromes":[]}\n'
+        '[/YS_DIAGNOSIS]';
+    final chatService = buildChatService(FakeLlmClient(mainResponse));
+
+    final deltas = <String>[];
+    String? completeContent;
+    await chatService.sendMessage(
+      sessionId,
+      '帮我看看',
+      SendMessageCallbacks(
+        onStream: (delta) => deltas.add(delta),
+        onComplete: (content, _) => completeContent = content,
+        onError: (_) {},
+      ),
+      defaultOptions,
+    );
+
+    expect(
+      deltas.join(),
+      isNot(contains('[YS_DIAGNOSIS]')),
+      reason: '上屏流式增量不泄漏',
+    );
+    expect(completeContent, isNotNull);
+    expect(completeContent!, isNot(contains('[YS_DIAGNOSIS]')));
+
+    final messages = await sessionRepo.listMessages(sessionId);
+    final assistantRows = messages.where((m) => m.role == 'assistant').toList();
+    expect(assistantRows, isNotEmpty, reason: '自然语言非空，应落一行 assistant');
+    for (final row in assistantRows) {
+      expect(
+        row.content,
+        isNot(contains('[YS_DIAGNOSIS]')),
+        reason: '入库行不得含诊断块标记',
+      );
+      expect(
+        row.content,
+        isNot(contains('syndromes')),
+        reason: '入库行不得含诊断 JSON',
+      );
+    }
+    final chatRows = assistantRows
+        .where((m) => m.messageType == 'chat')
+        .toList();
+    expect(chatRows, isNotEmpty);
+    expect(chatRows.first.content, contains('节奏偏快'));
+  });
+
+  test('★#T03-② 半截诊断块（缺结束标记）：碎片不进正文、不进库，不出空气泡', () async {
+    const mainResponse =
+        '你的文本节奏偏快。\n'
+        '[YS_DIAGNOSIS]\n'
+        '{"syndromes":[{"syndrome_id":"s1"';
+    final chatService = buildChatService(
+      FakeLlmClient(mainResponse, chunkSize: 3),
+    );
+
+    final deltas = <String>[];
+    String? completeContent;
+    await chatService.sendMessage(
+      sessionId,
+      '帮我看看',
+      SendMessageCallbacks(
+        onStream: (delta) => deltas.add(delta),
+        onComplete: (content, _) => completeContent = content,
+        onError: (_) {},
+      ),
+      defaultOptions,
+    );
+
+    expect(deltas.join(), isNot(contains('[YS_DIAGNOSIS]')));
+    expect(completeContent, isNotNull);
+    expect(completeContent!, isNot(contains('[YS_DIAGNOSIS]')));
+    expect(completeContent!, isNot(contains('"syndrome_id"')));
+
+    final messages = await sessionRepo.listMessages(sessionId);
+    final assistantRows = messages.where((m) => m.role == 'assistant').toList();
+    for (final row in assistantRows) {
+      expect(row.content, isNot(contains('[YS_DIAGNOSIS]')));
+      expect(row.content, isNot(contains('"syndrome_id"')));
+    }
+    expect(
+      assistantRows.every((m) => m.content.trim().isNotEmpty),
+      true,
+      reason: '剥完自然语言为空不得落空 assistant 空气泡行',
+    );
+    final chatRows = assistantRows
+        .where((m) => m.messageType == 'chat')
+        .toList();
+    expect(chatRows, isNotEmpty);
+    expect(chatRows.first.content, contains('节奏偏快'));
+  });
+
+  test('★#T03-③ 教师二次流回诊断块垃圾：合并后的落库 assistant 行不泄漏', () async {
+    const mainResponse =
+        '你的文本在动机上可以更主动。\n'
+        '[YS_DIAGNOSIS]\n'
+        '{"syndromes":[{"syndrome_id":"s1","name":"叙事含糊","severity":"L2",'
+        '"evidence":[],"explanation":"测试"}],"suggested_actions":[],"confidence":0.8}\n'
+        '[/YS_DIAGNOSIS]';
+    const teacherJunk =
+        '教学建议：先补一句人物动机。\n'
+        '[YS_DIAGNOSIS]\n'
+        '{"syndromes":[]}\n'
+        '[/YS_DIAGNOSIS]';
+    final llm = _TwoStageLlmClient(mainResponse, teacherJunk);
+    final chatService = buildChatService(llm);
+
+    String? completeContent;
+    await chatService.sendMessage(
+      sessionId,
+      '帮我分析这段。',
+      SendMessageCallbacks(
+        onStream: (_) {},
+        onComplete: (content, _) => completeContent = content,
+        onError: (_) {},
+      ),
+      defaultOptions,
+    );
+
+    expect(llm.callCount, 2, reason: 'L2 症候应触发 teacher 第二段流');
+    expect(completeContent, isNotNull);
+    expect(completeContent!, isNot(contains('[YS_DIAGNOSIS]')));
+
+    final messages = await sessionRepo.listMessages(sessionId);
+    final assistantRows = messages.where((m) => m.role == 'assistant').toList();
+    expect(assistantRows, isNotEmpty);
+    for (final row in assistantRows) {
+      expect(
+        row.content,
+        isNot(contains('[YS_DIAGNOSIS]')),
+        reason: '教师段带回的块不得进合并落库行',
+      );
+      expect(row.content, isNot(contains('syndromes')));
+    }
+    final chatRows = assistantRows
+        .where((m) => m.messageType == 'chat')
+        .toList();
+    expect(chatRows, isNotEmpty);
+    expect(chatRows.first.content, contains('人物动机'));
   });
 }

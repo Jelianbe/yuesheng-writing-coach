@@ -308,4 +308,77 @@ void main() {
       expect(combined, contains('反馈'));
     });
   });
+
+  // ─────────────────────────────────────────────────────────────
+  // T-20261208-03：教师二次流 [YS_DIAGNOSIS] 协议块剥离
+  // 三形态：完整块泄漏 / 半截块碎片入正文 / 块独占自然语言位 → 空气泡
+  // ─────────────────────────────────────────────────────────────
+  group('协议块剥离（T-20261208-03）', () {
+    Future<TeacherStreamResult> runTeacher(
+      String response,
+      List<String> deltas, {
+      int chunkSize = 10,
+    }) async {
+      final llm = FakeLlmClient(response, chunkSize: chunkSize);
+      final input = TeacherDiagnosisInput(
+        diagnosis: _parsedDiagnosis(),
+        chapterContent: '测试文本',
+      );
+      return callTeacherStream(llm, input, deltas.add);
+    }
+
+    test('① 完整诊断块：displayContent 与流式增量均不泄漏标记/JSON', () async {
+      const response =
+          '建议你把对话动机再打磨一下。\n'
+          '[YS_DIAGNOSIS]\n'
+          '{"syndromes":[{"syndrome_id":"s1","name":"叙事含糊","severity":"L2",'
+          '"evidence":[],"explanation":"测试"}],"suggested_actions":[],"confidence":0.8}\n'
+          '[/YS_DIAGNOSIS]';
+      final deltas = <String>[];
+      final result = await runTeacher(response, deltas);
+
+      expect(result.displayContent, isNot(contains('[YS_DIAGNOSIS]')));
+      expect(result.displayContent, isNot(contains('syndromes')));
+      expect(result.displayContent, contains('对话动机再打磨'));
+      expect(
+        deltas.join(),
+        isNot(contains('[YS_DIAGNOSIS]')),
+        reason: '流式增量不得把诊断块推到教师气泡',
+      );
+      expect(result.teacher, isNull);
+    });
+
+    test('② 半截诊断块：缺结束标记时 JSON 碎片不得当正文', () async {
+      const response =
+          '建议你补充细节。\n'
+          '[YS_DIAGNOSIS]\n'
+          '{"syndromes":[{"syndrome_id":"s1"';
+      final deltas = <String>[];
+      final result = await runTeacher(response, deltas, chunkSize: 3);
+
+      expect(result.displayContent, isNot(contains('[YS_DIAGNOSIS]')));
+      expect(result.displayContent, isNot(contains('syndromes')));
+      expect(result.displayContent, isNot(contains('"syndrome_id"')));
+      expect(result.displayContent, contains('补充细节'));
+      expect(
+        deltas.join(),
+        isNot(contains('[YS_DIAGNOSIS]')),
+        reason: '半截标记在累积器里必须暂缓，收尾判定后不进正文',
+      );
+    });
+
+    test('③ 块独占自然语言位：剥完为空，不合成空气泡文案', () async {
+      const response =
+          '[YS_DIAGNOSIS]\n'
+          '{"syndromes":[{"syndrome_id":"s1","name":"叙事含糊","severity":"L2",'
+          '"evidence":[],"explanation":"测试"}],"suggested_actions":[],"confidence":0.8}\n'
+          '[/YS_DIAGNOSIS]';
+      final deltas = <String>[];
+      final result = await runTeacher(response, deltas);
+
+      expect(result.displayContent.trim(), isEmpty);
+      expect(result.displayContent, isNot(contains('[YS_DIAGNOSIS]')));
+      expect(result.teacher, isNull);
+    });
+  });
 }

@@ -438,8 +438,10 @@ class ChatService {
   ///   ① 「不泄漏半截标记」由 [_blockPendingPrefix] 保证（跨 chunk 暂缓转发）；
   ///   ② `indexOf` 的起点恒 ≤ `displayLength` ⇒ 任何起点 ≥ displayLength 的
   ///      标记必被发现，与窗口大小无关。
-  /// 新增协议块时**照抄最长值**即可，但**必须**同步另外两处：
-  /// [DiagnosisFlowHandler._stripProtocolBlocks] 与 [_blockPendingPrefix]，
+  /// 新增协议块时**照抄最长值**即可，但**必须**同步另外三处：
+  /// ① [DiagnosisFlowHandler._stripProtocolBlocks]（含长文孪生
+  /// `_persistOutlineAndStrip`）；② [_blockPendingPrefix]（流式半截暂缓）；
+  /// ③ `teacher_service.dart` 的教师累积器与收尾剥离（二次流同口径），
   /// 否则会重演 ADR-C105 A1（协议块全仓无剥离/无拦截）。
   static const int _kMaxStreamMarkerLen = 15;
 

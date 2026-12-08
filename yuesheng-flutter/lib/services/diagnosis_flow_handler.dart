@@ -39,6 +39,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:writingcoach/config/svc_copy.dart';
+import 'package:writingcoach/contracts/diagnosis_capability.dart'
+    show DiagnosisCapability;
 import 'package:writingcoach/contracts/genui_capability.dart'
     show GenUiCapability, GenUiComponent;
 import 'package:writingcoach/contracts/reference_capability.dart';
@@ -70,7 +72,8 @@ import 'package:writingcoach/services/diagnosis_entry_observation_service.dart';
 import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 import 'package:writingcoach/services/diagnosis_failure_tracker.dart';
 import 'package:writingcoach/services/diagnosis_save_gap.dart';
-import 'package:writingcoach/services/diagnosis_parser.dart';
+import 'package:writingcoach/services/diagnosis_parser.dart'
+    show kDiagnosisEnd, kDiagnosisStart, ParseResult, stripDiagnosisBlock;
 import 'package:writingcoach/services/diagnosis_service.dart';
 // S3（T-20261108-02 · R-027 已批）：出口三折叠条 payload 随诊断卡落库
 import 'package:writingcoach/services/discovery_card_payload.dart';
@@ -631,6 +634,8 @@ class DiagnosisFlowHandler {
     // 插卡 ⇒ 卡插了、原文块没剥，用户可见原始 JSON）。两处一并补齐。
     cleaned = stripGenuiBlock(cleaned);
     cleaned = stripTrainingBlock(cleaned);
+    // T-20261208-03：诊断协议块兜底剥离（教师段串味 / 残留第二块等场景）。
+    cleaned = stripDiagnosisBlock(cleaned);
     return (
       cleaned: cleaned,
       factCount: outcome.count,
@@ -972,15 +977,15 @@ class DiagnosisFlowHandler {
     cleaned = stripFactBlock(cleaned);
     cleaned = stripGenuiBlock(cleaned);
     cleaned = stripTrainingBlock(cleaned);
-    return cleaned;
+    // T-20261208-03：诊断协议块兜底剥离（与 _persistOutlineAndStrip 同步）。
+    return stripDiagnosisBlock(cleaned);
   }
 
   /// 诊断展示内容 + Teacher 展示内容拼接（空段不加换行）。
   String _combineDisplayContent(_ParsedOutput parsed, _TeacherOutcome teacher) {
+    final teacherDisplay = stripDiagnosisBlock(teacher.displayContent);
     return parsed.displayContent +
-        (teacher.displayContent.isNotEmpty
-            ? '\n\n${teacher.displayContent}'
-            : '');
+        (teacherDisplay.isNotEmpty ? '\n\n$teacherDisplay' : '');
   }
 
   /// 私有 helper：大纲实体 + 事实提取沉淀（parseAndPersist 前段）。

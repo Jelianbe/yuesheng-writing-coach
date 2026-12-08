@@ -17,6 +17,8 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:writingcoach/services/agent_skills.dart';
 import 'package:writingcoach/services/decode_guard.dart';
+import 'package:writingcoach/services/diagnosis_parser.dart'
+    show kDiagnosisStart, getPendingMarkerPrefix, stripDiagnosisBlock;
 import 'package:writingcoach/services/editor_validator.dart';
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/llm_usage.dart';
@@ -104,7 +106,9 @@ List<ChatMessage> _buildTeacherMessages(TeacherInput input) {
 /// 流式结束收尾：解析 + consistency 校验 + 组装结果（R-019 拆出）。
 TeacherStreamResult _finalizeTeacherResult(String fullContent) {
   final parsed = parseTeacherDecision(fullContent);
-  final displayContent = parsed.displayContent;
+  // T-20261208-03：教师二次流可能夹带诊断协议块（自吐/串味），自然语言
+  // 出口统一剥掉；teacher 判决仍从 fullContent 解析，不受影响。
+  final displayContent = stripDiagnosisBlock(parsed.displayContent);
   if (parsed.teacher == null) {
     return TeacherStreamResult(displayContent: displayContent, teacher: null);
   }
@@ -119,28 +123,36 @@ TeacherStreamResult _finalizeTeacherResult(String fullContent) {
   );
 }
 
-/// 流式累积器：拦截 [YS_TEACHER] 标记，转发标记前自然语言（R-019 拆出）。
-/// 与 editor-service 的拦截模式一致。
+/// 流式累积器：拦截教师/诊断协议块，转发标记前自然语言（R-019 拆出；
+/// T-20261208-03 起诊断块与教师块同口径：命中即进入拦截态，尾部不再转发）。
 class _TeacherStreamAccumulator {
   final void Function(String) onStream;
   final List<ChatMessage> messages;
   String fullContent = '';
-  bool inTeacherBlock = false;
+  bool inProtocolBlock = false;
   int displayLength = 0;
   _TeacherStreamAccumulator(this.onStream, {required this.messages});
 
   void add(String content) {
     fullContent += content;
-    if (inTeacherBlock) return;
-    final markerIndex = fullContent.indexOf(kTeacherStart);
-    if (markerIndex != -1) {
-      final newDisplay = fullContent.substring(displayLength, markerIndex);
-      if (newDisplay.isNotEmpty) onStream(newDisplay);
-      displayLength = markerIndex;
-      inTeacherBlock = true;
+    if (inProtocolBlock) return;
+    final teacherIndex = fullContent.indexOf(kTeacherStart);
+    if (teacherIndex != -1) {
+      _forwardPrefix(teacherIndex);
+      inProtocolBlock = true;
       return;
     }
-    final pendingLen = getTeacherPendingMarkerPrefix(fullContent);
+    final diagnosisIndex = fullContent.indexOf(kDiagnosisStart);
+    if (diagnosisIndex != -1) {
+      _forwardPrefix(diagnosisIndex);
+      inProtocolBlock = true;
+      return;
+    }
+    final pendingLen =
+        getTeacherPendingMarkerPrefix(fullContent) >
+            getPendingMarkerPrefix(fullContent)
+        ? getTeacherPendingMarkerPrefix(fullContent)
+        : getPendingMarkerPrefix(fullContent);
     final safeEnd = pendingLen > 0
         ? fullContent.length - pendingLen
         : fullContent.length;
@@ -149,6 +161,13 @@ class _TeacherStreamAccumulator {
       if (newDisplay.isNotEmpty) onStream(newDisplay);
       displayLength = safeEnd;
     }
+  }
+
+  /// 把 [markerIndex] 之前尚未转发的自然语言推给 onStream。
+  void _forwardPrefix(int markerIndex) {
+    final newDisplay = fullContent.substring(displayLength, markerIndex);
+    if (newDisplay.isNotEmpty) onStream(newDisplay);
+    displayLength = markerIndex;
   }
 }
 

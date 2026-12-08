@@ -678,6 +678,29 @@ int getPendingMarkerPrefix(String fullContent) {
   return 0;
 }
 
+/// 从自然语言展示文本中剥离 `[YS_DIAGNOSIS]` 协议块（T-20261208-03）。
+///
+/// 与 `stripFactBlock` 同口径：
+/// - 无起始标记 → 原样返回；
+/// - 有起始标记、缺结束标记（半截块）→ 起始标记及之后整段截断；
+/// - 完整块 → 整段移除，前后自然语言拼接；
+/// - 循环处理，兼容同一文本里出现多块。
+///
+/// 只用于展示/落库文本的兜底剥离；诊断 JSON 的解析落库仍走
+/// [parseDiagnosis]，本函数不替代任何成败判定。
+String stripDiagnosisBlock(String rawText) {
+  if (rawText.isEmpty) return rawText;
+  var text = rawText;
+  while (true) {
+    final start = text.indexOf(kDiagnosisStart);
+    if (start == -1) return text;
+    final end = text.indexOf(kDiagnosisEnd, start + kDiagnosisStart.length);
+    final before = text.substring(0, start);
+    if (end == -1) return before.trimRight();
+    text = before + text.substring(end + kDiagnosisEnd.length);
+  }
+}
+
 // ─── 诊断能力实现（选项 B 依赖倒置）────────────────────────────
 //
 // 委托到既有纯函数 parseDiagnosis / validateDiagnosisOutput /
