@@ -88,12 +88,19 @@ class _CoachSimLlmClient extends LlmClient {
 void main() {
   late AppDatabase db;
   late SessionRepository sessionRepo;
+  late ManuscriptRepository manuscriptRepo;
+  late ChapterRepository chapterRepo;
   late String sessionId;
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     sessionRepo = SessionRepository(db);
-    sessionId = await sessionRepo.createBlankSession();
+    manuscriptRepo = ManuscriptRepository(db);
+    chapterRepo = ChapterRepository(db);
+    // T-20261208-07：诊断提交链路断言，会话须挂章节来源（落库来源闸放行）。
+    final ms = await manuscriptRepo.createManuscript(title: '作品甲');
+    final ch = await chapterRepo.createChapter(ms, title: '第一章');
+    sessionId = await sessionRepo.getOrCreateSessionForChapter(ms, ch);
   });
 
   tearDown(() async => db.close());

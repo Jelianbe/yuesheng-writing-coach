@@ -112,6 +112,8 @@ void main() {
   late TeacherSuggestionRepository teacherSuggestionRepo;
   late StudentModelRepository studentModelRepo;
   late TeachingStateRepository stateRepo;
+  late ManuscriptRepository manuscriptRepo;
+  late ChapterRepository chapterRepo;
   late String sessionId;
 
   setUp(() async {
@@ -121,7 +123,12 @@ void main() {
     teacherSuggestionRepo = TeacherSuggestionRepository(db);
     studentModelRepo = StudentModelRepository(db);
     stateRepo = TeachingStateRepository(db);
-    sessionId = await sessionRepo.createBlankSession();
+    manuscriptRepo = ManuscriptRepository(db);
+    chapterRepo = ChapterRepository(db);
+    // T-20261208-07：全链路诊断提交断言，会话须挂章节来源（落库来源闸放行）。
+    final ms = await manuscriptRepo.createManuscript(title: '作品甲');
+    final ch = await chapterRepo.createChapter(ms, title: '第一章');
+    sessionId = await sessionRepo.getOrCreateSessionForChapter(ms, ch);
   });
 
   tearDown(() => db.close());

@@ -205,6 +205,16 @@ class SessionRepository {
         .getSingleOrNull();
   }
 
+  /// 按主键取会话行（只读；不落库、不改预览/冗余缓存）。
+  /// T-20261208-07：落库来源闸读取 manuscript/chapter 绑定用。
+  Future<SessionRow?> getSession(String sessionId) async {
+    if (sessionId.isEmpty) return null;
+    return (_db.select(_db.sessions)
+          ..where((t) => t.id.equals(sessionId))
+          ..limit(1))
+        .getSingleOrNull();
+  }
+
   /// 会话存在性校验（D2：sendMessage 落库前防御）。
   ///
   /// 会话可能已被删除/清库（ADR-C81 懒创建下 UI 可能持有过期 ID），

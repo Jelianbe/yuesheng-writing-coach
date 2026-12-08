@@ -1,0 +1,195 @@
+// ─────────────────────────────────────────────────────────────
+// 诊断落库来源闸（T-20261208-07）
+//
+// 判据：
+//   N1 无手稿/章节绑定、无引用、本轮未带材料文本 ⇒ 三表零新增、不插诊断卡；
+//   N2 有来源（章节会话）⇒ 诊断照常落库；
+//   N3 被拦轮会话里留一行可读说明，不产生诊断卡；
+//   N4 连发 3 条无来源消息 ⇒ 摘要卡 0、diagnosis_summary 系统消息 0 条。
+// ─────────────────────────────────────────────────────────────
+
+// ignore_for_file: prefer_initializing_formals, unnecessary_underscores
+
+import 'package:dio/dio.dart' show CancelToken;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:writingcoach/data/database/database.dart';
+import 'package:writingcoach/data/repositories/chapter_repository.dart';
+import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
+import 'package:writingcoach/data/repositories/manuscript_repository.dart';
+import 'package:writingcoach/data/repositories/reference_repository.dart';
+import 'package:writingcoach/data/repositories/session_repository.dart';
+import 'package:writingcoach/data/repositories/student_model_repository.dart';
+import 'package:writingcoach/data/repositories/teacher_suggestion_repository.dart';
+import 'package:writingcoach/data/repositories/teaching_state_repository.dart';
+import 'package:writingcoach/services/chat_service.dart';
+import 'package:writingcoach/services/chat_context_builder.dart'
+    show MaterialCapabilityImpl;
+import 'package:writingcoach/services/chat_message_types.dart'
+    show SendMessageCallbacks, SendMessageOptions;
+import 'package:writingcoach/services/diagnosis_committer.dart';
+import 'package:writingcoach/services/diagnosis_flow_handler.dart';
+import 'package:writingcoach/services/diagnosis_parser.dart'
+    show DiagnosisCapabilityImpl;
+import 'package:writingcoach/services/genui_parser.dart' show GenUiParser;
+import 'package:writingcoach/services/llm_client.dart';
+import 'package:writingcoach/services/message_injector.dart';
+import 'package:writingcoach/types/teaching_types.dart';
+
+class _FakeLlmClient extends LlmClient {
+  final String response;
+  int callCount = 0;
+
+  _FakeLlmClient(this.response);
+
+  @override
+  Future<void> streamChat(
+    List<ChatMessage> messages,
+    void Function(LlmStreamResponse response) callback, {
+    CancelToken? cancelToken,
+    Map<String, dynamic>? extraBody,
+  }) async {
+    callCount++;
+    for (var i = 0; i < response.length; i += 10) {
+      final end = i + 10 < response.length ? i + 10 : response.length;
+      callback(
+        LlmStreamResponse(content: response.substring(i, end), isDone: false),
+      );
+    }
+    callback(const LlmStreamResponse(content: '', isDone: true));
+  }
+}
+
+void main() {
+  late AppDatabase db;
+  late SessionRepository sessionRepo;
+  late DiagnosisRepository diagnosisRepo;
+  late TeachingStateRepository stateRepo;
+
+  const diagnosisResponse =
+      '你的文本节奏偏快。\n[YS_DIAGNOSIS]\n{"syndromes":[{"syndrome_id":"s1","name":"叙事含糊","severity":"L2","evidence":[],"explanation":"测试"}],"suggested_actions":[],"confidence":0.8}\n[/YS_DIAGNOSIS]';
+
+  setUp(() {
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    sessionRepo = SessionRepository(db);
+    diagnosisRepo = DiagnosisRepository(db);
+    stateRepo = TeachingStateRepository(db);
+  });
+
+  tearDown(() async => db.close());
+
+  ChatService buildService() {
+    final stateRepo = TeachingStateRepository(db);
+    final referenceRepo = ReferenceRepository(db);
+    final commit = DiagnosisCommitter(
+      sessionRepo: sessionRepo,
+      stateRepo: stateRepo,
+      diagnosisRepo: diagnosisRepo,
+      studentModelRepo: StudentModelRepository(db),
+      referenceRepo: referenceRepo,
+      chapterRepo: ChapterRepository(db),
+    );
+    final injector = MessageInjector(
+      sessionRepo: sessionRepo,
+      diagnosisRepo: diagnosisRepo,
+      studentModelRepo: StudentModelRepository(db),
+      referenceRepo: referenceRepo,
+      chapterRepo: ChapterRepository(db),
+      manuscriptRepo: ManuscriptRepository(db),
+      diagnosisCommitter: commit,
+      material: const MaterialCapabilityImpl(),
+    );
+    return ChatService(
+      sessionRepo: sessionRepo,
+      stateRepo: stateRepo,
+      diagnosisRepo: diagnosisRepo,
+      referenceRepo: referenceRepo,
+      llmClient: _FakeLlmClient(diagnosisResponse),
+      messageInjector: injector,
+      diagnosisFlowHandler: DiagnosisFlowHandler(
+        sessionRepo: sessionRepo,
+        stateRepo: stateRepo,
+        diagnosisRepo: diagnosisRepo,
+        studentModelRepo: StudentModelRepository(db),
+        referenceRepo: referenceRepo,
+        chapterRepo: ChapterRepository(db),
+        teacherSuggestionRepo: TeacherSuggestionRepository(db),
+        llmClient: _FakeLlmClient(diagnosisResponse),
+        messageInjector: injector,
+        diagnosisCommitter: commit,
+        diagnosis: const DiagnosisCapabilityImpl(),
+        genUi: const GenUiParser(),
+      ),
+    );
+  }
+
+  Future<void> _send(ChatService service, String sessionId) async {
+    await service.sendMessage(
+      sessionId,
+      '帮我看看这一章',
+      SendMessageCallbacks(
+        onStream: (_) {},
+        onComplete: (_, __) {},
+        onError: (_) {},
+      ),
+      const SendMessageOptions(
+        phase: TeachingPhase.p0Engage,
+        attitude: AttitudeLevel.gentle,
+      ),
+    );
+  }
+
+  test('N1 无来源轮：三表零新增、无诊断卡、留说明文案', () async {
+    final sid = await sessionRepo.createBlankSession();
+    final service = buildService();
+
+    await _send(service, sid);
+
+    expect(await diagnosisRepo.listDiagnosisHistory(sid), isEmpty);
+    expect(await diagnosisRepo.listActiveProblems(sid), isEmpty);
+    // 会话创建即播种 P0_ENGAGE 状态行（bootstrap 既有行为）；闸门拦截不得推进阶段。
+    final blockedState = await stateRepo.getTeachingState(sid);
+    expect(blockedState, isNotNull);
+    expect(blockedState!.currentPhase, 'P0_ENGAGE');
+    expect(blockedState.currentSubphase, isNull);
+    final messages = await sessionRepo.listMessages(sid);
+    expect(
+      messages.where((m) => m.messageType == 'diagnosis_summary'),
+      isEmpty,
+    );
+    final assistant = messages.firstWhere((m) => m.role == 'assistant');
+    expect(assistant.content, '本轮没有可用原文，未做诊断');
+  });
+
+  test('N2 章节会话：有来源放行，诊断照常落库', () async {
+    final manuscriptRepo = ManuscriptRepository(db);
+    final chapterRepo = ChapterRepository(db);
+    final ms = await manuscriptRepo.createManuscript(title: '作品甲');
+    final ch = await chapterRepo.createChapter(ms, title: '第一章');
+    final sid = await sessionRepo.getOrCreateSessionForChapter(ms, ch);
+    final service = buildService();
+
+    await _send(service, sid);
+
+    expect(await diagnosisRepo.listDiagnosisHistory(sid), isNotEmpty);
+    expect(await diagnosisRepo.listActiveProblems(sid), isNotEmpty);
+    expect(await stateRepo.getTeachingState(sid), isNotNull);
+  });
+
+  test('N4 连发 3 条无来源消息：摘要卡 0、diagnosis_summary 0 条', () async {
+    final sid = await sessionRepo.createBlankSession();
+    final service = buildService();
+
+    for (var i = 0; i < 3; i++) {
+      await _send(service, sid);
+    }
+
+    final messages = await sessionRepo.listMessages(sid);
+    expect(
+      messages.where((m) => m.messageType == 'diagnosis_summary'),
+      isEmpty,
+    );
+    expect(await diagnosisRepo.listDiagnosisHistory(sid), isEmpty);
+  });
+}

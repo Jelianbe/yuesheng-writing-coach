@@ -111,13 +111,20 @@ void main() {
   group('批次53: sendMessage 诊断链路 style_profile 落库', () {
     late AppDatabase db;
     late SessionRepository sessionRepo;
+    late ManuscriptRepository manuscriptRepo;
+    late ChapterRepository chapterRepo;
     late String sessionId;
     late StudentModelRepository studentModelRepo;
 
     setUp(() async {
       db = AppDatabase.forTesting(NativeDatabase.memory());
       sessionRepo = SessionRepository(db);
-      sessionId = await sessionRepo.createBlankSession(title: '风格链路');
+      manuscriptRepo = ManuscriptRepository(db);
+      chapterRepo = ChapterRepository(db);
+      // T-20261208-07：诊断提交断言，会话须挂章节来源（落库来源闸放行）。
+      final ms = await manuscriptRepo.createManuscript(title: '作品甲');
+      final ch = await chapterRepo.createChapter(ms, title: '第一章');
+      sessionId = await sessionRepo.getOrCreateSessionForChapter(ms, ch);
       studentModelRepo = StudentModelRepository(db);
     });
 

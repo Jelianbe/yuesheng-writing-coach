@@ -29,6 +29,8 @@
 
 import 'package:flutter/foundation.dart' show debugPrint, immutable;
 import 'package:writingcoach/config/injection_constraints.dart';
+import 'package:writingcoach/config/svc_copy.dart'
+    show kDiagnosisNoSourceNotice;
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/teaching_state_repository.dart';
 import 'package:writingcoach/services/llm_client.dart' show ChatMessage;
@@ -328,6 +330,21 @@ class DiagnosisInjectionService {
 
   // ── 诊断流程（9-11：解析 + 提交 + 训练 + onComplete）────────────────────
 
+  /// 来源闸（T-20261208-07）：本轮解析出诊断但无任何可诊断来源时返回 false。
+  Future<bool> _passesSourceGate({
+    required String sessionId,
+    required ReferenceItem? primaryRef,
+    required String? chapterContent,
+    required SendMessageOptions options,
+  }) async {
+    return _flow.hasDiagnosisSource(
+      sessionId: sessionId,
+      primaryRef: primaryRef,
+      chapterContent: chapterContent,
+      options: options,
+    );
+  }
+
   /// 9-11 诊断解析 + 提交 + 训练 + onComplete（ADR-C74 K-9，R-019 收尾 helper）。
   Future<void> runDiagnosisFlow({
     required String sessionId,
@@ -355,6 +372,53 @@ class DiagnosisInjectionService {
     );
     // 步骤 10 空响应提前结束（onError 已触发，等价原 return）
     if (parsed.aborted) return;
+
+    // T-20261208-07 落库来源闸：仅当本轮解析出诊断时才判来源；普通回复（无诊断）
+    await _continueAfterParse(
+      sessionId: sessionId,
+      content: content,
+      parsed: parsed,
+      primaryRef: primaryRef,
+      chapterContent: chapterContent,
+      trainingSyndromeId: trainingSyndromeId,
+      activeProblems: activeProblems,
+      currentSubphase: currentSubphase,
+      rapidFire: rapidFire,
+      flowBypassed: flowBypassed,
+      callbacks: callbacks,
+      options: options,
+      sawDone: stream.sawDone,
+    );
+  }
+
+  /// 解析之后：来源闸 → 诊断提交 + 教师建议 → 训练收尾（R-019 拆出，控函数行数）。
+  Future<void> _continueAfterParse({
+    required String sessionId,
+    required String content,
+    required ParseAndPersistResult parsed,
+    required ReferenceItem? primaryRef,
+    required String? chapterContent,
+    required String? trainingSyndromeId,
+    required List<ActiveProblemView> activeProblems,
+    required TeachingSubphase? currentSubphase,
+    required bool rapidFire,
+    required bool flowBypassed,
+    required SendMessageCallbacks callbacks,
+    required SendMessageOptions options,
+    required bool sawDone,
+  }) async {
+    // T-20261208-07 来源闸：解析出诊断但无来源 ⇒ 不进提交序列、不插卡、不记失败。
+    if (parsed.diagnosis != null &&
+        !await _passesSourceGate(
+          sessionId: sessionId,
+          primaryRef: primaryRef,
+          chapterContent: chapterContent,
+          options: options,
+        )) {
+      await _blockNoSource(parsed.messageId, callbacks);
+      return;
+    }
+
     await _commitDiagnosisAndSuggestions(
       sessionId: sessionId,
       content: content,
@@ -370,7 +434,7 @@ class DiagnosisInjectionService {
       sessionId: sessionId,
       content: content,
       parsed: parsed,
-      sawDone: stream.sawDone,
+      sawDone: sawDone,
       trainingSyndromeId: trainingSyndromeId,
       activeProblems: activeProblems,
       currentSubphase: currentSubphase,
@@ -405,6 +469,26 @@ class DiagnosisInjectionService {
       diagnosisOnly: diagnosisOnly,
       directExplainThreshold: directExplainThreshold,
     );
+  }
+
+  /// 来源闸拦截（T-20261208-07）：已落 assistant 行改成说明文案；不进提交序列、
+  /// 不插诊断卡、不记失败态。
+  Future<void> _blockNoSource(
+    String messageId,
+    SendMessageCallbacks callbacks,
+  ) async {
+    try {
+      await _flow.replaceMessageContent(messageId, kDiagnosisNoSourceNotice);
+    } catch (e, st) {
+      ErrorHandler.instance.captureError(
+        level: 'error',
+        category: 'diagnosis',
+        message: '[T-20261208-07] 拦截说明文案落库失败',
+        context: <String, dynamic>{'messageId': messageId},
+        stack: st.toString(),
+      );
+    }
+    callbacks.onComplete(kDiagnosisNoSourceNotice, messageId);
   }
 
   /// 诊断提交 + Teacher suggestion + GenUI 卡片 + 回复长度观测（R-019 拆出）。

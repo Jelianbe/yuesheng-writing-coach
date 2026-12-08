@@ -104,7 +104,7 @@
     },
     {
       "file": "lib/data/repositories/session_repository.dart",
-      "lines": 585
+      "lines": 595
     },
     {
       "file": "lib/data/repositories/student_model_repository.dart",
@@ -340,11 +340,11 @@
     },
     {
       "file": "lib/services/diagnosis_flow_handler.dart",
-      "lines": 1827
+      "lines": 1858
     },
     {
       "file": "lib/services/diagnosis_injection_service.dart",
-      "lines": 559
+      "lines": 643
     },
     {
       "file": "lib/services/diagnosis_integration_service.dart",

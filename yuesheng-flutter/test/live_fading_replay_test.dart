@@ -259,6 +259,8 @@ void main() {
   late DiagnosisRepository diagRepo;
   late StudentModelRepository studentModelRepo;
   late TeachingStateRepository stateRepo;
+  late ManuscriptRepository manuscriptRepo;
+  late ChapterRepository chapterRepo;
 
   /// 全 live 组共享的用量计（真实调用预算尺）——常驻自检组不经过它。
   final monitor = LlmUsageMonitor();
@@ -270,6 +272,8 @@ void main() {
     diagRepo = DiagnosisRepository(db);
     studentModelRepo = StudentModelRepository(db);
     stateRepo = TeachingStateRepository(db);
+    manuscriptRepo = ManuscriptRepository(db);
+    chapterRepo = ChapterRepository(db);
   });
 
   tearDown(() => db.close());
@@ -361,7 +365,10 @@ void main() {
   /// 学员资格置 N3_DIAGNOSE → _resolveFadingEligibility 判 highStableOnly
   /// （c≥2 引导提问不致被安全降级为 rootCauseOnly）。
   Future<String> newVotingSession({required int priorConfirmed}) async {
-    final sid = await sessionRepo.createBlankSession();
+    // T-20261208-07：诊断提交断言，会话须挂章节来源（落库来源闸放行）。
+    final ms = await manuscriptRepo.createManuscript(title: '作品甲');
+    final ch = await chapterRepo.createChapter(ms, title: '第一章');
+    final sid = await sessionRepo.getOrCreateSessionForChapter(ms, ch);
     await stateRepo.updateBeginnerLevel(sid, BeginnerLevel.n3Diagnose.value);
     if (priorConfirmed > 0) {
       await _seedConfirmed(diagRepo, sid, priorConfirmed);

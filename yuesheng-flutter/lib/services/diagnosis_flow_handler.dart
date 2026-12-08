@@ -830,6 +830,37 @@ class DiagnosisFlowHandler {
     );
   }
 
+  /// T-20261208-07 落库来源闸：本轮是否具备可诊断来源。
+  ///
+  /// 三源任一成立即放行；全空才拦。判定只看落库侧证据，不读 prompt。
+  /// 优先级（强 → 弱；当前实现为纯 OR，优先级仅用于将来多源冲突归因）：
+  ///   ① 会话绑定手稿/章节；② 会话挂载引用；③ 本轮材料文本（章节内容 /
+  ///   章节全文 / 主引用对象）。用户本轮提问文本不计入源③。
+  Future<bool> hasDiagnosisSource({
+    required String sessionId,
+    required ReferenceItem? primaryRef,
+    required String? chapterContent,
+    required SendMessageOptions options,
+  }) async {
+    final session = await _sessionRepo.getSession(sessionId);
+    final boundToBook =
+        (session?.manuscriptId?.trim().isNotEmpty ?? false) ||
+        (session?.chapterId?.trim().isNotEmpty ?? false);
+    if (boundToBook) return true;
+
+    final refs = await _referenceRepo.listReferences(sessionId);
+    if (refs.isNotEmpty) return true;
+
+    final materialText =
+        (chapterContent?.trim().isNotEmpty ?? false) ||
+        (options.chapterFullText?.trim().isNotEmpty ?? false);
+    return materialText || primaryRef != null;
+  }
+
+  /// 仅重写某条消息的 content（来源闸被拦时把已落 assistant 行改成说明文案）。
+  Future<void> replaceMessageContent(String messageId, String content) =>
+      _sessionRepo.updateMessageContent(messageId, content);
+
   /// 步骤 9-10：解析 + 第二层后置校验 + Teacher 触发 + assistant 消息落库。
   /// 返回 parsed record（含 diagnosis / teacherResult / messageId / abort 标志）。
   Future<ParseAndPersistResult> parseAndPersist({

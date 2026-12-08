@@ -99,6 +99,10 @@ const String kDiagnosisEmptyFallback = '这次没拿到可读的诊断结论，�
 /// 场景归因不符。
 const String kDiagnosisSaveGapNotice = '本轮诊断结果未保存';
 
+/// T-20261208-07 落库来源闸：无手稿/章节绑定、无挂载引用、本轮未带材料文本时，
+/// 拦截诊断落库后留在会话里的可读说明。不产生诊断卡、不记失败态。
+const String kDiagnosisNoSourceNotice = '本轮没有可用原文，未做诊断';
+
 // ── 诊断失败原因码 → 用户可见短语（卡 B · R-027 已批：release 短语 / debug 拼码）──
 //
 // 口径（与 `chat_page_sections.dart:201` 既有的 kDebugMode 范式一致）：
