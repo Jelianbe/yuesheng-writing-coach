@@ -1,0 +1,180 @@
+// ─────────────────────────────────────────────────────────────
+// DiagnosisDetailSheet 结构件（常量 / 标题 / 剧情层）
+//
+// 从 `diagnosis_detail_sheet.dart` 拆出（R-019 文件级 ≤300 行）：面板状态与
+// 滚动定位留在主文件，本文件只放「无状态渲染件」与授权常量。
+// 消费方：`diagnosis_detail_sheet.dart`；测试经主文件 `export` 取常量。
+// ─────────────────────────────────────────────────────────────
+
+import 'package:flutter/material.dart';
+
+import '../config/app_palette.dart';
+import '../config/app_theme.dart';
+import '../config/diagnosis_style.dart';
+import '../services/diagnosis_summary_card_payload.dart';
+import '../services/observation_tier.dart';
+import '../theme/app_typography.dart';
+import 'diagnosis_observation_item.dart';
+
+// ── DSS 尺寸（授权常量，逐字不可改）──
+const double kDetailMin = 0.34;
+const double kDetailInitial = 0.66;
+const double kDetailMax = 0.92;
+
+// ── 授权文案常量（逐字不可改 / 不可增）──
+const String kDetailTitleSuffix = ' · 诊断详情';
+const String kDetailHeadNote =
+    '下面「剧情层」「表达层」不是评分，也不是读者调查：只写文本里有什么、这样写通常会带来什么效果，判断留给你。末段「教练建议」是方向，不是判决。';
+const String kLayerPlot = '剧情层';
+const String kLayerExpr = '表达层';
+const String kLayerPlotNote = '叙事怎么走的';
+const String kLayerExprNote = '字句上的技术问题';
+const String kAdviceTitle = '教练建议（方向，不是改稿）';
+const String kAdviceFooter = '不给成稿段落。怎么写，是你的活儿。';
+
+const String kDetailPlotAbsentPlaceholder = '本轮未能获取剧情观察，字句诊断不受影响';
+const String kDetailPlotClearPlaceholder = '本轮已观察，没有值得展开的现象';
+const Key kDetailPlotAbsentKey = Key('detail-plot-absent'),
+    kDetailPlotClearKey = Key('detail-plot-clear');
+
+/// 标题 + 顶部说明。
+Widget detailHeader(BuildContext context, DiagnosisSummaryCardPayload payload) {
+  final chapter = payload.chapterTitle?.trim();
+  final title = (chapter != null && chapter.isNotEmpty)
+      ? '$chapter$kDetailTitleSuffix'
+      : '诊断详情';
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(title, style: context.text.titleLg),
+      const SizedBox(height: AppSpacing.xs),
+      Text(kDetailHeadNote, style: context.text.caption),
+      const SizedBox(height: AppSpacing.md),
+    ],
+  );
+}
+
+/// 分区标题：左侧 3×16 色条区分布局层（剧情层 primary / 表达层 矿物黄）。
+Widget detailSectionTitle(
+  BuildContext context,
+  String layer,
+  String note, {
+  required Color accent,
+}) {
+  return Row(
+    children: [
+      Container(
+        width: 3,
+        height: 16,
+        margin: const EdgeInsets.only(right: AppSpacing.sm),
+        decoration: BoxDecoration(
+          color: accent,
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+        ),
+      ),
+      Text(layer, style: context.text.title),
+      const SizedBox(width: AppSpacing.xs),
+      Text('· $note', style: context.text.caption),
+    ],
+  );
+}
+
+/// 分区之间的 1px 分隔线。
+Widget detailDivider(BuildContext context) {
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+    child: Container(height: 1, color: context.palette.divider),
+  );
+}
+
+/// 剧情层：三档分组（需要留意 → 值得保留 → 风格特征），空档不渲染。
+Widget detailPlotSection(
+  BuildContext context,
+  DiagnosisSummaryCardPayload payload, {
+  required Map<String, GlobalKey> groupKeys,
+}) {
+  final placeholder = _plotPlaceholderBody(context, payload);
+  final groups = <({String tier, String label})>[
+    (tier: 'watch', label: kTierWatch),
+    (tier: 'keep', label: kTierKeep),
+    (tier: 'style', label: kTierStyle),
+  ];
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      detailSectionTitle(
+        context,
+        kLayerPlot,
+        kLayerPlotNote,
+        accent: context.palette.primary,
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      if (placeholder != null)
+        placeholder
+      else
+        for (final group in groups)
+          _plotGroup(
+            context,
+            payload,
+            groupKeys: groupKeys,
+            tier: group.tier,
+            label: group.label,
+          ),
+    ],
+  );
+}
+
+Widget? _plotPlaceholderBody(
+  BuildContext context,
+  DiagnosisSummaryCardPayload payload,
+) {
+  final absent = payload.observationStatus == kObservationStatusAbsent;
+  if (!absent && payload.observations.isNotEmpty) return null;
+  final text = absent
+      ? kDetailPlotAbsentPlaceholder
+      : kDetailPlotClearPlaceholder;
+  final key = absent ? kDetailPlotAbsentKey : kDetailPlotClearKey;
+  return Text(text, key: key, style: context.text.caption);
+}
+
+Widget _plotGroup(
+  BuildContext context,
+  DiagnosisSummaryCardPayload payload, {
+  required Map<String, GlobalKey> groupKeys,
+  required String tier,
+  required String label,
+}) {
+  final items = payload.observations.where((o) => o.tier == tier).toList();
+  if (items.isEmpty) return const SizedBox.shrink();
+  final accent = observationTierAccent(context.palette, tier);
+  return Column(
+    key: groupKeys[tier],
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: accent.accent,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            '$label ${items.length}',
+            style: context.text.formLabel.copyWith(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: accent.accent,
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      for (final item in items) DiagnosisObservationItem(item: item),
+      const SizedBox(height: AppSpacing.sm),
+    ],
+  );
+}

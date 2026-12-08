@@ -23,6 +23,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_motion.dart';
 import '../config/app_theme.dart';
+import '../config/diagnosis_style.dart';
 import '../config/teaching_labels.dart';
 import 'thinking_chain.dart';
 import 'yue_sheet.dart';
@@ -59,18 +60,11 @@ class _SeverityConfig {
   const _SeverityConfig(this.bgColor, this.textColor);
 }
 
-/// 严重度 → 配色（P1-6：const Map 改 **palette 驱动函数**，随主题翻；
-/// 未知 key 回退 L1 配色——与原 `_severityMap[s] ?? L1` 调用方语义一致）。
+/// 严重度 → 配色（委托唯一真源 `config/diagnosis_style.dart`：
+/// 详情面板与症候卡共用一套矿物色，未知 key 回退 L1 语义不变）。
 _SeverityConfig _severityConfigFor(AppPalette p, String s) {
-  switch (s) {
-    case 'L1':
-      return _SeverityConfig(p.l1, p.primary); // 竹青淡
-    case 'L2':
-      return _SeverityConfig(p.l2, p.l2Text); // 矿物黄
-    case 'L3':
-      return _SeverityConfig(p.l3, p.l3Text); // 矿物红
-  }
-  return _SeverityConfig(p.l1, p.primary);
+  final accent = severityAccent(p, s);
+  return _SeverityConfig(accent.bg, accent.accent);
 }
 
 /// 教学状态 → 色点颜色（批次 45：对齐 RN SyndromeTag P0-3，

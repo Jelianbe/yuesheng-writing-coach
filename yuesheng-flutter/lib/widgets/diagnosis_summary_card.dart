@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 
 import '../config/app_palette.dart';
 import '../config/app_theme.dart';
+import '../config/diagnosis_style.dart';
 import '../services/diagnosis_summary_card_payload.dart';
 import '../services/observation_tier.dart';
 import '../theme/app_typography.dart';
@@ -127,21 +128,31 @@ class DiagnosisSummaryCard extends StatelessWidget {
   }
 
   Widget _buildChip(BuildContext context, _TierChip chip) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      onTap: () => _openDetail(context, focusTier: chip.tier),
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: AppSpacing.xs,
-        ),
-        decoration: BoxDecoration(
-          color: AppColors.primarySoft,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-        ),
-        child: Text(
-          '${chip.label} ${chip.count}',
-          style: context.text.microCaption.copyWith(color: AppColors.l1Text),
+    final accent = observationTierAccent(context.palette, chip.tier);
+    return Opacity(
+      opacity: chip.count == 0 ? kTierMutedAlpha : 1,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        onTap: () => _openDetail(context, focusTier: chip.tier),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.sm,
+            vertical: AppSpacing.xs,
+          ),
+          decoration: BoxDecoration(
+            color: accent.bg,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            border: chip.tier == 'style'
+                ? Border.all(color: context.palette.borderSoft)
+                : null,
+          ),
+          child: Text(
+            '${chip.label} ${chip.count}',
+            style: context.text.microCaption.copyWith(
+              fontWeight: FontWeight.w600,
+              color: accent.accent,
+            ),
+          ),
         ),
       ),
     );
@@ -160,8 +171,13 @@ class DiagnosisSummaryCard extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(kSummaryEntry, style: context.text.subBody),
-            const Icon(Icons.chevron_right, size: 16),
+            Text(
+              kSummaryEntry,
+              style: context.text.subBody.copyWith(
+                color: context.palette.primary,
+              ),
+            ),
+            Icon(Icons.chevron_right, size: 16, color: context.palette.primary),
           ],
         ),
       ),

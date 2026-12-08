@@ -9,7 +9,9 @@
 
 import 'package:flutter/material.dart';
 
+import '../config/app_palette.dart';
 import '../config/app_theme.dart';
+import '../config/diagnosis_style.dart';
 import '../services/diagnosis_summary_card_payload.dart';
 import '../theme/app_typography.dart';
 import 'diagnosis_card.dart';
@@ -34,33 +36,53 @@ class _DiagnosisObservationItemState extends State<DiagnosisObservationItem> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
+    final accent = observationTierAccent(context.palette, item.tier);
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(item.phenomenon, style: context.text.subBody),
-              ),
-              _buildTermToggle(context),
-            ],
-          ),
-          if (_expanded) _buildTerminology(context, item),
-          if (item.evidence.isNotEmpty) _buildEvidence(context, item.evidence),
-          if (item.readerImpact.isNotEmpty)
-            Text(
-              '$kReaderImpactLabel${item.readerImpact}',
-              style: context.text.caption,
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(
+              color: accent.accent.withValues(alpha: 0.35),
+              width: 2,
             ),
-        ],
+          ),
+        ),
+        padding: const EdgeInsets.only(left: AppSpacing.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    item.phenomenon,
+                    style: context.text.subBody.copyWith(
+                      color: context.palette.textBody,
+                    ),
+                  ),
+                ),
+                _buildTermToggle(context, accent),
+              ],
+            ),
+            if (_expanded) _buildTerminology(context, item),
+            if (item.evidence.isNotEmpty)
+              _buildEvidence(context, item.evidence),
+            if (item.readerImpact.isNotEmpty)
+              Text(
+                '$kReaderImpactLabel${item.readerImpact}',
+                style: context.text.caption.copyWith(
+                  color: context.palette.textSecondary,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildTermToggle(BuildContext context) {
+  Widget _buildTermToggle(BuildContext context, DiagnosisAccent accent) {
     return InkWell(
       key: dimensionTermToggleKey(widget.item.dimension),
       onTap: () => setState(() => _expanded = !_expanded),
@@ -72,7 +94,11 @@ class _DiagnosisObservationItemState extends State<DiagnosisObservationItem> {
         ),
         child: Text(
           _expanded ? '收起术语' : '术语',
-          style: context.text.microCaption,
+          style: context.text.microCaption.copyWith(
+            color: _expanded ? accent.accent : context.palette.textTertiary,
+            decoration: TextDecoration.underline,
+            decorationColor: context.palette.border,
+          ),
         ),
       ),
     );
