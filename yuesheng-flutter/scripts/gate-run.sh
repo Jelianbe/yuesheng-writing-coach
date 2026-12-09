@@ -16,11 +16,22 @@
 # 用法:
 #   bash scripts/gate-run.sh                # = 收尾道（20 道全量），默认即此项
 #   bash scripts/gate-run.sh full           # 同上（显式）
-#   bash scripts/gate-run.sh fast           # = 快道 + 全量测试（gate-fast.sh --all）
+#   bash scripts/gate-run.sh fast           # 迭代道 = 静态门禁 + 受影响测试 + 例数校验（目标 ≤180s）
+#   bash scripts/gate-run.sh fast --all     # 同上但强制全量测试（**不是准出凭证**，仍记 fast.jsonl）
 #   bash scripts/gate-run.sh quick          # = 快道 + 跳过测试（约 20s，只跑静态门禁）
 #   bash scripts/gate-run.sh fast test/a_test.dart test/b/    # 透传给快道
 #   bash scripts/gate-run.sh hits           # 命中率报告（透传给 gate_hits_report.py）
 #   bash scripts/gate-run.sh hits --days 30
+#
+# ★ 2026-12-09 舰长批「门禁分两档」（硬规矩，逐条不可绕）：
+#   ① **只有 full 写** `outputs/gate/runs.jsonl`；fast/quick 写 `outputs/gate/fast.jsonl`，
+#      并在末尾**自报本轮漏跑了哪几道**（由 gate.sh / gate-fast.sh 的 `log_result` 名单差集算出，
+#      不手写第二份清单 —— 手写清单必然漂移）。
+#   ② fast **不得充当准出凭证**：不销卡、不作 push 依据、不作「完成」声明。
+#   ③ `UPDATE_TEST_BASELINE=1` **只在 full 下生效**；fast/quick 遇到该变量直接拒跑（exit 2）。
+#   ④ full 仍为强制：改判据 / 改 prompt·协议·schema / 发布前 / 销卡前最后一轮。
+#   ⑤ 本文件仍**不含任何判据**：它只选路、透传、记流水、自报漏跑。判据真源在
+#      gate.sh（20 道）与 gate-fast.sh（12 道静态+测试），本批**不新增第三份**。
 #
 # 约定:
 #   · 参数里出现 full / fast / quick / hits 视为**选路**；其余一律视为**快道的透传参数**
@@ -59,10 +70,13 @@ case "$PROFILE" in
     # ★ 显式给了测试路径 ⇒ 不传 --all。原因：gate-fast.sh 的参数解析里
     #   `TEST_PATHS` 非空会**覆盖** MODE（见其 58-75 行）⇒ 传 `--all test/x` 时
     #   --all 会被静默吞掉，跑的是 x 而不是全量。此处不制造这个假象。
+    # ★ 2026-12-09 舰长批「fast = 静态 + 受影响测试 + 例数校验 ≤180s」：
+    #   无参数时**不再**默认 `--all`（那是全量测试，不是迭代道）。
+    #   要强制全量请显式 `gate-run.sh fast --all`——但它仍只记 fast.jsonl、不作准出。
     if [ "$#" -gt 0 ]; then
       CMD=(bash "$ROOT/scripts/gate-fast.sh" "$@")
     else
-      CMD=(bash "$ROOT/scripts/gate-fast.sh" --all)
+      CMD=(bash "$ROOT/scripts/gate-fast.sh")
     fi
     ;;
   quick)
@@ -89,6 +103,17 @@ case "$PROFILE" in
 esac
 
 # ---- 跑，并记流水 ----
+# ★ 2026-12-09 舰长批：**只有 full 写 runs.jsonl**（准出凭证的唯一账本）。
+#   fast / quick 一律写 fast.jsonl，profile 字段区分；这样「准出凭证」不会被迭代轮稀释，
+#   也不会出现「用 fast 那一轮的 runs 行去证明可 push」的假凭证。
+if [ "$PROFILE" = "full" ]; then
+  RUNS_LOG="$OUT_DIR/runs.jsonl"
+  LEDGER_KIND="准出账本"
+else
+  RUNS_LOG="$OUT_DIR/fast.jsonl"
+  LEDGER_KIND="迭代账本（不作准出）"
+fi
+
 HITS_LOG="$OUT_DIR/hits.jsonl"
 HITS_BEFORE=0
 [ -f "$HITS_LOG" ] && HITS_BEFORE=$(wc -l < "$HITS_LOG" 2>/dev/null || echo 0)
@@ -96,6 +121,15 @@ HITS_BEFORE=0
 # 把实际档位透传给被调用脚本，使 hits.jsonl 的 profile 与 runs.jsonl 一致
 # （否则 quick 在 runs 里叫 quick、在 hits 里却叫 fast，两份账对不上）。
 export GATE_PROFILE_OVERRIDE="$PROFILE"
+
+# ---- ★ 2026-12-09 舰长批 ③：UPDATE_TEST_BASELINE 只在 full 下生效 ----
+# 【为什么拒跑而不是静默忽略】静默忽略会让施工方以为「我已经重钉了基线」，
+#   而实际没有任何基线变化 —— 下一轮 full 才红，归因错一轮（本项目典型返工形态）。
+if [ "$PROFILE" != "full" ] && [ -n "${UPDATE_TEST_BASELINE:-}" ]; then
+  echo "[FAIL] UPDATE_TEST_BASELINE=1 只在 full 下生效；${PROFILE} 档**拒跑**。" >&2
+  echo "       重钉例数基线请用: bash scripts/gate-run.sh full（并在回执里附指纹）" >&2
+  exit 2
+fi
 
 T0=$(date +%s)
 
@@ -194,5 +228,45 @@ if [ "$HITS_ADDED" -gt 0 ]; then
 else
   echo "⚠️  命中率流水本次 0 条新增 —— 记录装置可能没生效，别当成「全部通过」"
 fi
-echo "本次: profile=${PROFILE} / rc=${RC} / ${DUR}s"
+
+# ---- ★ 2026-12-09 舰长批 ①：非 full 档**自报本轮漏跑了哪几道** ----
+# 【为什么用名单差集而不是手写清单】手写清单是第二份真源，改一道门就漂一次。
+#   这里直接从两份脚本的 `log_result "<名字>"` 行取名单，按「(」前的首个词归一
+#   （同一道在两份脚本里名字可能带不同的括注），再做差集。
+if [ "$PROFILE" != "full" ]; then
+  # 名单提取：`log_result "<名字>"` → 引号内文本 → 去掉首个「（」/「 (」及其后括注。
+  # 只用 cut + sed 的**字面**替换，不做正则分组（跨 locale 的 sed 分组比想象中脆）。
+  _names() {
+    grep -o 'log_result "[^"]*"' "$1" 2>/dev/null \
+      | cut -d'"' -f2 \
+      | sed 's/（.*//' \
+      | sed 's/ (.*//' \
+      | sed 's/[[:space:]]*$//' \
+      | sort -u
+  }
+  _FULL_NAMES="$(_names "$ROOT/scripts/gate.sh")"
+  _FAST_NAMES="$(_names "$ROOT/scripts/gate-fast.sh")"
+  _MISSED="$(printf '%s\n' "$_FULL_NAMES" | while IFS= read -r _n; do
+               [ -z "$_n" ] && continue
+               printf '%s\n' "$_FAST_NAMES" | grep -qxF "$_n" || printf '  · %s\n' "$_n"
+             done)"
+  echo ""
+  echo "★ 本档（${PROFILE}）漏跑的道（相对 full 的 20 道，共 $(printf '%s\n' "$_FULL_NAMES" | grep -c . ) 道被核）："
+  if [ -n "$_MISSED" ]; then printf '%s\n' "$_MISSED"; else echo "  （无：名单差集为空）"; fi
+  # 只认「汇总」行里的 **N 未执行（门禁 2）** 计数，不认表格里「未执行（设计）」这类固定标注
+  # （门禁 6 覆盖率按设计未跑，永远在表里出现 ⇒ 用 contains 判会恒报，属假警）。
+  _NOTRUN=0
+  _SUM_LINE="$(grep '汇总:' "$OUT_DIR/../gate-fast/gate-report.md" 2>/dev/null | head -n 1)"
+  if [ -n "$_SUM_LINE" ]; then
+    _NOTRUN="$(printf '%s\n' "$_SUM_LINE" | grep -o '[0-9][0-9]* 未执行' | head -n 1 | cut -d' ' -f1)"
+    [ -z "$_NOTRUN" ] && _NOTRUN=0
+  fi
+  if [ "${_NOTRUN:-0}" -gt 0 ]; then
+    echo "  ⚠️ 本轮有 ${_NOTRUN} 道「未执行」（含门禁 2 测试）⇒ **例数校验本轮没有读数**，别当已校验。"
+  fi
+  echo "  —— 另：fast 的单元测试只跑**受影响子集**（未推导出时整道 NOTRUN），"
+  echo "     全量例数校验与收尾判定以 full 为准。"
+  echo "★ ${PROFILE} 档**不得**充当准出凭证：不销卡、不作 push 依据、不作「完成」声明。"
+fi
+echo "本次: profile=${PROFILE} / rc=${RC} / ${DUR}s / 账本=${LEDGER_KIND}"
 exit "$RC"
