@@ -1,13 +1,14 @@
 // ─────────────────────────────────────────────────────────────
 // api_config_nudge — 使用 AI 功能时的「配置 API」引导（C2）
 //
-// 背景：免费测试模式会在「未配置 API」时自动走离线示例（不报错、不提示），
+// 背景：未配置 API 时本地兜底会走离线示例文案（不报错、不提示），
 // 导致新手实测时「看不见 API 配置教学」（ADR 2026-09-25 侦察结论）。
 // 本 helper 在用户**每次**发起真实请求（对话 / 诊断）且未配 API 时提示，
 // 指向「设置 → API」。已配则静默跳过。
 //
-// 单一真源判据（与免费测试模式同源，不新造）：
-//   - AIAccountRepository.getDefaultAccountConfig() == null  ⇔ 未完整配置
+// 单一真源判据（T-20261208-04）：判定统一走 `isLlmConfigured`
+// （默认账号优先 + 旧单键回退，与设置页 / API 配置页 / 运行时同一解析器），
+//   - isLlmConfigured(...) == false  ⇔ 未完整配置
 // 触发策略 = **每次**（T-20261204-15 · 舰长 2026-12-04 裁「甲案 + 删」）：
 // 一次性闸门已摘，本 helper 不再读写 `app_state.api_config_hint_seen`
 // （引导页「跳过」仍会写该 key，现无读者；KV 表无需迁移）。
@@ -20,8 +21,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/database/database.dart';
-import '../../data/repositories/ai_account_repository.dart';
 import '../../router/app_routes.dart';
+import '../../services/llm_config_resolver.dart';
 import '../../services/llm_config_storage.dart';
 import '../../services/platform_quota_channel.dart';
 
@@ -48,10 +49,9 @@ Future<void> maybeShowApiConfigNudge(
   BuildContext context,
   AppDatabase db,
 ) async {
-  // ADR-C121-2：判据与设置页保存同源（ai_accounts 表默认账号 + secure storage key），
-  // 修复「已保存仍弹未配置」（旧判据 LlmConfigStorage 与新表双轨漂移）。
-  final configured =
-      await AIAccountRepository(db).getDefaultAccountConfig() != null;
+  // 判定与设置页 / API 配置页 / 运行时同一真源（解析器：账号优先 + 旧单键回退），
+  // 修复「已保存仍弹未配置」（旧判据只认账号表、不回落旧键的双轨漂移）。
+  final configured = await isLlmConfigured(db);
   if (configured) return;
   // 先判挂载再弹：context 已卸载时不做任何事（对话框也无处可挂）。
   if (!context.mounted) return;

@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/ai_account_repository.dart';
 import 'package:writingcoach/services/llm_config_resolver.dart';
+import 'package:writingcoach/services/llm_config_storage.dart';
 
 const _kStorageChannel = MethodChannel(
   'plugins.it_nomads.com/flutter_secure_storage',
@@ -123,5 +124,46 @@ void main() {
     final cfg = await resolveLlmConfig(db);
     expect(cfg, isNotNull);
     expect(cfg!.baseUrl, 'https://legacy.example.com');
+  });
+
+  // ── T-20261208-04：isLlmConfigured 单一判定真源（AC1 / AC2）──────────────
+
+  test('AC1 仅旧单键、无账号行 → isLlmConfigured 判已配置（旧实现必红分支）', () async {
+    storage['yuesheng_api_key'] = 'sk-legacy';
+    storage['yuesheng_api_base_url'] = 'https://legacy.example.com';
+    storage['yuesheng_api_model'] = 'legacy-model';
+
+    expect(
+      await isLlmConfigured(db),
+      isTrue,
+      reason: '旧单键已构成可用配置；旧判据只认 ai_accounts 默认账号会把它误判成未配置',
+    );
+  });
+
+  test('AC2 零配置 → isLlmConfigured 判未配置（翻面正对照）', () async {
+    expect(await isLlmConfigured(db), isFalse);
+  });
+
+  test('AC2 清空账号表与旧键后 → 判定翻为未配置', () async {
+    final repo = AIAccountRepository(db);
+    await repo.createAccount(
+      name: '账号一',
+      baseUrl: 'https://account.example.com',
+      model: 'account-model',
+      apiKey: 'sk-account',
+    );
+    storage['yuesheng_api_key'] = 'sk-legacy';
+    storage['yuesheng_api_base_url'] = 'https://legacy.example.com';
+    storage['yuesheng_api_model'] = 'legacy-model';
+    expect(await isLlmConfigured(db), isTrue);
+
+    // 真实「清空配置」路径：账号表全清 + 旧三键清除（api_config_page 同款）。
+    await repo.clearAll();
+    await LlmConfigStorage().clearLlmConfig();
+    expect(
+      await isLlmConfigured(db),
+      isFalse,
+      reason: '账号表与旧键全清后必须翻为未配置，不得残留已配置判定',
+    );
   });
 }

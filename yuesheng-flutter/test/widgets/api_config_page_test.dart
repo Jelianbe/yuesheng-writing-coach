@@ -85,11 +85,12 @@ class _FakeLlmClient extends LlmClient {
 /// ⇒ 正确姿势：期望侧固定**字面量**，让「生产文案漂移」被抓出来。
 /// 本行与 `settings_cards.dart` 的 `buildUnconfiguredWarning` 是**有意的重复**：
 /// 它是「跨页口径锚点」，靠这份不动的手写副本证明两页前缀一字不差。
-const String _kUnconfiguredWarning = '尚未配置 API，当前为免费测试模式（离线示例）。填写下方表单以启用完整功能';
+const String _kUnconfiguredWarning =
+    '尚未配置 API，无法进行真实诊断与教学，需填入 Key 后解锁。填写下方表单以启用完整功能';
 
 /// 同一警告条的**前半句**（两页必须逐字相同）。
 ///单独拆出来断言，是为了在前半句被改动时给出更精确的失败信息。
-const String _kUnconfiguredWarningPrefix = '尚未配置 API，当前为免费测试模式（离线示例）。';
+const String _kUnconfiguredWarningPrefix = '尚未配置 API，无法进行真实诊断与教学，需填入 Key 后解锁。';
 
 void main() {
   late AppDatabase db;

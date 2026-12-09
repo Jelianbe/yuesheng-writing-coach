@@ -32,6 +32,7 @@ import '../../providers/app_providers.dart';
 import '../../router/app_routes.dart';
 import '../../services/llm_call_log_sink.dart';
 import '../../services/llm_client.dart';
+import '../../services/llm_config_resolver.dart';
 import '../../services/llm_config_storage.dart';
 import '../../theme/app_typography.dart';
 import 'widgets/settings_cards.dart';
@@ -151,31 +152,28 @@ class _ApiConfigPageState extends ConsumerState<ApiConfigPage> {
     super.dispose();
   }
 
-  /// 加载 API 配置与账号列表（ADR-C91 多账号）
-  /// 账号存在 → 载入默认账号表单；否则回退旧单键（兼容未迁移）
+  /// 加载 API 配置与账号列表（ADR-C91 多账号）。
+  /// 配置解析走 [resolveLlmConfig] 单一真源（账号优先 + 旧单键回退），
+  /// 表单预填与「是否已配置」判定同源，不再直读旧键当判定。
   Future<void> _loadApiConfig() async {
     try {
       final accounts = await _accountRepo.listAccounts();
       if (mounted) setState(() => _accounts = accounts);
-      LlmConfigValues? config;
-      if (accounts.isNotEmpty) {
-        final def = accounts.firstWhere(
-          (a) => a.isDefault,
-          orElse: () => accounts.first,
-        );
-        final key = await _accountRepo.getApiKey(def.id);
-        if (key != null && key.isNotEmpty) {
-          config = LlmConfigValues(
-            apiKey: key,
-            baseUrl: def.baseUrl,
-            model: def.model,
-          );
-          _editingAccountId = def.id;
-        }
-      }
-      config ??= await _configStorage.getLlmConfig();
+      final config = await resolveLlmConfig(
+        ref.read(appDatabaseProvider),
+        legacyStorage: _configStorage,
+      );
       _hasResolvedConfig = config != null;
       if (config != null && mounted) {
+        final def = accounts.isNotEmpty
+            ? accounts.firstWhere(
+                (a) => a.isDefault,
+                orElse: () => accounts.first,
+              )
+            : null;
+        if (def != null && await _accountRepo.getApiKey(def.id) != null) {
+          _editingAccountId = def.id;
+        }
         _apiKeyCtrl.text = config.apiKey;
         _baseUrlCtrl.text = config.baseUrl;
         _modelCtrl.text = config.model;
@@ -375,6 +373,8 @@ class _ApiConfigPageState extends ConsumerState<ApiConfigPage> {
       await _configStorage.clearLlmConfig();
       if (mounted) {
         setState(() {
+          _accounts = [];
+          _hasResolvedConfig = false;
           _apiKeyCtrl.clear();
           _baseUrlCtrl.clear();
           _modelCtrl.clear();
@@ -571,7 +571,7 @@ class _ApiConfigPageState extends ConsumerState<ApiConfigPage> {
     );
   }
 
-  /// 未配置 API 时的「免费测试模式」提示条
+  /// 未配置 API 时的提示条
   Widget _buildApiWarning() => Container(
     margin: const EdgeInsets.only(bottom: AppSpacing.md),
     padding: const EdgeInsets.symmetric(

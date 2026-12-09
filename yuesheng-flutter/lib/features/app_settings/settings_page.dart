@@ -194,14 +194,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       final accounts = await _accountRepo.listAccounts();
       // 有无「可用配置」交给解析器判定（含旧单键回退），不要按账号数硬判 ——
       // ADR-C91 之前的用户只有旧三键、没有账号行。
-      final config = await resolveLlmConfig(
+      final configured = await isLlmConfigured(
         ref.read(appDatabaseProvider),
         legacyStorage: widget.configStorage,
       );
       if (mounted) {
         setState(() {
           _accounts = accounts;
-          _hasResolvedConfig = config != null;
+          _hasResolvedConfig = configured;
           _accountsLoadFailed = false;
         });
       }
@@ -954,9 +954,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     );
   }
 
-  /// 未配置 API 时的「免费测试模式」提示条
+  /// 未配置 API 时的提示条
   ///
-  /// 判据从「表单三项是否填全」改为「**有没有账号**」——本页已无表单。
+  /// 判定走 `isLlmConfigured` 单一真源（账号优先 + 旧单键回退），本页只负责渲染。
   /// 文案指向下方的入口行（「添加 / 编辑 API 配置」）而非「填写以下信息」。
   Widget _buildApiWarning() => Container(
     margin: const EdgeInsets.only(bottom: AppSpacing.md),

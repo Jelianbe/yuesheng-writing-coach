@@ -125,7 +125,7 @@ void main() {
     // 首屏（ListView 懒加载：「维护」「关于」在 #9 滚动后验证）
     expect(find.text('API 配置'), findsOneWidget);
     expect(
-      find.text('尚未配置 API，当前为免费测试模式（离线示例）。点击下方「添加 / 编辑 API 配置」以启用完整功能'),
+      find.text('尚未配置 API，无法进行真实诊断与教学，需填入 Key 后解锁。点击下方「添加 / 编辑 API 配置」以启用完整功能'),
       findsOneWidget,
     );
   });

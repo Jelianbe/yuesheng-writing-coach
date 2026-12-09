@@ -250,8 +250,8 @@ class WritingPageScaffold extends ConsumerWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '划词即可诊断、点开 AI 面板可随时问问题。未配置 API 时走'
-                  '「免费测试模式」（离线示例），配置后做真实诊断与教学。',
+                  '划词即可诊断、点开 AI 面板可随时问问题。未配置 API 时无法进行'
+                  '真实诊断与教学，配置后即可使用。',
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.5,

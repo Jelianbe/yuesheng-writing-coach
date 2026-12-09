@@ -25,6 +25,7 @@
 //   #6 连续两次触发 → **两次都弹**（AC2）
 //   #7 弹窗正文不得再出现「会走免费测试模式」半句（AC3）
 //   #8 守卫谓词 isFreeModeDeadEnd 四象限（AC1-③：只判 cfg 必错）
+//   #9 仅旧单键、无 ai_accounts 行 → 不弹（T-20261208-04；旧判据只认账号表必红）
 // ─────────────────────────────────────────────────────────────
 
 import 'package:drift/native.dart';
@@ -202,6 +203,23 @@ void main() {
       find.textContaining('免费测试模式'),
       findsNothing,
       reason: '弹窗树内任何位置都不该出现该串',
+    );
+  });
+
+  testWidgets('#9 仅旧单键、无 ai_accounts 行 → 不弹（T-20261208-04 旧判据必红）', (
+    tester,
+  ) async {
+    // 只预置旧三键，不建任何账号行：解析器旧键回退 ⇒ 已配置。
+    // 旧判据只认账号表（getDefaultAccountConfig() != null）⇒ 会误判未配置而弹窗。
+    storage.seedConfigured();
+
+    await tester.pumpWidget(MaterialApp(home: triggerButton()));
+    await trigger(tester);
+
+    expect(
+      find.text('还未配置 AI 服务商 API'),
+      findsNothing,
+      reason: '旧单键回退构成可用配置；入口判定走 isLlmConfigured 单源，不应弹',
     );
   });
 

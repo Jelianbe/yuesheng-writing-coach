@@ -276,7 +276,7 @@ class LlmClient {
 
   static const _kConfigMissing = TestConnectionResult(
     success: false,
-    message: 'API 配置未设置，当前为免费测试模式；填写并保存后可测试真实连接',
+    message: 'API 配置未设置，无法测试真实连接；填写并保存后可测试',
   );
   static const _kNetworkUnavailable = TestConnectionResult(
     success: false,

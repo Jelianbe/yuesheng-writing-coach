@@ -26,7 +26,7 @@ import '../../../theme/app_typography.dart';
 /// 为什么提为常量（2026-10-04）：这句原来在 settings_page 与 api_config_page
 /// 各写一份字面量，改一边另一边就漂——两页在屏上会被用户连着看，措辞不一致
 /// 显得像两套人写的。**前缀必须一字不差**，故锁在共享文件里。
-const String kUnconfiguredWarningPrefix = '尚未配置 API，当前为免费测试模式（离线示例）。';
+const String kUnconfiguredWarningPrefix = '尚未配置 API，无法进行真实诊断与教学，需填入 Key 后解锁。';
 
 /// 警告条的完整文案 = 前缀 + 行动指引。
 ///

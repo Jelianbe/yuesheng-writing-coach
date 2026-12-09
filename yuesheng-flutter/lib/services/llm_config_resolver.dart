@@ -59,3 +59,15 @@ Future<LlmConfigValues?> resolveLlmConfig(
     reasoningTier: tier,
   );
 }
+
+/// 是否已配置**任一**可用 LLM（默认账号优先，旧单键兼容回退）。
+///
+/// 「是否已配置」的**唯一判定入口**：设置页 / API 配置页 / 诊断入口 /
+/// 聊天入口一律读这里，不再各自直读 `ai_accounts` 或旧单键存储
+/// （双真源漂移根因：写账号表、读旧键，两处判定不同源）。
+///
+/// 返回 true = [resolveLlmConfig] 能解析出完整配置；false = 无可用账号且旧键缺失。
+Future<bool> isLlmConfigured(
+  AppDatabase db, {
+  LlmConfigStorage? legacyStorage,
+}) async => (await resolveLlmConfig(db, legacyStorage: legacyStorage)) != null;

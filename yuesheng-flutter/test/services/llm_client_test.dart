@@ -148,7 +148,7 @@ void main() {
     final r = await client.testLlmConnection();
     expect(r.success, isFalse);
     expect(r.message, contains('API 配置未设置'));
-    expect(r.message, contains('免费测试模式'));
+    expect(r.message, contains('无法测试真实连接'));
   });
 
   test('成功路径 → 请求 URL 用配置 baseUrl，Authorization/body 正确（批次A 链路锚定）', () async {
