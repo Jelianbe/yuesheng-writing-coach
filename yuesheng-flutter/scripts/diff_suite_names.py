@@ -36,6 +36,11 @@ def read_cases(path):
             name = t.get("name") or ""
             if not name or name.startswith("loading "):
                 continue
+            # tearDown/setUp 的合成用例不是「用例」，跨文件分组会使它们时有时无 ⇒ 剔除
+            # （实测：probe 单跑时凭空冒出 `(tearDownAll)`，看起来像「删了 6259 例」）。
+            tail = name.rsplit(" ", 1)[-1]
+            if tail in ("(tearDownAll)", "(tearDown)", "(setUpAll)", "(setUp)"):
+                continue
             out.add((t.get("url") or "?", name))
     return out
 

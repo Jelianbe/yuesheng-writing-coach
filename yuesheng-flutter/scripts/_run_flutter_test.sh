@@ -312,8 +312,11 @@ if [ -n "$JSON_REPORT" ]; then
   if [ -f "$CUR_JSON" ]; then
     PREV_JSON="$(ls -1t "$ROOT"/outputs/gate/test-*.json 2>/dev/null | grep -vF "$(basename "$CUR_JSON")" | head -n 1)"
     PY_DIFF=""
-    if command -v python3 >/dev/null 2>&1; then PY_DIFF=python3
-    elif command -v python >/dev/null 2>&1; then PY_DIFF=python
+    # ★ 必须验「能跑」而不是「存在」：本机 `python3` 解析到 WindowsApps 的商店桩，
+    #   `command -v` 有结果、执行却什么都不输出 ⇒ 名单段静默消失（本改造实测踩到过）。
+    #   口径与 lib_gate_evidence 的 PY_BIN 探测一致：python3 优先、探一次能否 import。
+    if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; then PY_DIFF=python3
+    elif command -v python >/dev/null 2>&1 && python -c 'import sys' >/dev/null 2>&1; then PY_DIFF=python
     fi
     if [ -n "$PREV_JSON" ] && [ -n "$PY_DIFF" ] && [ -f "$ROOT/scripts/diff_suite_names.py" ]; then
       "$PY_DIFF" "$ROOT/scripts/diff_suite_names.py" "$PREV_JSON" "$CUR_JSON" 2>&1 || true

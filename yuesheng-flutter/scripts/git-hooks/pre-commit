@@ -19,7 +19,7 @@
 # 口径变更（必须记住）：
 #   快道（scripts/gate-fast.sh）**不再挂在提交流程上**。想要它在提交前跑，显式：
 #     PRECOMMIT_FASTGATE=1 git commit ...        # 慢（26–37s+），仅按需
-#   收尾仍必须 `bash scripts/gate-run.sh full`（准出只认 full）。
+#   收尾仍必须 `bash scripts/gate-run.sh full`（gate.sh 二十道；准出只认 full）。
 #
 # 安装：pwsh yuesheng-flutter/scripts/install-git-hooks.ps1
 # 卸载：rm <git-dir>/hooks/pre-commit
@@ -194,5 +194,5 @@ if [ "${PRECOMMIT_FASTGATE:-0}" = "1" ] && [ -f "$FLUTTER_DIR/scripts/gate-fast.
 fi
 
 echo "[pre-commit] ✅ 本地前置通过（${TOTAL}s/${BUDGET_S}s）：${#FILES_LIST[@]} 文件 格式+分析"
-echo "[pre-commit] ⚠️  快道未在提交流程内 —— 收尾仍须 bash scripts/gate-run.sh full（准出只认 full）"
+echo "[pre-commit] ⚠️  快道未在提交流程内 —— 收尾仍须 bash scripts/gate-run.sh full（gate.sh 二十道，准出只认 full）"
 exit 0
