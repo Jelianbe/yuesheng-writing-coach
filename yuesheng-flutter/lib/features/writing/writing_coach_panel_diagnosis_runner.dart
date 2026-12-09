@@ -1,12 +1,9 @@
 // WritingCoachDiagnosisRunner — 诊断链路执行器（分块/单次编排、流式回调、取消/错误复位），能力经 WritingCoachPanelHost 注入，不用 part/extension。
 
-import 'dart:convert';
-
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../config/diagnosis_temperature.dart';
 import '../../data/repositories/app_state_repository.dart';
 import '../../data/repositories/chapter_repository.dart';
 import '../../data/repositories/diagnosis_repository.dart';
@@ -30,10 +27,10 @@ import '../../services/session_harvest_assembler.dart';
 import '../../services/story_structure_profile.dart';
 import '../../services/verification_gate.dart';
 import '../../types/teaching_types.dart';
-import 'diagnosis_progress_label.dart';
 import 'diagnosis_complete_snack.dart';
 import 'writing_coach_panel_store.dart' show writingCoachStoreProvider;
 import 'writing_coach_panel_host.dart';
+import 'runner_progressive_steps.dart';
 
 /// 诊断链路执行器（分块 + 单次 + 流式回调 + 取消/错误复位）。
 class WritingCoachDiagnosisRunner {
@@ -94,13 +91,6 @@ class WritingCoachDiagnosisRunner {
     }
   }
 
-  /// W-18 用户温度档（merge 段；灵活档 ⇒ null ⇒ 请求体逐字节不变）。
-  Future<double?> _mergeTemperature() async => mergeTemperatureFor(
-    await AppStateRepository(
-      _ref.read(appDatabaseProvider),
-    ).getDiagnosisTemperature(),
-  );
-
   /// 分块/单次链路共用的写入目标（store + chatService + 症候启用集下传）。
   ({ChatStore store, ChatService chatService}) _prepareTargets(
     DiagnosisPrefs? diagPrefs,
@@ -112,6 +102,9 @@ class WritingCoachDiagnosisRunner {
   }
 
   /// 长度路由执行：先分块链路（长文本），null（≤THRESHOLD）则单次 sendMessage。
+  ///
+  /// 验证层装配点被接线判据（V-1/B4-2）钉在本文件，故 `productionVerificationGate()`
+  /// 必须留在父类；温度档/流式增量/进度标签等纯步骤外提至 runner_progressive_steps。
   Future<void> _runProgressiveOrSend({
     required String sid,
     required String content,
@@ -123,26 +116,59 @@ class WritingCoachDiagnosisRunner {
       _ref.read(appDatabaseProvider),
     ).getDiagnosisPrefs();
     final facts = await _buildProfileFacts();
-    // S3 接线（R-027 已批）：configured=三键齐轮次快照（异常安全读数）；发现层产物每轮恰广播 1 次。
+    // S3 接线（R-027 已批）：configured=三键齐轮次快照；发现层产物每轮恰广播 1 次。
     final configured = await discoveryConfigured();
-
-    final progressive = await _executeProgressive(
-      sid: sid,
+    DiscoveryParseResult? discoveryResult;
+    final progressive = await runProgressiveDiagnosis(
       content: content,
       title: title,
-      diagPrefs: diagPrefs,
-      facts: facts,
+      llmClient: _ref.read(llmClientProvider),
+      sessionId: sid,
+      teachingMode: _host.teachingMode,
+      structureProfile: facts?.profile ?? '',
+      disabledSyndromeIds: diagPrefs?.effectiveDisabledIds ?? const {},
+      chapterOrder: facts?.position?.order,
+      totalChapters: facts?.position?.total,
+      mergeTemperature: await mergeTemperature(_ref),
+      onContent: (delta) => appendStreamingDelta(_ref, _chapterId, delta),
       cancelToken: cancelToken,
+      // 验证层（ADR-0014）：只接本条链（chat 链 `:179` 不动）；三键缺省即禁用。
+      verificationGate: productionVerificationGate(),
+      onDiscovery: (r) => discoveryResult = r,
+      onProgress: (p, c, n) => stageLabel(_host, p, c, n),
     );
 
+    await _dispatchAfterProgressive(
+      sid: sid,
+      content: content,
+      diagPrompt: diagPrompt,
+      diagPrefs: diagPrefs,
+      configured: configured,
+      progressive: progressive,
+      discovery: discoveryResult,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// 分块结果落库 / 否则单次 sendMessage 的路由派发（读宿主状态，保留在父类）。
+  Future<void> _dispatchAfterProgressive({
+    required String sid,
+    required String content,
+    required String diagPrompt,
+    required DiagnosisPrefs? diagPrefs,
+    required bool configured,
+    required ProgressiveResult? progressive,
+    required DiscoveryParseResult? discovery,
+    required CancelToken cancelToken,
+  }) async {
     final targets = _prepareTargets(diagPrefs);
-    if (progressive.result != null) {
+    if (progressive != null) {
       await _commitProgressive(
         sid,
-        progressive.result!,
+        progressive,
         content,
         targets.chatService,
-        discoverySectionOf(configured, progressive.discovery),
+        discoverySectionOf(configured, discovery),
       );
       await handleComplete(sid);
       return;
@@ -156,50 +182,6 @@ class WritingCoachDiagnosisRunner {
       chatService: targets.chatService,
       cancelToken: cancelToken,
     );
-  }
-
-  /// 分块链路执行（回调接线 + 发现层产物出主链）；返回分块结果与发现层产物。
-  Future<({ProgressiveResult? result, DiscoveryParseResult? discovery})>
-  _executeProgressive({
-    required String sid,
-    required String content,
-    required String title,
-    required DiagnosisPrefs? diagPrefs,
-    required ({String? profile, ({int order, int total})? position})? facts,
-    required CancelToken cancelToken,
-  }) async {
-    DiscoveryParseResult? discoveryResult;
-    final progressive = await runProgressiveDiagnosis(
-      content: content,
-      title: title,
-      llmClient: _ref.read(llmClientProvider),
-      sessionId: sid,
-      teachingMode: _host.teachingMode,
-      structureProfile: facts?.profile ?? '',
-      disabledSyndromeIds: diagPrefs?.effectiveDisabledIds ?? const {},
-      chapterOrder: facts?.position?.order,
-      totalChapters: facts?.position?.total,
-      mergeTemperature: await _mergeTemperature(),
-      onContent: _appendStreamingDelta,
-      cancelToken: cancelToken,
-      // 验证层（ADR-0014）：只接本条链（chat 链 `:179` 不动）；三键缺省即禁用。
-      verificationGate: productionVerificationGate(),
-      // S3（R-027 已批）：发现结果出主链——单向广播，每轮恰 1 次，不写返回值。
-      onDiscovery: (r) => discoveryResult = r,
-      onProgress: _stageLabel,
-    );
-    return (result: progressive, discovery: discoveryResult);
-  }
-
-  /// 流式增量落 store（分块 merge 段回调）。
-  void _appendStreamingDelta(String delta) => _ref
-      .read(writingCoachStoreProvider(_chapterId).notifier)
-      .appendStreamingContent(delta);
-
-  /// 进度标签回写（分块进度回调）。
-  void _stageLabel(String phase, int current, int total) {
-    final l = diagnosisProgressLabel(phase, current, total);
-    if (_host.isMounted && l != null) _host.streamStageLabel = l;
   }
 
   /// 分块链路结果落库（解析 + 持久化 + 卡片插入）。
@@ -297,7 +279,7 @@ class WritingCoachDiagnosisRunner {
         ),
         sessionRepo: sessionRepo,
       );
-      final syndromes = _syndromePairsOf(latest.syndromes);
+      final syndromes = syndromePairsOf(latest.syndromes);
       await assembler.assembleAndInsert(
         sessionId: sid,
         currentSyndromes: syndromes,
@@ -306,27 +288,6 @@ class WritingCoachDiagnosisRunner {
     } catch (e) {
       // 收口卡失败不阻断诊断完成主流程（对齐候选区失败静默先例）。
       debugPrint('[DiagnosisRunner] 收口卡装配失败(不阻断): $e');
-    }
-  }
-
-  /// 诊断行 syndromes JSON → (id, severity) 轻量对（损坏降级空表）。
-  List<({String id, String severity})> _syndromePairsOf(String raw) {
-    try {
-      final list = raw.isEmpty ? <dynamic>[] : jsonDecode(raw) as List<dynamic>;
-      return list
-          .map(
-            (e) => e is Map<String, dynamic>
-                ? (
-                    id: e['syndrome_id'] as String? ?? '',
-                    severity: e['severity'] as String? ?? '',
-                  )
-                : null,
-          )
-          .whereType<({String id, String severity})>()
-          .where((s) => s.id.isNotEmpty)
-          .toList();
-    } catch (_) {
-      return const [];
     }
   }
 

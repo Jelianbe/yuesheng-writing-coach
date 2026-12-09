@@ -38,6 +38,7 @@ import 'token_budget_guard.dart'; // W-15-B B1：merge 预算预检（estimate +
 import 'output_whitelist.dart'; // L3：severity 白名单归一化
 import '../types/teaching_types.dart';
 import 'chunk_messages.dart';
+import 'progressive_chunk_steps.dart';
 import 'chunk_prompt.dart';
 import 'position_semantics.dart';
 import 'syndrome_redirect.dart'; // T-20261031-12：撤销改道派生（33 条登记 + 失配净化）
@@ -355,10 +356,11 @@ bool _isSentenceEnd(String text, int i) {
   var startIndex = 0;
 
   while (startIndex < paragraphs.length) {
-    final (endIndex, reachedThreshold) = _accumulateChunkSpan(
+    final (endIndex, reachedThreshold) = accumulateChunkSpan(
       paragraphs,
       startIndex,
       sepLen,
+      kDiagnosisChunkSize,
     );
 
     if (!reachedThreshold) {
@@ -387,29 +389,6 @@ bool _isSentenceEnd(String text, int i) {
   }
 
   return (chunks, spans);
-}
-
-/// 从 startIndex 起累加段落，直到累计长度达到块阈值；
-/// 返回 (endIndex, reachedThreshold)。
-(int endIndex, bool reachedThreshold) _accumulateChunkSpan(
-  List<String> paragraphs,
-  int startIndex,
-  int sepLen,
-) {
-  var endIndex = startIndex;
-  var length = 0;
-  var reachedThreshold = false;
-
-  for (var i = startIndex; i < paragraphs.length; i++) {
-    final pLen = paragraphs[i].length + sepLen; // 分隔符计入块长
-    if (length + pLen >= kDiagnosisChunkSize) {
-      reachedThreshold = true;
-      break;
-    }
-    length += pLen;
-    endIndex = i + 1;
-  }
-  return (endIndex, reachedThreshold);
 }
 
 /// overlap 回溯：从 endIndex-1 向前累加，直到长度 ≥ OVERLAP。

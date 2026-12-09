@@ -2,7 +2,7 @@
   "dir": "lib",
   "limit": 50,
   "fileLimit": 500,
-  "fileCount": 612,
+  "fileCount": 617,
   "violations": [],
   "fileViolations": [
     {
@@ -127,7 +127,7 @@
     },
     {
       "file": "lib/services/chat_context_builder.dart",
-      "lines": 1073
+      "lines": 774
     },
     {
       "file": "lib/services/chat_service.dart",
@@ -166,10 +166,6 @@
       "lines": 603
     },
     {
-      "file": "lib/services/focus_resolver.dart",
-      "lines": 568
-    },
-    {
       "file": "lib/services/growth_service.dart",
       "lines": 561
     },
@@ -191,7 +187,7 @@
     },
     {
       "file": "lib/services/progressive_diagnosis.dart",
-      "lines": 1487
+      "lines": 1466
     },
     {
       "file": "lib/services/skill_dispatcher.dart",
@@ -318,12 +314,7 @@
       "lib/services/training_kb_content_4.dart": 1,
       "lib/services/training_knowledge_base.dart": 5
     },
-    "topLevelViolations": [
-      {
-        "file": "lib/services/chat_context_builder.dart",
-        "top": 50
-      }
-    ],
+    "topLevelViolations": [],
     "partRatcheting": {
       "state": "n/a",
       "baselineCount": 60,
@@ -381,7 +372,7 @@
     },
     {
       "file": "lib/services/progressive_diagnosis.dart",
-      "lines": 1487
+      "lines": 1466
     },
     {
       "file": "lib/data/database/database.dart",
@@ -409,8 +400,8 @@
     }
   ],
   "scanFace": {
-    "dartTotalOnDisk": 613,
+    "dartTotalOnDisk": 618,
     "generatedExcluded": 1,
-    "scannedNonGen": 612
+    "scannedNonGen": 617
   }
 }
