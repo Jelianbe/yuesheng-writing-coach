@@ -22,6 +22,7 @@ import '../config/app_theme.dart';
 import '../data/database/database.dart';
 import '../config/app_palette.dart';
 import '../config/svc_copy.dart' show kStreamTruncatedMessage;
+import 'truncated_retry_bar.dart';
 
 class MessageBubble extends StatelessWidget {
   final Message message;
@@ -223,24 +224,10 @@ class MessageBubble extends StatelessWidget {
   }
 
   /// ADR-0010：未见结束标记的提示行（正文与已落库内容**不截断、不改写**）
-  Widget _buildTruncatedNotice(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.xxs),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.error_outline, size: 12, color: context.palette.danger),
-          const SizedBox(width: 4),
-          Text(
-            kStreamTruncatedMessage,
-            style: AppTextStyles.microCaption.copyWith(
-              color: context.palette.danger,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buildTruncatedNotice(BuildContext context) => TruncatedRetryBar(
+    text: kStreamTruncatedMessage,
+    onRetry: onRetry == null ? null : () => onRetry!(message.id),
+  );
 
   List<Widget> _buildAssistantMetaRow(BuildContext context) {
     return [

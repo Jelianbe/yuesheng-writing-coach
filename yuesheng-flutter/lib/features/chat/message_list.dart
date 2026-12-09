@@ -700,7 +700,7 @@ class _MessageListState extends ConsumerState<MessageList> {
       isStreaming: isStreamingBubble,
       isFailed: isFailed,
       isTruncated: isTruncated,
-      onRetry: isFailed ? widget.onRetry : null,
+      onRetry: isFailed || isTruncated ? widget.onRetry : null,
       onLongPress: _showMessageActions,
       onSaveToFile: widget.onSaveToFile,
       onMentionTap: _handleMentionTap,
