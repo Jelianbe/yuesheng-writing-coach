@@ -55,6 +55,10 @@ esac
 ROOT="$(cd "$_DIR/.." && pwd)"
 cd "$ROOT" || exit 1
 
+# ★ 2026-12-09 门禁单源：静态共用检查实现体唯一真源在
+#   scripts/lib/gate_checks.sh；本脚本只保留快道自己的 log_result 名单。
+. "$ROOT/scripts/lib/gate_checks.sh" || echo "  [FAIL] 门禁判据库 scripts/lib/gate_checks.sh 不可读"
+
 # ---------- 参数解析 ----------
 MODE="auto"          # auto | all | none | paths
 TEST_PATHS=()
@@ -186,15 +190,8 @@ echo "月笙 Flutter 快道门禁 @ $(date '+%Y-%m-%d %H:%M:%S')"
 echo "（非收尾！收尾请跑 bash scripts/gate.sh 的二十道全量）"
 echo "=================================================="
 
-# ---------- 公共：定位 python（门禁 3 / 5 共用）----------
-PY_BIN=""
-if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then
-  PY_BIN=python3
-elif command -v python >/dev/null 2>&1 && python -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then
-  PY_BIN=python
-else
-  echo "  [WARN] 未找到可用的 python3 / python —— 门禁 3（循环依赖）与门禁 5（R-019）将跳过"
-fi
+# ---------- 公共：定位 python（实现体在 lib/gate_checks.sh 单源）----------
+gate_detect_python
 
 # ---------- 推导本次受影响的测试文件 ----------
 # 判据两条（并集，宁多勿少）：
@@ -318,22 +315,12 @@ fi
 
 # ---------- 门禁 0: 格式 ----------
 echo "--> 快道 门禁 0: 格式校验 (dart format lib test integration_test tool)"
-if dart format --set-exit-if-changed -o none lib test integration_test tool > "$FORMAT_LOG" 2>&1; then
-  RC_FORMAT=0
-else
-  RC_FORMAT=1
-  tail -n 40 "$FORMAT_LOG"
-fi
+check_format
 log_result "格式校验 (dart format)" "$RC_FORMAT"
 
 # ---------- 门禁 1: 静态分析 ----------
 echo "--> 快道 门禁 1: 静态分析 (dart analyze lib integration_test tool test)"
-if dart analyze lib integration_test tool test > "$TYPECHECK_LOG" 2>&1; then
-  RC_ANALYZE=0
-else
-  RC_ANALYZE=1
-  tail -n 30 "$TYPECHECK_LOG"
-fi
+check_analyze
 log_result "静态分析 (analyze lib+integration_test+tool+test)" "$RC_ANALYZE"
 
 # ---------- 门禁 2: 窄范围测试 ----------
@@ -370,44 +357,17 @@ fi
 
 # ---------- 门禁 3: 循环依赖（全量卡口）----------
 echo "--> 快道 门禁 3: 循环依赖扫描（全量卡口）"
-if [ -n "$PY_BIN" ]; then
-  if "$PY_BIN" scripts/check_circular.py . > "$CIRCULAR_LOG" 2>&1; then
-    RC_CIRCULAR=0
-  else
-    RC_CIRCULAR=1
-    cat "$CIRCULAR_LOG"
-  fi
-else
-  echo "  [WARN] 未找到 python3 / python，跳过循环依赖扫描"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$CIRCULAR_LOG"
-  RC_CIRCULAR=SKIP
-fi
+check_circular
 log_result "循环依赖扫描" "$RC_CIRCULAR"
 
 # ---------- 门禁 4: 安全 / 密钥 ----------
 echo "--> 快道 门禁 4: 安全/密钥扫描"
-if bash scripts/check_secrets.sh "$ROOT" > "$SECURITY_LOG" 2>&1; then
-  RC_SECRETS=0
-else
-  RC_SECRETS=1
-  cat "$SECURITY_LOG"
-fi
+check_secrets
 log_result "安全/密钥扫描" "$RC_SECRETS"
 
 # ---------- 门禁 5: R-019 函数行数（止血模式）----------
 echo "--> 快道 门禁 5: R-019 函数行数（基线豁免，只卡新增）"
-if [ -n "$PY_BIN" ] && [ -f "$ROOT/tool/r019_baseline.json" ]; then
-  if "$PY_BIN" tool/check_r019.py --baseline tool/r019_baseline.json > "$R019_LOG" 2>&1; then
-    RC_R019=0
-  else
-    RC_R019=1
-    tail -n 30 "$R019_LOG"
-  fi
-else
-  echo "  [WARN] python 不可用或基线缺失，跳过 R-019 扫描"
-  echo "SKIP: (NOT EXECUTED)" > "$R019_LOG"
-  RC_R019=SKIP
-fi
+check_r019
 log_result "R-019 函数行数" "$RC_R019"
 
 # ---------- 门禁 6: 覆盖率 —— 按设计不执行 ----------
@@ -419,107 +379,27 @@ RC_COVERAGE="NOTRUN"
 
 # ---------- 门禁 7: Prompt 反模式 ----------
 echo "--> 快道 门禁 7: Prompt 反模式（diff-baseline，只卡新增）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过 prompt 反模式扫描"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$PROMPT_LINT_LOG"
-  RC_PROMPT=SKIP
-elif [ ! -d "$ROOT/lib/services" ]; then
-  echo "  [WARN] lib/services 不存在，跳过 prompt 反模式扫描"
-  echo "SKIP: (NOT EXECUTED) lib/services missing" > "$PROMPT_LINT_LOG"
-  RC_PROMPT=SKIP
-else
-  if "$PY_BIN" scripts/check_prompt_antipattern.py \
-    --diff-baseline --expect-rule-count 4 > "$PROMPT_LINT_LOG" 2>&1; then
-    RC_PROMPT=0
-  else
-    RC_PROMPT=1
-    cat "$PROMPT_LINT_LOG"
-  fi
-fi
+check_prompt_antipattern
 log_result "Prompt 反模式" "$RC_PROMPT"
 
 # ---------- 门禁 8: 内容元数据 ----------
 echo "--> 快道 门禁 8: 内容元数据（--strict，只卡新增缺失）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过内容元数据检查"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$META_LOG"
-  RC_META=SKIP
-else
-  if "$PY_BIN" scripts/check_content_metadata.py --strict > "$META_LOG" 2>&1; then
-    RC_META=0
-  else
-    RC_META=1
-    cat "$META_LOG"
-  fi
-fi
+check_content_metadata
 log_result "内容元数据" "$RC_META"
 
 # ---------- 门禁 9: 交互回归 ----------
 echo "--> 快道 门禁 9: 交互回归（仅 P0 阻断，P1 报告）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过交互回归扫描"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$INTERACTION_LOG"
-  RC_INTERACTION=SKIP
-elif ! ls "$ROOT"/lib/**/*.dart >/dev/null 2>&1 && ! find "$ROOT/lib" -name '*.dart' -print -quit 2>/dev/null | grep -q .; then
-  echo "  [WARN] lib 下未找到 .dart 文件，跳过交互回归扫描（空扫会假绿）"
-  echo "SKIP: (NOT EXECUTED) no .dart under lib" > "$INTERACTION_LOG"
-  RC_INTERACTION=SKIP
-else
-  if "$PY_BIN" scripts/check_interaction_regression.py > "$INTERACTION_LOG" 2>&1; then
-    RC_INTERACTION=0
-  else
-    RC_INTERACTION=1
-    cat "$INTERACTION_LOG"
-  fi
-fi
+check_interaction_regression
 log_result "交互回归" "$RC_INTERACTION"
 
 # ---------- 门禁 10: 伪拆分形态 ----------
 echo "--> 快道 门禁 10: 伪拆分形态（基线豁免，只卡新增）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过伪拆分扫描"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$SPLIT_LOG"
-  RC_SPLIT=SKIP
-elif [ ! -f "$ROOT/tool/split_shape_baseline.json" ]; then
-  echo "  [WARN] 伪拆分基线缺失，跳过"
-  echo "SKIP: (NOT EXECUTED) baseline missing" > "$SPLIT_LOG"
-  RC_SPLIT=SKIP
-else
-  if "$PY_BIN" scripts/check_split_shape.py \
-    --baseline tool/split_shape_baseline.json \
-    --expect-rule-count 3 > "$SPLIT_LOG" 2>&1; then
-    RC_SPLIT=0
-  else
-    RC_SPLIT=1
-    cat "$SPLIT_LOG"
-  fi
-fi
+check_split_shape
 log_result "伪拆分形态" "$RC_SPLIT"
 
 # ---------- 门禁 11: A 类豁免准入 ----------
 echo "--> 快道 门禁 11: A 类豁免准入守卫（基线豁免，只卡新增）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过 A 类豁免准入扫描"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$A_CLASS_LOG"
-  RC_ACLASS=SKIP
-elif [ ! -f "$ROOT/tool/a_class_exemption_baseline.json" ]; then
-  echo "  [WARN] A 类豁免基线缺失，跳过"
-  echo "SKIP: (NOT EXECUTED) baseline missing" > "$A_CLASS_LOG"
-  RC_ACLASS=SKIP
-elif [ ! -f "$ROOT/scripts/check_split_shape.py" ]; then
-  echo "  [WARN] 豁免模式真源缺失，跳过"
-  echo "SKIP: (NOT EXECUTED) exemption source missing" > "$A_CLASS_LOG"
-  RC_ACLASS=SKIP
-else
-  if "$PY_BIN" scripts/check_a_class_exemption.py \
-    --baseline tool/a_class_exemption_baseline.json \
-    --expect-rule-count 4 > "$A_CLASS_LOG" 2>&1; then
-    RC_ACLASS=0
-  else
-    RC_ACLASS=1
-    cat "$A_CLASS_LOG"
-  fi
-fi
+check_a_class_exemption
 log_result "A 类豁免准入" "$RC_ACLASS"
 
 # ---------- 门禁 13: extension 单块行数（ADR-0004 §2 R-2）----------
@@ -527,20 +407,7 @@ log_result "A 类豁免准入" "$RC_ACLASS"
 # ⚠️ rc=2（环境错误 / 基线结构非法）一律判 FAIL，不当 SKIP 放过 ——
 #    空扫等于没检查（守卫内建 G1 fail-closed）。
 echo "--> 快道 门禁 13: extension 单块行数（全量卡口；ADR-0004 R-2 批 4 升）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过 extension 分块扫描"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$EXT_SHAPE_LOG"
-  RC_EXTENSION_SHAPE=SKIP
-else
-  # ★ ADR-0004 §4 步 5 批 4：与 gate.sh 同步升为**全量卡口**（不传 --baseline）。
-  #   两脚本必须同口径，否则快道放行、收尾报红（或反之）= 口径漂移。
-  if "$PY_BIN" scripts/check_extension_shape.py > "$EXT_SHAPE_LOG" 2>&1; then
-    RC_EXTENSION_SHAPE=0
-  else
-    RC_EXTENSION_SHAPE=1
-    cat "$EXT_SHAPE_LOG"
-  fi
-fi
+check_extension_shape
 log_result "extension 单块行数" "$RC_EXTENSION_SHAPE"
 
 # ---------- 汇总报告 ----------

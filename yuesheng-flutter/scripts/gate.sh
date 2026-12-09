@@ -178,6 +178,15 @@ if . "$ROOT/scripts/lib_gate_evidence.sh" 2>/dev/null; then
   EV_LIB_OK=1
 fi
 
+# ★ 2026-12-09 舰长批「门禁单源」：11 道静态共用检查 + 7 道按需检查的实现体
+#   唯一真源在 scripts/lib/gate_checks.sh；本文件只保留 log_result 名单与顺序。
+#   库不可读 = 判据实现体消失（fail-closed）：下面各 check 会因命令未定义而
+#   当场报错，不静默放行。
+. "$ROOT/scripts/lib/gate_checks.sh" || echo "  [FAIL] 门禁判据库 scripts/lib/gate_checks.sh 不可读"
+
+# 按需触发：起跑时收集一次改动文件集合（八道谓词共用同一份集合）。
+gate_load_changed
+
 pass=0
 fail=0
 degraded=0   # 因环境缺失而**未真正执行**的门禁数（fail-closed：计入退出码）
@@ -315,36 +324,17 @@ echo "=================================================="
 echo "月笙 Flutter 二十道门禁 @ $(date '+%Y-%m-%d %H:%M:%S')"
 echo "=================================================="
 
-# ---------- 公共：定位 python（门禁 3 / 5 / 6 共用）----------
-# Windows 兼容：优先 python3，fallback python；两者都不可用时门禁 3 / 5 / 6 跳过。
-PY_BIN=""
-if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then
-  PY_BIN=python3
-elif command -v python >/dev/null 2>&1 && python -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then
-  PY_BIN=python
-else
-  echo "  [WARN] 未找到可用的 python3 / python —— 门禁 3（循环依赖）、门禁 5（R-019）与门禁 6（覆盖率）将跳过"
-fi
+# ---------- 公共：定位 python（实现体在 lib/gate_checks.sh 单源）----------
+gate_detect_python
 
 # ---------- 门禁 0: 格式（宪法 §二.2）----------
 echo "--> 门禁 0/20: 格式校验 (dart format lib test integration_test tool)"
-if dart format --set-exit-if-changed -o none lib test integration_test tool > "$FORMAT_LOG" 2>&1; then
-  RC_FORMAT=0
-else
-  RC_FORMAT=1
-  tail -n 40 "$FORMAT_LOG"
-fi
+check_format
 log_result "格式校验 (dart format)" "$RC_FORMAT"
 
 # ---------- 门禁 1: 静态分析 ----------
-# 2026-09-17 扩范围 lib → lib + integration_test + tool（实测 rc=0，零新增阻断）。
 echo "--> 门禁 1/20: 静态分析 (dart analyze lib integration_test tool test)"
-if dart analyze lib integration_test tool test > "$TYPECHECK_LOG" 2>&1; then
-  RC_ANALYZE=0
-else
-  RC_ANALYZE=1
-  tail -n 30 "$TYPECHECK_LOG"
-fi
+check_analyze
 log_result "静态分析 (analyze lib+integration_test+tool+test)" "$RC_ANALYZE"
 
 # ---------- 门禁 2: 测试 ----------
@@ -458,29 +448,13 @@ log_result "单元测试 (flutter test)" "$RC_TEST"
 #    tool/circular_baseline.json 已重生成空数组并保留在库中，
 #    供将来确需临时豁免时按同一格式使用（届时必须同时登记清偿计划）。
 echo "--> 门禁 3/20: 循环依赖扫描 (lib import 图，全量卡口)"
-if [ -n "$PY_BIN" ]; then
-  if "$PY_BIN" scripts/check_circular.py . > "$CIRCULAR_LOG" 2>&1; then
-    RC_CIRCULAR=0
-  else
-    RC_CIRCULAR=1
-    cat "$CIRCULAR_LOG"
-  fi
-else
-  echo "  [WARN] 未找到 python3 / python，跳过循环依赖扫描（建议本地装 Python 3.10+）"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$CIRCULAR_LOG"
-  RC_CIRCULAR=SKIP
-fi
+check_circular
 # 统一在分支外记录：真正执行过记其退出码，跳过则记 SKIP（fail-closed，非 PASS）
 log_result "循环依赖扫描" "$RC_CIRCULAR"
 
 # ---------- 门禁 4: 安全 / 密钥（调用独立脚本 scripts/check_secrets.sh）----------
 echo "--> 门禁 4/20: 安全/密钥扫描"
-if bash scripts/check_secrets.sh "$ROOT" > "$SECURITY_LOG" 2>&1; then
-  RC_SECRETS=0
-else
-  RC_SECRETS=1
-  cat "$SECURITY_LOG"
-fi
+check_secrets
 log_result "安全/密钥扫描" "$RC_SECRETS"
 
 # ---------- 门禁 5: R-019 函数行数（止血模式：存量豁免，只卡新增）----------
@@ -490,18 +464,7 @@ log_result "安全/密钥扫描" "$RC_SECRETS"
 # 以 tool/r019_baseline.json 为基线，只阻止**新增**超限，避免一次性阻塞所有提交。
 # 待债务按期清偿后，可去掉 --baseline 改为全量卡口。
 echo "--> 门禁 5/20: R-019 函数行数（基线豁免，只卡新增）"
-if [ -n "$PY_BIN" ] && [ -f "$ROOT/tool/r019_baseline.json" ]; then
-  if "$PY_BIN" tool/check_r019.py --baseline tool/r019_baseline.json > "$R019_LOG" 2>&1; then
-    RC_R019=0
-  else
-    RC_R019=1
-    tail -n 30 "$R019_LOG"
-  fi
-else
-  echo "  [WARN] python 不可用或基线缺失（tool/r019_baseline.json），跳过 R-019 扫描"
-  echo "SKIP: (NOT EXECUTED)" > "$R019_LOG"
-  RC_R019=SKIP
-fi
+check_r019
 # 统一在分支外记录：跳过记 SKIP（fail-closed，非 PASS）
 log_result "R-019 函数行数" "$RC_R019"
 
@@ -540,6 +503,9 @@ log_result "R-019 函数行数" "$RC_R019"
 #    1 = T1 FAIL 或任一 T2 FAIL/缺失 或 T2 数量不符护栏；
 #    2 = 环境错误（lcov 缺失 / 解析 0 记录 / --t2 语法错）。
 echo "--> 门禁 6/20: 覆盖率检查 (T1 整体 ≥65%，T2 五个核心文件各 ≥85%)"
+# ★ 按需触发（2026-12-09 舰长批）：仅当本轮改动命中 lib/**.dart 或 test/**.dart
+#   才跑；未命中记「按需跳过」，不计通过数、不进 degraded，汇总点名。
+if gate_ondemand_run "覆盖率检查" "未改动 lib/**.dart / test/**.dart（覆盖率只受代码与测试改动影响）" pred_coverage; then
 
 # ---------- P4b：本轮实际生效的 COV_FLAG（T-20261025-04）----------
 # 【判据】读 wrapper 写的 cov_flag.txt，**不读 gate.sh 自己导出的 env** ——
@@ -621,7 +587,11 @@ else
     cat "$COVERAGE_LOG"
   fi
 fi
-log_result "覆盖率检查" "$RC_COVERAGE"
+  log_result "覆盖率检查" "$RC_COVERAGE"
+else
+  RC_COVERAGE="SKIP-按需"
+  record_hit "覆盖率检查" "SKIP"
+fi
 
 # ---------- 门禁 7: Prompt 反模式（调用 scripts/check_prompt_antipattern.py）----------
 #
@@ -646,25 +616,7 @@ log_result "覆盖率检查" "$RC_COVERAGE"
 # 退出码语义（check_prompt_antipattern.py）：0 = 无新增（diff 模式）；
 #    1 = 有新增命中 / 规则数不符护栏。
 echo "--> 门禁 7/20: Prompt 反模式（diff-baseline，只卡新增）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过 prompt 反模式扫描"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$PROMPT_LINT_LOG"
-  RC_PROMPT=SKIP
-elif [ ! -d "$ROOT/lib/services" ]; then
-  # 扫描目录不存在 ⇒ 脚本会 return 1（被误当「有反模式」），故在 wrapper 先判，
-  # 记 SKIP（环境缺失）而非 FAIL，避免把「找不到目录」误报成「有反模式」。
-  echo "  [WARN] lib/services 不存在，跳过 prompt 反模式扫描"
-  echo "SKIP: (NOT EXECUTED) lib/services missing" > "$PROMPT_LINT_LOG"
-  RC_PROMPT=SKIP
-else
-  if "$PY_BIN" scripts/check_prompt_antipattern.py \
-    --diff-baseline --expect-rule-count 4 > "$PROMPT_LINT_LOG" 2>&1; then
-    RC_PROMPT=0
-  else
-    RC_PROMPT=1
-    cat "$PROMPT_LINT_LOG"
-  fi
-fi
+check_prompt_antipattern
 log_result "Prompt 反模式" "$RC_PROMPT"
 
 # ---------- 门禁 8: 内容元数据（调用 scripts/check_content_metadata.py）----------
@@ -675,18 +627,7 @@ log_result "Prompt 反模式" "$RC_PROMPT"
 # ⚠️ 必须用 --strict：非 strict 模式下有 finding 也是 rc=0（advisory），
 #    接为门禁会恒绿、零价值。--strict 才有「有 finding → 1」的阻断语义。
 echo "--> 门禁 8/20: 内容元数据（--strict，只卡新增缺失）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过内容元数据检查"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$META_LOG"
-  RC_META=SKIP
-else
-  if "$PY_BIN" scripts/check_content_metadata.py --strict > "$META_LOG" 2>&1; then
-    RC_META=0
-  else
-    RC_META=1
-    cat "$META_LOG"
-  fi
-fi
+check_content_metadata
 log_result "内容元数据" "$RC_META"
 
 # ---------- 门禁 9: 交互回归（调用 scripts/check_interaction_regression.py）----------
@@ -698,22 +639,7 @@ log_result "内容元数据" "$RC_META"
 #    脚本会 rc=0「什么都没扫到」——这不是「通过」，是「没检查」。故 wrapper
 #    先判 lib 下有 .dart，否则记 SKIP（fail-closed，绝不记 PASS）。
 echo "--> 门禁 9/20: 交互回归（仅 P0 阻断，P1 报告）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过交互回归扫描"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$INTERACTION_LOG"
-  RC_INTERACTION=SKIP
-elif ! ls "$ROOT"/lib/**/*.dart >/dev/null 2>&1 && ! find "$ROOT/lib" -name '*.dart' -print -quit 2>/dev/null | grep -q .; then
-  echo "  [WARN] lib 下未找到 .dart 文件，跳过交互回归扫描（空扫会假绿）"
-  echo "SKIP: (NOT EXECUTED) no .dart under lib" > "$INTERACTION_LOG"
-  RC_INTERACTION=SKIP
-else
-  if "$PY_BIN" scripts/check_interaction_regression.py > "$INTERACTION_LOG" 2>&1; then
-    RC_INTERACTION=0
-  else
-    RC_INTERACTION=1
-    cat "$INTERACTION_LOG"
-  fi
-fi
+check_interaction_regression
 log_result "交互回归" "$RC_INTERACTION"
 
 # ---------- 门禁 10: 伪拆分形态（调用 scripts/check_split_shape.py）----------
@@ -741,24 +667,7 @@ log_result "交互回归" "$RC_INTERACTION"
 # 退出码语义（check_split_shape.py）：0 = 通过/无新增；1 = 有违规/新增；
 #    2 = 环境错误（lib 缺失 / 0 个 dart / --json 与 --baseline 同传）。
 echo "--> 门禁 10/20: 伪拆分形态（基线豁免，只卡新增）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过伪拆分扫描"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$SPLIT_LOG"
-  RC_SPLIT=SKIP
-elif [ ! -f "$ROOT/tool/split_shape_baseline.json" ]; then
-  echo "  [WARN] 伪拆分基线缺失（tool/split_shape_baseline.json），跳过"
-  echo "SKIP: (NOT EXECUTED) baseline missing" > "$SPLIT_LOG"
-  RC_SPLIT=SKIP
-else
-  if "$PY_BIN" scripts/check_split_shape.py \
-    --baseline tool/split_shape_baseline.json \
-    --expect-rule-count 3 > "$SPLIT_LOG" 2>&1; then
-    RC_SPLIT=0
-  else
-    RC_SPLIT=1
-    cat "$SPLIT_LOG"
-  fi
-fi
+check_split_shape
 log_result "伪拆分形态" "$RC_SPLIT"
 
 # ---------- 门禁 11: A 类豁免准入守卫（调用 scripts/check_a_class_exemption.py）----------
@@ -790,47 +699,20 @@ log_result "伪拆分形态" "$RC_SPLIT"
 #    2 = 环境错误（lib 缺失 / 0 个 dart / 0 个豁免文件 / 真源缺失或载入失败 /
 #    基线结构非法 / --json 与 --baseline 同传）。
 echo "--> 门禁 11/20: A 类豁免准入守卫（基线豁免，只卡新增）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过 A 类豁免准入扫描"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$A_CLASS_LOG"
-  RC_ACLASS=SKIP
-elif [ ! -f "$ROOT/tool/a_class_exemption_baseline.json" ]; then
-  echo "  [WARN] A 类豁免基线缺失（tool/a_class_exemption_baseline.json），跳过"
-  echo "SKIP: (NOT EXECUTED) baseline missing" > "$A_CLASS_LOG"
-  RC_ACLASS=SKIP
-elif [ ! -f "$ROOT/scripts/check_split_shape.py" ]; then
-  # 豁免模式真源缺失 ⇒ 脚本 exit 2（fail-closed）。在 wrapper 先判并记 SKIP，
-  # 避免把「环境缺失」与「真有违规」混为一谈（但仍计入 degraded → 退出码非 0）。
-  echo "  [WARN] 豁免模式真源缺失（scripts/check_split_shape.py），跳过"
-  echo "SKIP: (NOT EXECUTED) exemption source missing" > "$A_CLASS_LOG"
-  RC_ACLASS=SKIP
-else
-  if "$PY_BIN" scripts/check_a_class_exemption.py \
-    --baseline tool/a_class_exemption_baseline.json \
-    --expect-rule-count 4 > "$A_CLASS_LOG" 2>&1; then
-    RC_ACLASS=0
-  else
-    RC_ACLASS=1
-    cat "$A_CLASS_LOG"
-  fi
-fi
+check_a_class_exemption
 log_result "A 类豁免准入" "$RC_ACLASS"
 
 # ---------- 门禁 12: Skill 公共库链接（ADR-C115）----------
 echo "--> 门禁 12/20: Skill 公共库链接校验 (scripts/check_skills_links.py)"
-if [ -n "$PY_BIN" ]; then
-  if "$PY_BIN" scripts/check_skills_links.py . > "$SKILLS_LINKS_LOG" 2>&1; then
-    RC_SKILLS_LINKS=0
-  else
-    RC_SKILLS_LINKS=1
-    cat "$SKILLS_LINKS_LOG"
-  fi
+# ★ 按需触发：仅当改动命中 SKILL.md / .agents 公共库 / skill 注册表与知识库分片。
+if gate_ondemand_run "Skill 公共库链接" "未改动 **/SKILL.md、.agents/**、lib/services/skills_*、skill_registry.dart 或 *kb_content*" \
+  pred_skills_links; then
+  check_skills_links
+  log_result "Skill 公共库链接" "$RC_SKILLS_LINKS"
 else
-  echo "  [WARN] 未找到 python3 / python，跳过 Skill 公共库链接校验"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$SKILLS_LINKS_LOG"
-  RC_SKILLS_LINKS=SKIP
+  RC_SKILLS_LINKS="SKIP-按需"
+  record_hit "Skill 公共库链接" "SKIP"
 fi
-log_result "Skill 公共库链接" "$RC_SKILLS_LINKS"
 
 # ---------- 门禁 13: extension 单块行数（ADR-0004 §2 R-2）----------
 # 背景（2026-10-07 对抗性审查 P1-3 + ADR-0004）：本仓红线「减行数不得用
@@ -848,24 +730,7 @@ log_result "Skill 公共库链接" "$RC_SKILLS_LINKS"
 # 退出码：0 通过 / 1 有新增或失效豁免 / 2 环境或基线非法。
 #   ⚠️ rc=2 一律判 FAIL 不当 SKIP —— 空扫等于没检查（守卫内建 G1）。
 echo "--> 门禁 13/20: extension 单块行数（基线豁免，只卡新增；ADR-0004 R-2）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过 extension 分块扫描"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$EXT_SHAPE_LOG"
-  RC_EXTENSION_SHAPE=SKIP
-elif [ ! -f "$ROOT/tool/extension_shape_baseline.json" ]; then
-  echo "SKIP: (NOT EXECUTED) baseline missing" > "$EXT_SHAPE_LOG"
-  RC_EXTENSION_SHAPE=SKIP
-else
-  # ★ ADR-0004 §4 步 5 批 4：E1 由「基线豁免、只卡新增」**升为全量卡口**
-  #   —— 不再传 --baseline（脚本无该参数时 exemptions={}，over 全算违规）。
-  #   前置：ChatServiceSend 已拆至 292 行 < 300 阈值，豁免登记随之作废。
-  if "$PY_BIN" scripts/check_extension_shape.py > "$EXT_SHAPE_LOG" 2>&1; then
-    RC_EXTENSION_SHAPE=0
-  else
-    RC_EXTENSION_SHAPE=1
-    cat "$EXT_SHAPE_LOG"
-  fi
-fi
+check_extension_shape
 log_result "extension 单块行数" "$RC_EXTENSION_SHAPE"
 
 # ---------- 门禁 14: flag 契约同步（scripts/check_flag_contract.py）----------
@@ -877,23 +742,15 @@ log_result "extension 单块行数" "$RC_EXTENSION_SHAPE"
 #   必须**同批**改动。基线 tool/flag_contract_baseline.json。
 # 退出码：0 通过 / 1 有未同步或登记缺失 / 2 环境不可判定（rc=2 判 FAIL 不当 SKIP）。
 echo "--> 门禁 14/20: flag 变更须同步测试契约（ADR-0002 事故 7d245a75 遗留）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3/ python，跳过 flag 契约扫描"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$FLAG_CONTRACT_LOG"
-  RC_FLAG_CONTRACT=SKIP
-elif [ ! -f "$ROOT/tool/flag_contract_baseline.json" ]; then
-  echo "  [WARN] flag 基线缺失（tool/flag_contract_baseline.json），跳过"
-  echo "SKIP: (NOT EXECUTED) baseline missing" > "$FLAG_CONTRACT_LOG"
-  RC_FLAG_CONTRACT=SKIP
+# ★ 按需触发：flag 声明在 lib、受影响测试在 test、契约登记在基线 json。
+if gate_ondemand_run "flag 契约同步" "未改动 lib/**.dart（flag 声明）、test/**.dart（契约测试）或 tool/flag_contract_baseline.json" \
+  pred_flag_contract; then
+  check_flag_contract
+  log_result "flag 契约同步" "$RC_FLAG_CONTRACT"
 else
-  if "$PY_BIN" scripts/check_flag_contract.py > "$FLAG_CONTRACT_LOG" 2>&1; then
-    RC_FLAG_CONTRACT=0
-  else
-    RC_FLAG_CONTRACT=1
-    cat "$FLAG_CONTRACT_LOG"
-  fi
+  RC_FLAG_CONTRACT="SKIP-按需"
+  record_hit "flag 契约同步" "SKIP"
 fi
-log_result "flag 契约同步" "$RC_FLAG_CONTRACT"
 
 # ---------- 门禁 15: ADR 悬空引用 ----------
 # 背景：.ai/adr/ 的编号↔实体对应关系此前**只靠人记**，无机器执行点。实测
@@ -904,23 +761,15 @@ log_result "flag 契约同步" "$RC_FLAG_CONTRACT"
 #   git 仓库根是 D:/ai-teacher 而非 yuesheng-flutter/）—— 路径错配会静默零扫描，
 #   故守卫内建 G1 空扫 fail-closed。
 echo "--> 门禁 15/20: ADR 悬空引用（编号↔实体必须有实文件）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过 ADR 悬空扫描"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$ADR_DANGLING_LOG"
-  RC_ADR_DANGLING=SKIP
-elif [ ! -d "$ROOT/../.ai/adr" ]; then
-  echo "  [WARN] 未找到 ADR 目录（$ROOT/../.ai/adr），跳过"
-  echo "SKIP: (NOT EXECUTED) adr dir missing" > "$ADR_DANGLING_LOG"
-  RC_ADR_DANGLING=SKIP
+# ★ 按需触发：ADR 编号↔实体关系只被 .ai/** 下的 Markdown 引用与登记触动。
+if gate_ondemand_run "ADR 悬空引用" "未改动任何 **/*.md（ADR 引用与登记只存在于台账/文档 Markdown）" \
+  pred_adr; then
+  check_adr_dangling
+  log_result "ADR 悬空引用" "$RC_ADR_DANGLING"
 else
-  if "$PY_BIN" scripts/check_adr_dangling.py > "$ADR_DANGLING_LOG" 2>&1; then
-    RC_ADR_DANGLING=0
-  else
-    RC_ADR_DANGLING=1
-    cat "$ADR_DANGLING_LOG"
-  fi
+  RC_ADR_DANGLING="SKIP-按需"
+  record_hit "ADR 悬空引用" "SKIP"
 fi
-log_result "ADR 悬空引用" "$RC_ADR_DANGLING"
 
 # ---------- 门禁 16: git hook 副本同步 ----------
 # 背景（2026-10-07 实踩）：scripts/git-hooks/pre-commit 是**源文件**（受版本控制），
@@ -930,19 +779,15 @@ log_result "ADR 悬空引用" "$RC_ADR_DANGLING"
 # 判据：git rev-parse --absolute-git-dir 取生效目录 → 比 md5；不一致报红并给出
 #   修复命令。副本未安装判 SKIP/0（首次 clone 常见，非漂移）。
 echo "--> 门禁 16/20: hook 副本↔源文件同步（防改了不生效）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过 hook 同步扫描"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$HOOK_SYNC_LOG"
-  RC_HOOK_SYNC=SKIP
+# ★ 按需触发：只有 hook 源副本 / 安装脚本 / 本判据自身改动才会造成副本漂移。
+if gate_ondemand_run "hook 副本同步" "未改动 scripts/git-hooks/**、install-git-hooks.ps1 或 check_hook_sync.py" \
+  pred_hook_sync; then
+  check_hook_sync
+  log_result "hook 副本同步" "$RC_HOOK_SYNC"
 else
-  if "$PY_BIN" scripts/check_hook_sync.py > "$HOOK_SYNC_LOG" 2>&1; then
-    RC_HOOK_SYNC=0
-  else
-    RC_HOOK_SYNC=1
-    cat "$HOOK_SYNC_LOG"
-  fi
+  RC_HOOK_SYNC="SKIP-按需"
+  record_hit "hook 副本同步" "SKIP"
 fi
-log_result "hook 副本同步" "$RC_HOOK_SYNC"
 
 # ---------- 门禁 17: 台账新鲜度（防「复述即漂移」） ----------
 # 背景（2026-10-07 实测）：`.ai/STATE.md` 一天内查出 **9 处失真**，形态一致 ——
@@ -955,44 +800,15 @@ log_result "hook 副本同步" "$RC_HOOK_SYNC"
 #      F3 近 24h 新增的 lib 文件须在 `.ai/` 有登记（防「代码做了台账没记」）。
 #   ★ 门禁 17 自身也遵守：不硬编码 17，真实道数从标签集合实测取。
 echo "--> 门禁 17/20: 台账新鲜度（防复述即漂移）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过台账新鲜度扫描"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$LEDGER_FRESH_LOG"
-  RC_LEDGER_FRESH=SKIP
+# ★ 按需触发：台账声明数 vs 实测，触动面是 .ai 台账、新增 lib 文件、或门禁道次标签脚本。
+if gate_ondemand_run "台账新鲜度" "未改动 .ai/**（台账登记）、lib/**.dart（新文件登记义务）或 scripts/gate*.sh（道次标签）" \
+  pred_ledger; then
+  check_ledger_freshness
+  log_result "台账新鲜度" "$RC_LEDGER_FRESH"
 else
-  if "$PY_BIN" scripts/check_ledger_freshness.py > "$LEDGER_FRESH_LOG" 2>&1; then
-    RC_LEDGER_FRESH=0
-  else
-    RC_LEDGER_FRESH=1
-    cat "$LEDGER_FRESH_LOG"
-  fi
-  # ★ 2026-12-05（A3）：V 系列并入门禁 17，作为**本道的子检查**，不新开道次（道数仍 20）。
-  #   【为什么挂在 17】V-7 守的是「道数口径不被写死 / 不漂移」，正是 F1 的**元守卫**
-  #     ——「判据自己的判据」；V-1（分层）/ V-3（厂商·模型分支）同族：都是「代码里
-  #     不该出现的隐性口径」。三者共用「静态扫描 + 分母非空」这一判据族，故同处。
-  #   【接入纪律（2026-12-05 舰长）】**只接自身当前为绿的**；接一个坏守卫比不接更糟。
-  #     `check_v6_e2_not_gate.py` 单跑 rc=1（命中门禁 19 的 $ANCHOR_VERIFY_LOG /
-  #     $ANCHOR_VERIFY_SCRIPT / $ANCHOR_VERIFY_VERDICT 三处取数）⇒ **不接**，
-  #     原因登记在 `reports/2026-12-05-A批-元守卫接线.md` §A3，待裁。
-  #   【为什么不另立道次】见本文件 :1004 —— 新开一道会撞 V-7 自己守的道数口径。
-  VS_FAIL=""
-  for _vchk in check_v7_gate_count.py check_v1_layering.py \
-               check_v3_model_branch.py check_v3_vendor_literal.py; do
-    _vlog="$OUT_DIR/sub_${_vchk%.py}.txt"
-    if "$PY_BIN" "scripts/$_vchk" > "$_vlog" 2>&1; then
-      echo "  [VOK] $_vchk"
-    else
-      VS_FAIL="$VS_FAIL $_vchk"
-      echo "  [VFAIL] $_vchk（判据见 $OUT_DIR/sub_${_vchk%.py}.txt 末 20 行）"
-      tail -n 20 "$_vlog" | sed 's/^/        /'
-    fi
-  done
-  if [ -n "$VS_FAIL" ]; then
-    echo "  V 系列子检查未过：$VS_FAIL（并入本道判定，不新开道次）"
-    RC_LEDGER_FRESH=1
-  fi
+  RC_LEDGER_FRESH="SKIP-按需"
+  record_hit "台账新鲜度" "SKIP"
 fi
-log_result "台账新鲜度" "$RC_LEDGER_FRESH"
 
 # ---------- 门禁 18: prompt 体积红线（tool/check_prompt_volume.py）----------
 # 背景（2026-10-12 D1 实测批）：ADR-0003 §5 判据 9「diagnosis 组体积不得回涨」
@@ -1006,44 +822,15 @@ log_result "台账新鲜度" "$RC_LEDGER_FRESH"
 #    D2 结构画像）不经 skill dispatcher ⇒ 不在计量面内，其增量须在触该通道的
 #    批次单独实测报批，不得以「红线没超」代替。
 echo "--> 门禁 18/20: prompt 体积红线（ADR-0003 判据 9；D1 实证此前无执行点）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过 prompt 体积检查"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$PROMPT_VOLUME_LOG"
-  RC_PROMPT_VOLUME=SKIP
-elif [ ! -f "$ROOT/test/snapshots/skill_prompt_anchor.json" ]; then
-  echo "  [WARN] 锚点快照缺失（先跑 UPDATE_SNAPSHOTS=true flutter test test/services/skill_prompt_anchor_test.dart），跳过"
-  echo "SKIP: (NOT EXECUTED) anchor snapshot missing" > "$PROMPT_VOLUME_LOG"
-  RC_PROMPT_VOLUME=SKIP
+# ★ 按需触发：计量面是 skill/知识库分片、锚点快照与 pins 派生臂；未触动则跳过。
+if gate_ondemand_run "prompt 体积红线" "未改动 lib/services/skills_*、*kb_content*、skill_registry.dart、test/snapshots/** 或 tool/pins*" \
+  pred_prompt_volume; then
+  check_prompt_volume
+  log_result "prompt 体积红线" "$RC_PROMPT_VOLUME"
 else
-  if "$PY_BIN" tool/check_prompt_volume.py > "$PROMPT_VOLUME_LOG" 2>&1; then
-    RC_PROMPT_VOLUME=0
-  else
-    RC_PROMPT_VOLUME=1
-    cat "$PROMPT_VOLUME_LOG"
-  fi
-  # ★ 门禁 18 尾部第二步：pins 派生复现臂（T-20261204-18 · 2026-12-04 舰长「按你说的走」甲案）
-  #   【为什么挂在这里】「`--check` 会判红」与「没人跑它」是两件事：`-12` 只做了前者
-  #     ⇒ 手改快照时全量门禁一道都不红（门禁 18 比的是 pins 里的值，快照已不在判据链上）。
-  #     本步把它接上，判据族同源：两者管的都是「注入面数值是否被改」。
-  #   【为什么不新开道次】本步只置**同一个** RC_PROMPT_VOLUME —— 新开一道会撞
-  #     V-7 硬编码的道数口径（check_v7_gate_count.py），且这本来就属本道语义。
-  #   【不吞 stdout】失败时整段 cat：必须能点到**具体键 / 字节**，否则人只知道「红了」。
-  #   【只跑 --check】本步是只读臂；重冻（--write）仍是人工动作，不进任何门禁 / hook / CI。
-  if [ -f "$ROOT/tool/pins_derive.py" ]; then
-    if "$PY_BIN" tool/pins_derive.py --check > "$PINS_CHECK_LOG" 2>&1; then
-      echo "  $(tail -n 1 "$PINS_CHECK_LOG")"
-    else
-      RC_PROMPT_VOLUME=1
-      echo "  [FAIL] pins 派生复现臂红（pins_derive.py --check）⇒ 快照 / pins.json 与 lib 脱钩"
-      cat "$PINS_CHECK_LOG"
-    fi
-  else
-    # 脚本缺失 = 判据消失，不是「环境差异」⇒ fail-closed 判红（不记 SKIP）。
-    RC_PROMPT_VOLUME=1
-    echo "  [FAIL] tool/pins_derive.py 缺失 ⇒ 复现臂无法执行（fail-closed）"
-  fi
+  RC_PROMPT_VOLUME="SKIP-按需"
+  record_hit "prompt 体积红线" "SKIP"
 fi
-log_result "prompt 体积红线" "$RC_PROMPT_VOLUME"
 
 # ---------- 门禁 19: L0-b 判据条款分片外依赖静态审计（tool/check_l0b.py）----------
 # 背景（2026-11-09 B0c 前半件 → 本批接门禁）：L0-b 判据要求「判据若依赖分片外
@@ -1056,19 +843,15 @@ log_result "prompt 体积红线" "$RC_PROMPT_VOLUME"
 #   ④ 接不接 = 接，第 20 道（本道编号 19），rc≠0 即 FAIL（含 rc=2 空分母 fail-closed）。
 # 退出码：0 一致 / 1 漂移 / 2 空分母（没测到 ≠ 通过）。
 echo "--> 门禁 19/20: L0-b 分片外依赖静态审计（C 册 §4.E4 底表；B0c 前半件）"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3 / python，跳过 L0-b 审计"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$L0B_LOG"
-  RC_L0B=SKIP
+# ★ 按需触发：判据真源 = C 册 §4.E4 底表（.ai Markdown）+ syndrome_kb_content_manual_{4,5,6}.dart。
+if gate_ondemand_run "L0-b 分片外依赖静态审计" "未改动 syndrome_kb_content_manual_*.dart / syndrome_kb_content.dart 或 .ai/** 内 C 册底表 Markdown" \
+  pred_l0b; then
+  check_l0b
+  log_result "L0-b 分片外依赖静态审计" "$RC_L0B"
 else
-  if "$PY_BIN" tool/check_l0b.py --root "$ROOT" --out "$L0B_JSON" > "$L0B_LOG" 2>&1; then
-    RC_L0B=0
-  else
-    RC_L0B=1
-    cat "$L0B_LOG"
-  fi
+  RC_L0B="SKIP-按需"
+  record_hit "L0-b 分片外依赖静态审计" "SKIP"
 fi
-log_result "L0-b 分片外依赖静态审计" "$RC_L0B"
 
 # ---------- 约定层守卫（WARN 级 · 不计道数 · 不阻断）: DB 列活性 ----------
 # 背景（2026-10-18 T-20261018-01 全链路活性审查）：确证 6 死列——既有护栏
@@ -1345,9 +1128,15 @@ verdict() {
   case "$1" in
     0) printf 'PASS' ;;
     SKIP) printf 'SKIP' ;;
+    "SKIP-按需") printf '按需跳过' ;;
     *) printf 'FAIL' ;;
   esac
 }
+
+# 按需跳过名单（2026-12-09 舰长批「八道降为按需」）：单独占一个数、单列名单，
+# 绝不并进 pass/degraded，也绝不允许汇总呈现成「20/20 全绿」。
+ONDEMAND_SKIP_LIST="$(IFS='、'; echo "${ONDEMAND_SKIP_NAMES[*]:-}")"
+[ -z "$ONDEMAND_SKIP_LIST" ] && ONDEMAND_SKIP_LIST="无"
 
 # 顶部 DEGRADED 横幅：任一 SKIP 门禁都必须在报告最显眼处点名，
 # 防止「跳过」被埋在表格里、而汇总行仍写着「全绿」。
@@ -1388,7 +1177,10 @@ ${DEGRADED_BANNER}- 时间: $(date '+%Y-%m-%d %H:%M:%S')
 | Prompt 体积红线（ADR-0003 判据 9） | $(verdict "${RC_PROMPT_VOLUME:-SKIP}") |
 | L0-b 分片外依赖静态审计（C 册 §4.E4） | $(verdict "${RC_L0B:-SKIP}") |
 
-汇总: ${pass} 通过 / ${fail} 失败 / ${degraded} 未执行（SKIP）
+汇总: ${pass} 通过 / ${fail} 失败 / ${degraded} 未执行（SKIP） / 按需跳过 ${ondemand_skip} 道（${ONDEMAND_SKIP_LIST}）
+
+> 按需跳过 = 本轮改动面未命中该道触发谓词，**未执行、不计入通过**；不是 PASS，也不是环境缺失 SKIP。
+> 名单：${ONDEMAND_SKIP_LIST}。全量判定以收尾道为准，按需跳过的道次在命中对应改动面时须回跑。
 
 ## 约定层守卫（WARN 级 · **不计入**上方二十道 · 不阻断收尾）
 
@@ -1445,7 +1237,7 @@ echo "=================================================="
 if [ "$degraded" -gt 0 ]; then
   echo "⚠️  DEGRADED: ${degraded} 门未真正执行（SKIP）——不计入通过"
 fi
-echo "汇总: $pass 通过 / $fail 失败 / $degraded 未执行"
+echo "汇总: $pass 通过 / $fail 失败 / $degraded 未执行 / 按需跳过 $ondemand_skip 道（$ONDEMAND_SKIP_LIST）"
 echo "报告: $REPORT"
 echo "=================================================="
 

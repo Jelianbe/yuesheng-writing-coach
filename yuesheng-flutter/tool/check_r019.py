@@ -403,6 +403,19 @@ def main():
              % (NEW_FILE_LIMIT, NEW_FILE_LIMIT, NEW_FILE_LIMIT))
     args = ap.parse_args()
 
+    # fail-closed 防护：`--baseline X --json X` 同传 = 拿过滤后/当前结果覆盖基线，
+    # 是「基线自己把自己清空」型假绿的入口。重钉基线必须只走显式 UPDATE 入口：
+    #   python tool/check_r019.py --json tool/r019_baseline.json   （不带 --baseline）
+    if args.baseline and args.json:
+        # 注意：此刻 --json 目标可能尚未生成，不能用 os.path.samefile（对不存在
+        # 路径会抛 FileNotFoundError）；按归一化路径字符串比较即可。
+        if os.path.normcase(os.path.abspath(args.baseline)) == \
+           os.path.normcase(os.path.abspath(args.json)):
+            print('REFUSED: --baseline 与 --json 指向同一文件（同传会覆盖基线）。'
+                  '重钉基线请去掉 --baseline，只走 --json 显式 UPDATE 入口。',
+                  file=sys.stderr)
+            return 2
+
     # 生成文件后缀：Drift / Freezed / json_serializable 的产物。
     # 本仓实测 lib/data/database/database.g.dart 一个文件就贡献 27 条超限，
     # 占基线 262 条的 10%，且**永远无法通过重构消除**——不排除它，
@@ -413,8 +426,10 @@ def main():
     all_file_hits = []   # 文件级（2026-10-30 T-20261030-04）：超 --file-limit 的文件
     all_part_hits = []   # 结构判据①：含 part / part of 的文件（2026-12-09）
     all_top_hits = []    # 结构判据②：顶层声明超 TOP_LEVEL_LIMIT 的文件
+    long_files = []      # 2026-12-09 批：>1200 行的人工文件清单（生成物已排除）
     file_count = 0
     gen_skipped = 0
+    gen_excluded_files = []
     for root, dirs, files in os.walk(args.dir):
         dirs[:] = [d for d in dirs if d not in ('.git', 'build', '.dart_tool')]
         for fn in files:
@@ -422,6 +437,7 @@ def main():
                 continue
             if not args.include_generated and fn.endswith(GEN_SUFFIXES):
                 gen_skipped += 1
+                gen_excluded_files.append(os.path.join(root, fn).replace('\\', '/'))
                 continue
             file_count += 1
             if file_count % 100 == 0:
@@ -436,6 +452,11 @@ def main():
                     n_lines = len(f.read().splitlines())
             except OSError:
                 n_lines = 0
+            if n_lines > 1200:
+                long_files.append({
+                    'file': fpath.replace('\\', '/'),
+                    'lines': n_lines,
+                })
             if n_lines > args.file_limit:
                 all_file_hits.append({
                     'file': fpath.replace('\\', '/'),
@@ -552,10 +573,32 @@ def main():
                 report_top_hits.append(dict(h, base_top=None, kind='new'))
             elif h['top'] > b:
                 report_top_hits.append(dict(h, base_top=b, kind='grown'))
+
+        # ── part 棘轮（2026-12-09 舰长批 §一-2）：只许减不许增 ──
+        # 三态实算（不凭印象）：
+        #   · increased：出现基线外的新 part 文件（含「把既有文件改写成 part：
+        #     原文件消失 + 新 part 文件出现」——新 part 文件基线无登记，判增），
+        #     或存量文件 part 指令条数变多 ⇒ 判红；
+        #   · reduced：基线里的 part 文件本轮不再含 part（合法清偿，允许通过）；
+        #   · equal：文件集合与条数都不变。
+        cur_part_files = {h['file'] for h in all_part_hits}
+        base_part_files = set(base_part)
+        part_added = sorted(cur_part_files - base_part_files)
+        part_grown = sorted(h['file'] for h in report_part_hits
+                             if h['kind'] == 'grown')
+        part_removed = sorted(base_part_files - cur_part_files)
+        if part_added or part_grown:
+            part_state = 'increased'
+        elif part_removed:
+            part_state = 'reduced'
+        else:
+            part_state = 'equal'
     else:
         report_file_hits = all_file_hits
         report_part_hits = all_part_hits
         report_top_hits = all_top_hits
+        part_state = 'n/a'
+        part_added = part_grown = part_removed = []
 
     # 终端展示用过滤后结果；`all_hits`（全量）仅用于落盘，绝不就地覆盖。
     report_hits = sorted(report_hits, key=lambda r: -r['lines'])
@@ -578,7 +621,8 @@ def main():
     print('R-019 函数行数扫描：目录=%s  阈值=%d 行  文件数=%d'
           % (args.dir, args.limit, file_count))
     if gen_skipped:
-        print('已排除生成文件 %d 个（--include-generated 可计入）' % gen_skipped)
+        print('已排除生成文件 %d 个（--include-generated 可计入）：%s'
+              % (gen_skipped, '、'.join(sorted(gen_excluded_files))))
     print('模式：%s' % mode)
     print('=' * 68)
     if not report_hits:
@@ -641,8 +685,11 @@ def main():
     # ── 结构判据（2026-12-09 舰长批「R-019 口径调整」§一-4）──
     print('')
     print('─' * 68)
-    print('结构判据：禁新增 part 伪拆分（X-025-ARCH 定性为伪拆分）；'
+    print('结构判据：part 棘轮只许减不许增（X-025-ARCH）；'
           '单文件顶层声明 ≤ %d' % TOP_LEVEL_LIMIT)
+    if args.baseline:
+        print('part 棘轮状态：%s（新增 %d / 变多 %d / 清偿减少 %d）'
+              % (part_state, len(part_added), len(part_grown), len(part_removed)))
     if not report_part_hits and not report_top_hits:
         print('结构判据 ✓（part 冻结未新增、顶层声明未超）'
               if args.baseline else '结构判据：全量模式无超限')
@@ -698,8 +745,27 @@ def main():
                     'partDirectives': {
                         h['file']: h['parts'] for h in all_part_hits},
                     'topLevelViolations': all_top_hits,
+                    'partRatcheting': {
+                        'state': part_state,
+                        'baselineCount': len(base_part) if args.baseline else len(all_part_hits),
+                        'currentCount': len(all_part_hits),
+                        'added': part_added,
+                        'grown': part_grown,
+                        'removed': part_removed,
+                    },
                 },
                 'assemblyExempt': exempt_hits,
+                'generatedExcluded': {
+                    'count': gen_skipped,
+                    'files': sorted(gen_excluded_files),
+                    'suffixes': list(GEN_SUFFIXES),
+                },
+                'longFilesOver1200': sorted(long_files, key=lambda r: -r['lines']),
+                'scanFace': {
+                    'dartTotalOnDisk': file_count + gen_skipped,
+                    'generatedExcluded': gen_skipped,
+                    'scannedNonGen': file_count,
+                },
             }, ensure_ascii=False, indent=2))
         print('\n已落盘：%s' % args.json)
         print('  （--json 落的是全量结果 %d 条，非基线过滤后的 %d 条）'
