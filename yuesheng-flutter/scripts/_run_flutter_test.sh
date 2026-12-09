@@ -295,4 +295,29 @@ fi
   "${FT_ARGS[@]}" "$@"
 RC=$?
 cleanup_lock
+# ── ★ T-20261209（舰长「第 2 条」）：例集变更**半自动**列名单 ────────────────
+# 目的：P2 只说「指纹变了」，说不清是哪一例 ⇒ 改例集的人要自己翻日志。
+# 这里在测试跑完后拿本轮 JSON 报告与本轮之前的**最近一份**报告对比，逐名列出
+# 新增 / 删除 / 疑似改名，并提示「确认后跑 UPDATE_TEST_BASELINE=1」。
+#
+# 边界（刻意收窄）：
+#   · **只打印，不改基线** —— 改基线仍是显式动作（半自动 = 降低决策成本，不是代替决策）。
+#   · 无上一轮报告（首轮 / 清理过 outputs/gate）时**不列名单**，只在 P2 红时由门禁提示。
+#   · 无差异时**不打印**（门禁日志本就长，安静是默认）。
+#   · 失败不影响 rc：这是提示，不是判据。
+if [ -n "$JSON_REPORT" ]; then
+  CUR_JSON="$ROOT/$JSON_REPORT"
+  # JSON_REPORT 可能已是绝对路径（已是 "$ROOT"/ 开头被剥过一次）
+  [ -f "$CUR_JSON" ] || CUR_JSON="$JSON_REPORT"
+  if [ -f "$CUR_JSON" ]; then
+    PREV_JSON="$(ls -1t "$ROOT"/outputs/gate/test-*.json 2>/dev/null | grep -vF "$(basename "$CUR_JSON")" | head -n 1)"
+    PY_DIFF=""
+    if command -v python3 >/dev/null 2>&1; then PY_DIFF=python3
+    elif command -v python >/dev/null 2>&1; then PY_DIFF=python
+    fi
+    if [ -n "$PREV_JSON" ] && [ -n "$PY_DIFF" ] && [ -f "$ROOT/scripts/diff_suite_names.py" ]; then
+      "$PY_DIFF" "$ROOT/scripts/diff_suite_names.py" "$PREV_JSON" "$CUR_JSON" 2>&1 || true
+    fi
+  fi
+fi
 exit $RC

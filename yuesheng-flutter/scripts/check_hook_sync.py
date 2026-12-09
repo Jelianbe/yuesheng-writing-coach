@@ -25,13 +25,21 @@ import subprocess
 import sys
 
 # 仓内源 hook（相对本文件的上级目录 = yuesheng-flutter/）
-REPO_SRC = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "scripts",
-    "git-hooks",
-    "pre-commit",
+_SCRIPTS_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"
 )
-HOOK_NAME = "pre-commit"
+
+
+def _src_of(name: str) -> str:
+    return os.path.join(_SCRIPTS_DIR, "git-hooks", name)
+
+
+# ★ 2026-12-09（舰长「第 1 条」）：交付面从 1 个 hook 扩到 2 个。
+#   pre-commit 负责 ≤10s 的本地前置；**跳过留痕**必须由 post-commit 落盘
+#   （git 不会把 `--no-verify` 传给 hook，钩子根本没运行，只能在提交后比对痕迹）。
+#   ⇒ 两个 hook 都是真源，都必须与生效副本逐字节一致。
+HOOK_NAMES = ("pre-commit", "post-commit")
+HOOK_NAME = "pre-commit"  # 兼容旧引用（单 hook 时代的名字）
 
 
 def _git(*args: str) -> str | None:
@@ -59,12 +67,11 @@ def _md5(path: str) -> str | None:
         return None
 
 
-def main() -> int:
-    quiet = "--quiet" in sys.argv
-
-    src_md5 = _md5(REPO_SRC)
+def _check_one(name: str, quiet: bool) -> int:
+    src = _src_of(name)
+    src_md5 = _md5(src)
     if src_md5 is None:
-        print(f"[FAIL] 源 hook 不存在或不可读：{REPO_SRC}")
+        print(f"[FAIL] 源 hook 不存在或不可读：{src}")
         return 2
 
     git_dir = _git("rev-parse", "--absolute-git-dir")
@@ -73,20 +80,20 @@ def main() -> int:
             print("[SKIP] 非 git 仓库或 git 不可用，跳过 hook 同步校验")
         return 2
 
-    dst = os.path.join(git_dir, "hooks", HOOK_NAME)
+    dst = os.path.join(git_dir, "hooks", name)
     dst_md5 = _md5(dst)
     if dst_md5 is None:
         # 副本未安装：不是漂移（首次 clone 常见），但值得提示。
         if not quiet:
-            print(f"[SKIP] hook 副本未安装（{dst} 不存在）——非漂移。")
+            print(f"[SKIP] {name} 副本未安装（{dst} 不存在）——非漂移。")
             print(f"       安装：bash <repo>/yuesheng-flutter/scripts/install-git-hooks.ps1"
                   f"（PowerShell: pwsh -File ...）")
         return 2
 
     if dst_md5 == src_md5:
         if not quiet:
-            print(f"[PASS] hook 副本与源一致 md5={src_md5}")
-            print(f"       源   {REPO_SRC}")
+            print(f"[PASS] {name} 副本与源一致 md5={src_md5}")
+            print(f"       源   {src}")
             print(f"       副本 {dst}")
         return 0
 
@@ -96,7 +103,7 @@ def main() -> int:
     #   实测：W-43 的 eval 闸自检 45 行只写在副本里，本检查报红后若按旧文案重装，
     #   这段代码就没了。**报红是对的，但「怎么修」必须带方向。**
     try:
-        with open(REPO_SRC, encoding="utf-8", errors="replace") as f:
+        with open(src, encoding="utf-8", errors="replace") as f:
             _a = f.read().splitlines()
         with open(dst, encoding="utf-8", errors="replace") as f:
             _b = f.read().splitlines()
@@ -119,21 +126,23 @@ def main() -> int:
                 removed += i2 - i1
                 added += j2 - j1
 
-    print("[FAIL] hook 生效副本与仓内源不一致 —— 二者的改动都不会完整生效")
-    print(f"       源   {REPO_SRC}")
+    print(f"[FAIL] {name} 生效副本与仓内源不一致 —— 二者的改动都不会完整生效")
+    print(f"       源   {src}")
     print(f"           md5={src_md5}")
     print(f"       副本 {dst}")
     print(f"           md5={dst_md5}")
 
+    hk = f"yuesheng-flutter/scripts/git-hooks/{name}"
+    hkp = f".git/hooks/{name}"
     if _a is None or _b is None:
         print("       方向：无法判定（读取失败）⇒ 先手工 diff 两个文件再决定")
-        print("       diff yuesheng-flutter/scripts/git-hooks/pre-commit .git/hooks/pre-commit")
+        print(f"       diff {hk} {hkp}")
     elif added > 0 and removed == 0:
         print(f"       方向：**副本更新**（副本多 {added} 行，源一行不缺）")
-        print("       ⚠️ 有人直接改了 .git/hooks/pre-commit，没有回源。")
+        print(f"       ⚠️ 有人直接改了 .git/hooks/{name}，没有回源。")
         print("       **不要直接重装** —— 重装会用旧源覆盖副本，那 " + str(added) + " 行会丢失。")
         print("       修复：先把副本差异并入源，再重装：")
-        print("         diff yuesheng-flutter/scripts/git-hooks/pre-commit .git/hooks/pre-commit")
+        print(f"         diff {hk} {hkp}")
         print("         pwsh yuesheng-flutter/scripts/install-git-hooks.ps1")
     elif removed > 0 and added == 0:
         print(f"       方向：源更新（源多 {removed} 行，副本是旧版）—— 常见的正常情形")
@@ -142,6 +151,20 @@ def main() -> int:
         print(f"       方向：**双方分叉**（副本 +{added} / 源 +{removed}）—— 改动都还在，但各有各的")
         print("       修复：逐段合并两边差异到源，**再**重装副本；不要直接二选一覆盖。")
     return 1
+
+
+def main() -> int:
+    """逐个 hook 校验；任一不一致即 rc=1，任一不可判定（未安装）即 rc=2。
+
+    ★ 为什么把「未安装」仍算 2 而不是 0：安装是**一次动作**，装了两个 hook 才算完整；
+      如果只装了 pre-commit，跳过留痕永远落不了盘 —— 那正是第 1 条要防的静默失效。
+    """
+    quiet = "--quiet" in sys.argv
+    worst = 0
+    for name in HOOK_NAMES:
+        rc = _check_one(name, quiet)
+        worst = max(worst, rc)
+    return worst
 
 
 if __name__ == "__main__":

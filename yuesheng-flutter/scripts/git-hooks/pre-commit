@@ -1,159 +1,198 @@
 #!/usr/bin/env bash
 # ============================================================================
-# 月笙写作教练 — git pre-commit hook（快道拦截）
+# 月笙写作教练 — git pre-commit（**≤10 秒本地前置**）
 #
-# 行为：
-#   - 仅当本次 staged 变更触及 yuesheng-flutter/ 或 flutter_ci.yaml 时运行
-#   - 跑的是**快道** scripts/gate-fast.sh（约 40 秒），**不是**收尾二十道
-#     ⇒ 门禁 6（覆盖率）不在快道内；声称「完成」前仍须手工跑 gate.sh
-#   - 若本地缺 dart/flutter 工具链，警告但不阻断（CI 仍会事后拦截）
-#   - 紧急跳过：    SKIP_GIT_GATE=1 git commit ...
+# 2026-12-09 改版（舰长「动」· 第 1 条）：
+#   旧版每次 Flutter 相关提交都跑整条快道（实测热态 26–37s，冷态 137–148s）。
+#   实测代价摆在那里：commit 常常被拆成「先提交、再补」两步，或者干脆 SKIP。
+#   新版只做两件事，且**只对暂存区的 .dart**：
+#     ① `dart format --set-exit-if-changed --output=none`（只判不写）
+#     ② `dart analyze` 逐文件（**增量**，不许全仓 analyze）
+#   硬约束：整段前置 ≤10s；超预算就**降级**为只跑格式并打一行警告，绝不让人等。
 #
-# ★ 为什么调快道而不是全量 gate.sh（2026-09-17 口径收口）：
-#   本 hook 的历史版本直接调 `bash scripts/gate.sh` 收尾全量（**道数不在此处写死**，
-#   一律见该脚本头部注释与 `门禁 N/M` 标签；当时约 4~6 分钟），
-#   文案也写着「五道门禁」。但实测：`.git/hooks/` 里**一个 hook 都没装**
-#   （全是 `.sample`）、`core.hooksPath` 未设、安装脚本自身还有一个拼写 bug
-#   （见 install-git-hooks.ps1）。让「每次提交」等 4.5 分钟的设计方向是反的——
-#   难怪它从未被装上。**快的才可能被人接受**，所以这里换成约 40 秒的快道。
+# 逃生口与留痕（★ --no-verify 无法在钩子里自救，见 post-commit）：
+#   · `SKIP_GIT_GATE=1 git commit`  —— 本钩子自己写 outputs/gate/precommit_skip.log
+#   · `git commit --no-verify`      —— git **不运行钩子**，故由 post-commit 事后比对
+#     痕迹补一条跳过记录（detection 在 post-commit，不在这里）。
+#   ⇒ 「跳过必留痕」是**两个钩子合起来**的一条判据，门禁 16 校验二者副本都与源一致。
 #
-#   代价必须讲清：快道**不覆盖**门禁 6（覆盖率），且门禁 2 只跑受影响的测试。
-#   它拦截的是「格式/类型/循环依赖/密钥/函数行数/prompt/元数据/交互/伪拆分/
-#   A 类豁免」这十道 + 窄范围回归，**不等于**收尾全绿。
+# 口径变更（必须记住）：
+#   快道（scripts/gate-fast.sh）**不再挂在提交流程上**。想要它在提交前跑，显式：
+#     PRECOMMIT_FASTGATE=1 git commit ...        # 慢（26–37s+），仅按需
+#   收尾仍必须 `bash scripts/gate-run.sh full`（准出只认 full）。
 #
-# 安装：        pwsh yuesheng-flutter/scripts/install-git-hooks.ps1
-# 卸载：        rm .git/hooks/pre-commit
+# 安装：pwsh yuesheng-flutter/scripts/install-git-hooks.ps1
+# 卸载：rm <git-dir>/hooks/pre-commit
 # ============================================================================
 set -u
 
-# -------- 绕过开关 --------
-if [ "${SKIP_GIT_GATE:-0}" = "1" ]; then
-  echo "[pre-commit] ⚙  SKIP_GIT_GATE=1，已跳过本地快道（CI 仍会在 push 后拦截）"
-  exit 0
-fi
-
-# -------- 仓库根定位 --------
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 if [ -z "$REPO_ROOT" ]; then
-  echo "[pre-commit] ⚠  无法定位 git 仓库根，跳过本地快道"
+  echo "[pre-commit] ⚠  无法定位 git 仓库根，跳过本地前置"
+  exit 0
+fi
+FLUTTER_DIR="$REPO_ROOT/yuesheng-flutter"
+GATE_DIR="$FLUTTER_DIR/outputs/gate"
+mkdir -p "$GATE_DIR" 2>/dev/null || true
+STAMP="$GATE_DIR/precommit_stamp.json"
+SKIP_LOG="$GATE_DIR/precommit_skip.log"
+BUDGET_S=10
+
+# ---------- 暂存清单（名单 sha 供 post-commit 比对）----------
+STAGED_ALL="$(git diff --cached --name-only 2>/dev/null | LC_ALL=C sort)"
+STAGED_N="$(printf '%s' "$STAGED_ALL" | grep -c . 2>/dev/null || echo 0)"
+NAMES_SHA="$(printf '%s\n' "$STAGED_ALL" | sha256sum 2>/dev/null | cut -d' ' -f1)"
+NOW="$(date '+%Y-%m-%dT%H:%M:%S%z')"
+
+write_stamp() { # $1=format结论 $2=analyze结论 $3=备注
+  printf '{"ts":"%s","staged_count":%s,"names_sha":"%s","format":"%s","analyze":"%s","note":"%s"}\n' \
+    "$NOW" "${STAGED_N:-0}" "$NAMES_SHA" "$1" "$2" "$3" > "$STAMP" 2>/dev/null || true
+}
+
+# ---------- 逃生口（自己留痕）----------
+if [ "${SKIP_GIT_GATE:-0}" = "1" ]; then
+  printf '%s SKIP=SKIP_GIT_GATE staged_count=%s names_sha=%s\n' \
+    "$NOW" "${STAGED_N:-0}" "$NAMES_SHA" >> "$SKIP_LOG" 2>/dev/null || true
+  echo "[pre-commit] ⚙  SKIP_GIT_GATE=1 ⇒ 已跳过本地前置（留痕：outputs/gate/precommit_skip.log）"
   exit 0
 fi
 
-# -------- 范围判定：是否涉及 Flutter 子目录 / CI workflow --------
-staged="$(git diff --cached --name-only)"
-hit=0
-if printf '%s\n' "$staged" | grep -qE '^yuesheng-flutter/'; then
-  hit=1
-fi
-if printf '%s\n' "$staged" | grep -qE '^\.github/workflows/flutter_ci\.yaml$'; then
-  hit=1
-fi
-
-# 【2026-10-20 并入仓内源】本段此前**只存在于 .git/hooks/pre-commit**（生效副本），
-#   未回写本文件。门禁 16（hook 副本同步）抓到 md5 不一致才暴露 —— 而它当时给出的
-#   修复建议是「重装副本」，照做会把这 45 行静默覆盖丢失。现已并入真源，副本由
-#   install-git-hooks.ps1 生成。**改 hook 一律改本文件，不要改 .git/hooks/ 下的副本。**
-
-# -------- eval 闸自检（W-43 · 仅当改动 tool/eval/ 时，约 1 秒）--------
-# 为什么放在快道之前：闸的价值是「廉价假设不必付生产代价」⇒ 它本身必须便宜
-#   （1 秒 vs 快道 40 秒 vs 全量 4~6 分钟）。快的才可能一直开着。
-# 拦什么：只拦「改了闸代码却没验证」—— 重跑闸并要求 reportable_variants 与上一条产物
-#   一致；变了就说明改动影响了判定或口径，必须显式确认，不能被当成普通重构提交。
-# 不拦什么：普通 lib/ 改动（闸只吃 trace，与实现无关）；缺 trace 的新克隆机（跳过并提示）。
-# ★ 已知局限（不要误以为已覆盖）：判据正文在 `.ai` 独立仓
-#   （.ai/reports/eval_gate.md / eval_gate.criteria.json），本钩子装在父仓，
-#   `git diff --cached` 看不到 `.ai` 的 staged ⇒ **改判据不会触发本段**，须手工跑闸。
-EVAL_FLUTTER="$REPO_ROOT/yuesheng-flutter"
-if printf '%s\n' "$staged" | grep -qE '^yuesheng-flutter/tool/eval/'; then
-  EVAL_TRACE="$EVAL_FLUTTER/outputs/gate/eval_trace.jsonl"
-  EVAL_OUT="$EVAL_FLUTTER/outputs/gate/promotion_gate.json"
+# ---------- eval 闸自检（W-43 · 仅当改动 tool/eval/，约 1 秒，原样保留）----------
+# 2026-12-09 改版时**刻意不删**这一段：它只在 tool/eval/ 有改动时触发，代价 1 秒，
+# 拦的是「改了闸代码却没验证」。删掉它等于把 W-43 的机器执行点静默移除。
+if printf '%s\n' "$STAGED_ALL" | grep -qE '^yuesheng-flutter/tool/eval/'; then
+  EVAL_TRACE="$FLUTTER_DIR/outputs/gate/eval_trace.jsonl"
+  EVAL_OUT="$FLUTTER_DIR/outputs/gate/promotion_gate.json"
   if [ ! -f "$EVAL_TRACE" ]; then
-    echo "[pre-commit] ⚠  检测到 tool/eval/ 变更，但缺 trace（outputs 不入仓）⇒ 跳过闸自检"
-    echo "             重建：cd yuesheng-flutter && flutter test tool/eval/eval_runner.dart"
-  elif command -v dart >/dev/null 2>&1 && command -v python >/dev/null 2>&1; then
+    echo "[pre-commit] ⚠  检测到 tool/eval/ 变更但缺 trace（outputs 不入仓）⇒ 跳过闸自检"
+  elif command -v python >/dev/null 2>&1; then
     echo "[pre-commit] 🧪 tool/eval/ 有变更 ⇒ 跑 eval 闸自检（约 1 秒）..."
-    GATE_TMP="$(mktemp)"
-    PREV_LIST=""
-    if [ -f "$EVAL_OUT" ]; then
-      PREV_LIST="$(python -c "import json,sys;print(','.join(json.load(open(sys.argv[1],encoding='utf-8'))['reportable_variants']))" "$EVAL_OUT" 2>/dev/null || true)"
-    fi
-    if ( cd "$EVAL_FLUTTER" && dart run tool/eval/promotion_gate.dart ) >"$GATE_TMP" 2>&1; then
-      NEW_LIST="$(python -c "import json,sys;print(','.join(json.load(open(sys.argv[1],encoding='utf-8'))['reportable_variants']))" "$EVAL_OUT" 2>/dev/null || true)"
-      if [ -n "$PREV_LIST" ] && [ "$PREV_LIST" != "$NEW_LIST" ]; then
-        echo "[pre-commit] ❌ 闸自检：可提报变体变了（$PREV_LIST → $NEW_LIST）"
-        echo "             这不是形式问题 —— 说明本次改动动了判定或口径。"
-        echo "             确认是有意的：重跑闸并一并提交新产物；否则回退改动。"
-        rm -f "$GATE_TMP"
-        exit 1
+    GTMP="$(mktemp)"
+    PREV=""
+    [ -f "$EVAL_OUT" ] && PREV="$(python -c "import json,sys;print(','.join(json.load(open(sys.argv[1],encoding='utf-8'))['reportable_variants']))" "$EVAL_OUT" 2>/dev/null || true)"
+    if ( cd "$FLUTTER_DIR" && dart run tool/eval/promotion_gate.dart ) >"$GTMP" 2>&1; then
+      NEW="$(python -c "import json,sys;print(','.join(json.load(open(sys.argv[1],encoding='utf-8'))['reportable_variants']))" "$EVAL_OUT" 2>/dev/null || true)"
+      if [ -n "$PREV" ] && [ "$PREV" != "$NEW" ]; then
+        echo "[pre-commit] ❌ 闸自检：可提报变体变了（$PREV → $NEW）⇒ 动了判定/口径，须显式确认"
+        rm -f "$GTMP"; write_stamp "na" "na" "eval 闸变体变化"; rm -f "$STAMP"; exit 1
       fi
-      echo "[pre-commit] ✅ 闸自检通过（可提报 = ${NEW_LIST:-?}，与上一条一致）"
+      echo "[pre-commit] ✅ 闸自检通过（可提报 = ${NEW:-?}）"
     else
-      echo "[pre-commit] ❌ 闸自检失败（闸本身 exit≠0）："
-      tail -20 "$GATE_TMP"
-      rm -f "$GATE_TMP"
-      exit 1
+      echo "[pre-commit] ❌ 闸自检失败（闸本身 exit≠0）："; tail -20 "$GTMP"; rm -f "$GTMP"
+      write_stamp "na" "na" "eval 闸自检失败"; rm -f "$STAMP"; exit 1
     fi
-    rm -f "$GATE_TMP"
+    rm -f "$GTMP"
   else
-    echo "[pre-commit] ⚠  缺 dart 或 python，跳过 eval 闸自检（不阻断）"
+    echo "[pre-commit] ⚠  缺 python，跳过 eval 闸自检（不阻断）"
   fi
 fi
 
-if [ "$hit" -eq 0 ]; then
-  # 本次改动不涉及 Flutter，快道跳过（省一次无谓等待）
-  echo "[pre-commit] ⏭  未触及 yuesheng-flutter/ 或 flutter_ci.yaml，跳过快道"
+# ---------- 只挑「暂存区的 .dart」（排除删除）----------
+DART_FILES="$(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null | grep -E '^yuesheng-flutter/.*\.dart$' | sed 's#^yuesheng-flutter/##')"
+if [ -z "$DART_FILES" ]; then
+  write_stamp "na" "na" "无暂存 .dart"
+  exit 0            # 不改代码面的提交不该等任何东西
+fi
+
+if ! command -v dart >/dev/null 2>&1; then
+  write_stamp "skip" "skip" "无 dart"
+  echo "[pre-commit] ⚠  未在 PATH 找到 dart ⇒ 跳过本地前置（push 后 CI 仍会拦截）"
   exit 0
 fi
 
-echo ""
-echo "======================================================================"
-echo "[pre-commit] 🚦 检测到 Flutter / CI 变更，触发本地快道门禁..."
-echo "              （约 40 秒；紧急提交用 SKIP_GIT_GATE=1 跳过）"
-echo "              ⚠️ 快道不含门禁 6（覆盖率）—— 收尾请跑 scripts/gate.sh"
-echo "======================================================================"
+cd "$FLUTTER_DIR" || exit 0
 
-# -------- 工具存在性自检 --------
-missing=0
-for tool in dart flutter; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "[pre-commit] ⚠  未在 PATH 中找到 $tool（需要 Flutter SDK）"
-    missing=1
+# ---------- 预算执行器：跑不过 cap 就杀掉 ----------
+# CAPPED=1 表示「是预算把它杀掉的」，而不是它自己报错退出 —— 二者处置完全不同：
+#   超预算 ⇒ 降级（只跑格式，打一行警告）；自己非零退出 ⇒ 真的报错，拦截提交。
+#   （第一版把两者混为一谈，实测把「analyze 被 10s 预算杀掉」误判成「analyze 报错」。）
+CAPPED=0
+run_capped() { # $1=秒 其余=命令
+  local cap="$1"; shift
+  "$@" &
+  local pid=$!
+  ( sleep "$cap"; kill -9 "$pid" 2>/dev/null ) &
+  local wd=$!
+  wait "$pid" 2>/dev/null
+  local rc=$?
+  if kill -0 "$wd" 2>/dev/null; then
+    CAPPED=0
+    kill "$wd" 2>/dev/null
+  else
+    CAPPED=1
+  fi
+  wait "$wd" 2>/dev/null
+  return $rc
+}
+
+START_TS=$(date +%s)
+FILES_LIST=()
+while IFS= read -r f; do
+  [ -n "$f" ] && [ -f "$f" ] && FILES_LIST+=("$f")
+done <<< "$DART_FILES"
+if [ "${#FILES_LIST[@]}" -eq 0 ]; then
+  write_stamp "na" "na" "暂存 .dart 已在工作区删除"
+  exit 0
+fi
+
+# ---------- ① 格式（只判不写）----------
+echo "[pre-commit] ⏱ 本地前置：${#FILES_LIST[@]} 个暂存 .dart（格式 + 增量分析，预算 ${BUDGET_S}s）"
+if ! run_capped 5 dart format --set-exit-if-changed --output=none "${FILES_LIST[@]}"; then
+  write_stamp "fail" "skip" "格式未过"; rm -f "$STAMP"   # ★ 不留下可被后续 --no-verify 复用的痕迹
+  echo ""
+  echo "[pre-commit] ❌ 以下文件格式不合规（提交被拦截）："
+  for f in "${FILES_LIST[@]}"; do echo "             yuesheng-flutter/$f"; done
+  echo "[pre-commit]    修复：cd yuesheng-flutter && dart format ${FILES_LIST[*]}"
+  echo "[pre-commit]    紧急提交：SKIP_GIT_GATE=1 git commit ...（留痕在 outputs/gate/precommit_skip.log）"
+  exit 1
+fi
+
+# ---------- ② 增量分析（逐文件，共享剩余预算）----------
+ELAPSED=$(( $(date +%s) - START_TS ))
+REMAIN=$(( BUDGET_S - ELAPSED ))
+if [ "$REMAIN" -le 1 ]; then
+  write_stamp "ok" "skip-timeout" "分析超预算"
+  echo "[pre-commit] ⚠  预算是 ${BUDGET_S}s，格式已用 ${ELAPSED}s ⇒ 本次**跳过** dart analyze（只跑格式）"
+  exit 0
+fi
+
+ANALYZE_OK=1
+for f in "${FILES_LIST[@]}"; do
+  LEFT=$(( BUDGET_S - ($(date +%s) - START_TS) ))
+  if [ "$LEFT" -le 1 ]; then
+    ANALYZE_OK=0
+    echo "[pre-commit] ⚠  预算用尽，剩余文件未做 analyze（只跑格式）：${f}"
+    break
+  fi
+  if ! run_capped "$LEFT" dart analyze --no-fatal-warnings "$f" >/tmp/.precommit_analyze.$$ 2>&1; then
+    if [ "${CAPPED:-0}" = "1" ]; then
+      ANALYZE_OK=0      # 被预算杀掉 ⇒ 降级，不算错误
+      echo "[pre-commit] ⚠  analyze 超预算被中断（${f}）⇒ 降级为只跑格式"
+      rm -f /tmp/.precommit_analyze.$$ 2>/dev/null || true
+      break
+    fi
+    echo "[pre-commit] ❌ dart analyze 报错（${f}）："
+    tail -15 /tmp/.precommit_analyze.$$ | sed 's/^/             /'
+    rm -f /tmp/.precommit_analyze.$$
+    write_stamp "ok" "fail" "分析报错 $f"; rm -f "$STAMP"
+    echo "[pre-commit]    修复后重试；紧急提交 SKIP_GIT_GATE=1（留痕）"
+    exit 1
   fi
 done
+rm -f /tmp/.precommit_analyze.$$ 2>/dev/null || true
 
-if [ "$missing" -eq 1 ]; then
-  echo ""
-  echo "[pre-commit] ⚠  本地 Flutter 工具链缺失，快道不做阻断拦截。"
-  echo "              请在 PATH 中加入 Flutter/bin，或依赖 push 后 CI 拦截。"
-  echo "              安装指引：https://docs.flutter.dev/get-started/install"
-  exit 0
+TOTAL=$(( $(date +%s) - START_TS ))
+write_stamp "ok" "$([ $ANALYZE_OK -eq 1 ] && echo ok || echo timeout)" "用时 ${TOTAL}s"
+
+# ---------- ③ 快道：默认不再跑（opt-in）----------
+if [ "${PRECOMMIT_FASTGATE:-0}" = "1" ] && [ -f "$FLUTTER_DIR/scripts/gate-fast.sh" ]; then
+  echo "[pre-commit] 🚦 PRECOMMIT_FASTGATE=1 ⇒ 额外跑快道（不计入 10s 预算）"
+  if ! bash scripts/gate-fast.sh; then
+    echo "[pre-commit] ❌ 快道未通过，提交被拦截（详 outputs/gate-fast/gate-report.md）"
+    exit 1
+  fi
 fi
 
-# -------- 执行快道 --------
-FLUTTER_DIR="$REPO_ROOT/yuesheng-flutter"
-if [ ! -f "$FLUTTER_DIR/scripts/gate-fast.sh" ]; then
-  echo "[pre-commit] ❌ 找不到快道脚本：$FLUTTER_DIR/scripts/gate-fast.sh"
-  echo "              （若该脚本尚未落地，可临时改回 bash scripts/gate.sh）"
-  exit 1
-fi
-
-cd "$FLUTTER_DIR" || exit 1
-if bash scripts/gate-fast.sh; then
-  echo ""
-  echo "[pre-commit] ✅ 快道门禁通过，允许提交"
-  echo "[pre-commit] ⚠️  提醒：这不是收尾全绿。声称「完成」前须跑"
-  echo "[pre-commit]     cd yuesheng-flutter && bash scripts/gate.sh（二十道）"
-  exit 0
-else
-  echo ""
-  echo "======================================================================"
-  echo "[pre-commit] ❌ 快道门禁未通过，提交被拦截。"
-  echo ""
-  echo "  👉 请修复上方 FAIL 的门禁后再次提交；"
-  echo "     或查看 yuesheng-flutter/outputs/gate-fast/gate-report.md 获取报告。"
-  echo ""
-  echo "  👉 紧急提交（仍会被 CI 事后拦截）："
-  echo "     SKIP_GIT_GATE=1 git commit ..."
-  echo "======================================================================"
-  exit 1
-fi
+echo "[pre-commit] ✅ 本地前置通过（${TOTAL}s/${BUDGET_S}s）：${#FILES_LIST[@]} 文件 格式+分析"
+echo "[pre-commit] ⚠️  快道未在提交流程内 —— 收尾仍须 bash scripts/gate-run.sh full（准出只认 full）"
+exit 0

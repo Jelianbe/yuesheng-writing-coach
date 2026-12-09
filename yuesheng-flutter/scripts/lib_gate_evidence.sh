@@ -358,7 +358,11 @@ ev_p2_count() { # $1=test_log $2=baseline_json
     fp_note="；例集指纹未判（基线无 suite_fingerprint ⇒ 下次 UPDATE 时写入，本轮 F1 未生效）"
   elif [ "${suite#* }" != "$fp_base" ]; then
     # ★ F1 的核心：删 A 补 B 时净数可以完全不变 ⇒ 只比净数恒绿。
-    echo "[FAIL] P2 例集：指纹 ${suite#* } ≠ 基线 $fp_base ⇒ 例集变了（删 A 补 B / 改名 / 删例）；净数 +N=$n 不作数"
+    # 2026-12-09（舰长「第 2 条」）：**名单指针写在同一行**——`ev_check_p123` 的三行契约
+    #   被 S10*/S12*/S13 探针断言为「恰好 3 行」，在这里多打一行会把那些探针打红，而
+    #   真正的判据没坏。具体是哪一例见本轮测试日志末尾的「[例集变更]」段
+    #   （由 scripts/diff_suite_names.py 逐名列出新增/删除/疑似改名）。
+    echo "[FAIL] P2 例集：指纹 ${suite#* } ≠ 基线 $fp_base ⇒ 例集变了（删 A 补 B / 改名 / 删例）；净数 +N=$n 不作数；具体名单见本轮日志末尾「[例集变更]」段"
     return 1
   else
     fp_note="；例集指纹 ${suite%% *} 例一致"

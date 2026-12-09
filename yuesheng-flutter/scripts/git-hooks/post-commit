@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# ============================================================================
+# 月笙写作教练 — git post-commit（**跳过留痕**）
+#
+# 为什么需要第二个钩子（2026-12-09 舰长「第 1 条」的硬约束）：
+#   `git commit --no-verify` **不会运行任何钩子**（git 不把该参数传给钩子），
+#   所以 pre-commit 在「被跳过」这条路径上**根本没有执行机会** —— 想在那里留痕是不可能的。
+#   唯一可行的机器执行点是提交之后：比对「pre-commit 写下的暂存名单 sha」与
+#   「这次提交实际改了哪些文件」。
+#     · 一致   ⇒ 前置跑过了（无论结论是通过还是降级，pre-commit 自己已记）
+#     · 不一致 ⇒ 本钩子补一条 `SKIPPED` 记录到 outputs/gate/precommit_skip.log
+#   ⇒ 判据「跳过必留痕」由 pre-commit + post-commit 两个钩子合起来成立；
+#      门禁 16（hook 副本同步）要求二者源文件与生效副本都对齐，缺一即红。
+#
+# 留痕文件：yuesheng-flutter/outputs/gate/precommit_skip.log（append-only，一行一次）
+# 本钩子**永不阻断提交**（post-commit 时提交已落库）；写不进日志只警告，不回滚。
+# ============================================================================
+set -u
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+[ -z "$REPO_ROOT" ] && exit 0
+GATE_DIR="$REPO_ROOT/yuesheng-flutter/outputs/gate"
+STAMP="$GATE_DIR/precommit_stamp.json"
+SKIP_LOG="$GATE_DIR/precommit_skip.log"
+mkdir -p "$GATE_DIR" 2>/dev/null || true
+
+HEAD_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo '?')"
+NOW="$(date '+%Y-%m-%dT%H:%M:%S%z')"
+
+# 这次提交实际改了哪些文件（`--pretty=format:` 只出名单；root commit 也可用）
+CHANGED="$(git show --name-only --pretty=format: HEAD 2>/dev/null | LC_ALL=C sort)"
+CHANGED_SHA="$(printf '%s\n' "$CHANGED" | sha256sum 2>/dev/null | cut -d' ' -f1)"
+
+STAMP_SHA=""
+STAMP_TS=""
+if [ -f "$STAMP" ]; then
+  STAMP_SHA="$(sed -nE 's/.*"names_sha":"([^"]+)".*/\1/p' "$STAMP" 2>/dev/null | head -n 1)"
+  STAMP_TS="$(sed -nE 's/.*"ts":"([^"]+)".*/\1/p' "$STAMP" 2>/dev/null | head -n 1)"
+fi
+
+# ★ 名单相同**不足**以判定「跑过」：一次被**拦下**的提交尝试也会留下同名 stamp，
+#   紧接着 `--no-verify` 提交同样这几个文件 ⇒ 名单一致，但它没跑前置。
+#   ⇒ 必须再加**时间邻接**判据：真跑过前置的提交，stamp 与 commit 时间差必在秒级。
+#   （pre-commit 的每条拦截路径已 `rm -f "$STAMP"`，这里的时间窗是第二道保险。）
+HEAD_CT="$(git log -1 --format=%ct 2>/dev/null || echo 0)"
+STAMP_EPOCH=0
+if [ -n "$STAMP_TS" ]; then
+  STAMP_EPOCH="$(date -d "$STAMP_TS" +%s 2>/dev/null || echo 0)"
+fi
+WINDOW_S=120
+ADJACENT=0
+if [ "$STAMP_EPOCH" -gt 0 ] && [ "$HEAD_CT" -gt 0 ]; then
+  GAP=$(( HEAD_CT - STAMP_EPOCH ))
+  [ "$GAP" -ge -30 ] && [ "$GAP" -le "$WINDOW_S" ] && ADJACENT=1
+fi
+
+if [ -n "$STAMP_SHA" ] && [ "$STAMP_SHA" = "$CHANGED_SHA" ] && [ "$ADJACENT" = "1" ]; then
+  rm -f "$STAMP" 2>/dev/null || true      # 消费掉，防下一次 --no-verify 复用同一痕迹
+  exit 0   # 前置跑过（通过或降级，详情在 stamp 里）
+fi
+
+# 到这儿 = 本次提交**没有**对应的前置痕迹 ⇒ --no-verify / 钩子未安装 / 名单含改名 / 痕迹过期
+REASON="未跑或名单不符(--no-verify 或 hook 未安装/改名)"
+if [ -z "$STAMP_SHA" ]; then
+  REASON="无前置痕迹(hook 未安装或 --no-verify)"
+elif [ "$STAMP_SHA" != "$CHANGED_SHA" ]; then
+  REASON="名单不符(staged=${STAMP_SHA:0:12} commit=${CHANGED_SHA:0:12}；--no-verify 或改名)"
+elif [ "$ADJACENT" = "0" ]; then
+  REASON="痕迹过期(stamp_ts=$STAMP_TS，commit_ct=$HEAD_CT，窗=${WINDOW_S}s；多半是 --no-verify 复用了上次被拦下的痕迹)"
+fi
+printf '%s SKIPPED=1 head=%s reason=%s changed_files=%s\n' \
+  "$NOW" "$HEAD_SHA" "$REASON" "$(printf '%s' "$CHANGED" | grep -c . 2>/dev/null || echo 0)" \
+  >> "$SKIP_LOG" 2>/dev/null || echo "[post-commit] ⚠  写不进 $SKIP_LOG（留痕失败，但提交已落库）"
+rm -f "$STAMP" 2>/dev/null || true
+exit 0
