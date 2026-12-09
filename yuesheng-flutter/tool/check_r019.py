@@ -64,15 +64,35 @@ import sys
 
 DEFAULT_LIMIT = 50
 
-# 文件级行数棘轮容差（2026-10-30 T-20261030-08 缺口 A）。
-# 取 0 的理由：
-#   ① 基线记的是**登记时刻的确切行长**，不是「大致量级」。留 5 行 ⇒ 每个豁免
-#      文件每批可无痕变胖 5 行，135 个文件合起来敞口 675 行，棘轮形同虚设；
-#   ② 本检查只在收尾门禁跑，且「一批一 commit」已提供天然的一档粒度，
-#      不需要再给单次 commit 留缓冲；
-#   ③ 确有正当增长时走**重生成基线 + 负向验证**这条显式路径，让增长出现在
-#      diff 里，而不是被容差吞掉。
-FILE_LINE_TOLERANCE = 0
+# 文件级行数硬门槛（2026-12-09 舰长批「R-019 口径调整」§一-1）：
+#   新建 .dart 文件 ≤ NEW_FILE_LIMIT 行；超出必须做职责级真分解，
+#   或在卡面写明「为什么不能再拆」的理由（理由由主理人验收）。
+#   历史：300 行（2026-10-30 T-20261030-04 起）。
+NEW_FILE_LIMIT = 500
+
+# 文件级行数棘轮容差：2026-12-09 舰长批「存量容差分级」，替换原
+# `FILE_LINE_TOLERANCE = 0`（原取 0 的三条理由见 git 历史；本批以分级替代）：
+#   · 基线内**存量豁免**文件 > LEGACY_FAT_FILE 行 ⇒ 本批容差 +1%，封顶 30 行；
+#   · 基线内**存量豁免**文件 ≤ LEGACY_FAT_FILE 行 ⇒ 本批容差 +10 行；
+#   · 新文件（不在基线）⇒ 容差恒 0，> NEW_FILE_LIMIT 即红；
+#   · 超容差仍红；重钉基线必须附「这批为什么真需要长」并做负向验证（禁无声重钉）。
+LEGACY_FAT_FILE = 500      # 存量分级线（与 NEW_FILE_LIMIT 同值；语义独立：一个是门槛，一个是分层）
+LEGACY_TOL_PCT = 0.01      # >500 行档：+1%/批（向下取整）
+LEGACY_TOL_CAP = 30        # >500 行档封顶 30 行
+SMALL_TOL_LINES = 10       # ≤500 行档：+10 行
+
+# 结构判据：单文件顶层类/函数数上限（2026-12-09 舰长批 §一-4②）。
+# 取值 40 的依据：全库实测最大值 48（lib/services/chat_context_builder.dart），
+# 40 是「当前能变红（负向探针 41 条必红）、又不把类型声明型文件
+# （teaching_types 39 / tables 32）一并打成违规」的最大整数。
+TOP_LEVEL_LIMIT = 40
+
+
+def legacy_tolerance(base_lines):
+    """存量豁免文件本批可增长的行数（2026-12-09 舰长批，分级刻度）。"""
+    if base_lines > LEGACY_FAT_FILE:
+        return min(LEGACY_TOL_CAP, int(base_lines * LEGACY_TOL_PCT))
+    return SMALL_TOL_LINES
 
 # 控制流关键字：出现在 `(` 之前的标识符若命中，说明这不是函数签名
 CONTROL_KEYWORDS = {
@@ -302,6 +322,62 @@ def scan_file(path, limit):
     return results
 
 
+# ── 函数级：纯装配类豁免名单（2026-12-09 舰长批「R-019 口径调整」§一-3）──
+# 准入标准（三条同时满足，缺一不可）：
+#   ① 函数体只有「字段逐项赋值 / 空值沿用 / 单目算术映射」三类语句；
+#   ② 无分支结构（除 `??`、`?.`、三元这类空安全装配外不得有 if/switch/try）；
+#   ③ 无 I/O、无 await、无回调调用（不触发副作用）。
+# 名单按 (文件, 函数名) 精确匹配，不做通配——新增条目必须先改本表并走报批。
+ASSEMBLY_EXEMPT = {
+    # 95 行：copyWith 全字段装配（30+ 字段逐一 `field ?? this.field`）
+    ('lib/config/app_palette.dart', 'copyWith'),
+    # 60 行：lerp 逐通道线性插值（纯算术映射，无分支）
+    ('lib/config/app_palette.dart', 'lerp'),
+    # 56 行：copyWith 全字段装配
+    ('lib/providers/writing_providers.dart', 'copyWith'),
+}
+
+# ── 结构判据（2026-12-09 舰长批 §一-4）──
+# ① 禁 part 伪拆分（X-025-ARCH 定性）：判据是**冻结**而非零容忍——
+#    仓库存量 55 条 `part '...';` + 54 个 `part of` 文件（多为知识库正文载体），
+#    全部登记进基线；**新增即红**。
+# ② 单文件顶层类/函数数上限 TOP_LEVEL_LIMIT：新文件超出即红，存量超出登记基线。
+CLASS_RE = re.compile(
+    r'^(?:abstract\s+|base\s+|final\s+|sealed\s+|interface\s+)*'
+    r'(?:class|mixin|enum|extension|typedef)\b')
+PART_OF_RE = re.compile(r'^\s*part\s+of\s')
+PART_DIR_RE = re.compile(r"^\s*part\s+'")
+
+
+def scan_structure(path):
+    """返回 (part 指令条数, 顶层声明数) —— 结构判据用。
+
+    · part：在**原文**上数（掩码把字符串掏空后 `part 'x.dart';` 就认不出了）；
+    · 顶层声明：在**掩码**上数（避免把字符串/注释里的 class 字样算进来）。
+    """
+    try:
+        src = io.open(path, encoding='utf-8', errors='replace').read()
+    except OSError:
+        return 0, 0
+    parts = 0
+    for ln in src.splitlines():
+        if PART_OF_RE.match(ln) or PART_DIR_RE.match(ln):
+            parts += 1
+    mask = build_mask(src)
+    top = 0
+    for ln in mask.splitlines():
+        s = ln.strip()
+        if not s or ln.lstrip() != ln:
+            continue
+        if CLASS_RE.match(s):
+            top += 1
+            continue
+        m = SIG_RE.match(ln)
+        if m and m.group('name') not in CONTROL_KEYWORDS:
+            top += 1
+    return parts, top
+
+
 def main():
     ap = argparse.ArgumentParser(description='R-019 函数行数扫描（只测不拆）')
     ap.add_argument('--dir', default='lib', help='扫描目录（默认 lib）')
@@ -319,9 +395,12 @@ def main():
              '它们由 build_runner 产出，改了会被重新生成覆盖，'
              'R-019 约束的是人工代码，计入只会让债务数字虚高且永不可清偿。')
     ap.add_argument(
-        '--file-limit', type=int, default=300,
-        help='文件级行数阈值（默认 300；2026-10-30 T-20261030-04 起，'
-             '与函数级同一扫描同一门禁 5 调用，key=文件路径）')
+        '--file-limit', type=int, default=NEW_FILE_LIMIT,
+        help='文件级行数阈值（默认 %d；2026-10-30 T-20261030-04 起，'
+             '与函数级同一扫描同一门禁 5 调用，key=文件路径。'
+             '2026-12-09 舰长批：新文件 300→%d 行，>%d 才必须拆，'
+             '或写明「为什么不能再拆」）'
+             % (NEW_FILE_LIMIT, NEW_FILE_LIMIT, NEW_FILE_LIMIT))
     args = ap.parse_args()
 
     # 生成文件后缀：Drift / Freezed / json_serializable 的产物。
@@ -332,6 +411,8 @@ def main():
 
     all_hits = []
     all_file_hits = []   # 文件级（2026-10-30 T-20261030-04）：超 --file-limit 的文件
+    all_part_hits = []   # 结构判据①：含 part / part of 的文件（2026-12-09）
+    all_top_hits = []    # 结构判据②：顶层声明超 TOP_LEVEL_LIMIT 的文件
     file_count = 0
     gen_skipped = 0
     for root, dirs, files in os.walk(args.dir):
@@ -360,6 +441,24 @@ def main():
                     'file': fpath.replace('\\', '/'),
                     'lines': n_lines,
                 })
+            # 结构判据（2026-12-09 舰长批 §一-4）
+            part_n, top_n = scan_structure(fpath)
+            if part_n:
+                all_part_hits.append({
+                    'file': fpath.replace('\\', '/'),
+                    'parts': part_n,
+                })
+            if top_n > TOP_LEVEL_LIMIT:
+                all_top_hits.append({
+                    'file': fpath.replace('\\', '/'),
+                    'top': top_n,
+                })
+
+    # 纯装配类豁免：从判据面移出，但**保留在落盘里**供审计（2026-12-09 §一-3）
+    exempt_hits = [h for h in all_hits
+                   if (h['file'], h['func']) in ASSEMBLY_EXEMPT]
+    all_hits = [h for h in all_hits
+                if (h['file'], h['func']) not in ASSEMBLY_EXEMPT]
 
     # 债务止血模式：只报基线之外的新增项
     #
@@ -401,10 +500,11 @@ def main():
                 sorted(by_key[k], key=lambda r: -r['lines'])[:need])
         report_hits = kept
 
-        # 文件级基线过滤（2026-10-30 T-20261030-04；T-20261030-08 加行数棘轮）：
+        # 文件级基线过滤（2026-10-30 T-20261030-04；T-20261030-08 加行数棘轮；
+        # 2026-12-09 换成分级容差 legacy_tolerance）：
         # key = 文件路径（身份）+ 登记时的行数（量）。
-        #   · 身份：基线里没有的文件一旦超线 ⇒ 新增；
-        #   · 量：基线里有的文件，当前 > 登记值 + FILE_LINE_TOLERANCE ⇒ 变胖；
+        #   · 身份：基线里没有的文件一旦超线 ⇒ 新增（新文件容差恒 0）；
+        #   · 量：基线里有的文件，当前 > 登记值 + legacy_tolerance(登记值) ⇒ 变胖；
         #   · 变瘦不报 —— 只卡变胖不卡变瘦，避免正当拆分收益被反向误伤。
         # fail-closed：基线条目读不到整数 lines ⇒ 判红，绝不把「读不到数」当「无违规」。
         base_file_lines = {}
@@ -424,13 +524,38 @@ def main():
                 continue
             base_n = base_file_lines.get(h['file'])
             if base_n is None:
+                # 新文件：容差恒 0（500 行门槛硬卡，501 必红）
                 report_file_hits.append(
-                    dict(h, base_lines=None, kind='new'))
-            elif h['lines'] > base_n + FILE_LINE_TOLERANCE:
-                report_file_hits.append(
-                    dict(h, base_lines=base_n, kind='grown'))
+                    dict(h, base_lines=None, kind='new', tol=0))
+            else:
+                tol = legacy_tolerance(base_n)
+                if h['lines'] > base_n + tol:
+                    report_file_hits.append(
+                        dict(h, base_lines=base_n, kind='grown', tol=tol))
+
+        # 结构判据基线过滤（2026-12-09 §一-4）：冻结存量，新增即红。
+        st = base.get('structural', {})
+        base_part = st.get('partDirectives', {})
+        base_top = {v['file']: v['top']
+                    for v in st.get('topLevelViolations', [])}
+        report_part_hits = []
+        for h in all_part_hits:
+            b = base_part.get(h['file'])
+            if b is None:
+                report_part_hits.append(dict(h, base_parts=None, kind='new'))
+            elif h['parts'] > b:
+                report_part_hits.append(dict(h, base_parts=b, kind='grown'))
+        report_top_hits = []
+        for h in all_top_hits:
+            b = base_top.get(h['file'])
+            if b is None:
+                report_top_hits.append(dict(h, base_top=None, kind='new'))
+            elif h['top'] > b:
+                report_top_hits.append(dict(h, base_top=b, kind='grown'))
     else:
         report_file_hits = all_file_hits
+        report_part_hits = all_part_hits
+        report_top_hits = all_top_hits
 
     # 终端展示用过滤后结果；`all_hits`（全量）仅用于落盘，绝不就地覆盖。
     report_hits = sorted(report_hits, key=lambda r: -r['lines'])
@@ -489,8 +614,10 @@ def main():
     # ── 文件级 ≤ --file-limit 行（2026-10-30 T-20261030-04）──
     print('')
     print('─' * 68)
-    print('文件级 ≤ %d 行（R-019 文件声明；基线模式下卡新增文件 + 变胖，容差 %d 行）'
-          % (args.file_limit, FILE_LINE_TOLERANCE))
+    print('文件级 ≤ %d 行（R-019 文件声明；基线模式下卡新增文件 + 存量变胖，'
+          '存量容差分级 >%d 行 +1%%/批封顶 %d 行、≤%d 行 +%d 行）'
+          % (args.file_limit, LEGACY_FAT_FILE, LEGACY_TOL_CAP,
+             LEGACY_FAT_FILE, SMALL_TOL_LINES))
     report_file_hits = sorted(report_file_hits, key=lambda r: -r['lines'])
     if not report_file_hits:
         print('无**新增/变胖**超 %d 行文件 ✓（全量 %d 个超线文件均未超基线登记值）'
@@ -507,9 +634,39 @@ def main():
             if r.get('kind') == 'grown':
                 print('  %-6d 行  %s  （基线 %d → 现 %d，容差 %d）'
                       % (r['lines'], r['file'], r['base_lines'],
-                         r['lines'], FILE_LINE_TOLERANCE))
+                         r['lines'], r['tol']))
             else:
                 print('  %-6d 行  %s' % (r['lines'], r['file']))
+
+    # ── 结构判据（2026-12-09 舰长批「R-019 口径调整」§一-4）──
+    print('')
+    print('─' * 68)
+    print('结构判据：禁新增 part 伪拆分（X-025-ARCH 定性为伪拆分）；'
+          '单文件顶层声明 ≤ %d' % TOP_LEVEL_LIMIT)
+    if not report_part_hits and not report_top_hits:
+        print('结构判据 ✓（part 冻结未新增、顶层声明未超）'
+              if args.baseline else '结构判据：全量模式无超限')
+    else:
+        for r in report_part_hits:
+            if r.get('kind') == 'grown':
+                print('  ★part 新增：%s（基线 %d → 现 %d 条 part 指令）'
+                      % (r['file'], r['base_parts'], r['parts']))
+            else:
+                print('  ★出现 part 伪拆分：%s（%d 条）' % (r['file'], r['parts']))
+        for r in report_top_hits:
+            if r.get('kind') == 'grown':
+                print('  ★顶层声明变多：%s（基线 %d → 现 %d > %d）'
+                      % (r['file'], r['base_top'], r['top'], TOP_LEVEL_LIMIT))
+            else:
+                print('  ★顶层声明 %d > %d：%s'
+                      % (r['top'], TOP_LEVEL_LIMIT, r['file']))
+
+    if exempt_hits:
+        print('')
+        print('纯装配类豁免（不计判据，仅供审计）：%d 个函数'
+              % len(exempt_hits))
+        for h in exempt_hits:
+            print('  %-5d 行  %s:%s' % (h['lines'], h['file'], h['func']))
 
     if baseline_errors:
         print('')
@@ -536,17 +693,27 @@ def main():
                 'fileLimit': args.file_limit,
                 'fileCount': file_count, 'violations': all_hits,
                 'fileViolations': all_file_hits,
+                'structural': {
+                    'topLevelLimit': TOP_LEVEL_LIMIT,
+                    'partDirectives': {
+                        h['file']: h['parts'] for h in all_part_hits},
+                    'topLevelViolations': all_top_hits,
+                },
+                'assemblyExempt': exempt_hits,
             }, ensure_ascii=False, indent=2))
         print('\n已落盘：%s' % args.json)
         print('  （--json 落的是全量结果 %d 条，非基线过滤后的 %d 条）'
               % (len(all_hits), len(report_hits)))
         print('  （文件级全量 %d 条 fileViolations 一并落盘）' % len(all_file_hits))
+        print('  （结构判据：part 文件 %d 个、超顶层上限文件 %d 个）'
+              % (len(all_part_hits), len(all_top_hits)))
 
     # 退出码语义（止血模式下只卡新增）：
-    #   全量模式 → 有任何超限（函数或文件级）即 1
-    #   止血模式 → 存在**基线外新增**（函数或文件级）或**基线条目损坏**时 1；
+    #   全量模式 → 有任何超限（函数 / 文件级 / 结构）即 1
+    #   止血模式 → 存在**基线外新增**（函数 / 文件级 / 结构）或**基线条目损坏**时 1；
     #              存量豁免不影响退出码
-    return 1 if (report_hits or report_file_hits or baseline_errors) else 0
+    return 1 if (report_hits or report_file_hits or report_part_hits
+                 or report_top_hits or baseline_errors) else 0
 
 
 if __name__ == '__main__':
