@@ -355,19 +355,11 @@ bool _isSentenceEnd(String text, int i) {
   var startIndex = 0;
 
   while (startIndex < paragraphs.length) {
-    var endIndex = startIndex;
-    var length = 0;
-    var reachedThreshold = false;
-
-    for (var i = startIndex; i < paragraphs.length; i++) {
-      final pLen = paragraphs[i].length + sepLen; // 分隔符计入块长
-      if (length + pLen >= kDiagnosisChunkSize) {
-        reachedThreshold = true;
-        break;
-      }
-      length += pLen;
-      endIndex = i + 1;
-    }
+    final (endIndex, reachedThreshold) = _accumulateChunkSpan(
+      paragraphs,
+      startIndex,
+      sepLen,
+    );
 
     if (!reachedThreshold) {
       chunks.add(paragraphs.sublist(startIndex).join(separator));
@@ -395,6 +387,29 @@ bool _isSentenceEnd(String text, int i) {
   }
 
   return (chunks, spans);
+}
+
+/// 从 startIndex 起累加段落，直到累计长度达到块阈值；
+/// 返回 (endIndex, reachedThreshold)。
+(int endIndex, bool reachedThreshold) _accumulateChunkSpan(
+  List<String> paragraphs,
+  int startIndex,
+  int sepLen,
+) {
+  var endIndex = startIndex;
+  var length = 0;
+  var reachedThreshold = false;
+
+  for (var i = startIndex; i < paragraphs.length; i++) {
+    final pLen = paragraphs[i].length + sepLen; // 分隔符计入块长
+    if (length + pLen >= kDiagnosisChunkSize) {
+      reachedThreshold = true;
+      break;
+    }
+    length += pLen;
+    endIndex = i + 1;
+  }
+  return (endIndex, reachedThreshold);
 }
 
 /// overlap 回溯：从 endIndex-1 向前累加，直到长度 ≥ OVERLAP。

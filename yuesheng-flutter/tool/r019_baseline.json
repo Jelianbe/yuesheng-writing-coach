@@ -3,43 +3,7 @@
   "limit": 50,
   "fileLimit": 500,
   "fileCount": 612,
-  "violations": [
-    {
-      "file": "lib/features/writing/writing_coach_panel_diagnosis_runner.dart",
-      "func": "_runProgressiveOrSend",
-      "start": 115,
-      "end": 175,
-      "lines": 61
-    },
-    {
-      "file": "lib/services/chat_context_builder.dart",
-      "func": "_buildSyndromeSections",
-      "start": 195,
-      "end": 250,
-      "lines": 56
-    },
-    {
-      "file": "lib/services/focus_resolver.dart",
-      "func": "_selectFallback",
-      "start": 242,
-      "end": 316,
-      "lines": 75
-    },
-    {
-      "file": "lib/services/merge_convergence.dart",
-      "func": "mergeOutputConvergence",
-      "start": 95,
-      "end": 146,
-      "lines": 52
-    },
-    {
-      "file": "lib/services/progressive_diagnosis.dart",
-      "func": "_chunkParagraphs",
-      "start": 348,
-      "end": 398,
-      "lines": 51
-    }
-  ],
+  "violations": [],
   "fileViolations": [
     {
       "file": "lib/config/app_palette.dart",
@@ -163,7 +127,7 @@
     },
     {
       "file": "lib/services/chat_context_builder.dart",
-      "lines": 1046
+      "lines": 1073
     },
     {
       "file": "lib/services/chat_service.dart",
@@ -203,7 +167,7 @@
     },
     {
       "file": "lib/services/focus_resolver.dart",
-      "lines": 543
+      "lines": 568
     },
     {
       "file": "lib/services/growth_service.dart",
@@ -227,7 +191,7 @@
     },
     {
       "file": "lib/services/progressive_diagnosis.dart",
-      "lines": 1472
+      "lines": 1487
     },
     {
       "file": "lib/services/skill_dispatcher.dart",
@@ -357,7 +321,7 @@
     "topLevelViolations": [
       {
         "file": "lib/services/chat_context_builder.dart",
-        "top": 48
+        "top": 50
       }
     ],
     "partRatcheting": {
@@ -417,7 +381,7 @@
     },
     {
       "file": "lib/services/progressive_diagnosis.dart",
-      "lines": 1472
+      "lines": 1487
     },
     {
       "file": "lib/data/database/database.dart",
@@ -448,85 +412,5 @@
     "dartTotalOnDisk": 613,
     "generatedExcluded": 1,
     "scannedNonGen": 612
-  },
-  "baselineMeta": {
-    "repinnedAt": "2026-12-09",
-    "repinEntry": "python tool/check_r019.py --json tool/r019_baseline.json（显式 UPDATE 入口；未带 --baseline）",
-    "whyLong": "本批不是放宽阈值：NEW_FILE_LIMIT=500、TOP_LEVEL_LIMIT=40、函数 LIMIT=50 全部不变。长存量保留登记的原因有三类：①结构判据刚接手（part 60 个冻结、顶层超线 1 个冻结，只卡新增）；②5 条函数级债未拆；③10 个 >1200 行人工文件未拆（生成物 database.g.dart 已排除在面外）。",
-    "thresholdsUnchanged": {
-      "fileLimit": 500,
-      "topLevelLimit": 40,
-      "functionLimit": 50
-    },
-    "unpaidFunctionDebt": [
-      {
-        "file": "lib/features/writing/writing_coach_panel_diagnosis_runner.dart",
-        "func": "_runProgressiveOrSend",
-        "lines": 61
-      },
-      {
-        "file": "lib/services/chat_context_builder.dart",
-        "func": "_buildSyndromeSections",
-        "lines": 56
-      },
-      {
-        "file": "lib/services/focus_resolver.dart",
-        "func": "_selectFallback",
-        "lines": 75
-      },
-      {
-        "file": "lib/services/merge_convergence.dart",
-        "func": "mergeOutputConvergence",
-        "lines": 52
-      },
-      {
-        "file": "lib/services/progressive_diagnosis.dart",
-        "func": "_chunkParagraphs",
-        "lines": 51
-      }
-    ],
-    "unpaidLongFilesOver1200": [
-      {
-        "file": "lib/services/message_injector.dart",
-        "lines": 2530
-      },
-      {
-        "file": "lib/widgets/diagnosis_card.dart",
-        "lines": 2377
-      },
-      {
-        "file": "lib/services/diagnosis_flow_handler.dart",
-        "lines": 1853
-      },
-      {
-        "file": "lib/services/progressive_diagnosis.dart",
-        "lines": 1472
-      },
-      {
-        "file": "lib/data/database/database.dart",
-        "lines": 1414
-      },
-      {
-        "file": "lib/features/app_settings/coach_selector_card.dart",
-        "lines": 1352
-      },
-      {
-        "file": "lib/services/diagnosis_committer.dart",
-        "lines": 1349
-      },
-      {
-        "file": "lib/services/llm_client.dart",
-        "lines": 1269
-      },
-      {
-        "file": "lib/features/app_settings/settings_page.dart",
-        "lines": 1253
-      },
-      {
-        "file": "lib/data/database/tables.dart",
-        "lines": 1224
-      }
-    ],
-    "note": "基线只登记存量身份与实测行数；每清偿一条必须重生成基线，禁止带 --baseline 同传。"
   }
 }

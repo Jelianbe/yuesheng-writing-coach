@@ -204,49 +204,76 @@ String buildStructuredSyndromeContext(
   final skippedIds = <String>[];
 
   for (final p in sortedProblems) {
-    // P1-3：rejected/ignored 不再落「待确认」——与 focus_resolver 候选池口径对齐。
-    // rejected 标注「学员已质疑，勿再主动展开」（理由见 disputeReason）。
-    String confirmLabel;
-    switch (p.confirmationStatus) {
-      case ConfirmationStatus.confirmed:
-        confirmLabel = '已确认';
-      case ConfirmationStatus.rejected:
-        confirmLabel = '学员已质疑·勿再主动展开';
-      case ConfirmationStatus.ignored:
-        confirmLabel = '已忽略';
-      // R-027（治 §4-194 病灶二）：注入侧补 dismissed 独立态。
-      // dismissed = 学员永久关闭/类型声明「不适用」（绑定 disabledIds），
-      // 与 rejected（质疑）语义不同——不得再与质疑态混用。4 态 → 5 态。
-      case ConfirmationStatus.dismissed:
-        confirmLabel = '已永久关闭·勿再提及该症候';
-      default:
-        confirmLabel = '待确认';
-    }
-    // P0-3：学员质疑理由 → LLM 的**唯一**落点是 `_buildFullSyndromeSummary`
-    // 的非 focus 摘要行尾（见本文件 `（学员理由：…）` 的 disputeSuffix 构造）。
-    // 此处曾有一份同款 `disputeNote` 局部变量但从未被读取 —— ADR-C111 删除
-    // （死代码，零行为变更）；若要再挂一次，请改那里而不是在这里重算。
-    final isFocus = focusEnabled && p.syndromeId == focusId;
-
-    if (isFocus) {
-      sections.add(_buildFocusSyndromeSection(p, confirmLabel, evidenceMap));
-      usedBudget += sections.last.length;
-    } else if (hasActiveFocus) {
-      final remaining = _nonFocusRemainingBudget(usedBudget);
-      if (remaining >= 100) {
-        sections.add(_buildFullSyndromeSummary(p, confirmLabel, evidenceMap));
-        usedBudget += sections.last.length;
-      } else if (remaining >= 40) {
-        sections.add(_buildMinimalSyndromeLine(p, confirmLabel));
-        usedBudget += sections.last.length;
-      } else {
-        skippedIds.add(p.syndromeId);
-      }
+    final confirmLabel = _confirmLabel(p.confirmationStatus);
+    final section = _buildSectionForProblem(
+      p,
+      confirmLabel,
+      focusEnabled,
+      hasActiveFocus,
+      focusId,
+      evidenceMap,
+      usedBudget,
+    );
+    if (section == null) {
+      skippedIds.add(p.syndromeId);
     } else {
-      sections.add(_buildLegacySyndromeSection(p, confirmLabel, evidenceMap));
+      sections.add(section);
+      usedBudget += section.length;
     }
   }
   return (sections: sections, skippedIds: skippedIds);
+}
+
+/// 确认状态 → 中文标注（P1-3 口径对齐 focus_resolver 候选池）。
+String _confirmLabel(ConfirmationStatus? status) {
+  switch (status) {
+    case ConfirmationStatus.confirmed:
+      return '已确认';
+    case ConfirmationStatus.rejected:
+      return '学员已质疑·勿再主动展开';
+    case ConfirmationStatus.ignored:
+      return '已忽略';
+    // R-027（治 §4-194 病灶二）：注入侧补 dismissed 独立态。
+    // dismissed = 学员永久关闭/类型声明「不适用」（绑定 disabledIds），
+    // 与 rejected（质疑）语义不同——不得再与质疑态混用。4 态 → 5 态。
+    case ConfirmationStatus.dismissed:
+      return '已永久关闭·勿再提及该症候';
+    default:
+      return '待确认';
+  }
+}
+
+/// 单条症候段：focus / 非 focus 预算分级 / legacy 三选一；预算不足返回 null（计入 skipped）。
+///
+/// P0-3：学员质疑理由 → LLM 的**唯一**落点是 `_buildFullSyndromeSummary`
+/// 的非 focus 摘要行尾（见本文件 `（学员理由：…）` 的 disputeSuffix 构造）。
+/// 此处曾有一份同款 `disputeNote` 局部变量但从未被读取 —— ADR-C111 删除
+/// （死代码，零行为变更）；若要再挂一次，请改那里而不是在这里重算。
+String? _buildSectionForProblem(
+  ActiveSyndromeView p,
+  String confirmLabel,
+  bool focusEnabled,
+  bool hasActiveFocus,
+  String? focusId,
+  Map<String, SyndromeEvidence>? evidenceMap,
+  int usedBudget,
+) {
+  final isFocus = focusEnabled && p.syndromeId == focusId;
+
+  if (isFocus) {
+    return _buildFocusSyndromeSection(p, confirmLabel, evidenceMap);
+  } else if (hasActiveFocus) {
+    final remaining = _nonFocusRemainingBudget(usedBudget);
+    if (remaining >= 100) {
+      return _buildFullSyndromeSummary(p, confirmLabel, evidenceMap);
+    } else if (remaining >= 40) {
+      return _buildMinimalSyndromeLine(p, confirmLabel);
+    } else {
+      return null;
+    }
+  } else {
+    return _buildLegacySyndromeSection(p, confirmLabel, evidenceMap);
+  }
 }
 
 /// 非 focus 剩余预算 = min(总预算 - 已用, 非焦点摘要池上限)（R-019 二次拆）。

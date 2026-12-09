@@ -125,40 +125,24 @@ class WritingCoachDiagnosisRunner {
     final facts = await _buildProfileFacts();
     // S3 接线（R-027 已批）：configured=三键齐轮次快照（异常安全读数）；发现层产物每轮恰广播 1 次。
     final configured = await discoveryConfigured();
-    DiscoveryParseResult? discoveryResult;
-    final progressive = await runProgressiveDiagnosis(
+
+    final progressive = await _executeProgressive(
+      sid: sid,
       content: content,
       title: title,
-      llmClient: _ref.read(llmClientProvider),
-      sessionId: sid,
-      teachingMode: _host.teachingMode,
-      structureProfile: facts?.profile ?? '',
-      disabledSyndromeIds: diagPrefs?.effectiveDisabledIds ?? const {},
-      chapterOrder: facts?.position?.order,
-      totalChapters: facts?.position?.total,
-      mergeTemperature: await _mergeTemperature(),
-      onContent: (delta) => _ref
-          .read(writingCoachStoreProvider(_chapterId).notifier)
-          .appendStreamingContent(delta),
+      diagPrefs: diagPrefs,
+      facts: facts,
       cancelToken: cancelToken,
-      // 验证层（ADR-0014）：只接本条链（chat 链 `:179` 不动）；三键缺省即禁用。
-      verificationGate: productionVerificationGate(),
-      // S3（R-027 已批）：发现结果出主链——单向广播，每轮恰 1 次，不写返回值。
-      onDiscovery: (r) => discoveryResult = r,
-      onProgress: (p, c, n) {
-        final l = diagnosisProgressLabel(p, c, n);
-        if (_host.isMounted && l != null) _host.streamStageLabel = l;
-      },
     );
 
     final targets = _prepareTargets(diagPrefs);
-    if (progressive != null) {
+    if (progressive.result != null) {
       await _commitProgressive(
         sid,
-        progressive,
+        progressive.result!,
         content,
         targets.chatService,
-        discoverySectionOf(configured, discoveryResult),
+        discoverySectionOf(configured, progressive.discovery),
       );
       await handleComplete(sid);
       return;
@@ -172,6 +156,50 @@ class WritingCoachDiagnosisRunner {
       chatService: targets.chatService,
       cancelToken: cancelToken,
     );
+  }
+
+  /// 分块链路执行（回调接线 + 发现层产物出主链）；返回分块结果与发现层产物。
+  Future<({ProgressiveResult? result, DiscoveryParseResult? discovery})>
+  _executeProgressive({
+    required String sid,
+    required String content,
+    required String title,
+    required DiagnosisPrefs? diagPrefs,
+    required ({String? profile, ({int order, int total})? position})? facts,
+    required CancelToken cancelToken,
+  }) async {
+    DiscoveryParseResult? discoveryResult;
+    final progressive = await runProgressiveDiagnosis(
+      content: content,
+      title: title,
+      llmClient: _ref.read(llmClientProvider),
+      sessionId: sid,
+      teachingMode: _host.teachingMode,
+      structureProfile: facts?.profile ?? '',
+      disabledSyndromeIds: diagPrefs?.effectiveDisabledIds ?? const {},
+      chapterOrder: facts?.position?.order,
+      totalChapters: facts?.position?.total,
+      mergeTemperature: await _mergeTemperature(),
+      onContent: _appendStreamingDelta,
+      cancelToken: cancelToken,
+      // 验证层（ADR-0014）：只接本条链（chat 链 `:179` 不动）；三键缺省即禁用。
+      verificationGate: productionVerificationGate(),
+      // S3（R-027 已批）：发现结果出主链——单向广播，每轮恰 1 次，不写返回值。
+      onDiscovery: (r) => discoveryResult = r,
+      onProgress: _stageLabel,
+    );
+    return (result: progressive, discovery: discoveryResult);
+  }
+
+  /// 流式增量落 store（分块 merge 段回调）。
+  void _appendStreamingDelta(String delta) => _ref
+      .read(writingCoachStoreProvider(_chapterId).notifier)
+      .appendStreamingContent(delta);
+
+  /// 进度标签回写（分块进度回调）。
+  void _stageLabel(String phase, int current, int total) {
+    final l = diagnosisProgressLabel(phase, current, total);
+    if (_host.isMounted && l != null) _host.streamStageLabel = l;
   }
 
   /// 分块链路结果落库（解析 + 持久化 + 卡片插入）。

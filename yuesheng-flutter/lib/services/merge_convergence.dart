@@ -95,7 +95,28 @@ String? _higherValue(String? a, String? b) =>
 ({List<Syndrome> displayed, ConvergenceReport report}) mergeOutputConvergence(
   List<Syndrome> syndromes,
 ) {
-  // 1. 去重：按 syndromeId 分组，组内贪心合并（证据重叠 ≥ 阈值）
+  final deduped = _dedupByEvidence(syndromes);
+  final sorted = _sortCardOrder(deduped);
+
+  // 3. 截前 kMergeDisplayCap 条（溢出不丢弃，进报告）
+  final displayed = sorted.take(kMergeDisplayCap).toList();
+  final overflow = sorted.skip(kMergeDisplayCap).toList();
+
+  final report = ConvergenceReport(
+    rawCount: syndromes.length,
+    dedupedCount: deduped.length,
+    displayedCount: displayed.length,
+    overflow: overflow,
+  );
+  debugPrint(
+    '[W-15-A] merge 收敛: raw=${report.rawCount} deduped=${report.dedupedCount} '
+    'displayed=${report.displayedCount} overflow=${report.overflow.length}',
+  );
+  return (displayed: displayed, report: report);
+}
+
+/// 去重：按 syndromeId 分组，组内贪心合并（证据重叠 ≥ 阈值）。
+List<Syndrome> _dedupByEvidence(List<Syndrome> syndromes) {
   final byId = <String, List<Syndrome>>{};
   for (final s in syndromes) {
     byId.putIfAbsent(s.syndromeId, () => []).add(s);
@@ -117,30 +138,17 @@ String? _higherValue(String? a, String? b) =>
     }
     deduped.addAll(kept);
   }
+  return deduped;
+}
 
-  // 2. 排序：pending_context=true 条目**不参与严重度主序**（W-15-B 验收③：
-  //    跨块因果缺口——结论「暂时无法判断」，单独排尾部，不挤占可判断条目
-  //    的展示位）；其余复用 W-19-A 展示排序（severity 主序 + 同档内干预价值）
-  //    后，pending 条目按原相对顺序追加在尾部。
+/// 排序：pending_context=true 条目**不参与严重度主序**（W-15-B 验收③：
+/// 跨块因果缺口——结论「暂时无法判断」，单独排尾部，不挤占可判断条目
+/// 的展示位）；其余复用 W-19-A 展示排序（severity 主序 + 同档内干预价值）
+/// 后，pending 条目按原相对顺序追加在尾部。
+List<Syndrome> _sortCardOrder(List<Syndrome> deduped) {
   final normal = sortSyndromesForDiagnosisCard(
     deduped.where((s) => s.pendingContext != true).toList(),
   );
   final pending = deduped.where((s) => s.pendingContext == true).toList();
-  final sorted = [...normal, ...pending];
-
-  // 3. 截前 kMergeDisplayCap 条（溢出不丢弃，进报告）
-  final displayed = sorted.take(kMergeDisplayCap).toList();
-  final overflow = sorted.skip(kMergeDisplayCap).toList();
-
-  final report = ConvergenceReport(
-    rawCount: syndromes.length,
-    dedupedCount: deduped.length,
-    displayedCount: displayed.length,
-    overflow: overflow,
-  );
-  debugPrint(
-    '[W-15-A] merge 收敛: raw=${report.rawCount} deduped=${report.dedupedCount} '
-    'displayed=${report.displayedCount} overflow=${report.overflow.length}',
-  );
-  return (displayed: displayed, report: report);
+  return [...normal, ...pending];
 }

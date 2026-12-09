@@ -248,15 +248,7 @@ String _formStructureLabel(String? structure) => switch (structure) {
     return (id: null, reason: '活跃症候列表为空，不注入 L3');
   }
 
-  // 候选池：排除 rejected / ignored / resolved
-  final candidates = problems
-      .where(
-        (p) =>
-            p.status == 'active' &&
-            p.confirmationStatus != ConfirmationStatus.rejected &&
-            p.confirmationStatus != ConfirmationStatus.ignored,
-      )
-      .toList();
+  final candidates = _activeFallbackCandidates(problems);
   if (candidates.isEmpty) {
     _traceSilentSkip('无可用 active 症候（全部 rejected/ignored/resolved），不注入 L3');
     return (
@@ -265,43 +257,76 @@ String _formStructureLabel(String? structure) => switch (structure) {
     );
   }
 
-  // 优先级 1：confirmed + active，按 severity DESC, confirmed_at DESC
+  final confirmedPick = _pickConfirmedFallback(candidates, studentSkillLevel);
+  if (confirmedPick != null) return confirmedPick;
+
+  final suspectedPick = _pickSuspectedFallback(candidates, studentSkillLevel);
+  if (suspectedPick != null) return suspectedPick;
+
+  return _pickAnyActiveFallback(candidates, studentSkillLevel);
+}
+
+/// 候选池：排除 rejected / ignored / resolved（5.4.2 候选口径）。
+List<FocusProblem> _activeFallbackCandidates(List<FocusProblem> problems) {
+  return problems
+      .where(
+        (p) =>
+            p.status == 'active' &&
+            p.confirmationStatus != ConfirmationStatus.rejected &&
+            p.confirmationStatus != ConfirmationStatus.ignored,
+      )
+      .toList();
+}
+
+/// 优先级 1：confirmed + active，按 severity DESC, confirmed_at DESC。
+({String? id, String reason})? _pickConfirmedFallback(
+  List<FocusProblem> candidates,
+  SkillLevel? studentSkillLevel,
+) {
   final confirmed = candidates
       .where((p) => p.confirmationStatus == ConfirmationStatus.confirmed)
       .toList();
-  if (confirmed.isNotEmpty) {
-    confirmed.sort((a, b) {
-      final sv = _kSeverityRank[b.severity]! - _kSeverityRank[a.severity]!;
-      if (sv != 0) return sv;
-      return (b.confirmedAt ?? 0) - (a.confirmedAt ?? 0);
-    });
-    final picked = _preferLevelAppropriate(confirmed, studentSkillLevel);
-    return (
-      id: picked.syndromeId,
-      reason:
-          'fallback 优先级 1（confirmed + active）：选 ${picked.syndromeId}（severity=${picked.severity.value}${studentSkillLevel != null ? '，层级≤学员当前+1' : ''}）',
-    );
-  }
+  if (confirmed.isEmpty) return null;
+  confirmed.sort((a, b) {
+    final sv = _kSeverityRank[b.severity]! - _kSeverityRank[a.severity]!;
+    if (sv != 0) return sv;
+    return (b.confirmedAt ?? 0) - (a.confirmedAt ?? 0);
+  });
+  final picked = _preferLevelAppropriate(confirmed, studentSkillLevel);
+  return (
+    id: picked.syndromeId,
+    reason:
+        'fallback 优先级 1（confirmed + active）：选 ${picked.syndromeId}（severity=${picked.severity.value}${studentSkillLevel != null ? '，层级≤学员当前+1' : ''}）',
+  );
+}
 
-  // 优先级 2：suspected + active，按 (资格级, severity) DESC（ADR-0008 资格闸）
+/// 优先级 2：suspected + active，按 (资格级, severity) DESC（ADR-0008 资格闸）。
+({String? id, String reason})? _pickSuspectedFallback(
+  List<FocusProblem> candidates,
+  SkillLevel? studentSkillLevel,
+) {
   final suspected = candidates
       .where((p) => p.confirmationStatus == ConfirmationStatus.suspected)
       .toList();
-  if (suspected.isNotEmpty) {
-    suspected.sort(_eligibilityCompare);
-    final picked = _preferLevelAppropriate(suspected, studentSkillLevel);
-    return (
-      id: picked.syndromeId,
-      reason: _fallbackReason(
-        2,
-        'suspected + active',
-        picked,
-        studentSkillLevel: studentSkillLevel,
-      ),
-    );
-  }
+  if (suspected.isEmpty) return null;
+  suspected.sort(_eligibilityCompare);
+  final picked = _preferLevelAppropriate(suspected, studentSkillLevel);
+  return (
+    id: picked.syndromeId,
+    reason: _fallbackReason(
+      2,
+      'suspected + active',
+      picked,
+      studentSkillLevel: studentSkillLevel,
+    ),
+  );
+}
 
-  // 优先级 3：任意 active，按 (资格级, severity) DESC（ADR-0008 资格闸）
+/// 优先级 3：任意 active，按 (资格级, severity) DESC（ADR-0008 资格闸）。
+({String? id, String reason}) _pickAnyActiveFallback(
+  List<FocusProblem> candidates,
+  SkillLevel? studentSkillLevel,
+) {
   candidates.sort(_eligibilityCompare);
   final picked = _preferLevelAppropriate(candidates, studentSkillLevel);
   return (
