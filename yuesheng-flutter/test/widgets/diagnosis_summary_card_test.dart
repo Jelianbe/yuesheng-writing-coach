@@ -4,8 +4,8 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:writingcoach/services/diagnosis_summary_card_payload.dart';
-import 'package:writingcoach/widgets/diagnosis_summary_card.dart';
+import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.dart';
 
 DiagnosisSummaryCardPayload _payload({bool withObservations = true}) =>
     DiagnosisSummaryCardPayload(

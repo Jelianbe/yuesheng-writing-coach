@@ -1,0 +1,167 @@
+// ─────────────────────────────────────────────────────────────
+// DiagnosisObservationRetryService — 摘要卡「再观察一次」编排（T-20261208-06）
+//
+// 职责边界：
+//   · 只跑入口轻观察（复用 DiagnosisEntryObservationService）并把刷新后的
+//     摘要卡内容写回同一条 diagnosis_summary 消息；不写聊天消息、不走教师流。
+//   · 不碰 message_list / dispatcher / flow handler：依赖全部由卡片侧经
+//     Riverpod container 注入（R-019：超限文件等行替换，不加参数链）。
+//   · 原文解析不到 ⇒ 明确返回失败原因（不静默）；网络/解析异常同样上抛给
+//     卡片侧做 SnackBar / 原地错误条。
+// ─────────────────────────────────────────────────────────────
+
+import 'dart:convert';
+
+import 'package:writingcoach/data/repositories/chapter_repository.dart';
+import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
+import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
+import 'package:writingcoach/data/repositories/reference_repository.dart';
+import 'package:writingcoach/data/repositories/session_repository.dart';
+import 'package:writingcoach/services/diagnosis_entry_observation_service.dart';
+import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/llm_client.dart';
+import 'package:writingcoach/services/summary_observation_reader.dart';
+
+/// 重试结果（测试可断言口径）。
+///
+/// [refreshed] = 已重跑观察并把新摘要内容写回消息行；[payload] = 刷新后的
+/// 摘要卡 DTO；[issue] = 本次重跑失败分型（null = 成功）。
+class ObservationRetryResult {
+  final bool refreshed;
+  final DiagnosisSummaryCardPayload? payload;
+  final String? issue;
+
+  const ObservationRetryResult({
+    required this.refreshed,
+    this.payload,
+    this.issue,
+  });
+}
+
+/// 「再观察一次」依赖包（卡片侧从 container 解析后注入，便于测试 override）。
+class ObservationRetryDependencies {
+  final SessionRepository sessionRepo;
+  final DiagnosisRepository diagnosisRepo;
+  final EditorObservationRepository observationRepo;
+  final ReferenceRepository referenceRepo;
+  final ChapterRepository chapterRepo;
+  final LlmClient llmClient;
+
+  const ObservationRetryDependencies({
+    required this.sessionRepo,
+    required this.diagnosisRepo,
+    required this.observationRepo,
+    required this.referenceRepo,
+    required this.chapterRepo,
+    required this.llmClient,
+  });
+}
+
+class DiagnosisObservationRetryService {
+  final ObservationRetryDependencies _deps;
+
+  DiagnosisObservationRetryService(this._deps);
+
+  /// 重跑本轮观察并刷新摘要卡内容（R-019：主体拆到 _retryRound）。
+  Future<ObservationRetryResult> retryOnce({
+    required String summaryMessageId,
+    required DiagnosisSummaryCardPayload current,
+  }) async {
+    final message = await _deps.sessionRepo.getMessage(summaryMessageId);
+    if (message == null) return _retryFailure();
+    final materialText = await _resolveMaterialText(message.sessionId);
+    if (materialText == null || materialText.isEmpty) return _retryFailure();
+    return _retryRound(
+      sessionId: message.sessionId,
+      summaryMessageId: summaryMessageId,
+      materialText: materialText,
+      current: current,
+    );
+  }
+
+  static ObservationRetryResult _retryFailure() => const ObservationRetryResult(
+    refreshed: false,
+    issue: kObservationIssueError,
+  );
+
+  /// 跑一轮观察 + 回读快照 + 覆盖写摘要行（R-019 拆出）。
+  Future<ObservationRetryResult> _retryRound({
+    required String sessionId,
+    required String summaryMessageId,
+    required String materialText,
+    required DiagnosisSummaryCardPayload current,
+  }) async {
+    final outcome =
+        await DiagnosisEntryObservationService(
+          llmClient: _deps.llmClient,
+          observationRepo: _deps.observationRepo,
+        ).runOnce(
+          sessionId: sessionId,
+          messageId: summaryMessageId,
+          materialText: materialText,
+        );
+
+    final snapshot = await SummaryObservationReader(
+      observationRepo: _deps.observationRepo,
+      diagnosisRepo: _deps.diagnosisRepo,
+    ).readRound(sessionId: sessionId, diagnosisMessageId: summaryMessageId);
+
+    final refreshed = _mergePayload(current, snapshot);
+    await _deps.sessionRepo.updateMessageContent(
+      summaryMessageId,
+      jsonEncode(refreshed.toJson()),
+    );
+    return ObservationRetryResult(
+      refreshed: true,
+      payload: refreshed,
+      issue: outcome.issue,
+    );
+  }
+
+  /// 解析本轮可观察原文：会话章节绑定 ⇒ 章节正文；否则按主引用（chapter）取正文。
+  /// 解析不到 ⇒ null（卡片侧明示「无法取得原文，未重跑」，不静默）。
+  Future<String?> _resolveMaterialText(String sessionId) async {
+    final session = await _deps.sessionRepo.getSession(sessionId);
+    final boundChapterId = session?.chapterId?.trim();
+    if (boundChapterId != null && boundChapterId.isNotEmpty) {
+      final chapter = await _deps.chapterRepo.getChapter(boundChapterId);
+      return chapter?.content.trim();
+    }
+
+    final refs = await _deps.referenceRepo.listReferences(sessionId);
+    final primary = refs.isEmpty
+        ? null
+        : refs.firstWhere((r) => r.isPrimary == 1, orElse: () => refs.first);
+    if (primary == null || primary.refType != 'chapter') return null;
+    final chapter = await _deps.chapterRepo.getChapter(primary.refId);
+    return chapter?.content.trim();
+  }
+
+  /// 把 reader 快照合并进既有 payload：保留结论 / 症候 / 建议等字段，
+  /// 只刷新剧情层条目、状态与失败分型。
+  DiagnosisSummaryCardPayload _mergePayload(
+    DiagnosisSummaryCardPayload current,
+    SummaryObservationSnapshot snapshot,
+  ) {
+    final keep = snapshot.items.where((o) => o.tier == 'keep').length;
+    final watch = snapshot.items.where((o) => o.tier == 'watch').length;
+    final style = snapshot.items.where((o) => o.tier == 'style').length;
+    return DiagnosisSummaryCardPayload(
+      conclusion: current.conclusion,
+      keepCount: keep,
+      watchCount: watch,
+      styleCount: style,
+      diagnosisId: current.diagnosisId,
+      syndromes: current.syndromes,
+      observations: snapshot.items,
+      observationStatus: snapshot.status,
+      observationIssue: snapshot.issue,
+      advice: current.advice,
+      chapterTitle: current.chapterTitle,
+      discovery: current.discovery,
+      rootCauseAnalysis: current.rootCauseAnalysis,
+      feedbackSummary: current.feedbackSummary,
+      nextFocus: current.nextFocus,
+    );
+  }
+}

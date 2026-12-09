@@ -4,7 +4,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:writingcoach/services/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 import 'package:writingcoach/services/discovery_card_payload.dart';
 import 'package:writingcoach/services/editor_validator.dart';
 import 'package:writingcoach/services/message_card_service.dart';

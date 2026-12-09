@@ -77,6 +77,11 @@ final onboardingServiceProvider = Provider<OnboardingService>((ref) {
   );
 });
 
+/// 会话消息仓储 Provider（T-20261208-06：摘要卡「再观察一次」回读消息行用）。
+final sessionRepositoryProvider = Provider<SessionRepository>((ref) {
+  return SessionRepository(ref.watch(appDatabaseProvider));
+});
+
 /// 诊断服务 Provider（D5-B：诊断卡片确认/质疑闭环）
 ///
 /// DiagnosisService 是诊断状态唯一 Owner（confirm/dispute/unlock）。

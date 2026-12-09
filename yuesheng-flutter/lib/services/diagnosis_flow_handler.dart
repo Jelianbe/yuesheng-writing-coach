@@ -91,12 +91,8 @@ import 'package:writingcoach/services/message_card_service.dart'
         buildSuggestionPayload,
         insertGenuiCard,
         insertTeacherSuggestionCard;
-import 'package:writingcoach/services/diagnosis_summary_card_payload.dart'
-    show
-        DiagnosisSummaryCardPayload,
-        kObservationStatusAbsent,
-        kObservationStatusPresent,
-        insertDiagnosisSummaryCard;
+import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart'
+    show DiagnosisSummaryCardPayload, insertDiagnosisSummaryCard;
 import 'package:writingcoach/services/summary_observation_reader.dart'
     show SummaryObservationReader, SummaryObservationSnapshot;
 import 'package:writingcoach/services/mastery_gate.dart';
@@ -1543,9 +1539,8 @@ class DiagnosisFlowHandler {
           diagnosisId: messageId,
           syndromes: _displayedSyndromeCards(diagnosis),
           observations: observations,
-          observationStatus: snapshot.hasData
-              ? kObservationStatusPresent
-              : kObservationStatusAbsent,
+          observationStatus: snapshot.status,
+          observationIssue: snapshot.issue,
           advice: advice,
           chapterTitle: chapterTitle,
           discovery: discovery,

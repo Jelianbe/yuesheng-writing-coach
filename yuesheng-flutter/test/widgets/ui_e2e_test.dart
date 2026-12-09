@@ -46,7 +46,7 @@ import 'package:writingcoach/services/chat_context_builder.dart'
     show MaterialCapabilityImpl;
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/features/chat/chat_page.dart';
-import 'package:writingcoach/widgets/diagnosis_summary_card.dart';
+import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.dart';
 
 import '../helpers/mock_last_session_storage.dart';
 import '../helpers/seed_api_configured.dart';

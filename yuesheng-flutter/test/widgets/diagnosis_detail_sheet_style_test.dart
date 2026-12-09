@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:writingcoach/config/app_palette.dart';
 import 'package:writingcoach/config/diagnosis_style.dart';
-import 'package:writingcoach/services/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 import 'package:writingcoach/services/message_card_service.dart'
     show DiagnosisSyndromeCard;
 import 'package:writingcoach/theme/app_theme.dart' show buildAppTheme;

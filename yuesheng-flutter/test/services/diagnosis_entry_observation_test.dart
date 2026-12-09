@@ -38,7 +38,12 @@ import 'package:writingcoach/services/diagnosis_entry_observation_service.dart';
 import 'package:writingcoach/services/diagnosis_flow_handler.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart'
     show DiagnosisCapabilityImpl;
-import 'package:writingcoach/services/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart'
+    show
+        DiagnosisSummaryCardPayload,
+        kObservationIssueError,
+        kObservationStatusPresent,
+        kObservationStatusUnavailable;
 import 'package:writingcoach/services/genui_parser.dart' show GenUiParser;
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/llm_retry.dart';
@@ -46,7 +51,8 @@ import 'package:writingcoach/services/message_injector.dart';
 import 'package:writingcoach/services/summary_observation_reader.dart';
 import 'package:writingcoach/types/teaching_types.dart';
 import 'package:writingcoach/widgets/diagnosis_detail_sheet.dart';
-import 'package:writingcoach/widgets/diagnosis_summary_card.dart';
+import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.dart'
+    show DiagnosisSummaryCard, kPlotAbsentKey, kPlotErrorKey;
 
 // ── 夹具 ──────────────────────────────────────────────────────
 
@@ -556,7 +562,9 @@ void main() {
     final payload = DiagnosisSummaryCardPayload.fromJson(
       jsonDecode(summaries.last.content) as Map<String, dynamic>,
     );
-    expect(payload.observationStatus, kObservationStatusAbsent);
+    // T-20261208-06：观察调用失败 ⇒ unavailable + error 分型（不再是 absent 旧义）。
+    expect(payload.observationStatus, kObservationStatusUnavailable);
+    expect(payload.observationIssue, kObservationIssueError);
     expect(payload.observations, isEmpty);
 
     await tester.pumpWidget(
@@ -564,7 +572,7 @@ void main() {
         home: Scaffold(body: DiagnosisSummaryCard(payload: payload)),
       ),
     );
-    expect(find.byKey(kPlotAbsentKey), findsOneWidget);
+    expect(find.byKey(kPlotErrorKey), findsOneWidget);
   });
 
   // ── AC2 复核补洞（Handler 级）：查表抛错不截断诊断落库序列 ──────────
@@ -592,7 +600,9 @@ void main() {
     final payload = DiagnosisSummaryCardPayload.fromJson(
       jsonDecode(summaries.last.content) as Map<String, dynamic>,
     );
-    expect(payload.observationStatus, kObservationStatusAbsent);
+    // T-20261208-06：查表/链路异常 ⇒ unavailable + error 分型。
+    expect(payload.observationStatus, kObservationStatusUnavailable);
+    expect(payload.observationIssue, kObservationIssueError);
     expect(payload.observations, isEmpty);
     expect(llm.metaCalls, 0, reason: '查表阶段即失败，不得进入模型调用');
   });

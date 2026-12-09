@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import '../config/app_palette.dart';
 import '../config/app_theme.dart';
 import '../config/diagnosis_style.dart';
-import '../services/diagnosis_summary_card_payload.dart';
+import '../services/payloads/diagnosis_summary_card_payload.dart';
 import '../services/message_card_service.dart';
 import '../theme/app_typography.dart';
 import 'diagnosis_card.dart';

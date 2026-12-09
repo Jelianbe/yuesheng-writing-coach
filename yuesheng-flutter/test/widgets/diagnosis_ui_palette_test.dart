@@ -13,10 +13,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:writingcoach/config/app_palette.dart';
 import 'package:writingcoach/config/diagnosis_style.dart';
-import 'package:writingcoach/services/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 import 'package:writingcoach/theme/app_theme.dart'
     show buildAppTheme, buildDarkTheme;
-import 'package:writingcoach/widgets/diagnosis_summary_card.dart';
+import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.dart';
 
 const _tiers = ['watch', 'keep', 'style'];
 const _severities = ['L1', 'L2', 'L3'];

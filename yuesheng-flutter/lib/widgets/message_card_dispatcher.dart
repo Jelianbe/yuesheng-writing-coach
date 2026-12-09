@@ -16,7 +16,7 @@ import '../data/database/database.dart';
 import '../types/display_types.dart';
 import 'diagnosis_card.dart';
 import 'diagnosis_failed_card.dart';
-import 'diagnosis_summary_card.dart';
+import 'diagnosis_summary/diagnosis_summary_card.dart';
 import 'evaluation_report_panel.dart';
 import 'gen_ui_card.dart';
 import 'message_bubble.dart';

@@ -20,7 +20,7 @@ import 'package:writingcoach/data/database/database.dart'
     show EditorObservationRow;
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
-import 'package:writingcoach/services/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 import 'package:writingcoach/services/observation_tier.dart';
 
 /// 本轮剧情层观察快照。
@@ -28,19 +28,29 @@ import 'package:writingcoach/services/observation_tier.dart';
 /// [hasData] = 本轮窗口内是否有观察记录；false 即「本轮无剧情观察」（无数据），
 /// 不是「本轮剧情无异常」。[items] 为归类后的观察条目（hasData=true 时仍可能
 /// 为空：解析失败 / 空观察列表）。
+///
+/// [status] / [issue] 承载失败分型（T-20261208-06）：观察尝试失败且未落库时，
+/// 本轮窗口内观察行为空，仅凭行数无法区分「没尝试」与「尝试失败」，故叠加
+/// app_state 尝试标记；[status] 取值见 `kObservationStatusPresent / Absent /
+/// Unavailable`，[issue] 取值见 `kObservationIssueNoMarker / Truncated / Error`。
 class SummaryObservationSnapshot {
   final List<DiagnosisObservationCard> items;
   final bool hasData;
+  final String status;
+  final String? issue;
 
   const SummaryObservationSnapshot({
     required this.items,
     required this.hasData,
+    required this.status,
+    this.issue,
   });
 
   /// 无数据快照（本轮窗口内观察行为空）。
   static const SummaryObservationSnapshot absent = SummaryObservationSnapshot(
     items: [],
     hasData: false,
+    status: kObservationStatusAbsent,
   );
 }
 
@@ -70,31 +80,61 @@ class SummaryObservationReader {
     final repo = _observationRepo;
     if (repo == null) return SummaryObservationSnapshot.absent;
 
+    final kept = await _rowsBelongingToRound(
+      repo: repo,
+      sessionId: sessionId,
+      diagnosisMessageId: diagnosisMessageId,
+    );
+    if (kept.isEmpty)
+      return _snapshotFromAttempt(repo, sessionId, diagnosisMessageId);
+
+    final dedup = _dedupByLatest(kept);
+    return SummaryObservationSnapshot(
+      hasData: true,
+      items: dedup.values.toList(),
+      status: kObservationStatusPresent,
+    );
+  }
+
+  /// 取本轮窗口内观察行并做轮次归属过滤（§A：排除上一轮自动观察行，防跨轮串数据）。
+  Future<List<EditorObservationRow>> _rowsBelongingToRound({
+    required EditorObservationRepository repo,
+    required String sessionId,
+    required String diagnosisMessageId,
+  }) async {
     final sinceSec = await _roundStartSec(sessionId, diagnosisMessageId);
     final rows = await repo.getObservationsSince(
       sessionId,
       sinceSec,
       limit: _windowRowLimit,
     );
-    if (rows.isEmpty) return SummaryObservationSnapshot.absent;
-
-    // §A 轮次归属：入口自动观察行与本轮诊断同 messageId；上一轮自动行携带
-    // 上一轮诊断 messageId，须排除，避免下一轮窗口把它读成本轮观察（跨轮串数据）。
     final diagnosisMessageIds = await _diagnosisMessageIds(sessionId);
-    final kept = rows
+    return rows
         .where(
           (r) =>
               r.messageId == diagnosisMessageId ||
               !diagnosisMessageIds.contains(r.messageId),
         )
         .toList();
-    if (kept.isEmpty) return SummaryObservationSnapshot.absent;
+  }
 
-    final dedup = _dedupByLatest(kept);
-
+  /// 本轮窗口无观察行：读尝试标记，失败 ⇒ unavailable+issue；未尝试 ⇒ absent。
+  Future<SummaryObservationSnapshot> _snapshotFromAttempt(
+    EditorObservationRepository repo,
+    String sessionId,
+    String diagnosisMessageId,
+  ) async {
+    final attempt = await repo.getObservationAttempt(
+      sessionId,
+      diagnosisMessageId,
+    );
+    if (attempt == null || attempt.isEmpty)
+      return SummaryObservationSnapshot.absent;
     return SummaryObservationSnapshot(
-      hasData: true,
-      items: dedup.values.toList(),
+      items: const [],
+      hasData: false,
+      status: kObservationStatusUnavailable,
+      issue: attempt,
     );
   }
 

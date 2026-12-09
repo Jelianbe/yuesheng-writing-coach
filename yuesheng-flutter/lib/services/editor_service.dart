@@ -43,18 +43,18 @@ class EditorStreamResult {
   /// 「内容被截断」文案，与「未生成有效结果」区分开。
   final bool truncated;
 
+  /// 未取出 observation 的失败原因（成功为 null）：
+  /// `no_marker` / `truncated` / `json_invalid` / `schema_invalid` /
+  /// `api_error` / `unexpected_error`。供上层做失败分型可见化。
+  final String? failureReason;
+
   const EditorStreamResult({
     required this.displayContent,
     this.observation,
     this.truncated = false,
+    this.failureReason,
   });
 }
-
-/// 统一兜底结果：API/解析异常时返回给用户（不 throw；取消除外）。
-const _kEditorFallbackResult = EditorStreamResult(
-  displayContent: kEditorObservationFailed,
-  observation: null,
-);
 
 /// 调用 Editor Agent 对文本做叙事层编辑观察。
 ///
@@ -70,35 +70,24 @@ Future<EditorStreamResult> callEditorStream(
   CancelToken? cancelToken,
   List<ChatMessage> extraSystemMessages = const [],
 }) async {
-  // ADR-C88：快速观察改非流式（chatCompletion）。
-  // 背景：editor-observation 请求首 token 即 [YS_EDITOR] JSON 块（无自然语言
-  // 导语），DeepSeek 流式首字延迟在真机网络下不稳定，60s 首字超时命中导致
-  // 「快速观察未生成有效结果」。非流式 60s 全响应超时更稳（分块诊断单块
-  // 已实测可用），且 [YS_EDITOR] 块本就拦截不转发，流式展示无收益。
   // onStream 不再回调（签名保留兼容既有调用方）。
   try {
-    // C13：标注写作实时观察链路（在 chatCompletionWithContinuation 入口消费）。
-    llmClient.markCallContext(
-      const LlmCallContext(purpose: LlmCallPurpose.editorObservation),
-    );
-    final completion = await llmClient.chatCompletionWithContinuation(
-      _buildEditorMessages(text, extraSystemMessages),
+    final completion = await _requestEditorCompletion(
+      llmClient,
+      text,
       cancelToken: cancelToken,
-      // ADR-C88：editor-observation 长 JSON 需更高输出预算（默认 4096
-      // 可能截断 → 解析失败 →「快速观察未生成有效结果」）。
-      maxTokens: LlmConfig.editorObservationMaxTokens,
-      // ADR-C88 观测增强：快速观察是写作过程中的即时反馈，用户等待敏感，
-      // 默认 3 次尝试最坏 ~180s；这里降为 [LlmConfig.editorObservationMaxAttempts]。
-      retryPolicy: LlmRetryPolicy(
-        maxAttempts: LlmConfig.editorObservationMaxAttempts,
-      ),
+      extraSystemMessages: extraSystemMessages,
     );
     return _finalizeEditorResult(completion);
   } on DioException catch (e) {
     if (e.type == DioExceptionType.cancel) rethrow; // 用户取消向上传播
     // F1：API/网络错误（原静默，仅一句兜底文案，error_logs 为零）
     _logObserveFailure(stage: _stageApi, reason: 'api_error', error: e);
-    return _kEditorFallbackResult;
+    return const EditorStreamResult(
+      displayContent: kEditorObservationFailed,
+      observation: null,
+      failureReason: 'api_error',
+    );
   } catch (e, stack) {
     // F1：其他异常（配置缺失/网络不可用/JSON 解码等）同样留痕，不抛出
     _logObserveFailure(
@@ -107,8 +96,33 @@ Future<EditorStreamResult> callEditorStream(
       error: e,
       stack: stack,
     );
-    return _kEditorFallbackResult;
+    return const EditorStreamResult(
+      displayContent: kEditorObservationFailed,
+      observation: null,
+      failureReason: 'unexpected_error',
+    );
   }
+}
+
+/// 发 Editor 观察请求（R-019 拆出：callEditorStream ≤50 行）。
+Future<ChatCompletionResult> _requestEditorCompletion(
+  LlmClient llmClient,
+  String text, {
+  CancelToken? cancelToken,
+  List<ChatMessage> extraSystemMessages = const [],
+}) async {
+  // C13：标注写作实时观察链路（在 chatCompletionWithContinuation 入口消费）。
+  llmClient.markCallContext(
+    const LlmCallContext(purpose: LlmCallPurpose.editorObservation),
+  );
+  return llmClient.chatCompletionWithContinuation(
+    _buildEditorMessages(text, extraSystemMessages),
+    cancelToken: cancelToken,
+    maxTokens: LlmConfig.editorObservationMaxTokens,
+    retryPolicy: LlmRetryPolicy(
+      maxAttempts: LlmConfig.editorObservationMaxAttempts,
+    ),
+  );
 }
 
 /// 构建编辑观察请求消息（R-019 拆出：callEditorStream）。
@@ -124,7 +138,8 @@ List<ChatMessage> _buildEditorMessages(
   ];
 }
 
-/// 收尾：解析 + 硬限制校验 + 组装结果（R-019 拆出）。
+/// 收尾：解析 + 硬限制校验 + 组装结果（R-019 职责级拆分：
+/// 「观察缺失」与「硬限制拦截/抢救成功」两段各自成方法）。
 EditorStreamResult _finalizeEditorResult(ChatCompletionResult completion) {
   final raw = completion.content;
   final parsed = parseEditorObservation(raw);
@@ -134,19 +149,51 @@ EditorStreamResult _finalizeEditorResult(ChatCompletionResult completion) {
   final observation = parsed.observation;
 
   if (observation == null) {
-    // F2 根因在此：取不出 observation（无标记/截断/JSON 畸形/schema 不合）
-    _logParseFailure(
-      finishReason: completion.finishReason,
+    return _assembleParseFailure(
+      completion: completion,
       raw: raw,
-      truncated: truncated,
-      failureReason: parsed.failureReason,
-    );
-    return EditorStreamResult(
-      displayContent: parsed.displayContent,
+      parsed: parsed,
       truncated: truncated,
     );
   }
+  return _assembleValidObservation(
+    completion: completion,
+    raw: raw,
+    parsed: parsed,
+    observation: observation,
+    truncated: truncated,
+  );
+}
 
+/// 观察缺失段：取不出 observation（无标记/截断/JSON 畸形/schema 不合），
+/// 留痕后组装「无观察」结果。
+EditorStreamResult _assembleParseFailure({
+  required ChatCompletionResult completion,
+  required String raw,
+  required EditorParseResult parsed,
+  required bool truncated,
+}) {
+  _logParseFailure(
+    finishReason: completion.finishReason,
+    raw: raw,
+    truncated: truncated,
+    failureReason: parsed.failureReason,
+  );
+  return EditorStreamResult(
+    displayContent: parsed.displayContent,
+    truncated: truncated,
+    failureReason: parsed.failureReason,
+  );
+}
+
+/// 观察有效段：硬限制校验 → 拦截则组装拦截结果；抢救成功则留痕并组装结果。
+EditorStreamResult _assembleValidObservation({
+  required ChatCompletionResult completion,
+  required String raw,
+  required EditorParseResult parsed,
+  required EditorResult observation,
+  required bool truncated,
+}) {
   // parser 已做 schema 校验，service 只做硬限制校验
   final hardLimit = checkHardLimits(observation);
   if (!hardLimit.passed) {
@@ -157,7 +204,6 @@ EditorStreamResult _finalizeEditorResult(ChatCompletionResult completion) {
       truncated: truncated,
     );
   }
-
   if (truncated) {
     // 截断但抢救成功：内容可能不完整，留痕供阈值校准（observation 仍可用）
     _logObserveFailure(

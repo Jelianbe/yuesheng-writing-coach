@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/database/utils.dart';
+import 'package:writingcoach/data/repositories/app_state_repository.dart';
 import 'package:writingcoach/services/editor_validator.dart';
 import 'repository_write_guard.dart';
 
@@ -40,7 +41,10 @@ class InsertEditorObservationParams {
 
 class EditorObservationRepository {
   final AppDatabase _db;
-  EditorObservationRepository(this._db);
+  final AppStateRepository _appStateRepo;
+
+  EditorObservationRepository(this._db)
+    : _appStateRepo = AppStateRepository(_db);
 
   /// 新增/更新编辑观察（幂等：UNIQUE(session_id, message_id) 冲突则更新）
   ///
@@ -189,6 +193,43 @@ class EditorObservationRepository {
           ..limit(1))
         .getSingleOrNull();
   }
+
+  // ── 本轮观察尝试结果标记（T-20261208-06 · 不改 schema）──
+  //
+  // 失败时观察行不落库，界面无法区分「真没观察」与「观察没取得」。
+  // 不新增表/列：复用既有 app_state KV，每 messageId 一键、覆盖写；
+  // 观察成功落库后即删键，不累积。键形如 `obs_attempt:<sessionId>:<messageId>`。
+
+  static String _attemptKey(String sessionId, String messageId) =>
+      'obs_attempt:$sessionId:$messageId';
+
+  /// 登记本轮观察尝试结果（失败分型：no_marker / truncated / error）。
+  Future<void> recordObservationAttempt(
+    String sessionId,
+    String messageId,
+    String issue,
+  ) => guardRepoWrite(
+    'editor_observation',
+    'recordObservationAttempt',
+    () async {
+      await _appStateRepo.setValue(_attemptKey(sessionId, messageId), issue);
+    },
+  );
+
+  /// 读取本轮观察尝试结果；无登记 ⇒ null（未尝试或已成功清键）。
+  Future<String?> getObservationAttempt(
+    String sessionId,
+    String messageId,
+  ) async => _appStateRepo.getValue(_attemptKey(sessionId, messageId));
+
+  /// 观察成功落库后清除尝试标记（失败键随下次失败覆盖，不残留）。
+  Future<void> clearObservationAttempt(String sessionId, String messageId) =>
+      guardRepoWrite('editor_observation', 'clearObservationAttempt', () async {
+        final attempt = _attemptKey(sessionId, messageId);
+        await (_db.delete(
+          _db.appStates,
+        )..where((t) => t.key.equals(attempt))).go();
+      });
 }
 
 List<Map<String, dynamic>> _serializeObservations(

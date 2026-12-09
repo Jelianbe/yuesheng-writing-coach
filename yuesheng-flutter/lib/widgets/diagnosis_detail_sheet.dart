@@ -12,7 +12,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
-import '../services/diagnosis_summary_card_payload.dart';
+import '../services/payloads/diagnosis_summary_card_payload.dart';
 import 'diagnosis_detail_sheet_expr_parts.dart';
 import 'diagnosis_detail_sheet_parts.dart';
 import 'discovery_folded_section.dart';

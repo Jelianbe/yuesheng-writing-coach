@@ -22,21 +22,30 @@ import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/realtime_observation_service.dart'
     show kRealtimeObservationConstraint;
+import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart'
+    show
+        kObservationIssueError,
+        kObservationIssueNoMarker,
+        kObservationIssueTruncated;
 
 /// 入口自动观察结果（测试可断言口径）。
 ///
 /// [skipped] = 未触发模型调用（无仓储 / 无原文 / 同 messageId 已有记录）；
 /// [persisted] = 结构化观察已落库；[editorCalls] = 本次实际进入 Editor
-/// 模型调用的次数（正常 0 或 1；重复触发被查表短路时为 0）。
+/// 模型调用的次数（正常 0 或 1；重复触发被查表短路时为 0）；
+/// [issue] = 失败分型（null = 成功或跳过），取值见
+/// `kObservationIssueNoMarker / Truncated / Error`。
 class DiagnosisEntryObservationOutcome {
   final bool skipped;
   final bool persisted;
   final int editorCalls;
+  final String? issue;
 
   const DiagnosisEntryObservationOutcome({
     required this.skipped,
     required this.persisted,
     required this.editorCalls,
+    this.issue,
   });
 }
 
@@ -63,37 +72,80 @@ class DiagnosisEntryObservationService {
   }) async {
     final repo = _observationRepo;
     if (repo == null) return _skipped;
-
     final text = materialText?.trim() ?? '';
     if (text.isEmpty) return _skipped;
 
-    // AC2 复核修补：查表 / 模型调用 / 落库全部纳入同一 try——任一环节抛错
-    // （含 DB 读失败）都不得上抛连累诊断主序列；catch 后留痕、静默跳过。
     var editorCalls = 0;
     try {
       // R4 / AC3：触发前先查表。同 messageId 已有观察 ⇒ 短路，不二次计费。
       final existing = await repo.getObservationByMessage(messageId);
       if (existing != null) return _skipped;
 
-      final observation = (await _observe(text)).observation;
+      final result = await _observe(text);
       editorCalls = 1;
-      if (observation == null) {
-        return _outcome(persisted: false, editorCalls: editorCalls);
-      }
-
-      await _persist(
+      return _persistObservation(
         repo: repo,
         sessionId: sessionId,
         messageId: messageId,
-        observation: observation,
+        result: result,
+        editorCalls: editorCalls,
         targetRefType: targetRefType,
         targetRefId: targetRefId,
       );
-      return _outcome(persisted: true, editorCalls: editorCalls);
     } catch (e, stack) {
       _captureFailure(sessionId, messageId, e, stack);
-      return _outcome(persisted: false, editorCalls: editorCalls);
+      await repo.recordObservationAttempt(
+        sessionId,
+        messageId,
+        kObservationIssueError,
+      );
+      return _outcome(
+        persisted: false,
+        editorCalls: editorCalls,
+        issue: kObservationIssueError,
+      );
     }
+  }
+
+  /// 观察结果落库 / 失败分型登记（R-019 拆出：runOnce 主体 ≤50 行）。
+  Future<DiagnosisEntryObservationOutcome> _persistObservation({
+    required EditorObservationRepository repo,
+    required String sessionId,
+    required String messageId,
+    required EditorStreamResult result,
+    required int editorCalls,
+    String? targetRefType,
+    String? targetRefId,
+  }) async {
+    final observation = result.observation;
+    if (observation == null) {
+      final issue = _classifyIssue(result.truncated, result.failureReason);
+      await repo.recordObservationAttempt(sessionId, messageId, issue);
+      return _outcome(persisted: false, editorCalls: editorCalls, issue: issue);
+    }
+
+    await _persist(
+      repo: repo,
+      sessionId: sessionId,
+      messageId: messageId,
+      observation: observation,
+      targetRefType: targetRefType,
+      targetRefId: targetRefId,
+    );
+    await repo.clearObservationAttempt(sessionId, messageId);
+    return _outcome(persisted: true, editorCalls: editorCalls);
+  }
+
+  /// 解析失败分型：API/链路异常归 error；截断（块被切半）归 truncated；
+  /// 其余（无标记 / JSON 畸形 / schema 不合规）归「格式不合规」。
+  String _classifyIssue(bool truncated, String? failureReason) {
+    if (failureReason == 'api_error' || failureReason == 'unexpected_error') {
+      return kObservationIssueError;
+    }
+    if (truncated || failureReason == 'truncated') {
+      return kObservationIssueTruncated;
+    }
+    return kObservationIssueNoMarker;
   }
 
   /// 调一次 Editor 轻观察。prompt 只复用既有常量，零新增文本。
@@ -155,10 +207,12 @@ class DiagnosisEntryObservationService {
   static DiagnosisEntryObservationOutcome _outcome({
     required bool persisted,
     required int editorCalls,
+    String? issue,
   }) => DiagnosisEntryObservationOutcome(
     skipped: false,
     persisted: persisted,
     editorCalls: editorCalls,
+    issue: issue,
   );
 
   static const _skipped = DiagnosisEntryObservationOutcome(

@@ -11,7 +11,16 @@ import 'package:flutter/material.dart';
 import '../config/app_palette.dart';
 import '../config/app_theme.dart';
 import '../config/diagnosis_style.dart';
-import '../services/diagnosis_summary_card_payload.dart';
+import '../services/payloads/diagnosis_summary_card_payload.dart'
+    show
+        DiagnosisSummaryCardPayload,
+        kObservationIssueError,
+        kObservationIssueNoMarker,
+        kObservationIssueTruncated,
+        kObservationStatusAbsent,
+        kPlotObservationErrorPlaceholder,
+        kPlotObservationNoMarkerPlaceholder,
+        kPlotObservationTruncatedPlaceholder;
 import '../services/observation_tier.dart';
 import '../theme/app_typography.dart';
 import 'diagnosis_observation_item.dart';
@@ -36,6 +45,9 @@ const String kDetailPlotAbsentPlaceholder = '本轮未能获取剧情观察，�
 const String kDetailPlotClearPlaceholder = '本轮已观察，没有值得展开的现象';
 const Key kDetailPlotAbsentKey = Key('detail-plot-absent'),
     kDetailPlotClearKey = Key('detail-plot-clear');
+const Key kDetailPlotNoMarkerKey = Key('detail-plot-no-marker'),
+    kDetailPlotTruncatedKey = Key('detail-plot-truncated'),
+    kDetailPlotErrorKey = Key('detail-plot-error');
 
 /// 标题 + 顶部说明。
 Widget detailHeader(BuildContext context, DiagnosisSummaryCardPayload payload) {
@@ -133,12 +145,29 @@ Widget? _plotPlaceholderBody(
   DiagnosisSummaryCardPayload payload,
 ) {
   final absent = payload.observationStatus == kObservationStatusAbsent;
-  if (!absent && payload.observations.isNotEmpty) return null;
+  final unavailable = payload.observationUnavailable;
+  if (!absent && !unavailable && payload.observations.isNotEmpty) return null;
+  if (unavailable) {
+    final (text, key) = _unavailableCopy(payload.observationIssue);
+    return Text(text, key: key, style: context.text.caption);
+  }
   final text = absent
       ? kDetailPlotAbsentPlaceholder
       : kDetailPlotClearPlaceholder;
   final key = absent ? kDetailPlotAbsentKey : kDetailPlotClearKey;
   return Text(text, key: key, style: context.text.caption);
+}
+
+(String, Key) _unavailableCopy(String? issue) {
+  switch (issue) {
+    case kObservationIssueTruncated:
+      return (kPlotObservationTruncatedPlaceholder, kDetailPlotTruncatedKey);
+    case kObservationIssueError:
+      return (kPlotObservationErrorPlaceholder, kDetailPlotErrorKey);
+    case kObservationIssueNoMarker:
+    default:
+      return (kPlotObservationNoMarkerPlaceholder, kDetailPlotNoMarkerKey);
+  }
 }
 
 Widget _plotGroup(
