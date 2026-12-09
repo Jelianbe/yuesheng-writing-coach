@@ -63,17 +63,29 @@ class DiagnosisObservationRetryService {
   DiagnosisObservationRetryService(this._deps);
 
   /// 重跑本轮观察并刷新摘要卡内容（R-019：主体拆到 _retryRound）。
+  ///
+  /// 两个 id 必须分开（T-20261209-07）：
+  ///   · [summaryMessageId] = 摘要卡消息自身 id，唯一用于覆盖写回卡片行；
+  ///   · [diagnosisMessageId] = 本轮诊断消息 id（payload.diagnosisId），观察行 /
+  ///     失败尝试标记 / reader 对齐键都挂它，与首轮入口观察同键。
+  /// 二者旧实现混用为同一个 id，导致重试覆盖写落到主诊断消息、摘要卡行不刷新。
+  /// [diagnosisMessageId] 缺省回退 [summaryMessageId]，兼容两 id 同值的既有调用。
   Future<ObservationRetryResult> retryOnce({
     required String summaryMessageId,
     required DiagnosisSummaryCardPayload current,
+    String? diagnosisMessageId,
   }) async {
     final message = await _deps.sessionRepo.getMessage(summaryMessageId);
     if (message == null) return _retryFailure();
     final materialText = await _resolveMaterialText(message.sessionId);
     if (materialText == null || materialText.isEmpty) return _retryFailure();
+    final diagnosisId = diagnosisMessageId?.trim().isNotEmpty == true
+        ? diagnosisMessageId!.trim()
+        : summaryMessageId;
     return _retryRound(
       sessionId: message.sessionId,
       summaryMessageId: summaryMessageId,
+      diagnosisMessageId: diagnosisId,
       materialText: materialText,
       current: current,
     );
@@ -88,6 +100,7 @@ class DiagnosisObservationRetryService {
   Future<ObservationRetryResult> _retryRound({
     required String sessionId,
     required String summaryMessageId,
+    required String diagnosisMessageId,
     required String materialText,
     required DiagnosisSummaryCardPayload current,
   }) async {
@@ -97,14 +110,14 @@ class DiagnosisObservationRetryService {
           observationRepo: _deps.observationRepo,
         ).runOnce(
           sessionId: sessionId,
-          messageId: summaryMessageId,
+          messageId: diagnosisMessageId,
           materialText: materialText,
         );
 
     final snapshot = await SummaryObservationReader(
       observationRepo: _deps.observationRepo,
       diagnosisRepo: _deps.diagnosisRepo,
-    ).readRound(sessionId: sessionId, diagnosisMessageId: summaryMessageId);
+    ).readRound(sessionId: sessionId, diagnosisMessageId: diagnosisMessageId);
 
     final refreshed = _mergePayload(current, snapshot);
     await _deps.sessionRepo.updateMessageContent(

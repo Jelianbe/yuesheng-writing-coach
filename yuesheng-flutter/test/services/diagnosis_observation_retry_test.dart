@@ -38,17 +38,35 @@ String _editorJson(String phenomenon) =>
   "intent_confidence": "moderate",
   "observations": [
     {
-      "dimension": "pacing_control",
-      "dimension_name": "节奏控制",
+      "dimension": "character_agency",
+      "dimension_name": "人物能动性",
       "phenomenon": "$phenomenon",
       "evidence": ["第3段"],
       "reader_impact": "读者难以代入",
       "observation_visibility": "subtle",
       "intent_alignment": "aligned"
+    },
+    {
+      "dimension": "dialogue_dynamics",
+      "dimension_name": "对话动态",
+      "phenomenon": "填充现象-对话节奏",
+      "evidence": ["对话段落"],
+      "reader_impact": "信息适中",
+      "observation_visibility": "subtle",
+      "intent_alignment": "aligned"
+    },
+    {
+      "dimension": "character_depth",
+      "dimension_name": "角色立体度",
+      "phenomenon": "填充现象-人物层次",
+      "evidence": ["人物描写"],
+      "reader_impact": "形象尚可",
+      "observation_visibility": "subtle",
+      "intent_alignment": "aligned"
     }
   ],
   "overall_impression": "整体有潜力",
-  "strengths": ["pacing_control"]
+  "strengths": ["character_agency"]
 }''';
 
 /// 计数 Fake LLM：覆盖非流式入口，记录调用次数与入参。
@@ -229,10 +247,198 @@ void main() {
     expect(storedPayload.diagnosisId, messageId);
     expect(storedPayload.observationStatus, result.payload?.observationStatus);
     if (result.payload?.observationStatus == kObservationStatusPresent) {
-      expect(result.payload?.observations, hasLength(1));
-      expect(storedPayload.observations, hasLength(1));
+      expect(result.payload?.observations, hasLength(3));
+      expect(storedPayload.observations, hasLength(3));
       expect(storedPayload.observationIssue, isNull);
     }
+  });
+
+  // ── T-20261209-07：重试翻面刷新链路（先红后绿）─────────────────────
+
+  test('retry：摘要卡消息与诊断消息分离时，成功后覆盖写摘要卡、不污染主诊断消息', () async {
+    // 两张分离的消息行：主诊断 chat 消息（观察/attempt 对齐键）+ 摘要卡消息（payload 覆盖写目标）。
+    const diagMsgId = 'diag-msg-1';
+    const summaryMsgId = 'summary-msg-a';
+    await db
+        .into(db.messages)
+        .insert(
+          MessagesCompanion.insert(
+            id: diagMsgId,
+            sessionId: sessionId,
+            role: 'assistant',
+            content: '教练结论原文（主诊断消息，重试不得覆盖本行）',
+          ),
+        );
+    final initialPayload = DiagnosisSummaryCardPayload(
+      conclusion: '基本完整',
+      keepCount: 0,
+      watchCount: 0,
+      styleCount: 0,
+      diagnosisId: diagMsgId,
+      observationStatus: kObservationStatusUnavailable,
+      observationIssue: kObservationIssueNoMarker,
+    );
+    await db
+        .into(db.messages)
+        .insert(
+          MessagesCompanion.insert(
+            id: summaryMsgId,
+            sessionId: sessionId,
+            role: 'system',
+            content: jsonEncode(initialPayload.toJson()),
+            messageType: const Value('diagnosis_summary'),
+          ),
+        );
+
+    final manuscriptId = await manuscriptRepo.createManuscript(title: '测试作品');
+    final chapterId = await chapterRepo.createChapter(
+      manuscriptId,
+      title: '第一章',
+      content: '这是本轮待观察正文。',
+    );
+    await (db.update(db.sessions)..where((t) => t.id.equals(sessionId))).write(
+      SessionsCompanion(chapterId: Value(chapterId)),
+    );
+
+    // 首轮失败尝试标记挂在诊断消息 id 上。
+    await observationRepo.recordObservationAttempt(
+      sessionId,
+      diagMsgId,
+      kObservationIssueNoMarker,
+    );
+
+    final llm = _CountingLlm(
+      response: '[YS_EDITOR]\n${_editorJson('重试翻面现象')}\n[/YS_EDITOR]',
+    );
+    final service = DiagnosisObservationRetryService(
+      ObservationRetryDependencies(
+        sessionRepo: sessionRepo,
+        diagnosisRepo: diagnosisRepo,
+        observationRepo: observationRepo,
+        referenceRepo: referenceRepo,
+        chapterRepo: chapterRepo,
+        llmClient: llm,
+      ),
+    );
+
+    final result = await service.retryOnce(
+      summaryMessageId: summaryMsgId,
+      diagnosisMessageId: diagMsgId,
+      current: initialPayload,
+    );
+
+    expect(result.refreshed, isTrue);
+    expect(llm.metaCalls, 1, reason: '二次重试应实际跑一次观察模型');
+
+    // ① 摘要卡消息 content 被刷新为 present payload。
+    final summaryStored = await sessionRepo.getMessage(summaryMsgId);
+    expect(summaryStored, isNotNull);
+    final summaryPayload = DiagnosisSummaryCardPayload.fromJson(
+      jsonDecode(summaryStored!.content) as Map<String, dynamic>,
+    );
+    expect(summaryPayload.observationStatus, kObservationStatusPresent);
+    expect(summaryPayload.observations, hasLength(3));
+    expect(summaryPayload.observationIssue, isNull);
+
+    // ② 主诊断消息原文不得被覆盖写污染。
+    final diagStored = await sessionRepo.getMessage(diagMsgId);
+    expect(diagStored, isNotNull);
+    expect(diagStored!.content, '教练结论原文（主诊断消息，重试不得覆盖本行）');
+
+    // ③ 观察行对齐诊断消息 id（不挂摘要卡消息 id）。
+    final obs = await observationRepo.getObservationByMessage(diagMsgId);
+    expect(obs, isNotNull);
+    expect(obs!.messageId, diagMsgId);
+
+    // ④ 成功后诊断消息 id 上的失败尝试标记已清。
+    expect(
+      await observationRepo.getObservationAttempt(sessionId, diagMsgId),
+      isNull,
+    );
+  });
+
+  test('retry：冷启动后重读摘要卡消息，不回退首轮失败快照', () async {
+    const diagMsgId = 'diag-msg-2';
+    const summaryMsgId = 'summary-msg-2';
+    await db
+        .into(db.messages)
+        .insert(
+          MessagesCompanion.insert(
+            id: diagMsgId,
+            sessionId: sessionId,
+            role: 'assistant',
+            content: '教练结论原文（主诊断消息）',
+          ),
+        );
+    final initialPayload = DiagnosisSummaryCardPayload(
+      conclusion: '基本完整',
+      keepCount: 0,
+      watchCount: 0,
+      styleCount: 0,
+      diagnosisId: diagMsgId,
+      observationStatus: kObservationStatusUnavailable,
+      observationIssue: kObservationIssueNoMarker,
+    );
+    await db
+        .into(db.messages)
+        .insert(
+          MessagesCompanion.insert(
+            id: summaryMsgId,
+            sessionId: sessionId,
+            role: 'system',
+            content: jsonEncode(initialPayload.toJson()),
+            messageType: const Value('diagnosis_summary'),
+          ),
+        );
+
+    final manuscriptId = await manuscriptRepo.createManuscript(title: '测试作品');
+    final chapterId = await chapterRepo.createChapter(
+      manuscriptId,
+      title: '第一章',
+      content: '这是本轮待观察正文。',
+    );
+    await (db.update(db.sessions)..where((t) => t.id.equals(sessionId))).write(
+      SessionsCompanion(chapterId: Value(chapterId)),
+    );
+    await observationRepo.recordObservationAttempt(
+      sessionId,
+      diagMsgId,
+      kObservationIssueNoMarker,
+    );
+
+    final llm = _CountingLlm(
+      response: '[YS_EDITOR]\n${_editorJson('冷启动不回退现象')}\n[/YS_EDITOR]',
+    );
+    final service = DiagnosisObservationRetryService(
+      ObservationRetryDependencies(
+        sessionRepo: sessionRepo,
+        diagnosisRepo: diagnosisRepo,
+        observationRepo: observationRepo,
+        referenceRepo: referenceRepo,
+        chapterRepo: chapterRepo,
+        llmClient: llm,
+      ),
+    );
+
+    final result = await service.retryOnce(
+      summaryMessageId: summaryMsgId,
+      diagnosisMessageId: diagMsgId,
+      current: initialPayload,
+    );
+    expect(result.refreshed, isTrue);
+
+    // 模拟杀进程重启：经 listMessages 水合，重读摘要卡消息内容（不持内存快照）。
+    final messages = await sessionRepo.listMessages(sessionId);
+    final rehydrated = messages
+        .where((m) => m.id == summaryMsgId)
+        .map(
+          (m) => DiagnosisSummaryCardPayload.fromJson(
+            jsonDecode(m.content) as Map<String, dynamic>,
+          ),
+        )
+        .single;
+    expect(rehydrated.observationStatus, kObservationStatusPresent);
+    expect(rehydrated.observations, hasLength(3));
   });
 
   test('retry：解析不到原文 ⇒ 不重跑、返回失败，不静默', () async {

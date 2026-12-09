@@ -48,7 +48,16 @@ const Key kObservationRetryKey = Key('observation-retry');
 class DiagnosisSummaryCard extends ConsumerStatefulWidget {
   final DiagnosisSummaryCardPayload payload;
 
-  const DiagnosisSummaryCard({super.key, required this.payload});
+  /// 摘要卡消息自身 id（dispatcher 按 msg.id 传入）。重试覆盖写回卡片行时用；
+  /// 与 [DiagnosisSummaryCardPayload.diagnosisId]（主诊断消息 id，观察/尝试标记对齐键）
+  /// 分开，二者不可混用（T-20261209-07）。
+  final String? messageId;
+
+  const DiagnosisSummaryCard({
+    super.key,
+    required this.payload,
+    this.messageId,
+  });
 
   /// 便利构造：从 Message.content 的 JSON 解析 payload。
   /// 解析失败兜底返回空卡（不抛、不回退原始 JSON 气泡）。
@@ -62,10 +71,15 @@ class DiagnosisSummaryCard extends ConsumerStatefulWidget {
       final payload = DiagnosisSummaryCardPayload.fromJson(
         jsonDecode(content) as Map<String, dynamic>,
       );
-      return DiagnosisSummaryCard(key: key, payload: payload);
+      return DiagnosisSummaryCard(
+        key: key,
+        payload: payload,
+        messageId: messageId,
+      );
     } catch (_) {
       return DiagnosisSummaryCard(
         key: key,
+        messageId: messageId,
         payload: DiagnosisSummaryCardPayload(
           conclusion: '',
           keepCount: 0,
@@ -98,7 +112,8 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
       final deps = _buildDependencies();
       final service = DiagnosisObservationRetryService(deps);
       final result = await service.retryOnce(
-        summaryMessageId: _payload.diagnosisId,
+        summaryMessageId: widget.messageId ?? _payload.diagnosisId,
+        diagnosisMessageId: _payload.diagnosisId,
         current: _payload,
       );
       if (!result.refreshed) {
@@ -140,10 +155,15 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
   DiagnosisSummaryCardPayload get _effective => _local ?? _payload;
 
   Future<String?> _resolveSessionId() async {
-    final message = await ref
+    final cardId = widget.messageId;
+    final message = cardId != null
+        ? await ref.read(sessionRepositoryProvider).getMessage(cardId)
+        : null;
+    if (message != null) return message.sessionId;
+    final diag = await ref
         .read(sessionRepositoryProvider)
         .getMessage(_payload.diagnosisId);
-    return message?.sessionId;
+    return diag?.sessionId;
   }
 
   ObservationRetryDependencies _buildDependencies() {
