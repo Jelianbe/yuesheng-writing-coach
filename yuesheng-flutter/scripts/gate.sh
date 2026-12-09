@@ -1135,7 +1135,15 @@ verdict() {
 
 # 按需跳过名单（2026-12-09 舰长批「八道降为按需」）：单独占一个数、单列名单，
 # 绝不并进 pass/degraded，也绝不允许汇总呈现成「20/20 全绿」。
-ONDEMAND_SKIP_LIST="$(IFS='、'; echo "${ONDEMAND_SKIP_NAMES[*]:-}")"
+# ★ 不用 `IFS='、'; echo "${arr[*]}"` 拼接：本仓 MSYS bash 的 IFS 多字节分隔符
+#   只插入首字节（实测 、=E3 80 81 被截成 E3），名单分隔符会写成乱码。
+#   改用循环 `+=` 逐段拼接，字符串拼接不经 IFS，UTF-8 字节原样保留。
+ONDEMAND_SKIP_LIST=""
+for _skip_name in "${ONDEMAND_SKIP_NAMES[@]:-}"; do
+  [ -z "$_skip_name" ] && continue
+  [ -n "$ONDEMAND_SKIP_LIST" ] && ONDEMAND_SKIP_LIST+="、"
+  ONDEMAND_SKIP_LIST+="$_skip_name"
+done
 [ -z "$ONDEMAND_SKIP_LIST" ] && ONDEMAND_SKIP_LIST="无"
 
 # 顶部 DEGRADED 横幅：任一 SKIP 门禁都必须在报告最显眼处点名，
