@@ -21,6 +21,7 @@ import '../../providers/app_providers.dart';
 import '../../providers/chat_store.dart';
 import '../../providers/session_providers.dart';
 import '../../types/teaching_types.dart';
+import '../chat/failure_round_scope.dart';
 import 'writing_coach_panel_store.dart' show writingCoachStoreProvider;
 import 'writing_coach_panel_chat_runner.dart';
 import 'writing_coach_panel_delete_dialog.dart';
@@ -113,7 +114,12 @@ class WritingCoachSessionController {
         break;
       }
     }
-    store.clearMessageFailed(failedMessageId);
+    // AC1：同轮失败卡 / 半截行一并收口（聊天页同口径）。
+    final bodyIds = failureRoundBodyIds(state.messages, failedMessageId);
+    store
+      ..removeMessage(failedMessageId)
+      ..clearMessagesFailed([failedMessageId, ...bodyIds]);
+    bodyIds.forEach(store.removeMessage);
     if (failedMsg == null) return;
     _host.inputController.text = failedMsg.content;
     await _chat.handleSend();

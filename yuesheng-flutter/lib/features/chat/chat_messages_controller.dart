@@ -23,6 +23,7 @@ import '../../providers/session_providers.dart';
 import '../../router/app_routes.dart';
 import 'chat_page_host.dart';
 import 'chat_teaching_controller.dart';
+import 'failure_round_scope.dart';
 import 'partial_agreement_card.dart';
 import '../writing/writing_coach_panel_interactions.dart';
 import '../../widgets/privacy_notice_dialog.dart';
@@ -89,34 +90,47 @@ class ChatMessagesController {
     teaching.handleSend(buildPartialAgreementSkipMessage());
   }
 
-  /// 重试上次失败的消息
+  /// 重试失败轮：先收口本轮失败态（失败 user 行 + 同轮失败卡 / 半截行），
+  /// 再以原文重发（AC1）。
+  ///
+  /// 锚点可能是失败 user 行、半截 assistant 行或失败卡行；范围判定见
+  /// [failureRoundBodyIds]。删 user 行与删卡同一段流程完成，避免旧卡成孤儿；
+  /// 任一删除失败只留痕、不阻断重发。
   Future<void> handleRetry(String failedMessageId) async {
     final bootstrap = host.ref.read(sessionBootstrapProvider).valueOrNull;
     if (bootstrap == null) return;
 
-    // 先取出失败消息内容（删除旧行后还能凭它重发）
     final chatState = host.ref.read(chatStoreProvider);
-    final failedMsg = chatState.messages
-        .where((m) => m.id == failedMessageId)
-        .firstOrNull;
-    if (failedMsg == null) return;
+    final userIndex = locateRoundUserIndex(chatState.messages, failedMessageId);
+    if (userIndex == null) return;
+    final failedUser = chatState.messages[userIndex];
 
-    // A5：重试前先删掉该轮失败的 user 消息（DB 行 + 内存气泡）。
-    // 否则 handleSend 会再走一遍 _writeUserMessage → insert 一条同内容新 user 行，
-    // 每点一次重试就多一条重复 user 气泡，且这些重复问句会被 listMessages
-    // 喂回上下文污染对话历史。删除后重发只产生一条 user 气泡。
+    // 本轮随重试一并收口的失败卡 / 半截行（不含 user 行本身）。
+    final bodyIds = failureRoundBodyIds(chatState.messages, failedMessageId);
     final sessionRepo = SessionRepository(host.ref.read(appDatabaseProvider));
-    try {
-      await sessionRepo.deleteMessage(bootstrap.sessionId, failedMessageId);
-    } catch (_) {
-      // 删除失败不阻断重试：新 user 行仍会写入，onComplete 整表回读时
-      // 旧失败行即便残留也由后续清理入口处理，保证用户能把消息发出去。
-    }
-    host.ref.read(chatStoreProvider.notifier)
-      ..removeMessage(failedMessageId)
-      ..clearMessageFailed(failedMessageId);
 
-    await teaching.handleSend(failedMsg.content);
+    // DB 逐行删除：单行失败不影响其它行，也不阻断重发。
+    for (final bodyId in bodyIds) {
+      try {
+        await sessionRepo.deleteMessage(bootstrap.sessionId, bodyId);
+      } catch (e) {
+        debugPrint('[RetryCleanup] DB 删除失败卡/半截行失败: $bodyId error=$e');
+      }
+    }
+    try {
+      await sessionRepo.deleteMessage(bootstrap.sessionId, failedUser.id);
+    } catch (e) {
+      debugPrint('[RetryCleanup] DB 删除失败 user 行失败: $e');
+    }
+
+    // 内存侧同批移除 + 解除失败标记（DB 删除失败残留行由后续清理入口处理）。
+    final store = host.ref.read(chatStoreProvider.notifier);
+    bodyIds.forEach(store.removeMessage);
+    store
+      ..removeMessage(failedUser.id)
+      ..clearMessagesFailed([failedUser.id, ...bodyIds]);
+
+    await teaching.handleSend(failedUser.content);
   }
 
   /// 删除消息：从 DB 删除 + 从内存列表移除

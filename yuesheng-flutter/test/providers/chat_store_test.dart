@@ -268,7 +268,7 @@ void main() {
       );
     });
 
-    test('#10 CR-37 clearMessageFailed：重试前解除失败标记', () {
+    test('#10 CR-37 clearMessagesFailed：重试前解除失败标记', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
       final notifier = container.read(chatStoreProvider.notifier);
@@ -277,7 +277,7 @@ void main() {
       notifier.setError('网络错误');
       expect(container.read(chatStoreProvider).isFailed('u1'), isTrue);
 
-      notifier.clearMessageFailed('u1');
+      notifier.clearMessagesFailed(['u1']);
       final s = container.read(chatStoreProvider);
       expect(s.isFailed('u1'), isFalse);
       expect(s.error, isNull, reason: '解除失败标记时一并清掉错误横幅');

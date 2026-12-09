@@ -18,12 +18,13 @@
 //   completeStreaming(msg) → 追加 msg 到 messages + 重置流式状态
 //   setError(err) → 设置 error + 标记最后一条 user 消息为 failed + 重置 isStreaming
 //   markMessageFailed(msgId) → 加入 failedMessageIds
-//   clearMessageFailed(msgId) → 从 failedMessageIds 移除
+//   clearMessagesFailed(ids) → 从 failedMessageIds 移除（单条/批量）
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/database/database.dart';
+import '../features/chat/failure_round_scope.dart' show hydrateFailedUserIds;
 
 /// 聊天状态（不可变）
 class ChatState {
@@ -135,6 +136,9 @@ class ChatStore extends StateNotifier<ChatState> {
         for (final m in messages)
           if (m.truncated != 0) m.id,
       },
+      // AC4：持久态失败卡反推失败 user 行（严格相邻判据，见 failure_round_scope）。
+      // 孤儿卡不标任何 user 行；不改 DB schema。
+      failedMessageIds: hydrateFailedUserIds(messages),
     );
   }
 
@@ -254,9 +258,9 @@ class ChatStore extends StateNotifier<ChatState> {
     );
   }
 
-  /// 从失败集合中移除消息（重试时调用）
-  void clearMessageFailed(String messageId) {
-    final newFailedIds = {...state.failedMessageIds}..remove(messageId);
+  /// 从失败集合中移除消息（重试收口：可传单条 id 或一批 id）。
+  void clearMessagesFailed(Iterable<String> messageIds) {
+    final newFailedIds = {...state.failedMessageIds}..removeAll(messageIds);
     state = state.copyWith(failedMessageIds: newFailedIds, clearError: true);
   }
 
