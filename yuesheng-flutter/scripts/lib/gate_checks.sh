@@ -231,21 +231,43 @@ check_extension_shape() {
 
 # 收集本轮改动文件集合（仓库根相对 → 剥掉本工程前缀，得到工程相对路径）。
 # 覆盖未暂存 / 已暂存 / 未跟踪；rename 取箭头右侧的新路径。
-# 读不到 git 时置空集合（此时谓词一律不命中 ⇒ 八道全跳过并点名，fail-closed
-# 的反面是「不可判定就不许假装跑过」，可见性由汇总名单兜住）。
+# ★ 2026-12-09 主理人复核补丁：**只读 `git status` 会让准出轮恒跳过**——本仓工作流是
+#   「先提交、再跑 full」，准出轮工作树必然干净，于是 8 道按需**永远不跑**。
+#   故集合 = `git status`（工作树）+ 未推送提交（`git diff <base>...HEAD`），
+#   base 优先 `origin/main`（推送前正好是本批改动全量），取不到再退 `HEAD~1`。
+#   读不到 git 时置空集合（此时谓词一律不命中 ⇒ 八道全跳过并点名，fail-closed
+#   的反面是「不可判定就不许假装跑过」，可见性由汇总名单兜住）。
 GATE_CHANGED=()
+gate_base_ref() {
+  if git rev-parse --verify -q origin/main >/dev/null 2>&1; then
+    printf '%s\n' origin/main
+  elif git rev-parse --verify -q HEAD~1 >/dev/null 2>&1; then
+    printf '%s\n' HEAD~1
+  fi
+}
+gate_push_one() {
+  local f="$1" prefix="$2"
+  case "$f" in *" -> "*) f="${f##* -> }" ;; esac
+  f="${f#"$prefix"}"
+  [ -n "$f" ] && GATE_CHANGED+=("$f")
+}
 gate_load_changed() {
   GATE_CHANGED=()
   local prefix=""
   prefix="$(git rev-parse --show-prefix 2>/dev/null || true)"
-  local line f
+  local line f base
+  base="$(gate_base_ref)"
   while IFS= read -r line; do
     [ -z "$line" ] && continue
-    f="${line#?? }"
-    case "$f" in *" -> "*) f="${f##* -> }" ;; esac
-    f="${f#"$prefix"}"
-    [ -n "$f" ] && GATE_CHANGED+=("$f")
+    gate_push_one "${line#?? }" "$prefix"
   done < <(git -c core.quotepath=false status --porcelain -uall 2>/dev/null)
+  if [ -n "$base" ]; then
+    while IFS= read -r f; do
+      [ -z "$f" ] && continue
+      gate_push_one "$f" "$prefix"
+    done < <(git -c core.quotepath=false diff --name-only "$base...HEAD" 2>/dev/null)
+  fi
+  GATE_CHANGED_BASE="${base:-none}"
 }
 
 # 谓词：改动集合是否命中任一 glob（$@ = 一组工程相对 glob）。命中返回 0。
@@ -295,7 +317,9 @@ pred_hook_sync() {
     "scripts/check_hook_sync.py"
 }
 pred_ledger() {
-  gate_changed_hit ".ai/*" "lib/*.dart" "scripts/gate.sh" "scripts/gate-fast.sh"
+  # 2026-12-09 主理人复核：原来只认 `scripts/gate.sh` / `scripts/gate-fast.sh` 两个确切路径，
+  # 抽库后脚本改动落在 `scripts/lib/**` 就漏判 ⇒ 改成 `scripts/*`（case 的 * 可跨 /）。
+  gate_changed_hit ".ai/*" "lib/*.dart" "scripts/*"
 }
 pred_prompt_volume() {
   gate_changed_hit "lib/services/skills_*" "lib/services/*kb_content*" \
