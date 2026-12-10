@@ -1442,7 +1442,21 @@ CONST_ANCHOR = os.path.join(ROOT, 'test', 'snapshots', 'prompt_const_anchor.json
     # 不输出诊断块，转为以引导为主：帮学习者补足材料，或直接进入教学。」（+58 逐字吻合；
     # 首版 +52 行为实测仍出卡，修订为显式豁免诊断块后定稿）。
     # 值来源 = UPDATE_SNAPSHOTS=true 重冻 prompt_const_anchor.json（len=1141）。
-_CONST_REDLINE_KEYS = ['kChunkSystemPrompt', 'chunkExceptionGuideBlock', 'kDiagnosisProtocolSuffix']
+# ★ 2026-12-10 第二十次重钉（**新增第四键**，不是改值）：`editor_skill_yuesheng`
+#   —— Editor Observation skill 正文（`lib/services/agent_skills.dart:86`
+#   `kEditorObservationSkillContent`）。此前该常量只有「被引用」的接线断言、
+#   零体积断言 ⇒ 任何增长无拦截。舰长 2026-12-10「四项全批」· `-10` A 案：
+#   贴实测、余量 +0（2407 / fnv 7a3113336b631c49，UTF-16 codeUnits 口径）。
+#   ⚠️ 口径更正：同批提案里的 fnv `275fa2bf42f1ad52` 是 **UTF-8 字节**口径
+#   （python fnv_hex），与本脚本 `_fnv1a64_dart`（UTF-16 codeUnits）不同源；
+#   混用会让比对恒红 ⇒ 以本脚本同实现口径为准。
+_CONST_REDLINE_KEYS = [
+    # T-20261210-10：skill 正文体积钉（新增键；舰长 2026-12-10 全批）。
+    'editor_skill_yuesheng',
+    'kChunkSystemPrompt',
+    'chunkExceptionGuideBlock',
+    'kDiagnosisProtocolSuffix',
+]
 # T-20261204-10 甲案：成对表上限取批准基线；pin 仍取 pins.json 作滞后 WARN 对照。
 CONST_REDLINE = {k: _approved_pair('const', k) for k in _CONST_REDLINE_KEYS}
 

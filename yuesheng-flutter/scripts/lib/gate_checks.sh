@@ -324,7 +324,9 @@ pred_ledger() {
 pred_prompt_volume() {
   gate_changed_hit "lib/services/skills_*" "lib/services/*kb_content*" \
     "lib/services/skill_registry.dart" "test/snapshots/*" \
-    "tool/pins.json" "tool/pins_derive.py" "tool/check_prompt_volume.py"
+    "lib/services/agent_skills.dart" \
+    "pins.json" "tool/pins.json" "tool/pins_derive.py" "tool/check_prompt_volume.py" \
+    "tool/approved_baseline.json"
 }
 pred_l0b() {
   gate_changed_hit "lib/services/syndrome_kb_content_manual_*.dart" \

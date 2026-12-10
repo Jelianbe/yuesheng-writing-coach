@@ -19,40 +19,63 @@ class VolumeRepository {
   VolumeRepository(this._db);
 
   /// 创建卷（title 空则自动命名「第一卷/第二卷…」），返回 id
+  ///
+  /// T-20261210-04 约束路线（舰长 2026-12-10 裁）：
+  ///   - 整个「查重 + 定序 + 落库」在**同一事务**内完成，并发建卷不再各自读到
+  ///     旧 MAX(sort_order) 而撞号（H6-B：并发两次不带 title ⇒ 双「第一卷」）；
+  ///   - 显式 title 命中同作品同名卷 ⇒ **复用已有卷 id**，不再插一行（H6-A：
+  ///     连建两次 '第二卷' ⇒ 两行同名卷）。
+  /// 不做 UNIQUE 迁移：存量「同名卷」的消歧是产品决策，不是工程决策。
   Future<String> createVolume(
     String manuscriptId, {
     String? title,
     int? sortOrder,
   }) => guardRepoWrite('volume', 'createVolume', () async {
-    final id = generateUuid();
-    final now = nowSec();
-    int order = sortOrder ?? 0;
-    if (sortOrder == null) {
-      final maxOrder =
-          await (_db.selectOnly(_db.volumes)
-                ..addColumns([_db.volumes.sortOrder.max()])
-                ..where(_db.volumes.manuscriptId.equals(manuscriptId)))
-              .getSingleOrNull();
-      order = (maxOrder?.read(_db.volumes.sortOrder.max()) ?? -1) + 1;
-    }
-    // CR-11：标题序号按实际落库的 order 推导，与 sortOrder 同源。
-    // 此前按「当前卷数+1」推导，删卷后卷数减少而 order 不减 → 重名。
-    final resolvedTitle = title?.trim().isNotEmpty == true
-        ? title!.trim()
-        : _volumeTitleByOrder(order);
-    await _db
-        .into(_db.volumes)
-        .insert(
-          VolumesCompanion.insert(
-            id: id,
-            manuscriptId: manuscriptId,
-            title: Value(resolvedTitle),
-            sortOrder: Value(order),
-            createdAt: Value(now),
-            updatedAt: Value(now),
-          ),
-        );
-    return id;
+    return _db.transaction(() async {
+      final id = generateUuid();
+      final now = nowSec();
+      final trimmed = title?.trim();
+      // 查重复用：只对调用方显式给了标题的路径生效（自动命名由 order 定序保证不重）。
+      if (trimmed != null && trimmed.isNotEmpty) {
+        final existing =
+            await (_db.select(_db.volumes)
+                  ..where(
+                    (t) =>
+                        t.manuscriptId.equals(manuscriptId) &
+                        t.title.equals(trimmed),
+                  )
+                  ..limit(1))
+                .getSingleOrNull();
+        if (existing != null) return existing.id;
+      }
+      int order = sortOrder ?? 0;
+      if (sortOrder == null) {
+        final maxOrder =
+            await (_db.selectOnly(_db.volumes)
+                  ..addColumns([_db.volumes.sortOrder.max()])
+                  ..where(_db.volumes.manuscriptId.equals(manuscriptId)))
+                .getSingleOrNull();
+        order = (maxOrder?.read(_db.volumes.sortOrder.max()) ?? -1) + 1;
+      }
+      // CR-11：标题序号按实际落库的 order 推导，与 sortOrder 同源。
+      // 此前按「当前卷数+1」推导，删卷后卷数减少而 order 不减 → 重名。
+      final resolvedTitle = (trimmed != null && trimmed.isNotEmpty)
+          ? trimmed
+          : _volumeTitleByOrder(order);
+      await _db
+          .into(_db.volumes)
+          .insert(
+            VolumesCompanion.insert(
+              id: id,
+              manuscriptId: manuscriptId,
+              title: Value(resolvedTitle),
+              sortOrder: Value(order),
+              createdAt: Value(now),
+              updatedAt: Value(now),
+            ),
+          );
+      return id;
+    });
   });
 
   /// 读取作品全部卷（按 sort_order）

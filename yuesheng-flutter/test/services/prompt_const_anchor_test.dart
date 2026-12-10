@@ -82,6 +82,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:writingcoach/services/agent_skills.dart'
+    show kEditorObservationSkillContent;
 import 'package:writingcoach/services/chat_service.dart';
 import 'package:writingcoach/services/discovery_prompt.dart';
 import 'package:writingcoach/services/progressive_diagnosis.dart';
@@ -209,6 +211,11 @@ CollectedPromptConsts _buildCurrent() {
       'D2': _textAnchor(kDiscoveryDirectionDiscipline),
       'P1': _textAnchor(kCandidatePromotionGate),
       'discoveryCallPrompt': _textAnchor(buildDiscoverySystemPrompt()),
+      // T-20261210-10（-10 A 案）：Editor Observation skill 正文
+      // （`agent_skills.dart:86` kEditorObservationSkillContent）。此前该常量
+      // 只有「被引用」的接线断言、**零体积断言** ⇒ 任何增长无拦截。
+      // 量的是公开常量本体（len + fnv，与上面各键同口径）。
+      'editor_skill_yuesheng': _textAnchor(kEditorObservationSkillContent),
       'meta': {
         'exceptionIds': ids,
         'exceptionLineCount': exceptionLineCount,
@@ -264,8 +271,7 @@ void _selfCheck(Map<String, Object> current, String guideText) {
       '≤ 500 ⇒ 疑量到空串 / 常量已被清空。',
     );
   }
-  // ⑤ 两个「条数」口径交叉校验。
-  //    exceptionIds 走**子串** allMatches，exceptionLineCount 走**逐行** hasMatch
+  // ⑤ 两个「条数」口径交叉校验。  //    exceptionIds 走**子串** allMatches，exceptionLineCount 走**逐行** hasMatch
   //    ⇒ 两路独立。二者不等即说明口径已坏（两条例外被并到一行 / 例外行不再以
   //    `- ` 开头 / 正则被改坏）；此时读数名与内容不符，**必须红**而不是静默带着
   //    一个错名进基线（写错名字比写错数更糟 —— 后人会按名字去用）。
@@ -284,6 +290,17 @@ void _selfCheck(Map<String, Object> current, String guideText) {
     fail(
       '结构自检⑤不过：guideLineCount=$guideLines < exceptionLineCount=$exLines '
       '⇒ 总行数不可能少于例外行数，切片对象已不是例外表本体。',
+    );
+  }
+  // ⑥ Editor Observation skill 正文不可能这么短（首钉实测 2,407：含姿态 /
+  //    维度表 / 输出契约数节的下限）。量到空串或只量到标题都算错对象。
+  //    T-20261210-10（-10 A 案）：本键首钉，此前该常量零体积断言。
+  final editorSkillLen =
+      (current['editor_skill_yuesheng']! as Map)['len']! as int;
+  if (editorSkillLen < 1500) {
+    fail(
+      '结构自检⑥不过：editor_skill_yuesheng.len=$editorSkillLen < 1500 '
+      '⇒ 疑量到空串 / 只量到片段（首钉实测 2,407）。',
     );
   }
 }
@@ -312,6 +329,8 @@ const List<String> kPinnedKeys = [
   'P1',
   // T-20261106-04：发现帧装配产物（D1 + D2 + P1 + 输出协议），独立帧。
   'discoveryCallPrompt',
+  // T-20261210-10（-10 A 案）：Editor Observation skill 正文体积钉。
+  'editor_skill_yuesheng',
 ];
 
 // ── H9 payload 样张入参（固定值 ⇒ 样张可逐字节比对）──

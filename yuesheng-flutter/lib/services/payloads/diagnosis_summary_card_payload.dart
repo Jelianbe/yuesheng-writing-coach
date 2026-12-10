@@ -18,14 +18,19 @@ String? _firstNonEmpty(Object? primary, Object? fallback) {
   return null;
 }
 
-/// 容错解析观察数据状态：显式值优先；缺省时按条目数兜底
-/// （存量旧卡无此字段：空条目 ⇒ absent，非空 ⇒ present）。
-String _observationStatusFromJson(Object? raw, int itemCount) {
+/// 解析观察数据状态：**只认显式值，缺键 / 未知值一律 [kObservationStatusUnknown]**。
+///
+/// T-20261210-11（舰长 2026-12-10 裁）：此前缺键时按条目数回推
+/// `absent / present`，等价于「用 observations 的值伪造 observationStatus」——
+/// 结果是「有数据但全被硬拦」的卡在往返后退化成「本轮无数据」，
+/// 带条数空态（`kDetailPlotRejectedKey`）永不成立。契约缺字段时**不许推默认**。
+String _observationStatusFromJson(Object? raw) {
   if (raw == kObservationStatusAbsent) return kObservationStatusAbsent;
   if (raw == kObservationStatusPresent) return kObservationStatusPresent;
-  if (raw == kObservationStatusUnavailable)
+  if (raw == kObservationStatusUnavailable) {
     return kObservationStatusUnavailable;
-  return itemCount == 0 ? kObservationStatusAbsent : kObservationStatusPresent;
+  }
+  return kObservationStatusUnknown;
 }
 
 /// 剧情层观察数据状态（落库 / 往返字符串，稳定不随文案改）。
@@ -35,10 +40,13 @@ String _observationStatusFromJson(Object? raw, int itemCount) {
 /// 解析失败 / 空观察列表 —— 属「有数据但无条目」，不是「无数据」）；
 /// [kObservationStatusUnavailable] = 本轮观察尝试失败（格式不合规 / 截断 /
 /// 调用异常），失败原因落 [DiagnosisSummaryCardPayload.observationIssue]，
-/// 与「本轮真没观察」分开表述。
+/// 与「本轮真没观察」分开表述；
+/// [kObservationStatusUnknown] = 落库契约缺该字段（或值不在上表）——
+/// 只在**读**侧出现：读侧不猜，交由上游补写；写侧必须显式写四值之一。
 const String kObservationStatusPresent = 'present';
 const String kObservationStatusAbsent = 'absent';
 const String kObservationStatusUnavailable = 'unavailable';
+const String kObservationStatusUnknown = 'unknown';
 
 /// 观察尝试失败分型（落库 / 往返字符串，稳定不随文案改）。
 ///
@@ -166,7 +174,8 @@ class DiagnosisSummaryCardPayload {
 
   /// 本轮剧情观察数据状态（[kObservationStatusPresent] /
   /// [kObservationStatusAbsent] / [kObservationStatusUnavailable]）。
-  /// 存量旧卡无此字段 ⇒ 容错为 present。
+  /// 读侧缺键 ⇒ [kObservationStatusUnknown]（不推默认，见
+  /// `_observationStatusFromJson`）；写侧恒显式落 key。
   final String observationStatus;
 
   /// 失败分型（[kObservationIssueNoMarker] / [kObservationIssueTruncated] /
@@ -247,10 +256,7 @@ class DiagnosisSummaryCardPayload {
             ),
           )
           .toList(),
-      observationStatus: _observationStatusFromJson(
-        json['observationStatus'],
-        observationsRaw.length,
-      ),
+      observationStatus: _observationStatusFromJson(json['observationStatus']),
       observationIssue: _firstNonEmpty(json['observationIssue'], null),
       rejectedObservationCount:
           (json['rejectedObservationCount'] as num?)?.toInt() ??
@@ -291,9 +297,10 @@ class DiagnosisSummaryCardPayload {
         'syndromes': syndromes.map((s) => s.toJson()).toList(),
       if (observations.isNotEmpty)
         'observations': observations.map((o) => o.toJson()).toList(),
-      if (observationStatus == kObservationStatusAbsent ||
-          observationStatus == kObservationStatusUnavailable)
-        'observationStatus': observationStatus,
+      // T-20261210-11：状态**恒写**（含 present / unknown）。此前只在
+      // absent / unavailable 时落 key ⇒ present 且条目为空（全被硬拦）的卡
+      // 往返后退化成 absent，带条数空态永不成立。
+      'observationStatus': observationStatus,
       if (observationIssue != null && observationIssue!.isNotEmpty)
         'observationIssue': observationIssue,
       if (rejectedObservationCount > 0)

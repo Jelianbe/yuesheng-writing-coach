@@ -18,6 +18,7 @@ import '../services/payloads/diagnosis_summary_card_payload.dart'
         kObservationIssueNoMarker,
         kObservationIssueTruncated,
         kObservationStatusAbsent,
+        kObservationStatusUnknown,
         kPlotObservationErrorPlaceholder,
         kPlotObservationNoMarkerPlaceholder,
         kPlotObservationTruncatedPlaceholder;
@@ -147,22 +148,34 @@ Widget? _plotPlaceholderBody(
   BuildContext context,
   DiagnosisSummaryCardPayload payload,
 ) {
-  final absent = payload.observationStatus == kObservationStatusAbsent;
+  final status = payload.observationStatus;
+  final absent = status == kObservationStatusAbsent;
+  final unknown = status == kObservationStatusUnknown;
   final unavailable = payload.observationUnavailable;
-  if (!absent && !unavailable && payload.observations.isNotEmpty) return null;
+  if (!absent && !unknown && !unavailable && payload.observations.isNotEmpty) {
+    return null;
+  }
   if (unavailable) {
     final (text, key) = _unavailableCopy(payload.observationIssue);
     return Text(text, key: key, style: context.text.caption);
   }
-  // T-20261210-08：有数据但全部观察被「可数事实」硬拦挡下 ⇒ 带条数的空态，
+  // T-20261210-08 / -11：有数据但全部观察被「可数事实」硬拦挡下 ⇒ 带条数的空态，
   // 不是「没有值得展开的现象」（后者会掩盖「模型报了但被闸挡了」）。
-  if (!absent && payload.rejectedObservationCount > 0) {
+  // ★ 该分支**不依赖 absent**：上游落的是 present + 0 条目 + rejectedCount>0，
+  //   此前把条件写成 `!absent && rejected>0`，一旦 status 往返退化成 absent
+  //   就会静默掉回「未能获取」文案（舰长 2026-12-10 判「缺键即伪造」）。
+  if (payload.rejectedObservationCount > 0) {
     return Text(
       '本章 ${payload.rejectedObservationCount} 条观察未通过可数校验',
       key: kDetailPlotRejectedKey,
       style: context.text.caption,
     );
   }
+  // T-20261210-11：status 缺键 ⇒ unknown，读侧**不猜**（不拿条目数回推 absent）。
+  // 此时既不能声称「未能获取」（可能取过），也不能声称「已观察无现象」——
+  // 故不落任何空态文案，等上游补写；存量旧卡该字段缺失者条目均非空，
+  // 实际不会走到这里（真机库 9 张旧卡 observations 全为 3）。
+  if (unknown) return null;
   final text = absent
       ? kDetailPlotAbsentPlaceholder
       : kDetailPlotClearPlaceholder;
