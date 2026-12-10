@@ -129,6 +129,16 @@ class DiagnosisObservationCard {
     );
   }
 
+  /// 序列化唯一出口（读侧接受的全部键都在这里写出；空值不落 key）。
+  ///
+  /// 2026-12-10 修（真机取证暴露）：此前的写侧白名单只写七个键，
+  /// `intent_alignment` / `observation_visibility` **落库即失**——卡片是从消息
+  /// JSON 重建的，读回恒为空串，于是「[违背意图] / [显著]」整栏空白，全链路
+  /// 一声不响。根因不是「忘了写」，是写侧键表与读侧键表各写一份、互不校。
+  /// 因此这里补齐两键，并由
+  /// `test/services/diagnosis_summary_card_roundtrip_test.dart` 以「遍历全字段
+  /// 夹具的键必须原值返回」的方式反查：下次再加字段而漏写，那条用例会红，
+  /// 不靠人记。
   Map<String, dynamic> toJson() => {
     'dimension': dimension,
     'dimension_name': dimensionName,
@@ -136,6 +146,8 @@ class DiagnosisObservationCard {
     if (evidence.isNotEmpty) 'evidence': evidence,
     if (readerImpact.isNotEmpty) 'reader_impact': readerImpact,
     'tier': tier,
+    if (intentAlignment.isNotEmpty) 'intent_alignment': intentAlignment,
+    if (visibility.isNotEmpty) 'observation_visibility': visibility,
   };
 }
 

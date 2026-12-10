@@ -18,6 +18,11 @@ import '../services/payloads/diagnosis_summary_card_payload.dart';
 import '../theme/app_typography.dart';
 import 'diagnosis_card.dart';
 
+/// F5 引文竖线的量尺：用例要断言**实测高度 > 0**（不是「存在一个 2px 容器」）。
+/// 2026-12-10 真机取证：竖线只有 width、没有 height，在无界高度里被测成 0×0，
+/// 之前那条只数形状的用例照样绿。
+const Key evidenceBarKey = ValueKey('observation-evidence-bar');
+
 class DiagnosisObservationItem extends StatelessWidget {
   final DiagnosisObservationCard item;
 
@@ -134,30 +139,39 @@ class DiagnosisObservationItem extends StatelessWidget {
   ///
   /// 竖线用独立 2px `Container` 而非 `Border`：条目骨架测试按「2px 左边框」
   /// 识别引导条，若引文也用 Border 会把骨架计数污染（同一屏两种 2px 语义）。
+  ///
+  /// 2026-12-10 修（真机取证暴露）：原先只有 `width: 2`、没有 height，
+  /// 落在 Column 的无界高度里被测成 0×0，真机上竖线根本不存在；用例只数了
+  /// 「存在一个 2px 的 Container」，形同没有。现改为 `IntrinsicHeight` +
+  /// `CrossAxisAlignment.stretch`，高度由引文内容撑开；用例断言实测
+  /// `height > 0`（见 `test/widgets/diagnosis_observation_item_f5_test.dart`）。
   Widget _buildEvidence(BuildContext context, List<String> evidence) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 2,
-          color: context.palette.primary.withValues(alpha: 0.3),
-        ),
-        const SizedBox(width: AppSpacing.xs),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final quote in evidence)
-                Text(
-                  '“$quote”',
-                  style: context.text.caption.copyWith(
-                    color: context.palette.textSecondary,
-                  ),
-                ),
-            ],
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            key: evidenceBarKey,
+            width: 2,
+            color: context.palette.primary.withValues(alpha: 0.3),
           ),
-        ),
-      ],
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final quote in evidence)
+                  Text(
+                    '“$quote”',
+                    style: context.text.caption.copyWith(
+                      color: context.palette.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
