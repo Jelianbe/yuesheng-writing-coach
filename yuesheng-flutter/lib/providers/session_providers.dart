@@ -27,6 +27,7 @@ import '../data/repositories/world_fact_repository.dart';
 import '../data/repositories/setting_entry_repository.dart';
 import '../data/repositories/diagnosis_repository.dart';
 import '../data/repositories/editor_observation_repository.dart';
+import '../data/repositories/error_log_repository.dart';
 import '../data/repositories/manuscript_repository.dart';
 import '../services/llm_config_resolver.dart';
 import '../services/llm_config_storage.dart';
@@ -44,6 +45,7 @@ import '../services/last_session_storage.dart';
 import '../services/llm_call_log_sink.dart';
 import '../services/llm_client.dart';
 import '../services/message_injector.dart';
+import '../services/merge_convergence.dart';
 import '../services/onboarding_service.dart';
 import '../services/realtime_observation_service.dart';
 import 'app_providers.dart';
@@ -198,6 +200,39 @@ final messageInjectorProvider = Provider<MessageInjector>((ref) {
 /// 与 DiagnosisCommitter（K-1）/ MessageInjector（K-7）同源同构。
 final diagnosisFlowHandlerProvider = Provider<DiagnosisFlowHandler>((ref) {
   final db = ref.watch(appDatabaseProvider);
+  // `T-20261210-06`（舰长 2026-12-10 批 3 U2 裁）：merge 收敛溢出的持久化落点。
+  // 复用 `error_logs` 的 `diagnosis_overflow` 事件名 —— **不动 schema、不加列**。
+  // 只记计数与 id 集合（不写诊断正文），溢出条数 > 0 才触发（由收敛层判）。
+  //
+  // ★ category 只能是 CHECK 白名单里的值（`tables.dart` ErrorLogs：general/api/
+  //   database/render/network/skill/validation，**无 diagnosis**）；生产侧
+  //   `diagnosis_failure` 行经 `ErrorHandler.captureError` 同样被归一化成
+  //   `general`。所以这里直接写 `general` + `context.event` 名，读侧按
+  //   `context.event` 查，与既有诊断失败行口径一致。
+  final errorLogRepo = ErrorLogRepository(db);
+  setDiagnosisOverflowSink((report) {
+    errorLogRepo
+        .insertErrorLog(
+          level: 'warn',
+          category: 'general',
+          message:
+              'merge 收敛溢出 ${report.overflow.length} 条'
+              '（上限 $kMergeDisplayCap / 收到 ${report.rawCount}）',
+          context: {
+            'event': 'diagnosis_overflow',
+            'cap': kMergeDisplayCap,
+            'rawCount': report.rawCount,
+            'dedupedCount': report.dedupedCount,
+            'displayedCount': report.displayedCount,
+            'overflowCount': report.overflow.length,
+            'overflowIds': report.overflow
+                .map((s) => s.syndromeId)
+                .toList(growable: false),
+          },
+        )
+        .ignore();
+  });
+  ref.onDispose(() => setDiagnosisOverflowSink(null));
   return DiagnosisFlowHandler(
     sessionRepo: SessionRepository(db),
     stateRepo: TeachingStateRepository(db),

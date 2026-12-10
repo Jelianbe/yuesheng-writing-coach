@@ -47,6 +47,25 @@ class ConvergenceReport {
 /// 展示收敛上限（与 merge prompt「数量原则」的 5 条同口径）。
 const int kMergeDisplayCap = 5;
 
+/// 溢出落点回调（`T-20261210-06` U2 裁：复用 `error_logs` 的 `diagnosis_overflow` 事件名）。
+///
+/// 为什么用「可注入 sink」而不是把仓储塞进本层：
+/// 1. 本层是**纯函数**（`merge_convergence_test` 十例都靠「纯函数、不改输入」这一条），
+///    直接持仓储会把它变成有副作用的对象；
+/// 2. 唯一调用点 `diagnosis_flow_handler.dart` 是**冻结面**（只读不写），
+///    只能由装配侧（`session_providers.dart`）把落库能力注入进来；
+/// 3. 未注入时行为与改前**完全一致**（只有 `debugPrint`），既有用例零影响。
+typedef DiagnosisOverflowSink = void Function(ConvergenceReport report);
+
+/// 当前注入的溢出落点（默认 null ⇒ 不落库）。
+DiagnosisOverflowSink? _overflowSink;
+
+/// 注入 / 清除溢出落点。生产由 `diagnosisFlowHandlerProvider` 装配时注入，
+/// 测试用 `setDiagnosisOverflowSink(null)` 复原（进程级全局，**必须**在 tearDown 清）。
+void setDiagnosisOverflowSink(DiagnosisOverflowSink? sink) {
+  _overflowSink = sink;
+}
+
 /// 机械收敛：去重 → 排序（复用 W-19-A 展示排序）→ 截前 [kMergeDisplayCap] 条。
 ///
 /// 纯函数：不改输入列表。返回（展示条目, 报告）。
@@ -70,5 +89,18 @@ const int kMergeDisplayCap = 5;
     '[W-15-A] merge 收敛: raw=${report.rawCount} deduped=${report.dedupedCount} '
     'displayed=${report.displayedCount} overflow=${report.overflow.length}',
   );
+  // 截断发生过 ⇒ 交给注入的落点留痕（`T-20261210-06` AC1/AC2）。
+  // 只有**真溢出**才调；零溢出不写日志（否则每轮都留一行噪声，读数不可判）。
+  // 落点抛错**不阻断收敛**：诊断链路不能因为「日志写不进」而断（fail-open）。
+  if (overflow.isNotEmpty) {
+    final sink = _overflowSink;
+    if (sink != null) {
+      try {
+        sink(report);
+      } catch (e, st) {
+        debugPrint('[W-15-A] 溢出落点失败（不阻断收敛）: $e\n$st');
+      }
+    }
+  }
   return (displayed: displayed, report: report);
 }
