@@ -4,7 +4,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "681c236307456a41"
+      "pins_keys_fnv": "caa6b278c2f11c74"
     }
   },
   "p0_yuesheng_none": [
