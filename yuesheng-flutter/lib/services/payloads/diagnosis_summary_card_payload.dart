@@ -55,17 +55,17 @@ const String kObservationIssueError = 'error';
 /// `.ai/tmp/2026-12-06-报批-T-20261206-05-空态文案.md`。
 /// [kPlotObservationAbsentPlaceholder] 对应「本轮无剧情观察」（无数据）；
 /// [kPlotObservationClearPlaceholder] 对应「本轮剧情无异常」（有数据无条目）。
-const String kPlotObservationAbsentPlaceholder = '本轮暂无剧情观察记录';
-const String kPlotObservationClearPlaceholder = '本轮剧情暂无明显可留意之处';
+const String kPlotObservationAbsentPlaceholder = '本章暂无剧情观察记录';
+const String kPlotObservationClearPlaceholder = '本章剧情暂无明显可留意之处';
 
 /// 失败分型文案（T-20261208-06 卡面 AC1/AC4 批，逐字不可改）。
 ///
 /// [kPlotObservationNoMarkerPlaceholder] 格式不合规；
 /// [kPlotObservationTruncatedPlaceholder] 被截断；
 /// [kPlotObservationErrorPlaceholder] 调用失败。
-const String kPlotObservationNoMarkerPlaceholder = '本轮未取得剧情观察（格式不合规）';
-const String kPlotObservationTruncatedPlaceholder = '本轮剧情观察被截断，内容可能不完整';
-const String kPlotObservationErrorPlaceholder = '本轮未取得剧情观察（调用失败）';
+const String kPlotObservationNoMarkerPlaceholder = '本章未取得剧情观察（格式不合规）';
+const String kPlotObservationTruncatedPlaceholder = '本章剧情观察被截断，内容可能不完整';
+const String kPlotObservationErrorPlaceholder = '本章未取得剧情观察（调用失败）';
 
 /// 摘要卡 / 详情面板内的剧情层观察条目（批 1 · 裁点 1 乙：观察表接入）。
 ///
@@ -180,6 +180,10 @@ class DiagnosisSummaryCardPayload {
   /// 下一步重点；null / 空串 ⇒ 不渲染。
   final String? nextFocus;
 
+  /// 本轮被「可数事实」硬拦挡下的观察条数（T-20261210-08）。
+  /// 剧情层空态显示「本章 N 条观察未通过可数校验」；N=0 走既有空态。
+  final int rejectedObservationCount;
+
   const DiagnosisSummaryCardPayload({
     required this.conclusion,
     required this.keepCount,
@@ -190,6 +194,7 @@ class DiagnosisSummaryCardPayload {
     this.observations = const [],
     this.observationStatus = kObservationStatusPresent,
     this.observationIssue,
+    this.rejectedObservationCount = 0,
     this.advice,
     this.chapterTitle,
     this.discovery,
@@ -235,6 +240,10 @@ class DiagnosisSummaryCardPayload {
         observationsRaw.length,
       ),
       observationIssue: _firstNonEmpty(json['observationIssue'], null),
+      rejectedObservationCount:
+          (json['rejectedObservationCount'] as num?)?.toInt() ??
+          (json['rejected_observation_count'] as num?)?.toInt() ??
+          0,
       advice: _firstNonEmpty(json['advice'], null),
       chapterTitle: _firstNonEmpty(json['chapterTitle'], json['chapter_title']),
       discovery: json['discovery'] is Map
@@ -275,6 +284,8 @@ class DiagnosisSummaryCardPayload {
         'observationStatus': observationStatus,
       if (observationIssue != null && observationIssue!.isNotEmpty)
         'observationIssue': observationIssue,
+      if (rejectedObservationCount > 0)
+        'rejectedObservationCount': rejectedObservationCount,
       if (trimmedAdvice != null && trimmedAdvice.isNotEmpty)
         'advice': trimmedAdvice,
       if (trimmedChapter != null && trimmedChapter.isNotEmpty)

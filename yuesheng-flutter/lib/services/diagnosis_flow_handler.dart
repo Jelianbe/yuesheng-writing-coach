@@ -1541,6 +1541,7 @@ class DiagnosisFlowHandler {
           observations: observations,
           observationStatus: snapshot.status,
           observationIssue: snapshot.issue,
+          rejectedObservationCount: snapshot.rejectedCount,
           advice: advice,
           chapterTitle: chapterTitle,
           discovery: discovery,

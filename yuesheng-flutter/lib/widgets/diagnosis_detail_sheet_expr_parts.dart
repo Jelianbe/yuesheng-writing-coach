@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import '../config/app_palette.dart';
 import '../config/app_theme.dart';
 import '../config/diagnosis_style.dart';
+import '../config/teaching_labels.dart';
 import '../services/payloads/diagnosis_summary_card_payload.dart';
 import '../services/message_card_service.dart';
 import '../theme/app_typography.dart';
@@ -105,7 +106,9 @@ class _SeverityBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.xs),
       ),
       child: Text(
-        severity,
+        // F8：严重度合并为单 pill（`L2 · 中等`），词取既有单一真源
+        // `kSeverityLabels`，不新建词表。
+        '$severity · ${severityLabel(severity)}',
         style: context.text.microCaption.copyWith(
           fontWeight: FontWeight.w600,
           color: accent.accent.withValues(alpha: 0.85),
@@ -115,16 +118,33 @@ class _SeverityBadge extends StatelessWidget {
   }
 }
 
-/// 证据引文（斜体 + 弱化色，与现象句拉开层级）。
+/// 证据引文（F5：2px 主色浅竖线 + 弱化色，与现象句拉开层级）。
+///
+/// 竖线用独立 2px `Container` 而非 `Border`：条目骨架测试按「2px 左边框」
+/// 识别引导条，引文若也用 Border 会污染骨架计数。
 Widget evidenceColumn(BuildContext context, List<String> evidence) {
-  return Column(
+  return Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      for (final quote in evidence)
-        Text(
-          '“$quote”',
-          style: context.text.caption.copyWith(fontStyle: FontStyle.italic),
+      Container(
+        width: 2,
+        color: context.palette.primary.withValues(alpha: 0.3),
+      ),
+      const SizedBox(width: AppSpacing.xs),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final quote in evidence)
+              Text(
+                '“$quote”',
+                style: context.text.caption.copyWith(
+                  color: context.palette.textSecondary,
+                ),
+              ),
+          ],
         ),
+      ),
     ],
   );
 }
@@ -139,7 +159,7 @@ Widget detailAdviceSection(
   return Container(
     padding: const EdgeInsets.all(AppSpacing.md),
     decoration: BoxDecoration(
-      color: context.palette.paper,
+      color: context.palette.primarySoft,
       borderRadius: BorderRadius.circular(AppRadius.md),
     ),
     child: Column(

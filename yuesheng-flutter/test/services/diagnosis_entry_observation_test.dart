@@ -47,6 +47,8 @@ import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.da
 import 'package:writingcoach/services/genui_parser.dart' show GenUiParser;
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/llm_retry.dart';
+import 'package:writingcoach/services/realtime_observation_service.dart'
+    show kDiagnosisEntryObservationConstraint, kRealtimeObservationConstraint;
 import 'package:writingcoach/services/message_injector.dart';
 import 'package:writingcoach/services/summary_observation_reader.dart';
 import 'package:writingcoach/types/teaching_types.dart';
@@ -94,8 +96,8 @@ String _editorJson(String dimension, String dimensionName, String phenomenon) =>
   "strengths": ["$dimension"]
 }''';
 
-const _round1Phenomenon = '甲现象-人物被动';
-const _round2Phenomenon = '乙现象-节奏偏快';
+const _round1Phenomenon = '甲现象-人物被动，出现两处';
+const _round2Phenomenon = '乙现象-节奏偏快，开头两段各一处';
 
 String _diagnosisResp() =>
     '诊断完成。'
@@ -339,7 +341,7 @@ void main() {
     await _insertMessage('cost-1');
     final llm = _CountingLlm(
       response:
-          '[YS_EDITOR]\n${_editorJson('pacing_control', '节奏控制', '成本口径现象')}\n[/YS_EDITOR]',
+          '[YS_EDITOR]\n${_editorJson('pacing_control', '节奏控制', '成本口径现象，出现两处')}\n[/YS_EDITOR]',
     );
     final svc = DiagnosisEntryObservationService(
       llmClient: llm,
@@ -360,6 +362,20 @@ void main() {
         .map((m) => m.content)
         .toList();
     expect(systemContents.length, 2);
+    // T-20261210-08 必红 D：整章通道必须用新约束（可数事实三选一），
+    // 不得再复用「一次只观察一个点」的轻观察约束。
+    expect(
+      systemContents.any(
+        (c) => c.contains(kDiagnosisEntryObservationConstraint),
+      ),
+      isTrue,
+      reason: '诊断入口必须下发整章观察约束',
+    );
+    expect(
+      systemContents.any((c) => c == kRealtimeObservationConstraint),
+      isFalse,
+      reason: '诊断入口不得再复用轻观察约束',
+    );
   });
 
   // ── AC2（服务级）：观察失败不上抛 ─────────────────────────────
@@ -439,21 +455,21 @@ void main() {
       ts: 120,
       dimension: 'pacing_control',
       dimensionName: '节奏控制',
-      phenomenon: '乙现象-节奏偏快',
+      phenomenon: '乙现象-节奏偏快，开头两段各一处',
     );
     await _insertObservation(
       messageId: 'manual-1',
       ts: 150,
       dimension: 'conflict_dynamics',
       dimensionName: '冲突动态',
-      phenomenon: '丙现象-冲突偏弱',
+      phenomenon: '丙现象-冲突偏弱，出现两处',
     );
     await _insertObservation(
       messageId: 'd2',
       ts: 201,
       dimension: 'pacing_control',
       dimensionName: '节奏控制',
-      phenomenon: '乙现象-节奏偏快',
+      phenomenon: '乙现象-节奏偏快，开头两段各一处',
     );
 
     final reader = SummaryObservationReader(
@@ -468,11 +484,11 @@ void main() {
     expect(snap.hasData, isTrue);
     final phenomena = snap.items.map((o) => o.phenomenon).toList();
     // 并集：节奏（乙）+ 冲突（丙）；第一轮自动行（甲）不得串入。
-    expect(phenomena, contains('乙现象-节奏偏快'));
-    expect(phenomena, contains('丙现象-冲突偏弱'));
+    expect(phenomena, contains('乙现象-节奏偏快，开头两段各一处'));
+    expect(phenomena, contains('丙现象-冲突偏弱，出现两处'));
     expect(phenomena, isNot(contains(_round1Phenomenon)));
     // 同键去重：乙只留一条。
-    expect(phenomena.where((p) => p == '乙现象-节奏偏快').length, 1);
+    expect(phenomena.where((p) => p == '乙现象-节奏偏快，开头两段各一处').length, 1);
   });
 
   // ── AC1（Handler 级）：两轮诊断，第二轮摘要卡 / 详情面板有剧情层 ──

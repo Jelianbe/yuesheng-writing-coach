@@ -21,7 +21,7 @@ import 'package:writingcoach/services/editor_validator.dart' show EditorResult;
 import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/realtime_observation_service.dart'
-    show kRealtimeObservationConstraint;
+    show kDiagnosisEntryObservationConstraint, kRealtimeObservationConstraint;
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart'
     show
         kObservationIssueError,
@@ -148,13 +148,20 @@ class DiagnosisEntryObservationService {
     return kObservationIssueNoMarker;
   }
 
-  /// 调一次 Editor 轻观察。prompt 只复用既有常量，零新增文本。
+  /// 调一次 Editor 整章观察。
+  ///
+  /// T-20261210-08：诊断入口**不再复用**轻观察约束（「一次只观察一个点」会把
+  /// 整章判断压回句子级），改用 [kDiagnosisEntryObservationConstraint]；
+  /// 轻观察通道的 [kRealtimeObservationConstraint] 保持原样不动。
   Future<EditorStreamResult> _observe(String text) => callEditorStream(
     _llmClient,
     text,
     (_) {},
     extraSystemMessages: [
-      ChatMessage(role: 'system', content: kRealtimeObservationConstraint),
+      ChatMessage(
+        role: 'system',
+        content: kDiagnosisEntryObservationConstraint,
+      ),
     ],
   );
 
@@ -180,6 +187,9 @@ class DiagnosisEntryObservationService {
           .length,
       targetRefType: targetRefType,
       targetRefId: targetRefId,
+      // T-20261210-08：整章通道落库时给无计数的观察记 reject_reason，
+      // 供审计面读数（轻观察通道不写该键）。
+      markNoCountableFact: true,
     ),
   );
 

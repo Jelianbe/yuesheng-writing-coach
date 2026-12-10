@@ -7,6 +7,9 @@
 
 import 'package:writingcoach/config/shared_constants.dart';
 
+// 剧情层可数事实判据（`T-20261210-08`）在 editor_countable_fact.dart，此处转出。
+export 'editor_countable_fact.dart' show hasCountableFact;
+
 // ─── 维度/级别常量 ────────────────────────────────────────────
 
 const List<String> kEditorDimensions = [
@@ -142,6 +145,8 @@ List<String> detectEditorVerdictWords(String text) {
   }
   return hits;
 }
+
+// ─── 剧情层「可数事实」硬拦：判据本体在 editor_countable_fact.dart（见文件头）───
 
 /// 检查单条文本是否含判决词。返回命中数组。
 List<String> detectVerdictWords(String text) {

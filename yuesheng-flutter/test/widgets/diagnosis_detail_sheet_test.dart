@@ -4,29 +4,17 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:writingcoach/config/dimension_labels.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 import 'package:writingcoach/services/discovery_card_payload.dart';
 import 'package:writingcoach/services/editor_validator.dart';
 import 'package:writingcoach/services/message_card_service.dart';
+import 'package:writingcoach/services/observation_tier.dart';
 import 'package:writingcoach/widgets/diagnosis_detail_sheet.dart';
-import 'package:writingcoach/widgets/diagnosis_observation_item.dart';
 import 'package:writingcoach/widgets/discovery_folded_section.dart';
 
-/// 九个维度的中文名（与 `kEditorDimensions` 一一对应）。
-const Map<String, String> _dimensionNames = {
-  'character_agency': '角色主动性',
-  'character_depth': '角色立体度',
-  'pacing_control': '节奏控制',
-  'conflict_dynamics': '冲突动态',
-  'narrative_turn': '转折处理',
-  'theme_expression': '主题表达',
-  'plot_mechanics': '情节机制',
-  'world_consistency': '世界一致性',
-  'dialogue_dynamics': '对话动态',
-};
-
-/// 九维齐全的 payload：每个维度一条观察，用于展开态一一对应断言。
-/// phenomenon 用与维度 key / 中文名无关的文本，确保「默认态不出现术语」的断言有效。
+/// 九维齐全的 payload：每个维度一条观察，用于「首行维度名常显」断言。
+/// phenomenon 用与维度 key / 中文名无关的文本，确保断言可区分三层信息。
 DiagnosisSummaryCardPayload _nineDimensionPayload() =>
     DiagnosisSummaryCardPayload(
       conclusion: '九维观察',
@@ -38,14 +26,18 @@ DiagnosisSummaryCardPayload _nineDimensionPayload() =>
         for (var i = 0; i < kEditorDimensions.length; i++)
           DiagnosisObservationCard(
             dimension: kEditorDimensions[i],
-            dimensionName: _dimensionNames[kEditorDimensions[i]]!,
+            dimensionName: '模型自填 ${i + 1}',
             phenomenon: '模型写下的现象 ${i + 1}',
             evidence: ['证据 ${i + 1}'],
             readerImpact: '影响 ${i + 1}',
             tier: 'watch',
+            intentAlignment: 'against',
+            visibility: 'pronounced',
           ),
       ],
     );
+
+/// 测试内的九维中文名副本已删除：一律读 `kDimensionLabels`（单一真源）。
 
 DiagnosisSummaryCardPayload _payload({String? advice}) =>
     DiagnosisSummaryCardPayload(
@@ -125,9 +117,10 @@ void main() {
   testWidgets('剧情层三档顺序：需要留意 → 值得保留 → 风格特征', (tester) async {
     await _open(tester, _payload());
 
-    final watch = tester.getTopLeft(find.text('需要留意 1')).dy;
-    final keep = tester.getTopLeft(find.text('值得保留 1')).dy;
-    final style = tester.getTopLeft(find.text('风格特征 1')).dy;
+    // F6：分组标题拆成「标签 + 横线 + 条数」三段，顺序按标签纵向位置比。
+    final watch = tester.getTopLeft(find.text(kTierWatch)).dy;
+    final keep = tester.getTopLeft(find.text(kTierKeep)).dy;
+    final style = tester.getTopLeft(find.text(kTierStyle)).dy;
 
     expect(watch, lessThan(keep));
     expect(keep, lessThan(style));
@@ -305,7 +298,7 @@ void main() {
     expect(find.byType(DiscoveryFoldedSection), findsNothing);
   });
 
-  testWidgets('AC1 必红：默认态只出模型写的现象，不出现维度 key 与中文名', (tester) async {
+  testWidgets('AC1 必红：默认态首行出固定九维中文名，不出 key 与模型自填名', (tester) async {
     await _open(tester, _nineDimensionPayload());
 
     for (final dimension in kEditorDimensions) {
@@ -315,9 +308,9 @@ void main() {
         reason: '默认态不应出现英文 key: $dimension',
       );
       expect(
-        find.text(_dimensionNames[dimension]!),
-        findsNothing,
-        reason: '默认态不应出现维度中文名: $dimension',
+        find.text(kDimensionLabels[dimension]!),
+        findsOneWidget,
+        reason: '默认态首行应出现固定维度名: $dimension',
       );
     }
     for (var i = 0; i < kEditorDimensions.length; i++) {
@@ -326,57 +319,21 @@ void main() {
         findsOneWidget,
         reason: '默认态应展示模型按文本写的现象',
       );
+      expect(
+        find.text('模型自填 ${i + 1}'),
+        findsNothing,
+        reason: '模型自填 dimensionName 不得上屏（只落库）',
+      );
     }
-    expect(find.text('术语'), findsNWidgets(kEditorDimensions.length));
+    // B：术语折叠按钮随 F1 一并删除
+    expect(find.text('术语'), findsNothing, reason: '术语按钮应已删除');
+    expect(find.text('收起术语'), findsNothing, reason: '术语按钮应已删除');
   });
 
-  testWidgets('AC2：展开后九项维度名与 key 全部可达', (tester) async {
+  testWidgets('F2：判据标签 pill 上屏（违背意图 / 显著）', (tester) async {
     await _open(tester, _nineDimensionPayload());
 
-    for (final dimension in kEditorDimensions) {
-      final toggle = find.byKey(dimensionTermToggleKey(dimension));
-      await tester.ensureVisible(toggle);
-      await tester.tap(toggle);
-      await tester.pump();
-    }
-
-    for (final dimension in kEditorDimensions) {
-      expect(find.text(dimension), findsOneWidget);
-      expect(find.text(_dimensionNames[dimension]!), findsOneWidget);
-    }
-  });
-
-  testWidgets('AC3：切换展开态不重复取数（payload 只构建一次）', (tester) async {
-    var payloadBuilds = 0;
-    DiagnosisSummaryCardPayload buildPayload() {
-      payloadBuilds++;
-      return _nineDimensionPayload();
-    }
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => ElevatedButton(
-              onPressed: () =>
-                  showDiagnosisDetailSheet(context, payload: buildPayload()),
-              child: const Text('open'),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
-    expect(payloadBuilds, 1);
-
-    final toggle = find.byKey(dimensionTermToggleKey('character_agency'));
-    await tester.ensureVisible(toggle);
-    await tester.tap(toggle);
-    await tester.pump();
-    await tester.tap(toggle);
-    await tester.pump();
-
-    expect(payloadBuilds, 1, reason: '展开/收起不得重新取数');
+    expect(find.text('[违背意图]'), findsNWidgets(kEditorDimensions.length));
+    expect(find.text('[显著]'), findsNWidgets(kEditorDimensions.length));
   });
 }

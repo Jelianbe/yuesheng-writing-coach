@@ -27,6 +27,11 @@ class InsertEditorObservationParams {
   final String? targetRefType; // 'manuscript' | 'chapter' | null
   final String? targetRefId;
 
+  /// 诊断入口观察（整章通道）标记：为 true 时落库给每条 observation 记
+  /// `reject_reason`（`no_countable_fact` 表示现象句未带可数事实）。
+  /// 轻观察通道（实时）为 false，避免把剧情层判据打到表达层通道上。
+  final bool markNoCountableFact;
+
   const InsertEditorObservationParams({
     required this.sessionId,
     required this.messageId,
@@ -36,6 +41,7 @@ class InsertEditorObservationParams {
     required this.againstCount,
     this.targetRefType,
     this.targetRefId,
+    this.markNoCountableFact = false,
   });
 }
 
@@ -89,7 +95,10 @@ class EditorObservationRepository {
               params.editorResult.possibleIntent,
               params.editorResult.intentConfidence,
               jsonEncode(
-                _serializeObservations(params.editorResult.observations),
+                _serializeObservations(
+                  params.editorResult.observations,
+                  markNoCountableFact: params.markNoCountableFact,
+                ),
               ),
               params.editorResult.overallImpression,
               jsonEncode(params.editorResult.strengths),
@@ -233,8 +242,9 @@ class EditorObservationRepository {
 }
 
 List<Map<String, dynamic>> _serializeObservations(
-  List<EditorObservation> observations,
-) {
+  List<EditorObservation> observations, {
+  bool markNoCountableFact = false,
+}) {
   return observations
       .map(
         (o) => {
@@ -245,6 +255,10 @@ List<Map<String, dynamic>> _serializeObservations(
           'reader_impact': o.readerImpact,
           'observation_visibility': o.observationVisibility,
           'intent_alignment': o.intentAlignment,
+          // 诊断入口通道专属（T-20261210-08）：无计数记原因，供审计面读数；
+          // 轻观察通道不写该键（不把剧情层判据打到表达层通道）。
+          if (markNoCountableFact && !hasCountableFact(o.phenomenon))
+            'reject_reason': 'no_countable_fact',
         },
       )
       .toList();

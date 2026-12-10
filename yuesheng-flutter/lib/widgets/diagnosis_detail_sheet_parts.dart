@@ -41,13 +41,16 @@ const String kLayerExprNote = '字句上的技术问题';
 const String kAdviceTitle = '教练建议（方向，不是改稿）';
 const String kAdviceFooter = '不给成稿段落。怎么写，是你的活儿。';
 
-const String kDetailPlotAbsentPlaceholder = '本轮未能获取剧情观察，字句诊断不受影响';
-const String kDetailPlotClearPlaceholder = '本轮已观察，没有值得展开的现象';
+const String kDetailPlotAbsentPlaceholder = '本章未能获取剧情观察，字句诊断不受影响';
+const String kDetailPlotClearPlaceholder = '本章已观察，没有值得展开的现象';
 const Key kDetailPlotAbsentKey = Key('detail-plot-absent'),
     kDetailPlotClearKey = Key('detail-plot-clear');
 const Key kDetailPlotNoMarkerKey = Key('detail-plot-no-marker'),
     kDetailPlotTruncatedKey = Key('detail-plot-truncated'),
     kDetailPlotErrorKey = Key('detail-plot-error');
+
+/// 有观察但全部未通过「可数事实」硬拦时的空态 Key（T-20261210-08）。
+const Key kDetailPlotRejectedKey = Key('detail-plot-rejected');
 
 /// 标题 + 顶部说明。
 Widget detailHeader(BuildContext context, DiagnosisSummaryCardPayload payload) {
@@ -151,6 +154,15 @@ Widget? _plotPlaceholderBody(
     final (text, key) = _unavailableCopy(payload.observationIssue);
     return Text(text, key: key, style: context.text.caption);
   }
+  // T-20261210-08：有数据但全部观察被「可数事实」硬拦挡下 ⇒ 带条数的空态，
+  // 不是「没有值得展开的现象」（后者会掩盖「模型报了但被闸挡了」）。
+  if (!absent && payload.rejectedObservationCount > 0) {
+    return Text(
+      '本章 ${payload.rejectedObservationCount} 条观察未通过可数校验',
+      key: kDetailPlotRejectedKey,
+      style: context.text.caption,
+    );
+  }
   final text = absent
       ? kDetailPlotAbsentPlaceholder
       : kDetailPlotClearPlaceholder;
@@ -184,19 +196,27 @@ Widget _plotGroup(
     key: groupKeys[tier],
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
+      // F6：`需要留意 ——（横线延伸）—— 1`，数字右端；色点连写取消。
       Row(
         children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
+          Text(
+            label,
+            style: context.text.formLabel.copyWith(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
               color: accent.accent,
-              shape: BoxShape.circle,
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Container(
+              height: 1,
+              color: accent.accent.withValues(alpha: 0.35),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
           Text(
-            '$label ${items.length}',
+            '${items.length}',
             style: context.text.formLabel.copyWith(
               fontSize: 13,
               fontWeight: FontWeight.w600,

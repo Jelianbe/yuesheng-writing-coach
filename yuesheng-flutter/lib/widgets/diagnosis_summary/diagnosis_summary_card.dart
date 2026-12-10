@@ -132,7 +132,7 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
         setState(() => _replacePayload(refreshed));
       }
       if (result.issue != null) {
-        _showSnack('本轮仍未取得剧情观察');
+        _showSnack('本章仍未取得剧情观察');
       }
     } catch (e, st) {
       _showSnack('再观察一次失败，请稍后重试');

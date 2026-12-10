@@ -49,7 +49,7 @@ String _editorJson(String phenomenon) =>
     {
       "dimension": "dialogue_dynamics",
       "dimension_name": "对话动态",
-      "phenomenon": "填充现象-对话节奏",
+      "phenomenon": "填充现象-对话节奏两处",
       "evidence": ["对话段落"],
       "reader_impact": "信息适中",
       "observation_visibility": "subtle",
@@ -58,7 +58,7 @@ String _editorJson(String phenomenon) =>
     {
       "dimension": "character_depth",
       "dimension_name": "角色立体度",
-      "phenomenon": "填充现象-人物层次",
+      "phenomenon": "填充现象-人物层次两处",
       "evidence": ["人物描写"],
       "reader_impact": "形象尚可",
       "observation_visibility": "subtle",
@@ -212,7 +212,7 @@ void main() {
     );
 
     final llm = _CountingLlm(
-      response: '[YS_EDITOR]\n${_editorJson('重跑后现象')}\n[/YS_EDITOR]',
+      response: '[YS_EDITOR]\n${_editorJson('重跑后现象，出现两处')}\n[/YS_EDITOR]',
     );
     final service = DiagnosisObservationRetryService(
       ObservationRetryDependencies(
@@ -308,7 +308,7 @@ void main() {
     );
 
     final llm = _CountingLlm(
-      response: '[YS_EDITOR]\n${_editorJson('重试翻面现象')}\n[/YS_EDITOR]',
+      response: '[YS_EDITOR]\n${_editorJson('重试翻面现象，开头两段各一处')}\n[/YS_EDITOR]',
     );
     final service = DiagnosisObservationRetryService(
       ObservationRetryDependencies(
@@ -407,7 +407,7 @@ void main() {
     );
 
     final llm = _CountingLlm(
-      response: '[YS_EDITOR]\n${_editorJson('冷启动不回退现象')}\n[/YS_EDITOR]',
+      response: '[YS_EDITOR]\n${_editorJson('冷启动不回退现象，出现两处')}\n[/YS_EDITOR]',
     );
     final service = DiagnosisObservationRetryService(
       ObservationRetryDependencies(

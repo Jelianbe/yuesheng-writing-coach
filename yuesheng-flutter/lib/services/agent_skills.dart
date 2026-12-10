@@ -131,14 +131,18 @@ const String kEditorObservationSkillContent =
 ## 四、观察维度（9 个）
 
 1. character_agency 角色主动性：主角主动选择 vs 被动推动
+   - 例：全章 7 次关键决定里 6 次由外部事件触发，主角只在开头两段各有一次主动开口。
 2. character_depth 角色立体度：独特特征/矛盾/成长
 3. pacing_control 节奏控制：节奏失衡/信息密度分布
 4. conflict_dynamics 冲突动态：冲突分量/升级/张力
+   - 例：冲突只出现在开头两段与末段三处，中段全章没有一次对抗升级。
 5. narrative_turn 转折处理：转折铺垫/合理性
 6. theme_expression 主题表达：展示 vs 告诉，意象呼应
 7. plot_mechanics 情节机制：巧合 vs 选择推进
+   - 例：全章 3 个转折点里 2 次靠巧合脱困，只有 1 次由主角的选择推动。
 8. world_consistency 世界一致性：世界规则/设定限制/前后信息一致
 9. dialogue_dynamics 对话动态：对话是否承担塑造/冲突/信息功能
+   - 例：全章 5 处对话里 4 处只交代信息，没有一处改变人物关系。
 
 **至少观察 3 个维度**，不强求全覆盖。
 **不报告表达层技术问题**（情绪标签/句式单一/描写堆砌等），那些由诊断系统处理。

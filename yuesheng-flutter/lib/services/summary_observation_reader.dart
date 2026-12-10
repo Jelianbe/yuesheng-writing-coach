@@ -21,6 +21,7 @@ import 'package:writingcoach/data/database/database.dart'
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/editor_validator.dart';
 import 'package:writingcoach/services/observation_tier.dart';
 
 /// 本轮剧情层观察快照。
@@ -39,11 +40,16 @@ class SummaryObservationSnapshot {
   final String status;
   final String? issue;
 
+  /// 本轮被「可数事实」硬拦挡下的观察条数（T-20261210-08）。
+  /// 审计面读数（剧情层空态显示「本章 N 条观察未通过可数校验」），不进表达层。
+  final int rejectedCount;
+
   const SummaryObservationSnapshot({
     required this.items,
     required this.hasData,
     required this.status,
     this.issue,
+    this.rejectedCount = 0,
   });
 
   /// 无数据快照（本轮窗口内观察行为空）。
@@ -85,14 +91,17 @@ class SummaryObservationReader {
       sessionId: sessionId,
       diagnosisMessageId: diagnosisMessageId,
     );
-    if (kept.isEmpty)
+    if (kept.isEmpty) {
       return _snapshotFromAttempt(repo, sessionId, diagnosisMessageId);
+    }
 
     final dedup = _dedupByLatest(kept);
+    final rejected = _countRejected(kept);
     return SummaryObservationSnapshot(
       hasData: true,
       items: dedup.values.toList(),
       status: kObservationStatusPresent,
+      rejectedCount: rejected,
     );
   }
 
@@ -152,6 +161,12 @@ class SummaryObservationReader {
           deserializeObservations(row.observations) ?? const [];
       final strengths = deserializeStrengths(row.strengths) ?? const [];
       for (final o in observations) {
+        // 剧情层判据硬门槛（T-20261210-08）：现象句必须带可数事实
+        // （次数 / 位置分布 / 跨章呼应），否则不进剧情层、也不进表达层。
+        // 被挡下的条数单独计入 rejectedCount，供空态文案与审计面读数。
+        if (!hasCountableFact(o.phenomenon)) {
+          continue;
+        }
         final key = '${o.dimension}$_dedupSeparator${o.phenomenon}';
         if (dedup.containsKey(key)) continue;
         dedup[key] = DiagnosisObservationCard(
@@ -171,6 +186,19 @@ class SummaryObservationReader {
 
   /// 去重键分隔符（维度 / 现象文本不可能出现的控制字符）。
   static const String _dedupSeparator = '\u001F';
+
+  /// 本轮被可数事实硬拦挡下的观察条数（只统计被挡的，去重前口径）。
+  int _countRejected(List<EditorObservationRow> rows) {
+    var rejected = 0;
+    for (final row in rows) {
+      final observations =
+          deserializeObservations(row.observations) ?? const [];
+      for (final o in observations) {
+        if (!hasCountableFact(o.phenomenon)) rejected++;
+      }
+    }
+    return rejected;
+  }
 
   /// 会话内全部诊断消息 id 集合（用于排除上一轮自动观察行）。
   Future<Set<String>> _diagnosisMessageIds(String sessionId) async {

@@ -4,12 +4,13 @@
 // 锁定摘要卡两个空态分支都有可见标识、且互不串台：
 //   - absent（本轮无剧情观察 · 无数据）→ kPlotAbsentKey
 //   - present-empty（本轮剧情无异常 · 有记录无条目）→ kPlotClearKey
-// 文案已批：A1 = 本轮暂无剧情观察记录（absent） / B1 = 本轮剧情暂无明显可留意之处（clear）。
+// 文案已批（2026-12-10 裁定二：统一为「本章」）：A1 = 本章暂无剧情观察记录（absent） / B1 = 本章剧情暂无明显可留意之处（clear）。
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/observation_tier.dart' show kTierKeep;
 import 'package:writingcoach/widgets/diagnosis_detail_sheet.dart';
 import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.dart';
 
@@ -44,6 +45,7 @@ Widget _wrap(Widget child) => MaterialApp(home: Scaffold(body: child));
 DiagnosisSummaryCardPayload _panelPayload({
   required String status,
   bool withItems = false,
+  int rejected = 0,
 }) => DiagnosisSummaryCardPayload(
   conclusion: '基本完整',
   keepCount: 0,
@@ -51,6 +53,7 @@ DiagnosisSummaryCardPayload _panelPayload({
   styleCount: 0,
   diagnosisId: 'msg-1',
   observationStatus: status,
+  rejectedObservationCount: rejected,
   observations: withItems
       ? const [
           DiagnosisObservationCard(
@@ -150,6 +153,45 @@ void main() {
     expect(find.text(kLayerPlot), findsOneWidget);
     expect(find.byKey(kDetailPlotAbsentKey), findsNothing);
     expect(find.byKey(kDetailPlotClearKey), findsNothing);
-    expect(find.text('值得保留 1'), findsOneWidget);
+    // F6 起分组标题是「标签 + 横线 + 条数」三段式，条数单独成 Text。
+    expect(find.text(kTierKeep), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
+  });
+
+  // ── T-20261210-08 定稿：有观察但全部未通过可数校验 ⇒ 带条数空态 ──
+
+  testWidgets('面板 present 且观察全被可数硬拦：出带条数空态，不串 D2 文案', (tester) async {
+    await _openPanel(
+      tester,
+      _panelPayload(status: kObservationStatusPresent, rejected: 2),
+    );
+
+    expect(find.text(kLayerPlot), findsOneWidget);
+    expect(find.text('本章 2 条观察未通过可数校验'), findsOneWidget);
+    expect(find.byKey(kDetailPlotRejectedKey), findsOneWidget);
+    expect(find.byKey(kDetailPlotClearKey), findsNothing);
+    expect(find.byKey(kDetailPlotAbsentKey), findsNothing);
+  });
+
+  testWidgets('面板 present 且 rejected=0：仍走既有 D2 空态，不出带条数文案', (tester) async {
+    await _openPanel(tester, _panelPayload(status: kObservationStatusPresent));
+
+    expect(find.byKey(kDetailPlotClearKey), findsOneWidget);
+    expect(find.byKey(kDetailPlotRejectedKey), findsNothing);
+    expect(find.textContaining('未通过可数校验'), findsNothing);
+  });
+
+  testWidgets('面板有可用观察条目：即使有被挡条数也不出空态文案', (tester) async {
+    await _openPanel(
+      tester,
+      _panelPayload(
+        status: kObservationStatusPresent,
+        withItems: true,
+        rejected: 1,
+      ),
+    );
+
+    expect(find.byKey(kDetailPlotRejectedKey), findsNothing);
+    expect(find.byKey(kDetailPlotClearKey), findsNothing);
   });
 }

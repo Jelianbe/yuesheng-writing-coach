@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:writingcoach/config/app_palette.dart';
 import 'package:writingcoach/config/diagnosis_style.dart';
+import 'package:writingcoach/config/dimension_labels.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 import 'package:writingcoach/services/message_card_service.dart'
     show DiagnosisSyndromeCard;
@@ -150,26 +151,12 @@ void main() {
     });
   });
 
-  group('T-20261208-09：术语开关可见且热区 ≥48dp', () {
-    testWidgets('下划线取可见色（不再是分隔线级 border）', (tester) async {
+  group('T-20261210-09（F1 连带）：术语开关已删除，首行维度名常显', () {
+    testWidgets('默认态不出「术语」按钮，首行出固定维度名', (tester) async {
       await _pumpSheet(tester, buildAppTheme());
-      final toggle = tester.widget<Text>(find.text('术语').first);
-      expect(toggle.style!.decoration, TextDecoration.underline);
-      expect(toggle.style!.decorationColor, AppPalette.light.textTertiary);
-      expect(
-        toggle.style!.decorationColor,
-        isNot(AppPalette.light.border),
-        reason: '下划线取 border = 落在 paper 底上不可见',
-      );
-    });
-
-    testWidgets('热区 ≥48×48dp', (tester) async {
-      await _pumpSheet(tester, buildAppTheme());
-      final size = tester.getSize(
-        find.byKey(dimensionTermToggleKey('pacing_control')),
-      );
-      expect(size.width, greaterThanOrEqualTo(48));
-      expect(size.height, greaterThanOrEqualTo(48));
+      expect(find.text('术语'), findsNothing, reason: 'F1 恢复维度名后折叠按钮已删');
+      expect(find.text('收起术语'), findsNothing);
+      expect(find.text(kDimensionLabels['pacing_control']!), findsWidgets);
     });
   });
 
