@@ -57,6 +57,29 @@ if [ "${SKIP_GIT_GATE:-0}" = "1" ]; then
   exit 0
 fi
 
+# ---------- F3 待登记清单（2026-12-10 舰长「F3 根治」第 2 条）----------
+# 为什么放在这里：F3 的两轮红（22:31）都是「新建 lib/*.dart 没在 .ai 登记」，而登记
+# 动作发生在**收口时**，比新增文件晚了整整一轮 full。前移到 commit 前 ⇒ 当场看得见。
+# 定位：**提示不阻断**（门禁 16 仍是执行点），代价 ≤1s，缺 python 时退化为裸清单。
+F3_NEW_LIB="$(git diff --cached --name-only --diff-filter=A 2>/dev/null | grep -E '^yuesheng-flutter/lib/.*\.dart$' || true)"
+if [ -n "$F3_NEW_LIB" ]; then
+  F3_N="$(printf '%s\n' "$F3_NEW_LIB" | grep -c . 2>/dev/null || echo 0)"
+  echo "[pre-commit] 📋 暂存区有 ${F3_N:-0} 个新增 lib/*.dart ⇒ F3 待登记清单："
+  PY_F3=""
+  # ★ 2026-12-10 实测：`command -v python3` 在 Windows 上常命中 WindowsApps 的存根
+  #   （存在但 rc=49、无输出）⇒ 只验存在会「静默不显示清单」。必须验**能跑**。
+  for _cand in python python3 "py -3"; do
+    if $_cand -c "import sys" >/dev/null 2>&1; then PY_F3="$_cand"; break; fi
+  done
+  if [ -n "$PY_F3" ] && [ -f "$REPO_ROOT/.ai/tools/sync_ledger.py" ]; then
+    "$PY_F3" "$REPO_ROOT/.ai/tools/sync_ledger.py" --scaffold f3 --staged 2>/dev/null \
+      | grep -E '^>' | sed 's/^> /[pre-commit]    /' || true
+  else
+    printf '%s\n' "$F3_NEW_LIB" | sed 's#^yuesheng-flutter/#[pre-commit]    lib/#'
+  fi
+  echo "[pre-commit]    → 标「未登记」的请补进 .ai/STATE.md §六；门禁 16 F3 段会拦未登记（不是提示，是判据）"
+fi
+
 # ---------- eval 闸自检（W-43 · 仅当改动 tool/eval/，约 1 秒，原样保留）----------
 # 2026-12-09 改版时**刻意不删**这一段：它只在 tool/eval/ 有改动时触发，代价 1 秒，
 # 拦的是「改了闸代码却没验证」。删掉它等于把 W-43 的机器执行点静默移除。
