@@ -14,12 +14,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/database/database.dart' show Message;
 import '../../data/repositories/app_state_repository.dart';
 import '../../data/repositories/session_repository.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/chat_store.dart';
 import '../../providers/practice_providers.dart';
 import '../../providers/session_providers.dart';
+import '../../services/diagnosis_retry_archive.dart';
 import '../../router/app_routes.dart';
 import 'chat_page_host.dart';
 import 'chat_teaching_controller.dart';
@@ -109,6 +111,9 @@ class ChatMessagesController {
     final bodyIds = failureRoundBodyIds(chatState.messages, failedMessageId);
     final sessionRepo = SessionRepository(host.ref.read(appDatabaseProvider));
 
+    // `T-20261210-03` AC2：**删前归档**（只写长度 + 前缀 hash，不存正文）。
+    await _archiveFailureRound(chatState.messages, bodyIds, failedUser.id);
+
     // DB 逐行删除：单行失败不影响其它行，也不阻断重发。
     for (final bodyId in bodyIds) {
       try {
@@ -131,6 +136,37 @@ class ChatMessagesController {
       ..clearMessagesFailed([failedUser.id, ...bodyIds]);
 
     await teaching.handleSend(failedUser.content);
+  }
+
+  /// `T-20261210-03` AC2：删前归档本轮被删的行。
+  ///
+  /// 重试收口是物理 `delete`，删完就没有任何入口能回答「删掉的是什么」；
+  /// 归档只写长度 + 前缀 hash（不存正文，AC3）。**写失败不阻断重试** ——
+  /// 归档是举证手段，不能把用户主动的重试卡死。
+  Future<void> _archiveFailureRound(
+    List<Message> messages,
+    List<String> bodyIds,
+    String failedUserId,
+  ) async {
+    try {
+      final wanted = {...bodyIds, failedUserId};
+      final candidates = [
+        for (final m in messages)
+          if (wanted.contains(m.id))
+            ArchiveCandidate(
+              messageId: m.id,
+              role: m.role,
+              messageType: m.messageType,
+              content: m.content,
+            ),
+      ];
+      final written = await DiagnosisRetryArchive(
+        host.ref.read(appDatabaseProvider),
+      ).archiveRows(candidates);
+      debugPrint('[RetryCleanup] 归档 $written/${candidates.length} 行（只存长度+指纹）');
+    } catch (e) {
+      debugPrint('[RetryCleanup] 归档写入失败（不阻断重试）: $e');
+    }
   }
 
   /// 删除消息：从 DB 删除 + 从内存列表移除

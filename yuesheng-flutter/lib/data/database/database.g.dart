@@ -19744,6 +19744,482 @@ class ReflectionQuestionsCompanion extends UpdateCompanion<ReflectionQuestion> {
   }
 }
 
+class $DiagnosisRetryArchivesTable extends DiagnosisRetryArchives
+    with TableInfo<$DiagnosisRetryArchivesTable, DiagnosisRetryArchiveEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DiagnosisRetryArchivesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _messageIdMeta = const VerificationMeta(
+    'messageId',
+  );
+  @override
+  late final GeneratedColumn<String> messageId = GeneratedColumn<String>(
+    'message_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _roleMeta = const VerificationMeta('role');
+  @override
+  late final GeneratedColumn<String> role = GeneratedColumn<String>(
+    'role',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _messageTypeMeta = const VerificationMeta(
+    'messageType',
+  );
+  @override
+  late final GeneratedColumn<String> messageType = GeneratedColumn<String>(
+    'message_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _contentLenMeta = const VerificationMeta(
+    'contentLen',
+  );
+  @override
+  late final GeneratedColumn<int> contentLen = GeneratedColumn<int>(
+    'content_len',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _prefixHashMeta = const VerificationMeta(
+    'prefixHash',
+  );
+  @override
+  late final GeneratedColumn<String> prefixHash = GeneratedColumn<String>(
+    'prefix_hash',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<int> deletedAt = GeneratedColumn<int>(
+    'deleted_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const CustomExpression<int>('unixepoch()'),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    messageId,
+    role,
+    messageType,
+    contentLen,
+    prefixHash,
+    deletedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'diagnosis_retry_archive';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DiagnosisRetryArchiveEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('message_id')) {
+      context.handle(
+        _messageIdMeta,
+        messageId.isAcceptableOrUnknown(data['message_id']!, _messageIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_messageIdMeta);
+    }
+    if (data.containsKey('role')) {
+      context.handle(
+        _roleMeta,
+        role.isAcceptableOrUnknown(data['role']!, _roleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_roleMeta);
+    }
+    if (data.containsKey('message_type')) {
+      context.handle(
+        _messageTypeMeta,
+        messageType.isAcceptableOrUnknown(
+          data['message_type']!,
+          _messageTypeMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_messageTypeMeta);
+    }
+    if (data.containsKey('content_len')) {
+      context.handle(
+        _contentLenMeta,
+        contentLen.isAcceptableOrUnknown(data['content_len']!, _contentLenMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_contentLenMeta);
+    }
+    if (data.containsKey('prefix_hash')) {
+      context.handle(
+        _prefixHashMeta,
+        prefixHash.isAcceptableOrUnknown(data['prefix_hash']!, _prefixHashMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_prefixHashMeta);
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  DiagnosisRetryArchiveEntry map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DiagnosisRetryArchiveEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      messageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}message_id'],
+      )!,
+      role: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}role'],
+      )!,
+      messageType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}message_type'],
+      )!,
+      contentLen: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}content_len'],
+      )!,
+      prefixHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}prefix_hash'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}deleted_at'],
+      )!,
+    );
+  }
+
+  @override
+  $DiagnosisRetryArchivesTable createAlias(String alias) {
+    return $DiagnosisRetryArchivesTable(attachedDatabase, alias);
+  }
+}
+
+class DiagnosisRetryArchiveEntry extends DataClass
+    implements Insertable<DiagnosisRetryArchiveEntry> {
+  final String id;
+  final String messageId;
+  final String role;
+  final String messageType;
+  final int contentLen;
+  final String prefixHash;
+  final int deletedAt;
+  const DiagnosisRetryArchiveEntry({
+    required this.id,
+    required this.messageId,
+    required this.role,
+    required this.messageType,
+    required this.contentLen,
+    required this.prefixHash,
+    required this.deletedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['message_id'] = Variable<String>(messageId);
+    map['role'] = Variable<String>(role);
+    map['message_type'] = Variable<String>(messageType);
+    map['content_len'] = Variable<int>(contentLen);
+    map['prefix_hash'] = Variable<String>(prefixHash);
+    map['deleted_at'] = Variable<int>(deletedAt);
+    return map;
+  }
+
+  DiagnosisRetryArchivesCompanion toCompanion(bool nullToAbsent) {
+    return DiagnosisRetryArchivesCompanion(
+      id: Value(id),
+      messageId: Value(messageId),
+      role: Value(role),
+      messageType: Value(messageType),
+      contentLen: Value(contentLen),
+      prefixHash: Value(prefixHash),
+      deletedAt: Value(deletedAt),
+    );
+  }
+
+  factory DiagnosisRetryArchiveEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DiagnosisRetryArchiveEntry(
+      id: serializer.fromJson<String>(json['id']),
+      messageId: serializer.fromJson<String>(json['messageId']),
+      role: serializer.fromJson<String>(json['role']),
+      messageType: serializer.fromJson<String>(json['messageType']),
+      contentLen: serializer.fromJson<int>(json['contentLen']),
+      prefixHash: serializer.fromJson<String>(json['prefixHash']),
+      deletedAt: serializer.fromJson<int>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'messageId': serializer.toJson<String>(messageId),
+      'role': serializer.toJson<String>(role),
+      'messageType': serializer.toJson<String>(messageType),
+      'contentLen': serializer.toJson<int>(contentLen),
+      'prefixHash': serializer.toJson<String>(prefixHash),
+      'deletedAt': serializer.toJson<int>(deletedAt),
+    };
+  }
+
+  DiagnosisRetryArchiveEntry copyWith({
+    String? id,
+    String? messageId,
+    String? role,
+    String? messageType,
+    int? contentLen,
+    String? prefixHash,
+    int? deletedAt,
+  }) => DiagnosisRetryArchiveEntry(
+    id: id ?? this.id,
+    messageId: messageId ?? this.messageId,
+    role: role ?? this.role,
+    messageType: messageType ?? this.messageType,
+    contentLen: contentLen ?? this.contentLen,
+    prefixHash: prefixHash ?? this.prefixHash,
+    deletedAt: deletedAt ?? this.deletedAt,
+  );
+  DiagnosisRetryArchiveEntry copyWithCompanion(
+    DiagnosisRetryArchivesCompanion data,
+  ) {
+    return DiagnosisRetryArchiveEntry(
+      id: data.id.present ? data.id.value : this.id,
+      messageId: data.messageId.present ? data.messageId.value : this.messageId,
+      role: data.role.present ? data.role.value : this.role,
+      messageType: data.messageType.present
+          ? data.messageType.value
+          : this.messageType,
+      contentLen: data.contentLen.present
+          ? data.contentLen.value
+          : this.contentLen,
+      prefixHash: data.prefixHash.present
+          ? data.prefixHash.value
+          : this.prefixHash,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DiagnosisRetryArchiveEntry(')
+          ..write('id: $id, ')
+          ..write('messageId: $messageId, ')
+          ..write('role: $role, ')
+          ..write('messageType: $messageType, ')
+          ..write('contentLen: $contentLen, ')
+          ..write('prefixHash: $prefixHash, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    messageId,
+    role,
+    messageType,
+    contentLen,
+    prefixHash,
+    deletedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DiagnosisRetryArchiveEntry &&
+          other.id == this.id &&
+          other.messageId == this.messageId &&
+          other.role == this.role &&
+          other.messageType == this.messageType &&
+          other.contentLen == this.contentLen &&
+          other.prefixHash == this.prefixHash &&
+          other.deletedAt == this.deletedAt);
+}
+
+class DiagnosisRetryArchivesCompanion
+    extends UpdateCompanion<DiagnosisRetryArchiveEntry> {
+  final Value<String> id;
+  final Value<String> messageId;
+  final Value<String> role;
+  final Value<String> messageType;
+  final Value<int> contentLen;
+  final Value<String> prefixHash;
+  final Value<int> deletedAt;
+  final Value<int> rowid;
+  const DiagnosisRetryArchivesCompanion({
+    this.id = const Value.absent(),
+    this.messageId = const Value.absent(),
+    this.role = const Value.absent(),
+    this.messageType = const Value.absent(),
+    this.contentLen = const Value.absent(),
+    this.prefixHash = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DiagnosisRetryArchivesCompanion.insert({
+    required String id,
+    required String messageId,
+    required String role,
+    required String messageType,
+    required int contentLen,
+    required String prefixHash,
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       messageId = Value(messageId),
+       role = Value(role),
+       messageType = Value(messageType),
+       contentLen = Value(contentLen),
+       prefixHash = Value(prefixHash);
+  static Insertable<DiagnosisRetryArchiveEntry> custom({
+    Expression<String>? id,
+    Expression<String>? messageId,
+    Expression<String>? role,
+    Expression<String>? messageType,
+    Expression<int>? contentLen,
+    Expression<String>? prefixHash,
+    Expression<int>? deletedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (messageId != null) 'message_id': messageId,
+      if (role != null) 'role': role,
+      if (messageType != null) 'message_type': messageType,
+      if (contentLen != null) 'content_len': contentLen,
+      if (prefixHash != null) 'prefix_hash': prefixHash,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DiagnosisRetryArchivesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? messageId,
+    Value<String>? role,
+    Value<String>? messageType,
+    Value<int>? contentLen,
+    Value<String>? prefixHash,
+    Value<int>? deletedAt,
+    Value<int>? rowid,
+  }) {
+    return DiagnosisRetryArchivesCompanion(
+      id: id ?? this.id,
+      messageId: messageId ?? this.messageId,
+      role: role ?? this.role,
+      messageType: messageType ?? this.messageType,
+      contentLen: contentLen ?? this.contentLen,
+      prefixHash: prefixHash ?? this.prefixHash,
+      deletedAt: deletedAt ?? this.deletedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (messageId.present) {
+      map['message_id'] = Variable<String>(messageId.value);
+    }
+    if (role.present) {
+      map['role'] = Variable<String>(role.value);
+    }
+    if (messageType.present) {
+      map['message_type'] = Variable<String>(messageType.value);
+    }
+    if (contentLen.present) {
+      map['content_len'] = Variable<int>(contentLen.value);
+    }
+    if (prefixHash.present) {
+      map['prefix_hash'] = Variable<String>(prefixHash.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<int>(deletedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DiagnosisRetryArchivesCompanion(')
+          ..write('id: $id, ')
+          ..write('messageId: $messageId, ')
+          ..write('role: $role, ')
+          ..write('messageType: $messageType, ')
+          ..write('contentLen: $contentLen, ')
+          ..write('prefixHash: $prefixHash, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -19793,6 +20269,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $ReflectionQuestionsTable reflectionQuestions =
       $ReflectionQuestionsTable(this);
+  late final $DiagnosisRetryArchivesTable diagnosisRetryArchives =
+      $DiagnosisRetryArchivesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -19830,6 +20308,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     recordEntries,
     materialEntries,
     reflectionQuestions,
+    diagnosisRetryArchives,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -35445,6 +35924,269 @@ typedef $$ReflectionQuestionsTableProcessedTableManager =
       ReflectionQuestion,
       PrefetchHooks Function()
     >;
+typedef $$DiagnosisRetryArchivesTableCreateCompanionBuilder =
+    DiagnosisRetryArchivesCompanion Function({
+      required String id,
+      required String messageId,
+      required String role,
+      required String messageType,
+      required int contentLen,
+      required String prefixHash,
+      Value<int> deletedAt,
+      Value<int> rowid,
+    });
+typedef $$DiagnosisRetryArchivesTableUpdateCompanionBuilder =
+    DiagnosisRetryArchivesCompanion Function({
+      Value<String> id,
+      Value<String> messageId,
+      Value<String> role,
+      Value<String> messageType,
+      Value<int> contentLen,
+      Value<String> prefixHash,
+      Value<int> deletedAt,
+      Value<int> rowid,
+    });
+
+class $$DiagnosisRetryArchivesTableFilterComposer
+    extends Composer<_$AppDatabase, $DiagnosisRetryArchivesTable> {
+  $$DiagnosisRetryArchivesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get messageId => $composableBuilder(
+    column: $table.messageId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get messageType => $composableBuilder(
+    column: $table.messageType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get contentLen => $composableBuilder(
+    column: $table.contentLen,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get prefixHash => $composableBuilder(
+    column: $table.prefixHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DiagnosisRetryArchivesTableOrderingComposer
+    extends Composer<_$AppDatabase, $DiagnosisRetryArchivesTable> {
+  $$DiagnosisRetryArchivesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get messageId => $composableBuilder(
+    column: $table.messageId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get messageType => $composableBuilder(
+    column: $table.messageType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get contentLen => $composableBuilder(
+    column: $table.contentLen,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get prefixHash => $composableBuilder(
+    column: $table.prefixHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DiagnosisRetryArchivesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $DiagnosisRetryArchivesTable> {
+  $$DiagnosisRetryArchivesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get messageId =>
+      $composableBuilder(column: $table.messageId, builder: (column) => column);
+
+  GeneratedColumn<String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => column);
+
+  GeneratedColumn<String> get messageType => $composableBuilder(
+    column: $table.messageType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get contentLen => $composableBuilder(
+    column: $table.contentLen,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get prefixHash => $composableBuilder(
+    column: $table.prefixHash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+}
+
+class $$DiagnosisRetryArchivesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $DiagnosisRetryArchivesTable,
+          DiagnosisRetryArchiveEntry,
+          $$DiagnosisRetryArchivesTableFilterComposer,
+          $$DiagnosisRetryArchivesTableOrderingComposer,
+          $$DiagnosisRetryArchivesTableAnnotationComposer,
+          $$DiagnosisRetryArchivesTableCreateCompanionBuilder,
+          $$DiagnosisRetryArchivesTableUpdateCompanionBuilder,
+          (
+            DiagnosisRetryArchiveEntry,
+            BaseReferences<
+              _$AppDatabase,
+              $DiagnosisRetryArchivesTable,
+              DiagnosisRetryArchiveEntry
+            >,
+          ),
+          DiagnosisRetryArchiveEntry,
+          PrefetchHooks Function()
+        > {
+  $$DiagnosisRetryArchivesTableTableManager(
+    _$AppDatabase db,
+    $DiagnosisRetryArchivesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DiagnosisRetryArchivesTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$DiagnosisRetryArchivesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$DiagnosisRetryArchivesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> messageId = const Value.absent(),
+                Value<String> role = const Value.absent(),
+                Value<String> messageType = const Value.absent(),
+                Value<int> contentLen = const Value.absent(),
+                Value<String> prefixHash = const Value.absent(),
+                Value<int> deletedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DiagnosisRetryArchivesCompanion(
+                id: id,
+                messageId: messageId,
+                role: role,
+                messageType: messageType,
+                contentLen: contentLen,
+                prefixHash: prefixHash,
+                deletedAt: deletedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String messageId,
+                required String role,
+                required String messageType,
+                required int contentLen,
+                required String prefixHash,
+                Value<int> deletedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DiagnosisRetryArchivesCompanion.insert(
+                id: id,
+                messageId: messageId,
+                role: role,
+                messageType: messageType,
+                contentLen: contentLen,
+                prefixHash: prefixHash,
+                deletedAt: deletedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DiagnosisRetryArchivesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $DiagnosisRetryArchivesTable,
+      DiagnosisRetryArchiveEntry,
+      $$DiagnosisRetryArchivesTableFilterComposer,
+      $$DiagnosisRetryArchivesTableOrderingComposer,
+      $$DiagnosisRetryArchivesTableAnnotationComposer,
+      $$DiagnosisRetryArchivesTableCreateCompanionBuilder,
+      $$DiagnosisRetryArchivesTableUpdateCompanionBuilder,
+      (
+        DiagnosisRetryArchiveEntry,
+        BaseReferences<
+          _$AppDatabase,
+          $DiagnosisRetryArchivesTable,
+          DiagnosisRetryArchiveEntry
+        >,
+      ),
+      DiagnosisRetryArchiveEntry,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -35513,4 +36255,9 @@ class $AppDatabaseManager {
       $$MaterialEntriesTableTableManager(_db, _db.materialEntries);
   $$ReflectionQuestionsTableTableManager get reflectionQuestions =>
       $$ReflectionQuestionsTableTableManager(_db, _db.reflectionQuestions);
+  $$DiagnosisRetryArchivesTableTableManager get diagnosisRetryArchives =>
+      $$DiagnosisRetryArchivesTableTableManager(
+        _db,
+        _db.diagnosisRetryArchives,
+      );
 }

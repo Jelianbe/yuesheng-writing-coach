@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path/path.dart' as p;
 
 import 'backup_retention.dart';
+import 'diagnosis_retry_archive_table.dart';
 import 'schema_indexes.dart';
 import 'schema_self_heal.dart';
 import 'tables.dart';
@@ -68,6 +69,8 @@ part 'database.g.dart';
     MaterialEntries,
     // E-8（v47）：对话思考题回收
     ReflectionQuestions,
+    // T-20261210-03（v51）：重试删除前的失败轮存档（只存长度 + 指纹）
+    DiagnosisRetryArchives,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -77,7 +80,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(QueryExecutor e) : super(e);
 
   @override
-  int get schemaVersion => 50;
+  int get schemaVersion => 51;
 
   /// 表是否存在（C78 批次 1 加；批次 2a 提为公开）
   ///
@@ -201,7 +204,9 @@ class AppDatabase extends _$AppDatabase {
       // v47/v48/v49 三块均幂等 + 只增不减，故一次性放行到 49 安全。
       // ADR-0012（2026-10-30）：守卫 49 → 50（v50 块对 from=49 存量库可达，
       // 幂等 ALTER 加 diagnosis_results.excluded_json 列）。
-      if (from >= 50) return;
+      // T-20261210-03（2026-12-10）：守卫 50 → 51（v51 块建 diagnosis_retry_archive 表，
+      // 只新增表、不 ALTER 既有列，幂等）。
+      if (from >= 51) return;
 
       // v29 起：迁移前自动备份（pre_migrate，三件套文件快照）。
       // 备份失败仅留痕，绝不阻断迁移（数据安全尽力而为）。
@@ -1307,6 +1312,13 @@ class AppDatabase extends _$AppDatabase {
             'ALTER TABLE diagnosis_results ADD COLUMN excluded_json TEXT',
           );
         }
+      }
+
+      // v51（T-20261210-03）：新增 diagnosis_retry_archive（重试删除前的失败轮指纹）。
+      // 只新增表 / 不 ALTER 既有列；`createTable` 现生成 `IF NOT EXISTS` ⇒ 幂等；
+      // 回滚 = `DROP TABLE IF EXISTS diagnosis_retry_archive`（表内只有指纹）。
+      if (from < 51) {
+        await m.createTable(diagnosisRetryArchives);
       }
     },
 

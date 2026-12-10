@@ -330,6 +330,10 @@ class DiagnosisFlowHandler {
     required ParseResult rawParse,
     required ParsedDiagnosis? diagnosis,
     required bool attempted,
+
+    /// `T-20261210-03` AC1：这一轮的 raw 响应全文。**只用于失败分支算指纹**
+    /// （长度 + 前缀 hash 落 `error_logs.context`），不落库、不进 prompt。
+    String? failureContent,
   }) async {
     _recordBlockEmittedSignal(diagnosis, inDiagnosisBlock: attempted);
     await _failureTracker.record(
@@ -339,6 +343,7 @@ class DiagnosisFlowHandler {
       rejectReason: rawParse.rejectReason,
       syndromeCount: diagnosis?.syndromes.length,
       onInsertFailed: _logSafeRun,
+      failureContent: failureContent,
     );
   }
 
@@ -407,14 +412,14 @@ class DiagnosisFlowHandler {
       chapterContent: chapterContent,
       discovery: discovery,
     );
-    // V3 埋点（ADR-0005）：长文链路同样出块 ⇒ 分母必须含此路径，否则写作面板
-    // 诊断的确认/质疑（分子全）会虚高质疑率。本路径 attempted 恒 true（章节诊断入口）。
-    // A2：出块埋点与成败记录同处收口，原因随之落日志。
+    // V3 埋点（ADR-0005）：长文链路同样出块 ⇒ 分母必须含此路径（否则质疑率虚高）；
+    // A2：出块埋点与成败记录同处收口，原因随之落日志。本路径 attempted 恒 true。
     await _recordOutcomeFromParse(
       sessionId,
       rawParse: rawParse,
       diagnosis: diagnosis,
       attempted: true,
+      failureContent: fullContent,
     );
     return messageId;
   }
@@ -938,6 +943,7 @@ class DiagnosisFlowHandler {
       rawParse: rawParse,
       diagnosis: diagnosis,
       attempted: inDiagnosisBlock,
+      failureContent: fullContent,
     );
 
     return (

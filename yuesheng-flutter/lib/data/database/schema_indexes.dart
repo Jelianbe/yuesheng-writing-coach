@@ -21,7 +21,7 @@
 // ⚠️ 顺序无关（全部 IF NOT EXISTS），但**不要重排**：与 git 历史对齐全靠这个顺序。
 // ─────────────────────────────────────────────────────────────
 
-/// 全部手写索引 DDL（`CREATE INDEX IF NOT EXISTS`），共 36 条。
+/// 全部手写索引 DDL（`CREATE INDEX IF NOT EXISTS`），共 37 条。
 ///
 /// 消费方须**逐条独立执行并各自兜住异常**：某表缺失时该条会抛
 /// `no such table`，不能让它带走其余 35 条。
@@ -69,4 +69,6 @@ const List<String> kManualIndexDdls = <String>[
   // v31：世界观设定条目索引（原本只写在 onUpgrade 的 `if (from < 31)` 块内
   // ⇒ 全新安装永久缺，靠本清单收口补上）
   'CREATE INDEX IF NOT EXISTS idx_world_fact_manuscript ON world_fact(manuscript_id)',
+  // T-20261210-03（v51）：重试失败轮存档按删除时间倒查（真机读数与审计都按时间）。
+  'CREATE INDEX IF NOT EXISTS idx_diag_retry_archive_deleted_at ON diagnosis_retry_archive(deleted_at)',
 ];

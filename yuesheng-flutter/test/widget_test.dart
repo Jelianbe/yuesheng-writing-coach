@@ -65,8 +65,10 @@ void main() {
         'material_entry',
         // E-8（对话思考题回收 v47）→ reflection_question
         'reflection_question',
+        // T-20261210-03（v51）→ diagnosis_retry_archive 重试失败轮指纹存档
+        'diagnosis_retry_archive',
       };
-      expect(tableNames.length, 32, reason: '应有 32 张业务表');
+      expect(tableNames.length, 33, reason: '应有 33 张业务表');
       for (final t in expectedTables) {
         expect(tableNames.contains(t), true, reason: '缺少表: $t');
       }

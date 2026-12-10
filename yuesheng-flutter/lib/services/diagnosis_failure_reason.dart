@@ -152,6 +152,14 @@ void recordDiagnosisFailureLog({
   String? detail,
   int? syndromeCount,
   bool hasSession = true,
+
+  /// `T-20261210-03` AC1：失败轮指纹（长度 + 前缀 hash）。
+  ///
+  /// **只放两个派生量，绝不放正文**（R-029）。为什么需要它们：重试会把这一轮
+  /// 物理删掉，删完没有任何入口能回答「那一轮是半截行还是完整响应」——
+  /// 长度与 hash 是唯一留得住的证据。
+  int? contentLen,
+  String? prefixHash,
 }) {
   ErrorHandler.instance.captureError(
     level: path == 'send' ? 'error' : 'warn',
@@ -168,6 +176,10 @@ void recordDiagnosisFailureLog({
       ?syndromeCount != null ? 'syndromeCount' : null: syndromeCount,
       // 不落 sessionId 原文（可反查到用户），只落是否存在，够定位即可。
       'hasSession': hasSession,
+      // 缺键即不入：调用方没给内容就**不写**这两个键，而不是写 0 / 空串
+      // ——「缺失即伪造」：0 长度的假键会让读侧以为「确实是空响应」。
+      ?contentLen != null ? 'contentLen' : null: contentLen,
+      ?prefixHash != null ? 'prefixHash' : null: prefixHash,
     },
   );
 }

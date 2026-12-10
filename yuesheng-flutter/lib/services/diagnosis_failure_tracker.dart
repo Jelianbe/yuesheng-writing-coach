@@ -30,6 +30,8 @@ import 'package:flutter/foundation.dart';
 import 'package:writingcoach/data/database/database.dart' show Message;
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/services/diagnosis_failure_reason.dart';
+import 'package:writingcoach/services/diagnosis_retry_archive.dart'
+    show fingerprintOf;
 import 'package:writingcoach/services/message_card_service.dart'
     show DiagnosisFailedCardPayload, insertDiagnosisFailedCard;
 
@@ -111,6 +113,10 @@ class DiagnosisFailureTracker {
     String? rejectReason,
     int? syndromeCount,
     void Function(String stage, Object e, StackTrace s)? onInsertFailed,
+
+    /// `T-20261210-03` AC1：这一轮的 raw 响应全文（**只在失败分支用来算指纹**，
+    /// 不落库、不进日志）。传 null ⇒ 两个指纹键不写（缺键不伪造）。
+    String? failureContent,
   }) async {
     if (!attempted) return; // 非诊断轮次：不动计数
     final reason = classifyParseOutcome(
@@ -134,6 +140,7 @@ class DiagnosisFailureTracker {
       failureCount: count,
       detail: rejectReason,
       syndromeCount: syndromeCount,
+      failureContent: failureContent,
     );
     try {
       // 卡 B：失败卡带上原因码，与上面 `_log` 用**同一个值**（不另编一份）。
@@ -157,7 +164,13 @@ class DiagnosisFailureTracker {
     int? failureCount,
     String? detail,
     int? syndromeCount,
+    String? failureContent,
   }) {
+    // 指纹只在**失败分支经这里**算：成功分支不走 `_log(failureContent)`，
+    // 于是不会为一次成功诊断 hash 数 KB 文本（零额外开销）。
+    final fingerprint = failureContent == null
+        ? null
+        : fingerprintOf(failureContent);
     recordDiagnosisFailureLog(
       reason: reason,
       path: path,
@@ -165,6 +178,8 @@ class DiagnosisFailureTracker {
       detail: detail,
       syndromeCount: syndromeCount,
       hasSession: sessionId.isNotEmpty,
+      contentLen: fingerprint?.contentLen,
+      prefixHash: fingerprint?.prefixHash,
     );
   }
 }
