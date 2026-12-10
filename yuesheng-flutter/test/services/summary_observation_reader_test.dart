@@ -57,6 +57,25 @@ String _mixedObservationJson({
   },
 ]);
 
+/// 单条观察的 JSON 夹具（`T-20261207-13` 乙案与 keep 上限用例共用）。
+String _obsJson({
+  String dimension = 'pacing_control',
+  String dimensionName = '节奏控制',
+  required String phenomenon,
+  String alignment = 'aligned',
+  String visibility = 'subtle',
+}) => jsonEncode([
+  {
+    'dimension': dimension,
+    'dimension_name': dimensionName,
+    'phenomenon': phenomenon,
+    'evidence': ['原文片段'],
+    'reader_impact': '容易让人觉得平淡',
+    'observation_visibility': visibility,
+    'intent_alignment': alignment,
+  },
+]);
+
 void main() {
   late AppDatabase db;
   late SessionRepository sessionRepo;
@@ -112,6 +131,7 @@ void main() {
     required int ts,
     required String phenomenon,
     String? observationsJson,
+    String strengthsJson = '[]',
   }) async {
     await insertMessage(messageId, 'assistant');
     await db
@@ -125,7 +145,7 @@ void main() {
             intentConfidence: 'moderate',
             observations: observationsJson ?? _observationJson(phenomenon),
             overallImpression: '整体有潜力',
-            strengths: const Value('[]'),
+            strengths: Value(strengthsJson),
             timestamp: Value(ts),
             createdAt: Value(ts),
           ),
@@ -259,5 +279,215 @@ void main() {
       reason: '无计数事实的观察不得出现在面板条目里',
     );
     expect(snap.rejectedCount, 1, reason: '被挡条数如实计入，供「本章 N 条观察未通过可数校验」空态使用');
+  });
+
+  // ─────────────── T-20261207-13 乙案：keep 可达 + 条数上限 ───────────────
+
+  group('keep 档可达与上限（T-20261207-13 AC1–AC3）', () {
+    test('AC1 strengths 写维度中文名 ⇒ 该条进 keep（旧实现必红：域不相交）', () async {
+      // 三条观察凑够上限分母（floor(3/3)=1），只有一条带命中 strengths。
+      await insertObservation(
+        messageId: 'o3',
+        ts: 30,
+        phenomenon: '第 3 段出现一处推进变慢',
+        observationsJson: _obsJson(phenomenon: '第 3 段出现一处推进变慢'),
+        strengthsJson: jsonEncode(['节奏控制']),
+      );
+      await insertObservation(
+        messageId: 'o2',
+        ts: 20,
+        phenomenon: '第 2 段出现一处信息倾泻',
+        observationsJson: _obsJson(
+          dimension: 'theme_expression',
+          dimensionName: '主题表达',
+          phenomenon: '第 2 段出现一处信息倾泻',
+        ),
+      );
+      await insertObservation(
+        messageId: 'o1',
+        ts: 10,
+        phenomenon: '第 1 段出现一处场景跳转',
+        observationsJson: _obsJson(
+          dimension: 'plot_mechanics',
+          dimensionName: '情节机制',
+          phenomenon: '第 1 段出现一处场景跳转',
+        ),
+      );
+
+      final reader = SummaryObservationReader(
+        observationRepo: obsRepo,
+        diagnosisRepo: diagRepo,
+      );
+      final snap = await reader.readRound(
+        sessionId: sessionId,
+        diagnosisMessageId: 'd0',
+      );
+
+      expect(snap.items.length, 3);
+      final kept = snap.items.where((o) => o.tier == 'keep').toList();
+      expect(kept.length, 1, reason: 'AC1：strengths 命中维度（中文名）的条目必须进 keep');
+      expect(
+        kept.single.phenomenon,
+        '第 3 段出现一处推进变慢',
+        reason: 'keep 必须命中带 strengths 的那条',
+      );
+      expect(
+        snap.items
+            .where((o) => o.tier == 'keep')
+            .any((o) => o.phenomenon == '第 2 段出现一处信息倾泻'),
+        isFalse,
+        reason: '没有 strengths 的条目不得进 keep',
+      );
+    });
+
+    test(
+      'AC2 aligned + pronounced ⇒ 仍 watch（命中 strengths 也不得藏进 keep）',
+      () async {
+        await insertObservation(
+          messageId: 'o3',
+          ts: 30,
+          phenomenon: '第 3 段出现一处显著冲突',
+          observationsJson: _obsJson(
+            dimension: 'conflict_dynamics',
+            dimensionName: '冲突动态',
+            phenomenon: '第 3 段出现一处显著冲突',
+            visibility: 'pronounced',
+          ),
+          strengthsJson: jsonEncode(['冲突动态']),
+        );
+        await insertObservation(
+          messageId: 'o2',
+          ts: 20,
+          phenomenon: '第 2 段出现一处信息倾泻',
+          observationsJson: _obsJson(
+            dimension: 'theme_expression',
+            dimensionName: '主题表达',
+            phenomenon: '第 2 段出现一处信息倾泻',
+          ),
+        );
+        await insertObservation(
+          messageId: 'o1',
+          ts: 10,
+          phenomenon: '第 1 段出现一处场景跳转',
+          observationsJson: _obsJson(
+            dimension: 'plot_mechanics',
+            dimensionName: '情节机制',
+            phenomenon: '第 1 段出现一处场景跳转',
+          ),
+        );
+
+        final reader = SummaryObservationReader(
+          observationRepo: obsRepo,
+          diagnosisRepo: diagRepo,
+        );
+        final snap = await reader.readRound(
+          sessionId: sessionId,
+          diagnosisMessageId: 'd0',
+        );
+
+        final pronounced = snap.items.firstWhere(
+          (o) => o.phenomenon == '第 3 段出现一处显著冲突',
+        );
+        expect(
+          pronounced.tier,
+          'watch',
+          reason: 'AC2 冲突裁决：显著信号不得因 strengths 命中而进「值得保留」',
+        );
+      },
+    );
+
+    test('AC3-a 三条观察全命中 ⇒ keep 只留 1 条，其余降回 style', () async {
+      for (var i = 0; i < 3; i++) {
+        final ts = 10 * (i + 1);
+        final phenomenon = '第 ${i + 1} 段出现一处推进变慢';
+        await insertObservation(
+          messageId: 'o${i + 1}',
+          ts: ts,
+          phenomenon: phenomenon,
+          observationsJson: _obsJson(phenomenon: phenomenon),
+          strengthsJson: jsonEncode(['节奏控制']),
+        );
+      }
+
+      final reader = SummaryObservationReader(
+        observationRepo: obsRepo,
+        diagnosisRepo: diagRepo,
+      );
+      final snap = await reader.readRound(
+        sessionId: sessionId,
+        diagnosisMessageId: 'd0',
+      );
+
+      final keep = snap.items.where((o) => o.tier == 'keep').toList();
+      final style = snap.items.where((o) => o.tier == 'style').toList();
+      expect(keep.length, 1, reason: 'floor(3/3)=1 ⇒ 上限 1 条');
+      expect(style.length, 2, reason: '超限的 keep 降回 style，不丢条目');
+      expect(
+        keep.single.phenomenon,
+        '第 3 段出现一处推进变慢',
+        reason: '「前 2 条」= 先出现（timestamp DESC）的条目',
+      );
+    });
+
+    test('AC3-b 六条观察全命中 ⇒ keep 封顶 2 条（硬顶不随观察条数放宽）', () async {
+      for (var i = 0; i < 6; i++) {
+        final ts = 10 * (i + 1);
+        final phenomenon = '第 ${i + 1} 段出现一处推进变慢';
+        await insertObservation(
+          messageId: 'o${i + 1}',
+          ts: ts,
+          phenomenon: phenomenon,
+          observationsJson: _obsJson(phenomenon: phenomenon),
+          strengthsJson: jsonEncode(['节奏控制']),
+        );
+      }
+
+      final reader = SummaryObservationReader(
+        observationRepo: obsRepo,
+        diagnosisRepo: diagRepo,
+      );
+      final snap = await reader.readRound(
+        sessionId: sessionId,
+        diagnosisMessageId: 'd0',
+      );
+
+      final keep = snap.items.where((o) => o.tier == 'keep').toList();
+      expect(keep.length, 2, reason: 'AC3 硬顶：keep 至多 2 条');
+      expect(snap.items.where((o) => o.tier == 'style').length, 4);
+      expect(keep.map((o) => o.phenomenon).toSet(), {
+        '第 6 段出现一处推进变慢',
+        '第 5 段出现一处推进变慢',
+      }, reason: '上限内只展示先出现的两条');
+    });
+
+    test('AC3-c 两条观察全命中 ⇒ 0 条 keep（floor(2/3)=0 的口径后果，如实钉住）', () async {
+      for (var i = 0; i < 2; i++) {
+        final ts = 10 * (i + 1);
+        final phenomenon = '第 ${i + 1} 段出现一处推进变慢';
+        await insertObservation(
+          messageId: 'o${i + 1}',
+          ts: ts,
+          phenomenon: phenomenon,
+          observationsJson: _obsJson(phenomenon: phenomenon),
+          strengthsJson: jsonEncode(['节奏控制']),
+        );
+      }
+
+      final reader = SummaryObservationReader(
+        observationRepo: obsRepo,
+        diagnosisRepo: diagRepo,
+      );
+      final snap = await reader.readRound(
+        sessionId: sessionId,
+        diagnosisMessageId: 'd0',
+      );
+
+      expect(snap.items.length, 2);
+      expect(
+        snap.items.where((o) => o.tier == 'keep'),
+        isEmpty,
+        reason: '观察条数 < 3 时 keep 上限为 0 —— 这是 U3 口径的直接后果，不是 bug',
+      );
+    });
   });
 }

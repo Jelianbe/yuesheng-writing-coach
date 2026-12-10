@@ -152,6 +152,9 @@ class SummaryObservationReader {
 
   /// 按「维度 + 现象」去重（AC6）：rows 已按 timestamp DESC ⇒ 先出现即最新，
   /// 同键首次入表后不再覆盖，实现「同键留最近写入一条」。
+  ///
+  /// 2026-12-10（`T-20261207-13` AC3）：去重后追加**keep 条数上限**（U3 口径），
+  /// 见 [_applyKeepCap]。
   Map<String, DiagnosisObservationCard> _dedupByLatest(
     List<EditorObservationRow> rows,
   ) {
@@ -180,6 +183,38 @@ class SummaryObservationReader {
           visibility: o.observationVisibility,
         );
       }
+    }
+    return _applyKeepCap(dedup);
+  }
+
+  /// keep 档展示上限（「只展示前 2 条」的硬顶，`T-20261207-13` U3 口径）。
+  static const int _keepDisplayMax = 2;
+
+  /// keep 条数上限（`T-20261207-13` AC3 · U3 口径）：
+  /// `keep 条数 ≤ 观察条数 1/3`，且不超过 [_keepDisplayMax] 条；
+  /// 超限的 keep 条目**降回 style**（不丢条目、不隐藏，只是换个组）。
+  ///
+  /// 为什么要有：keep 档若无限量，模型每轮都能「夸一遍」⇒ 值得保留变噪声
+  /// （踩 ADR-0003 V3 被否的老坑）。上限按观察条数比例给，空档期不会凭空冒出 keep。
+  /// 观察条数 < 3 时 `n ~/ 3 == 0` ⇒ 本轮无 keep（这是口径的直接后果，
+  /// 用例 `summary_observation_reader_test` 里有一条专门钉住它）。
+  Map<String, DiagnosisObservationCard> _applyKeepCap(
+    Map<String, DiagnosisObservationCard> dedup,
+  ) {
+    final rawCap = dedup.length ~/ 3;
+    final keepCap = rawCap > _keepDisplayMax ? _keepDisplayMax : rawCap;
+    var kept = 0;
+    // Map 迭代序 = 插入序（先出现即最新）⇒「前 2 条」即先出现的 2 条。
+    for (final entry in dedup.entries.toList()) {
+      final card = entry.value;
+      if (card.tier != observationTierCode(ObservationTier.keep)) continue;
+      if (kept < keepCap) {
+        kept++;
+        continue;
+      }
+      dedup[entry.key] = card.copyWith(
+        tier: observationTierCode(ObservationTier.style),
+      );
     }
     return dedup;
   }

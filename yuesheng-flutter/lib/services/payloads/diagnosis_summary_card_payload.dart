@@ -157,6 +157,21 @@ class DiagnosisObservationCard {
     if (intentAlignment.isNotEmpty) 'intent_alignment': intentAlignment,
     if (visibility.isNotEmpty) 'observation_visibility': visibility,
   };
+
+  /// 只换档位（`T-20261207-13` AC3 的 keep 条数上限把超限条目降回 style）。
+  ///
+  /// 刻意**只开放 `tier`**：其余字段都由模型原文透传，本层不做任何改写；
+  /// 若哪天需要改别的字段，说明有人开始在这层造判断，须另立卡并报批。
+  DiagnosisObservationCard copyWith({String? tier}) => DiagnosisObservationCard(
+    dimension: dimension,
+    dimensionName: dimensionName,
+    phenomenon: phenomenon,
+    evidence: evidence,
+    readerImpact: readerImpact,
+    tier: tier ?? this.tier,
+    intentAlignment: intentAlignment,
+    visibility: visibility,
+  );
 }
 
 /// 诊断摘要卡 Payload（批 1：替代散落流内的诊断结果卡，明细迁入详情面板）。
