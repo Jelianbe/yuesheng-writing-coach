@@ -192,7 +192,7 @@ void main() {
         ),
       );
 
-      final runs = await readDiagnosisRuns(repo, sid);
+      final runs = diagnosisRunsFrom(await repo.listDiagnosisHistory(sid));
       expect(runs.length, 2);
       expect(runs.every((r) => r.fingerprint != null), isTrue);
       expect(runs.first.fingerprint!.chapterHash, fp.chapterHash);
@@ -219,7 +219,7 @@ void main() {
           confidence: 0.8,
         ),
       );
-      final runs = await readDiagnosisRuns(repo, sid);
+      final runs = diagnosisRunsFrom(await repo.listDiagnosisHistory(sid));
       expect(runs.single.fingerprint, isNull);
       expect(runs.single.syndromeIds, {'S001'});
     });

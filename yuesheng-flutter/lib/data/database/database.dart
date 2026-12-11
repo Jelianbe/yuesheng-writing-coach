@@ -205,9 +205,9 @@ class AppDatabase extends _$AppDatabase {
       // v47/v48/v49 三块均幂等 + 只增不减，故一次性放行到 49 安全。
       // ADR-0012（2026-10-30）：守卫 49 → 50（v50 块对 from=49 存量库可达，
       // 幂等 ALTER 加 diagnosis_results.excluded_json 列）。
-      // T-20261210-03（2026-12-10）：守卫 50 → 51（v51 块建 diagnosis_retry_archive 表，
-      // 只新增表、不 ALTER 既有列，幂等）。
-      if (from >= 51) return;
+      // T-20261210-03（12-10）：守卫 50 → 51（v51 建 diagnosis_retry_archives 表，幂等）。
+      // T-20261211 队列4（v52）：守卫 51 → 52（v52 块对 from=51 存量库可达，六列幂等 ALTER）。
+      if (from >= 52) return;
 
       // v29 起：迁移前自动备份（pre_migrate，三件套文件快照）。
       // 备份失败仅留痕，绝不阻断迁移（数据安全尽力而为）。

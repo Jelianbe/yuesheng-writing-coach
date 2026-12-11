@@ -29,7 +29,11 @@
 //            守卫 46 → 49，修复 v47/v48 对 from>=46 的库静默跳过）
 //   49 → 50（ADR-0012：diagnosis_results 加 excluded_json 列——轮次级排除记录
 //            [{syndrome_id, reason?}] 落库，nullable 无默认；守卫 49 → 50）
+//   50 → 51（T-20261210-03：诊断重试归档表 diagnosis_retry_archives）
+//   51 → 52（T-20261211 队列4：diagnosis_results 加归因键六列
+//            chapter_hash / prompt_version / rule_version / model_id /
+//            temperature_tier / raw_syndrome_ids，全 nullable 无默认；守卫 51 → 52）
 // ─────────────────────────────────────────────────────────────
 
 /// 当前 drift `schemaVersion`（= `AppDatabase.schemaVersion`）的测试侧镜像。
-const int kSchemaHead = 51;
+const int kSchemaHead = 52;

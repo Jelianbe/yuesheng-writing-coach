@@ -847,8 +847,8 @@ class DiagnosisFlowHandler {
   /// 产品面（把「只出现一次的项」标成噪声）另立卡，不在本批偷做 UI。
   Future<void> _reportFingerprintGroup(String sessionId) async {
     try {
-      final runs = await readDiagnosisRuns(_diagnosisRepo, sessionId);
-      final groups = groupDiagnoses(runs);
+      final rows = await _diagnosisRepo.listDiagnosisHistory(sessionId);
+      final groups = groupDiagnoses(diagnosisRunsFrom(rows));
       if (groups.isEmpty) return;
       final top = groups.first;
       debugPrint(

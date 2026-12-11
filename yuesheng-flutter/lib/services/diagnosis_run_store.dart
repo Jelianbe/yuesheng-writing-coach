@@ -8,7 +8,7 @@
 // 项」在面板上标成噪声属另一张卡，本批不偷做 UI。
 import 'dart:convert';
 
-import '../data/repositories/diagnosis_repository.dart';
+import '../data/database/database.dart' show DiagnosisRow;
 import 'diagnosis_fingerprint.dart';
 
 /// 本轮**原始**症候 id 列表（JSON string[]，NO_OP 过滤**之前**）。
@@ -22,34 +22,29 @@ String rawSyndromeIdsOf(List<Map<String, dynamic>> syndromes) => jsonEncode([
       s['syndrome_id'],
 ]);
 
-/// 读本会话全部诊断轮次（归因键 + 症候 id 集合），交给 `groupDiagnoses` 归组。
+/// 把诊断行（`DiagnosisRepository.listDiagnosisHistory` 的输出）译成归组读数所需的轮次。
 ///
-/// 只读、不写、不调模型、不改判定。v52 之前的存量行六列为 NULL ⇒ 归入 `legacy`
-/// 组，**不回头猜它们用的是哪版提示词**。
-Future<List<DiagnosisRun>> readDiagnosisRuns(
-  DiagnosisRepository repo,
-  String sessionId,
-) async {
-  final rows = await repo.listDiagnosisHistory(sessionId);
-  return [
-    for (final row in rows)
-      DiagnosisRun(
-        messageId: row.messageId,
-        timestamp: row.timestamp,
-        syndromeIds:
-            _idsOf(row.rawSyndromeIds) ?? _idsOf(row.syndromes) ?? const {},
-        fingerprint: row.chapterHash == null
-            ? null
-            : DiagnosisFingerprint(
-                chapterHash: row.chapterHash!,
-                promptVersion: row.promptVersion ?? 'unknown',
-                ruleVersion: row.ruleVersion ?? 'unknown',
-                modelId: row.modelId,
-                temperatureTier: row.temperatureTier,
-              ),
-      ),
-  ];
-}
+/// 纯函数、只读：**不 import 仓储**（仓储已 import 本文件写 `rawSyndromeIds`，反向
+/// 再依赖就成环 —— 门禁 3 循环依赖扫描会红）。取行由调用方负责。
+/// v52 之前的存量行六列为 NULL ⇒ 归入 `legacy` 组，**不回头猜它用的是哪版提示词**。
+List<DiagnosisRun> diagnosisRunsFrom(List<DiagnosisRow> rows) => [
+  for (final row in rows)
+    DiagnosisRun(
+      messageId: row.messageId,
+      timestamp: row.timestamp,
+      syndromeIds:
+          _idsOf(row.rawSyndromeIds) ?? _idsOf(row.syndromes) ?? const {},
+      fingerprint: row.chapterHash == null
+          ? null
+          : DiagnosisFingerprint(
+              chapterHash: row.chapterHash!,
+              promptVersion: row.promptVersion ?? 'unknown',
+              ruleVersion: row.ruleVersion ?? 'unknown',
+              modelId: row.modelId,
+              temperatureTier: row.temperatureTier,
+            ),
+    ),
+];
 
 /// 从一段 TEXT 里取非空 `syndrome_id`。
 ///
