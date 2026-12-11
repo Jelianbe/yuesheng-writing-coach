@@ -232,6 +232,12 @@ class DiagnosisSummaryCardPayload {
   /// null / 空串 ⇒ 不渲染。取值顺序：撤回后空态优先，其次地板「可判项偏少」提示。
   final String? reviewNote;
 
+  /// 本轮「证据全是短引文（< 4 字）」的观察条数（2026-12-11 甲案·严格版）。
+  ///
+  /// **只增不改**：既有 `unbackedObservationCount` 语义不变（仍只算真 not_found）。
+  /// 短引文是判据口径跳过，不是编造，故单列此键供审计面读数；本轮不渲染文案。
+  final int shortSkippedCount;
+
   const DiagnosisSummaryCardPayload({
     required this.conclusion,
     required this.keepCount,
@@ -244,6 +250,7 @@ class DiagnosisSummaryCardPayload {
     this.observationIssue,
     this.rejectedObservationCount = 0,
     this.unbackedObservationCount = 0,
+    this.shortSkippedCount = 0,
     this.reviewNote,
     this.advice,
     this.chapterTitle,
@@ -295,6 +302,7 @@ class DiagnosisSummaryCardPayload {
           (json['unbackedObservationCount'] as num?)?.toInt() ??
           (json['unbacked_observation_count'] as num?)?.toInt() ??
           0,
+      shortSkippedCount: (json['shortSkipped'] as num?)?.toInt() ?? 0,
       reviewNote: _firstNonEmpty(json['reviewNote'], null),
       advice: _firstNonEmpty(json['advice'], null),
       chapterTitle: _firstNonEmpty(json['chapterTitle'], json['chapter_title']),
@@ -342,6 +350,7 @@ class DiagnosisSummaryCardPayload {
         'rejectedObservationCount': rejectedObservationCount,
       if (unbackedObservationCount > 0)
         'unbackedObservationCount': unbackedObservationCount,
+      if (shortSkippedCount > 0) 'shortSkipped': shortSkippedCount,
       if (trimmedReviewNote != null && trimmedReviewNote.isNotEmpty)
         'reviewNote': trimmedReviewNote,
       if (trimmedAdvice != null && trimmedAdvice.isNotEmpty)

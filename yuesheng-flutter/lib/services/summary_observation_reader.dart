@@ -60,6 +60,12 @@ class SummaryObservationSnapshot {
   /// `none` 才是两处都没有。两者混成一个数会把「错位」当「编造」统计。
   final int outlineSourcedCount;
 
+  /// 本轮「证据全是短引文（< 4 字）」的观察条数（2026-12-11 甲案·严格版）。
+  ///
+  /// 与 [unbackedCount] **分列**：短引文跳过是判据口径（防单字假阳性），
+  /// 不是编造。专名/招式名这类 3 字引文整组只给得出短引文时，记在这里。
+  final int shortSkippedCount;
+
   const SummaryObservationSnapshot({
     required this.items,
     required this.hasData,
@@ -68,6 +74,7 @@ class SummaryObservationSnapshot {
     this.rejectedCount = 0,
     this.unbackedCount = 0,
     this.outlineSourcedCount = 0,
+    this.shortSkippedCount = 0,
   });
 
   /// 无数据快照（本轮窗口内观察行为空）。
@@ -129,6 +136,7 @@ class SummaryObservationReader {
       rejectedCount: rejected,
       unbackedCount: dedup.unbacked,
       outlineSourcedCount: dedup.outlineSourced,
+      shortSkippedCount: dedup.shortSkipped,
     );
   }
 
@@ -187,6 +195,7 @@ class SummaryObservationReader {
     Map<String, DiagnosisObservationCard> items,
     int unbacked,
     int outlineSourced,
+    int shortSkipped,
   })
   _dedupByLatest(
     List<EditorObservationRow> rows,
@@ -196,44 +205,60 @@ class SummaryObservationReader {
     final dedup = <String, DiagnosisObservationCard>{};
     final hit = <String>[];
     final support = <SupportJudgement>[];
-    var unbacked = 0;
-    var outlineSourced = 0;
+    final tally = _GateTally();
     for (final row in rows) {
-      final observations =
-          deserializeObservations(row.observations) ?? const [];
-      final strengths = deserializeStrengths(row.strengths) ?? const [];
-      for (final o in observations) {
-        hit.addAll(o.evidence);
-        switch (_gateOf(o, chapterText, outlineText)) {
-          case _Gate.rejected:
-            continue;
-          case _Gate.outline:
-            outlineSourced++;
-            continue;
-          case _Gate.none:
-            unbacked++;
-            continue;
-          case _Gate.chapter:
-            break;
-        }
-        final key = '${o.dimension}$_dedupSeparator${o.phenomenon}';
-        if (dedup.containsKey(key)) continue;
-        support.add(judgeSupport(claim: o.phenomenon, evidence: o.evidence));
-        dedup[key] = _cardOf(o, strengths);
-      }
+      _absorbRow(row, dedup, hit, support, chapterText, outlineText, tally);
     }
     _reportEvidenceRate(
       hit,
       chapterText,
-      unbacked: unbacked,
-      outlineSourced: outlineSourced,
+      unbacked: tally.unbacked,
+      outlineSourced: tally.outlineSourced,
+      shortSkipped: tally.shortSkipped,
       support: SupportRate.of(support),
     );
     return (
       items: _applyKeepCap(dedup),
-      unbacked: unbacked,
-      outlineSourced: outlineSourced,
+      unbacked: tally.unbacked,
+      outlineSourced: tally.outlineSourced,
+      shortSkipped: tally.shortSkipped,
     );
+  }
+
+  /// 单行观察并入（R-019 拆出：_dedupByLatest 的行循环体）。
+  void _absorbRow(
+    EditorObservationRow row,
+    Map<String, DiagnosisObservationCard> dedup,
+    List<String> hit,
+    List<SupportJudgement> support,
+    String? chapterText,
+    String? outlineText,
+    _GateTally tally,
+  ) {
+    final observations = deserializeObservations(row.observations) ?? const [];
+    final strengths = deserializeStrengths(row.strengths) ?? const [];
+    for (final o in observations) {
+      hit.addAll(o.evidence);
+      switch (_gateOf(o, chapterText, outlineText)) {
+        case _Gate.rejected:
+          continue;
+        case _Gate.outline:
+          tally.outlineSourced++;
+          continue;
+        case _Gate.shortOnly:
+          tally.shortSkipped++;
+          continue;
+        case _Gate.none:
+          tally.unbacked++;
+          continue;
+        case _Gate.chapter:
+          break;
+      }
+      final key = '${o.dimension}$_dedupSeparator${o.phenomenon}';
+      if (dedup.containsKey(key)) continue;
+      support.add(judgeSupport(claim: o.phenomenon, evidence: o.evidence));
+      dedup[key] = _cardOf(o, strengths);
+    }
   }
 
   /// 一条观察 → 上屏卡片（keep 上限之前；三档归类在此定型）。
@@ -260,20 +285,26 @@ class SummaryObservationReader {
   /// [outline] 引文只在设定材料里 ⇒ **不进本章剧情层**、单列计数（语境错位不是
   /// 编造，混进 `unbacked` 就是把两类病算成一个数）；
   /// [none] 两处都找不到 ⇒ 无据，计 `unbacked`；
+  /// [shortOnly] 组内只有短引文（< 4 字）跳过、零长命中 ⇒ 「短引文不足以支撑」，
+  /// 单列计数，**不计入 [unbacked]**（2026-12-11 甲案·严格版）；
   /// [chapter] 引文可在本章正文中逐字找到 ⇒ 可进剧情层。
   /// 未给章正文（[chapterText] 空）⇒ 来源面**未测**，不过滤（不拿「没测」当「没据」）。
   _Gate _gateOf(EditorObservation o, String? chapterText, String? outlineText) {
     if (!hasCountableFact(o.phenomenon)) return _Gate.rejected;
     if (!(chapterText?.trim().isNotEmpty ?? false)) return _Gate.chapter;
-    switch (attributeEvidence(
+    final attribution = attributeEvidence(
       o.evidence,
       chapterText: chapterText,
       outlineText: outlineText,
-    ).source) {
+    );
+    switch (attribution.source) {
       case EvidenceSource.outline:
         return _Gate.outline;
       case EvidenceSource.none:
-        return _Gate.none;
+        // 只有短引文、没有任何真 not_found ⇒ 短引文不足，不是编造。
+        return attribution.unsupported == 0 && attribution.shortSkipped > 0
+            ? _Gate.shortOnly
+            : _Gate.none;
       case EvidenceSource.chapter:
         return _Gate.chapter;
     }
@@ -288,12 +319,14 @@ class SummaryObservationReader {
     String? chapterText, {
     required int unbacked,
     required int outlineSourced,
+    required int shortSkipped,
     required SupportRate support,
   }) {
     final rate = measureEvidenceHitRate(evidence, chapterText);
     debugPrint(
       '[EvidenceGate] ${rate.summary} items_unbacked=$unbacked '
-      'items_outline=$outlineSourced | ${support.summary}',
+      'items_outline=$outlineSourced items_short=$shortSkipped | '
+      '${support.summary}',
     );
   }
 
@@ -367,4 +400,11 @@ class SummaryObservationReader {
 }
 
 /// 单条观察的准入分型（见 `_SummaryObservationReaderState._gateOf`）。
-enum _Gate { chapter, outline, none, rejected }
+enum _Gate { chapter, outline, none, shortOnly, rejected }
+
+/// 行循环里的三类「被挡」计数（R-019 拆出：_dedupByLatest 的计数状态）。
+class _GateTally {
+  int unbacked = 0;
+  int outlineSourced = 0;
+  int shortSkipped = 0;
+}

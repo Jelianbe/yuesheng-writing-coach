@@ -2,7 +2,8 @@
 // evidence_ref_test — 来源绑定（`evidence {source, span}`）判据的自测
 //
 // 口径：本章优先 → 设定 → 无据；span 由本地折叠坐标算出（不信模型自报）；
-// 混源 / 任一条无据 ⇒ 整组不许进剧情层（`EvidenceAttribution`）。
+// 混源 ⇒ outline；真 not_found ⇒ 整组 none；短引文跳过单列、不否决整组
+// （`EvidenceAttribution`，2026-12-11 甲案·严格版）。
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter_test/flutter_test.dart';
@@ -180,6 +181,37 @@ void main() {
       final a = attributeEvidence(['任意引文'], chapterText: '  ');
       expect(a.measured, isFalse);
       expect(a.source, EvidenceSource.none);
+    });
+
+    // ── 2026-12-11 甲案·严格版（舰长批）：短引文不参与整组否决 ──
+    test('①组内 1 条短引文 + 2 条长命中 ⇒ chapter', () {
+      final a = attributeEvidence([
+        '长街上', // 3 字 ⇒ skipped
+        '他在巷口停了很久',
+        '最后推门进了茶楼',
+      ], chapterText: _chapter);
+      expect(a.source, EvidenceSource.chapter);
+      expect(a.chapterBacked, 2);
+      expect(a.shortSkipped, 1);
+      expect(a.unsupported, 0);
+    });
+
+    test('②全短引文、零长命中 ⇒ none 且 shortSkipped=2（不是编造）', () {
+      final a = attributeEvidence(['长街上', '一盏盏'], chapterText: _chapter);
+      expect(a.source, EvidenceSource.none);
+      expect(a.shortSkipped, 2);
+      expect(a.unsupported, 0);
+    });
+
+    test('③1 条 not_found + 2 条命中 ⇒ none（回归：编造仍整组否决）', () {
+      final a = attributeEvidence([
+        '他在巷口停了很久',
+        '最后推门进了茶楼',
+        '苏晚在祠堂前哭了整夜',
+      ], chapterText: _chapter);
+      expect(a.source, EvidenceSource.none);
+      expect(a.unsupported, 1);
+      expect(a.shortSkipped, 0);
     });
   });
 

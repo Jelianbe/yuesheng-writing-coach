@@ -170,9 +170,14 @@ List<int>? _spanOf(String quote, String source, QuoteCheck check) {
 
 /// 一条观察（或一个症候）的**整组**证据归属。
 ///
-/// 分组口径（与读侧门槛同一条纪律）：**任一条无据 ⇒ 整组无据**。
-/// 组内出现 `outline` 而其余为 `chapter` 时整组按 `none` 处理 —— 混源证据
-/// 无法保证「本章剧情层里的每一句都出自本章」，宁可不上屏也不许混读。
+/// 分组口径（与读侧门槛同一条纪律，2026-12-11 甲案·严格版修正）：
+/// 1. 组内出现**真 `not_found`**（[unsupported] > 0）⇒ 整组 `none`（原口径不变）；
+/// 2. 否则只要有 **≥1 条 ≥ [kQuoteMinChars] 字的 chapter 命中** ⇒ `chapter`；
+/// 3. 否则（全是短引文、零长命中）⇒ `none`，条数记在 [shortSkipped] ——
+///    这是「短引文不足以支撑」，**不是「无据」**。
+///
+/// 组内出现 `outline` 而其余为 `chapter` 时整组按 `outline` 处理（原口径不变）：
+/// 混源证据无法保证「本章剧情层里的每一句都出自本章」，宁可不上屏也不许混读。
 class EvidenceAttribution {
   const EvidenceAttribution({
     required this.source,
@@ -181,6 +186,7 @@ class EvidenceAttribution {
     required this.chapterBacked,
     required this.outlineBacked,
     required this.unsupported,
+    this.shortSkipped = 0,
   });
 
   /// 整组归属（`chapter` / `outline` / `none`）。
@@ -193,9 +199,57 @@ class EvidenceAttribution {
 
   final int chapterBacked;
   final int outlineBacked;
+
+  /// 真判为 `not_found` 的条数（**编造 / 错引**）。
   final int unsupported;
 
+  /// 短引文（< [kQuoteMinChars] 字）被跳过的条数。
+  ///
+  /// 跳过是判据口径（防单字假阳性），**不是编造**：它单列在这里，不参与
+  /// 整组否决（舰长 2026-12-11 甲案·严格版）。调用方据此区分「引文编了」
+  /// 与「全是专名、短得不足以支撑」两种不同病。
+  final int shortSkipped;
+
   bool get backed => source != EvidenceSource.none;
+}
+
+/// 组内各类引文计数（R-019 拆出：attributeEvidence 的计数段）。
+class _EvidenceTally {
+  int chapter = 0;
+  int outline = 0;
+  int unsupported = 0;
+  int shortSkipped = 0;
+
+  void add(EvidenceRef ref) {
+    switch (ref.source) {
+      case EvidenceSource.chapter:
+        chapter++;
+      case EvidenceSource.outline:
+        outline++;
+      case EvidenceSource.none:
+        // 短引文跳过 ≠ 编造：单列计数，不参与整组否决。
+        if (ref.verdict == QuoteVerdict.skipped) {
+          shortSkipped++;
+        } else {
+          unsupported++;
+        }
+    }
+  }
+}
+
+/// 整组归属判定（R-019 拆出：见 [EvidenceAttribution] 的三条口径）。
+EvidenceSource _groupOf(
+  List<EvidenceRef> refs,
+  bool tested,
+  _EvidenceTally tally,
+) {
+  if (!tested) return EvidenceSource.none;
+  if (refs.isEmpty || tally.unsupported > 0) return EvidenceSource.none;
+  // 混源 / 纯设定：都不许进本章剧情层（设定层另走）。
+  if (tally.outline > 0) return EvidenceSource.outline;
+  if (tally.chapter > 0) return EvidenceSource.chapter;
+  // 全是短引文、零长命中：不足以支撑，按无据处理，但计数单列。
+  return EvidenceSource.none;
 }
 
 /// 对一组引文做来源归属（见 [EvidenceAttribution] 的分组口径）。
@@ -211,36 +265,15 @@ EvidenceAttribution attributeEvidence(
   final tested =
       (chapterText?.trim().isNotEmpty ?? false) ||
       (outlineText?.trim().isNotEmpty ?? false);
-  var chapter = 0;
-  var outline = 0;
-  var unsupported = 0;
-  for (final r in refs) {
-    switch (r.source) {
-      case EvidenceSource.chapter:
-        chapter++;
-      case EvidenceSource.outline:
-        outline++;
-      case EvidenceSource.none:
-        unsupported++;
-    }
-  }
-  final EvidenceSource group;
-  if (!tested) {
-    group = EvidenceSource.none;
-  } else if (refs.isEmpty || unsupported > 0) {
-    group = EvidenceSource.none;
-  } else if (outline > 0) {
-    // 混源 / 纯设定：都不许进本章剧情层（设定层另走）。
-    group = EvidenceSource.outline;
-  } else {
-    group = EvidenceSource.chapter;
-  }
+  final tally = _EvidenceTally();
+  refs.forEach(tally.add);
   return EvidenceAttribution(
-    source: group,
+    source: _groupOf(refs, tested, tally),
     refs: refs,
     measured: tested,
-    chapterBacked: chapter,
-    outlineBacked: outline,
-    unsupported: unsupported,
+    chapterBacked: tally.chapter,
+    outlineBacked: tally.outline,
+    unsupported: tally.unsupported,
+    shortSkipped: tally.shortSkipped,
   );
 }

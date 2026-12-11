@@ -585,5 +585,49 @@ void main() {
       expect(withOutline.unbackedCount, 1, reason: '给了设定材料也找不到 ⇒ 仍是 none');
       expect(withOutline.outlineSourcedCount, 0);
     });
+
+    test('全是短引文（< 4 字）⇒ 不进剧情层，记 shortSkippedCount（不是 unbacked）', () async {
+      await insertDiagnosis(messageId: 'd1', ts: 100);
+      await insertObservation(
+        messageId: 'o1',
+        ts: 190,
+        phenomenon: 'x',
+        observationsJson: jsonWithEvidence(['长街上']),
+      );
+      final reader = SummaryObservationReader(
+        observationRepo: obsRepo,
+        diagnosisRepo: diagRepo,
+      );
+      final snap = await reader.readRound(
+        sessionId: sessionId,
+        diagnosisMessageId: 'd1',
+        chapterText: chapter,
+      );
+      expect(snap.items, isEmpty);
+      expect(snap.shortSkippedCount, 1);
+      expect(snap.unbackedCount, 0, reason: '短引文跳过不许混进 unbacked');
+    });
+
+    test('一短两长 ⇒ 仍进剧情层（短引文不参与整组否决）', () async {
+      await insertDiagnosis(messageId: 'd1', ts: 100);
+      await insertObservation(
+        messageId: 'o1',
+        ts: 190,
+        phenomenon: 'x',
+        observationsJson: jsonWithEvidence(['长街上', '他在巷口停了很久', '最后推门进了茶楼']),
+      );
+      final reader = SummaryObservationReader(
+        observationRepo: obsRepo,
+        diagnosisRepo: diagRepo,
+      );
+      final snap = await reader.readRound(
+        sessionId: sessionId,
+        diagnosisMessageId: 'd1',
+        chapterText: chapter,
+      );
+      expect(snap.items.length, 1);
+      expect(snap.shortSkippedCount, 0);
+      expect(snap.unbackedCount, 0);
+    });
   });
 }
