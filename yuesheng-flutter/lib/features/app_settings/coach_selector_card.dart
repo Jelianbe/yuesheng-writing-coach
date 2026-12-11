@@ -7,15 +7,17 @@
 // coach_attitude 兼容旧行为），下次启动自动沿用。
 // 系统预设态度色沿用 App 既有语义：gentle=l1Text / yuesheng=l2Text / sensei=l3Text；
 // 用户预设统一 primary。
+//
+// C1-3 第 1 批（只拆视图）：本文件只保留**动作**（读库/选人/开关模式/增删改/
+// 弹对话框/调模型/写库）；卡片与表单的组装视图已外移到 coach_selector_views.dart
+// 与 coach_persona_dialog_fields.dart，均为显式参数的顶层 Widget，不持有本 State
+// 的私有状态。
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:writingcoach/config/shared_constants.dart';
 
-import '../../config/app_palette.dart';
-import '../../widgets/yue_sheet.dart';
-import '../../config/app_theme.dart';
 import '../../data/coach_persona_templates.dart';
 import '../../data/repositories/app_state_repository.dart';
 import '../../providers/app_providers.dart';
@@ -28,6 +30,9 @@ import '../../types/coach_persona.dart';
 import '../../types/coach_persona_seed.dart';
 import '../../types/teaching_types.dart';
 import '../../config/svc_copy.dart';
+import '../../widgets/yue_sheet.dart';
+import 'coach_selector_views.dart';
+import 'coach_persona_dialog_fields.dart';
 
 class CoachSelectorCard extends ConsumerStatefulWidget {
   const CoachSelectorCard({super.key});
@@ -221,405 +226,20 @@ class _CoachSelectorCardState extends ConsumerState<CoachSelectorCard> {
     }
   }
 
-  Color _personaColor(AppPalette p, CoachPersona persona) {
-    if (persona.isSystem) {
-      return switch (persona.attitudeLevel) {
-        AttitudeLevel.gentle => p.l1Text,
-        AttitudeLevel.yuesheng => p.l2Text,
-        AttitudeLevel.sensei => p.l3Text,
-      };
-    }
-    return p.primary;
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_loading) return const SizedBox.shrink();
-    final palette = context.palette;
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: palette.surfaceWhite,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: palette.divider),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _headerRow(palette),
-          const SizedBox(height: 4),
-          Text(
-            '对新会话生效；已锁定态度的会话保持不变。',
-            style: TextStyle(fontSize: 13, color: palette.textTertiary),
-          ),
-          const SizedBox(height: 12),
-          for (final persona in _all)
-            _personaRow(
-              context,
-              persona: persona,
-              selected: persona.id == _activeId,
-              onTap: () => _select(persona.id),
-              onEdit: persona.isSystem
-                  ? null
-                  : () => _openPersonaEditor(persona),
-              onDelete: persona.isSystem
-                  ? null
-                  : () => _confirmDeletePersona(persona),
-              onEditThreshold: persona.isSystem
-                  ? () => _openThresholdEditor(persona)
-                  : null,
-            ),
-          const SizedBox(height: 4),
-          TextButton.icon(
-            onPressed: () => _openPersonaEditor(),
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('自定义教练'),
-            style: TextButton.styleFrom(alignment: Alignment.centerLeft),
-          ),
-          const SizedBox(height: 12),
-          _modeSection(palette),
-        ],
-      ),
+    return CoachSelectorCardView(
+      activeId: _activeId,
+      personas: _all,
+      mode: _mode,
+      onSelect: _select,
+      onSelectMode: _selectMode,
+      onEditPersona: (existing) => _openPersonaEditor(existing),
+      onDeletePersona: _confirmDeletePersona,
+      onEditThreshold: _openThresholdEditor,
     );
   }
-
-  /// R-019 拆出：build 的教学方式区块（正交于人格档）。
-  Widget _modeSection(AppPalette palette) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _modeHeaderRow(palette),
-      const SizedBox(height: 4),
-      Text(
-        '决定教练用提问引导，还是直接给答案。与上方人格正交。',
-        style: TextStyle(fontSize: 13, color: palette.textTertiary),
-      ),
-      const SizedBox(height: 10),
-      _modeToggle(palette),
-    ],
-  );
-
-  Widget _headerRow(AppPalette palette) => Row(
-    children: [
-      Icon(Icons.psychology_outlined, size: 18, color: palette.primary),
-      const SizedBox(width: 6),
-      Text(
-        '教练人格',
-        style: TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-          color: palette.textPrimary,
-        ),
-      ),
-      const SizedBox(width: 8),
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-        decoration: BoxDecoration(
-          color: palette.primarySoft,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-        ),
-        child: Text(
-          '全局',
-          style: TextStyle(fontSize: 11, color: palette.primary),
-        ),
-      ),
-    ],
-  );
-
-  Widget _personaRow(
-    BuildContext context, {
-    required CoachPersona persona,
-    required bool selected,
-    required VoidCallback onTap,
-    required VoidCallback? onEdit,
-    required VoidCallback? onDelete,
-    VoidCallback? onEditThreshold,
-  }) {
-    final palette = context.palette;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
-        ),
-        decoration: _personaDecoration(palette, selected),
-        child: Row(
-          children: [
-            _personaDot(palette, persona),
-            const SizedBox(width: 10),
-            _coachNameDesc(
-              palette,
-              persona.name,
-              '${persona.isSystem ? '' : '自定义 · '}${persona.label}',
-              // ADR-C132 批3（R8）：自定义人格语气留空 → 徽标提示回退默认。
-              showEmptyToneBadge:
-                  !persona.isSystem &&
-                  persona.systemPromptFragment.trim().isEmpty,
-            ),
-            ..._personaTrailing(
-              palette,
-              selected,
-              persona,
-              onEdit,
-              onDelete,
-              onEditThreshold,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// R-019 拆出：_personaRow 的卡片配色（选中态高亮底色 + 描边）。
-  BoxDecoration _personaDecoration(AppPalette palette, bool selected) {
-    return BoxDecoration(
-      color: selected ? palette.primarySoft : palette.surface,
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      border: Border.all(color: selected ? palette.primary : palette.border),
-    );
-  }
-
-  Widget _personaDot(AppPalette palette, CoachPersona persona) => Container(
-    width: 10,
-    height: 10,
-    decoration: BoxDecoration(
-      color: _personaColor(palette, persona),
-      shape: BoxShape.circle,
-    ),
-  );
-
-  /// R-019 拆出：_personaRow 的尾随操作图标（勾选/删除/阈值调音）。
-  List<Widget> _personaTrailing(
-    AppPalette palette,
-    bool selected,
-    CoachPersona persona,
-    VoidCallback? onEdit,
-    VoidCallback? onDelete,
-    VoidCallback? onEditThreshold,
-  ) {
-    final isCustom = !persona.isSystem;
-    final list = <Widget>[
-      if (selected) Icon(Icons.check_circle, size: 18, color: palette.primary),
-    ];
-    if (isCustom && onEdit != null)
-      list.add(_personaEditButton(palette, onEdit));
-    if (isCustom && onDelete != null) {
-      list.add(_personaDeleteButton(palette, onDelete));
-    }
-    if (onEditThreshold != null) {
-      list.add(_personaThresholdButton(palette, onEditThreshold));
-    }
-    return list;
-  }
-
-  /// R-019 拆出：自定义人格「编辑」入口（铅笔图标）。
-  Widget _personaEditButton(AppPalette palette, VoidCallback onEdit) =>
-      _personaIconButton(
-        palette,
-        icon: Icons.edit_outlined,
-        onTap: onEdit,
-        tooltip: '编辑',
-      );
-
-  /// R-019 拆出：自定义人格「删除」入口。
-  Widget _personaDeleteButton(AppPalette palette, VoidCallback onDelete) =>
-      _personaIconButton(
-        palette,
-        icon: Icons.delete_outline,
-        onTap: onDelete,
-        tooltip: '删除',
-      );
-
-  /// R-019 拆出：系统预设「阈值调音」入口。
-  Widget _personaThresholdButton(
-    AppPalette palette,
-    VoidCallback onEditThreshold,
-  ) => _personaIconButton(
-    palette,
-    icon: Icons.tune,
-    onTap: onEditThreshold,
-    tooltip: '阈值调音',
-  );
-
-  Widget _personaIconButton(
-    AppPalette palette, {
-    required IconData icon,
-    required VoidCallback onTap,
-    required String tooltip,
-  }) => Padding(
-    padding: const EdgeInsets.only(left: 4),
-    child: Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: Icon(icon, size: 18, color: palette.textTertiary),
-      ),
-    ),
-  );
-
-  Widget _coachNameDesc(
-    AppPalette palette,
-    String name,
-    String desc, {
-    bool showEmptyToneBadge = false,
-  }) => Expanded(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Flexible(
-              child: Text(
-                name,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: palette.textPrimary,
-                ),
-              ),
-            ),
-            if (showEmptyToneBadge) ...[
-              const SizedBox(width: 6),
-              _emptyToneBadge(palette),
-            ],
-          ],
-        ),
-        const SizedBox(height: 2),
-        Text(
-          desc,
-          style: TextStyle(fontSize: 12, color: palette.textSecondary),
-        ),
-      ],
-    ),
-  );
-
-  /// ADR-C132 批3（R8 徽标）：空语气自定义人格 → 「将使用默认语气」。
-  /// 对应实测回退语义 = 当前激活态度档（skill_dispatcher 空 fragment 回退）。
-  Widget _emptyToneBadge(AppPalette palette) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-    decoration: BoxDecoration(
-      color: palette.surface,
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      border: Border.all(color: palette.divider),
-    ),
-    child: Text(
-      '将使用默认语气',
-      style: TextStyle(fontSize: 10, color: palette.textTertiary),
-    ),
-  );
-
-  Widget _modeHeaderRow(AppPalette palette) => Row(
-    children: [
-      Icon(Icons.help_outline, size: 18, color: palette.primary),
-      const SizedBox(width: 6),
-      Text(
-        '教学方式',
-        style: TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-          color: palette.textPrimary,
-        ),
-      ),
-      const SizedBox(width: 8),
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-        decoration: BoxDecoration(
-          color: palette.primarySoft,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-        ),
-        child: Text(
-          '全局',
-          style: TextStyle(fontSize: 11, color: palette.primary),
-        ),
-      ),
-    ],
-  );
-
-  Widget _modeToggle(AppPalette palette) => Row(
-    children: [
-      _modeChip(
-        context,
-        mode: TeachingMode.socratic,
-        name: '疑问式',
-        desc: '用提问引导你自己发现，不直接给答案',
-        selected: _mode == TeachingMode.socratic,
-        onTap: () => _selectMode(TeachingMode.socratic),
-      ),
-      const SizedBox(width: 8),
-      _modeChip(
-        context,
-        mode: TeachingMode.direct,
-        name: '直接说',
-        desc: '直接指出问题与改法，不绕弯',
-        selected: _mode == TeachingMode.direct,
-        onTap: () => _selectMode(TeachingMode.direct),
-      ),
-    ],
-  );
-
-  Widget _modeChip(
-    BuildContext context, {
-    required TeachingMode mode,
-    required String name,
-    required String desc,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    final palette = context.palette;
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
-          ),
-          decoration: _modeChipDecoration(palette, selected),
-          child: _modeChipBody(palette, name, desc, selected),
-        ),
-      ),
-    );
-  }
-
-  BoxDecoration _modeChipDecoration(AppPalette palette, bool selected) =>
-      BoxDecoration(
-        color: selected ? palette.primarySoft : palette.surface,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: selected ? palette.primary : palette.border),
-      );
-
-  Widget _modeChipBody(
-    AppPalette palette,
-    String name,
-    String desc,
-    bool selected,
-  ) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Row(
-        children: [
-          Text(
-            name,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: palette.textPrimary,
-            ),
-          ),
-          const Spacer(),
-          if (selected)
-            Icon(Icons.check_circle, size: 18, color: palette.primary),
-        ],
-      ),
-      const SizedBox(height: 2),
-      Text(desc, style: TextStyle(fontSize: 12, color: palette.textSecondary)),
-    ],
-  );
 }
 
 /// AI 润色专用提示词（独立于诊断/对话 prompt，单独调用）。
@@ -974,180 +594,6 @@ class _CustomPersonaDialogState extends ConsumerState<_CustomPersonaDialog> {
     emojiAllowed: _emojiAllowed,
   );
 
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return YueSheetScaffold(
-      title: _isEdit ? '编辑自定义教练' : '新建自定义教练',
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text('取消', style: TextStyle(color: palette.textSecondary)),
-        ),
-        TextButton(onPressed: _save, child: const Text('保存')),
-      ],
-      child: _fields(),
-    );
-  }
-
-  /// R-019 拆出：对话框字段列（派生入口 / 名称 / 语气 / 高级折叠区）。
-  /// 名称是唯一主字段；大多数用户到此为止，其余收进折叠区。
-  Widget _fields() => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      // ADR-C132 批3（B）：仅新建态提供「从系统档开始」派生入口。
-      if (!_isEdit) _deriveRow(),
-      _field(_nameCtrl, '名称', '给教练起个名字，如：毒舌编辑'),
-      const SizedBox(height: 12),
-      _toneField(),
-      if (_auditionResult != null) _auditionResultBox(),
-      const SizedBox(height: 4),
-      _advancedToggle(),
-      if (_advancedOpen) ..._advancedFields(),
-    ],
-  );
-
-  /// R-019 拆出：新建态「从系统档开始」入口（B 派生，静态模板）。
-  Widget _deriveRow() {
-    final palette = context.palette;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '从系统档开始',
-            style: TextStyle(fontSize: 12, color: palette.textSecondary),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              for (final p in builtInCoachPersonas) ...[
-                _deriveChip(palette, p),
-                const SizedBox(width: 8),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _deriveChip(AppPalette palette, CoachPersona p) => InkWell(
-    onTap: () => _deriveFromSystem(p.id),
-    borderRadius: BorderRadius.circular(AppRadius.sm),
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: palette.border),
-      ),
-      child: Text(
-        p.name,
-        style: TextStyle(fontSize: 12, color: palette.textPrimary),
-      ),
-    ),
-  );
-
-  /// R-019 拆出：试听结果展示框（口吻示范，仅展示不写回）。
-  Widget _auditionResultBox() {
-    final palette = context.palette;
-    return Container(
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: palette.divider),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '口吻示范（仅预览，不会自动保存）',
-            style: TextStyle(fontSize: 11, color: palette.textTertiary),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _auditionResult ?? '',
-            style: TextStyle(fontSize: 13, color: palette.textPrimary),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// R-019 拆出：语气设定段（文本框 + AI 润色 / 试听按钮）。
-  /// 按钮仅辅助丰满用户自己填的内容，不代写教练对用户的输出（R-009）。
-  Widget _toneField() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      TextField(
-        controller: _promptCtrl,
-        maxLines: 3,
-        decoration: const InputDecoration(
-          labelText: '语气设定（选填）',
-          hintText: '希望教练怎么说话？如：犀利直接，不许废话。留空则用默认语气',
-        ),
-      ),
-      const SizedBox(height: 8),
-      if (kCharacterPresetTemplates.isNotEmpty) _characterPresetRow(),
-      const SizedBox(height: 6),
-      Row(
-        children: [
-          _polishButton(context.palette),
-          const SizedBox(width: 12),
-          _auditionButton(context.palette),
-        ],
-      ),
-    ],
-  );
-
-  /// 角色预设便捷入口（试听效果测试用）：点 chip 把预设语气文本填入语气框
-  ///（覆盖当前内容，用户可继续编辑）。只填框不写回，保存仍走现有流程；
-  /// 新建态与编辑态均可点（纯填框便捷入口，不碰系统档/不落库）。
-  Widget _characterPresetRow() {
-    final palette = context.palette;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '角色预设（试听用）',
-          style: TextStyle(fontSize: 12, color: palette.textSecondary),
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            for (final t in kCharacterPresetTemplates) ...[
-              _characterPresetChip(palette, t),
-              const SizedBox(width: 8),
-            ],
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _characterPresetChip(AppPalette palette, CharacterPresetTemplate t) =>
-      InkWell(
-        onTap: () => _applyCharacterPreset(t),
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            border: Border.all(color: palette.border),
-          ),
-          child: Text(
-            t.displayName,
-            style: TextStyle(fontSize: 12, color: palette.textPrimary),
-          ),
-        ),
-      );
-
   /// 点角色预设：把预设语气文本填入语气框（覆盖当前内容，不写回）。
   void _applyCharacterPreset(CharacterPresetTemplate t) {
     final text = t.toneText;
@@ -1161,192 +607,33 @@ class _CustomPersonaDialogState extends ConsumerState<_CustomPersonaDialog> {
     _snack('已填入「${t.displayName}」语气，可继续修改或试听');
   }
 
-  /// R-019 拆出：试听按钮（加载态内联转圈）。
-  Widget _auditionButton(AppPalette palette) => TextButton.icon(
-    onPressed: _isAuditioning ? null : _audition,
-    icon: _isAuditioning
-        ? const SizedBox(
-            width: 16,
-            height: 16,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          )
-        : const Icon(Icons.graphic_eq, size: 18),
-    label: Text(_isAuditioning ? '试听中…' : '试听语气'),
-    style: TextButton.styleFrom(
-      padding: EdgeInsets.zero,
-      foregroundColor: palette.primary,
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    ),
-  );
-
-  /// R-019 拆出：AI 润色按钮（加载态内联转圈）。
-  Widget _polishButton(AppPalette palette) => Align(
-    alignment: Alignment.centerLeft,
-    child: TextButton.icon(
-      onPressed: _isPolishing ? null : _polish,
-      icon: _isPolishing
-          ? const SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : const Icon(Icons.auto_awesome, size: 18),
-      label: Text(_isPolishing ? '润色中…' : 'AI 润色'),
-      style: TextButton.styleFrom(
-        padding: EdgeInsets.zero,
-        foregroundColor: palette.primary,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-    ),
-  );
-
-  /// R-019 拆出：「高级选项」折叠开关行。
-  Widget _advancedToggle() {
-    final palette = context.palette;
-    return InkWell(
-      onTap: () => setState(() => _advancedOpen = !_advancedOpen),
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: [
-            Icon(
-              _advancedOpen ? Icons.expand_less : Icons.expand_more,
-              size: 18,
-              color: palette.textTertiary,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              '高级选项',
-              style: TextStyle(fontSize: 13, color: palette.textSecondary),
-            ),
-          ],
-        ),
-      ),
+  @override
+  Widget build(BuildContext context) {
+    return CoachPersonaFormView(
+      isEdit: _isEdit,
+      nameCtrl: _nameCtrl,
+      labelCtrl: _labelCtrl,
+      promptCtrl: _promptCtrl,
+      thresholdCtrl: _thresholdCtrl,
+      expressionDensity: _expressionDensity,
+      questionPreference: _questionPreference,
+      bufferWord: _bufferWord,
+      emojiAllowed: _emojiAllowed,
+      auditionResult: _auditionResult,
+      advancedOpen: _advancedOpen,
+      isPolishing: _isPolishing,
+      isAuditioning: _isAuditioning,
+      onSave: _save,
+      onPolish: _polish,
+      onAudition: _audition,
+      onDeriveFromSystem: _deriveFromSystem,
+      onApplyCharacterPreset: _applyCharacterPreset,
+      onToggleAdvanced: () => setState(() => _advancedOpen = !_advancedOpen),
+      onSelectExpressionDensity: (v) => setState(() => _expressionDensity = v),
+      onSelectQuestionPreference: (v) =>
+          setState(() => _questionPreference = v),
+      onSelectBufferWord: (v) => setState(() => _bufferWord = v),
+      onSelectEmoji: (v) => setState(() => _emojiAllowed = v),
     );
   }
-
-  /// R-019 拆出：折叠区字段（结构化偏好 / 列表简介 / 直接讲解阈值）。
-  List<Widget> _advancedFields() => [
-    _structuredPrefs(),
-    const SizedBox(height: 16),
-    _field(_labelCtrl, '列表简介（选填，仅展示）', '显示在教练列表的副标题，如：犀利、直给'),
-    const SizedBox(height: 12),
-    TextField(
-      controller: _thresholdCtrl,
-      keyboardType: TextInputType.number,
-      decoration: const InputDecoration(
-        labelText: '直接讲解阈值',
-        helperText: '一次诊断超过该数量的症候时，当轮逐条直接说明（默认 5）',
-      ),
-    ),
-    const SizedBox(height: 12),
-  ];
-
-  /// ADR-C132 批3（A 结构化偏好）：四组可空单选（点选已选项 = 取消 = 不指定）。
-  /// 全部不指定 = 注入层不覆盖默认（与旧人格行为逐字节一致）。
-  Widget _structuredPrefs() {
-    final palette = context.palette;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ..._structuredPrefsHeader(palette),
-        const SizedBox(height: 8),
-        _prefSeg<String>(
-          label: '表达密度',
-          options: const {'low': '简洁', 'medium': '适中', 'high': '铺陈'},
-          selected: _expressionDensity,
-          onSelect: (v) => setState(() => _expressionDensity = v),
-        ),
-        const SizedBox(height: 10),
-        _prefSeg<String>(
-          label: '提问直给偏好',
-          options: const {'question': '倾向提问', 'direct': '倾向直给'},
-          selected: _questionPreference,
-          onSelect: (v) => setState(() => _questionPreference = v),
-          helper: '只是表达倾向，全局「教学方式」开关仍优先',
-        ),
-        const SizedBox(height: 10),
-        _prefSeg<String>(
-          label: '缓冲词',
-          options: const {'none': '避免', 'light': '克制', 'warm': '温和'},
-          selected: _bufferWord,
-          onSelect: (v) => setState(() => _bufferWord = v),
-        ),
-        const SizedBox(height: 10),
-        _prefSeg<bool>(
-          label: 'emoji',
-          options: const {true: '允许', false: '禁用'},
-          selected: _emojiAllowed,
-          onSelect: (v) => setState(() => _emojiAllowed = v),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          '提示：可点「试听语气」感受这些偏好组合出来的口吻。',
-          style: TextStyle(fontSize: 11, color: palette.textTertiary),
-        ),
-      ],
-    );
-  }
-
-  /// R-019 拆出：结构化偏好区块的标题与副标题。
-  List<Widget> _structuredPrefsHeader(AppPalette palette) => [
-    Text(
-      '结构化偏好（选填）',
-      style: TextStyle(fontSize: 13, color: palette.textSecondary),
-    ),
-    const SizedBox(height: 4),
-    Text(
-      '比语气设定更精确的约束；不选则用默认。',
-      style: TextStyle(fontSize: 11, color: palette.textTertiary),
-    ),
-  ];
-
-  /// R-019 拆出：单个结构化偏好选择组（可空单选）。
-  Widget _prefSeg<T>({
-    required String label,
-    required Map<T, String> options,
-    required T? selected,
-    required ValueChanged<T?> onSelect,
-    String? helper,
-  }) {
-    final palette = context.palette;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: TextStyle(fontSize: 12, color: palette.textPrimary)),
-        const SizedBox(height: 4),
-        SegmentedButton<T>(
-          segments: [
-            for (final e in options.entries)
-              ButtonSegment(value: e.key, label: Text(e.value)),
-          ],
-          selected: {if (selected != null) selected},
-          emptySelectionAllowed: true,
-          multiSelectionEnabled: false,
-          showSelectedIcon: false,
-          style: ButtonStyle(
-            visualDensity: VisualDensity.compact,
-            textStyle: WidgetStatePropertyAll(
-              TextStyle(fontSize: 12, color: palette.textPrimary),
-            ),
-          ),
-          onSelectionChanged: (s) => onSelect(s.isEmpty ? null : s.first),
-        ),
-        if (helper != null) ...[
-          const SizedBox(height: 2),
-          Text(
-            helper,
-            style: TextStyle(fontSize: 11, color: palette.textTertiary),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _field(TextEditingController ctrl, String label, String hint) =>
-      TextField(
-        controller: ctrl,
-        decoration: InputDecoration(labelText: label, hintText: hint),
-      );
 }

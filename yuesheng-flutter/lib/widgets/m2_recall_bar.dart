@@ -19,7 +19,7 @@
 //     复述文本原样落 afterText，确认结果由教练核对步骤显式选择；
 //     组件内无任何学员打分/达标/成败布尔。是否计入 M2 由用户在证据卡裁决。
 //
-// 复用 C132 anchor_ack 的现场形态：与 _SyndromeConfirmationBar 同为诊断卡
+// 复用 C132 anchor_ack 的现场形态：与 SyndromeConfirmationBar 同为诊断卡
 // 症候块底部的轻量交互条，复用父级已解析好的 sessionId/chapterId/messageId。
 // ─────────────────────────────────────────────────────────────
 
@@ -79,7 +79,7 @@ class _M2RecallBarState extends ConsumerState<M2RecallBar> {
     super.dispose();
   }
 
-  /// 失败反馈（与 _SyndromeConfirmationBar 同判据：点了就要被告知为什么没成）。
+  /// 失败反馈（与 SyndromeConfirmationBar 同判据：点了就要被告知为什么没成）。
   void _showFailure(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
