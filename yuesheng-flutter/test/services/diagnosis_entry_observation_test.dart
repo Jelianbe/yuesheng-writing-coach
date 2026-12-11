@@ -58,7 +58,15 @@ import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.da
 
 // ── 夹具 ──────────────────────────────────────────────────────
 
-String _editorJson(String dimension, String dimensionName, String phenomenon) =>
+/// 夹具 JSON。`evidence` 默认给一句**章正文里真有的**引文 —— 2026-12-11 起
+/// 读取面多了「引文必须逐字落在本章正文里」硬门槛，用 `第3段` 这种
+/// 非正文短语会让整条观察被挡下，用例就测不到自己本来要测的东西了。
+String _editorJson(
+  String dimension,
+  String dimensionName,
+  String phenomenon, {
+  String evidence = '雨夜，主角独自走在长街上',
+}) =>
     '''
 {
   "possible_intent": "表达情绪",
@@ -68,7 +76,7 @@ String _editorJson(String dimension, String dimensionName, String phenomenon) =>
       "dimension": "$dimension",
       "dimension_name": "$dimensionName",
       "phenomenon": "$phenomenon",
-      "evidence": ["第3段"],
+      "evidence": ["$evidence"],
       "reader_impact": "读者难以代入",
       "observation_visibility": "subtle",
       "intent_alignment": "aligned"
@@ -77,7 +85,7 @@ String _editorJson(String dimension, String dimensionName, String phenomenon) =>
       "dimension": "dialogue_dynamics",
       "dimension_name": "对话动态",
       "phenomenon": "填充现象-对话节奏",
-      "evidence": ["对话段落"],
+      "evidence": ["$evidence"],
       "reader_impact": "信息适中",
       "observation_visibility": "subtle",
       "intent_alignment": "aligned"
@@ -86,7 +94,7 @@ String _editorJson(String dimension, String dimensionName, String phenomenon) =>
       "dimension": "character_depth",
       "dimension_name": "角色立体度",
       "phenomenon": "填充现象-人物层次",
-      "evidence": ["人物描写"],
+      "evidence": ["$evidence"],
       "reader_impact": "形象尚可",
       "observation_visibility": "subtle",
       "intent_alignment": "aligned"
@@ -506,7 +514,7 @@ void main() {
 
     final llm2 = _CountingLlm(
       response:
-          '[YS_EDITOR]\n${_editorJson('pacing_control', '节奏控制', _round2Phenomenon)}\n[/YS_EDITOR]',
+          '[YS_EDITOR]\n${_editorJson('pacing_control', '节奏控制', _round2Phenomenon, evidence: '茶楼里，两人对话推进得很快')}\n[/YS_EDITOR]',
     );
     await _buildHandler(llm2).commitDiagnosisFromContent(
       sessionId: sessionId,

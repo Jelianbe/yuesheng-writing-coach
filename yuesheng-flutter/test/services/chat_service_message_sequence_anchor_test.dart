@@ -43,7 +43,7 @@ import 'package:writingcoach/services/chat_message_types.dart'
     show SendMessageCallbacks, SendMessageOptions;
 import 'package:writingcoach/services/chat_service.dart';
 import 'package:writingcoach/services/diagnosis_committer.dart';
-import 'package:writingcoach/services/diagnosis_injection_service.dart'
+import 'package:writingcoach/services/injection_segments.dart'
     show InjectionSegments;
 import 'package:writingcoach/services/diagnosis_flow_handler.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart'

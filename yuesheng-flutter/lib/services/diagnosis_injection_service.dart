@@ -27,7 +27,7 @@
 // R-019：本文件所有函数均 ≤50 行（`_runDiagnosisFlow` 51 行处见下方拆分说明）。
 // ─────────────────────────────────────────────────────────────
 
-import 'package:flutter/foundation.dart' show debugPrint, immutable;
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:writingcoach/config/injection_constraints.dart';
 import 'package:writingcoach/config/svc_copy.dart'
     show kDiagnosisNoSourceNotice;
@@ -44,6 +44,9 @@ import 'package:writingcoach/services/diagnosis_flow_handler.dart';
 import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/services/feedback_tier.dart';
 import 'package:writingcoach/services/intent_classifier.dart';
+import 'package:writingcoach/services/input_integrity.dart';
+import 'package:writingcoach/services/injection_segments.dart'
+    show InjectionSegments;
 import 'package:writingcoach/services/chat_gates.dart';
 
 /// 诊断簇服务：从 ChatService 抽出的独立类（构造依赖全部注入，无隐式全局）。
@@ -215,7 +218,18 @@ class DiagnosisInjectionService {
     final fadingBlock = await _buildFadingBlock(sessionId);
     final seg = _segmentsOf(m, fullTextBlock, directExplain, fadingBlock);
     messages[lastUser] = ChatMessage(role: m.role, content: seg.assembled);
+    _emitInputIntegrity(chapterFullText, seg.assembled);
   }
+
+  /// 源面最小只读通路（2026-12-11）：判一次「章正文首尾双指纹在不在实际发出
+  /// 的这段 user 文本里」，只打一行日志 —— 不写库、不进 prompt、不参与结论、
+  /// 不阻断。拆成方法是为守住 R-019 单函数 ≤50 行。
+  void _emitInputIntegrity(String? chapterText, String outgoingText) =>
+      reportInputIntegrity(
+        stage: 'diagnosis',
+        chapterText: chapterText,
+        outgoingText: outgoingText,
+      );
 
   /// 把当前拼接要素固化成五段并**记住**（ADR-0009 · 观察点唯一写入处）。
   ///
@@ -418,10 +432,10 @@ class DiagnosisInjectionService {
       await _blockNoSource(parsed.messageId, callbacks);
       return;
     }
-
     await _commitDiagnosisAndSuggestions(
       sessionId: sessionId,
       content: content,
+      chapterContent: chapterContent,
       parsed: parsed,
       primaryRef: primaryRef,
       rapidFire: rapidFire,
@@ -495,6 +509,11 @@ class DiagnosisInjectionService {
   Future<void> _commitDiagnosisAndSuggestions({
     required String sessionId,
     required String content,
+    // 2026-12-11 装配修复：`materialText` 此前传的是**用户提示词** `content`，
+    // 于是观察调用拿到的「待观察文本」只有 11 字「请诊断本章：《第一章》」，
+    // 模型手上没有章正文 ⇒ 观察层 37 条 evidence 全部无据（0/37 可回溯）。
+    // 这里改传**章正文**（无正文时才回退到 `options.chapterFullText`）。
+    required String? chapterContent,
     // 由 dynamic 收窄为 ParseAndPersistResult：严格模式下 4 处字段访问会报
     // argument_type_not_assignable。实参本就是该类型 ⇒ 纯类型层修正、零行为变更。
     required ParseAndPersistResult parsed,
@@ -514,7 +533,9 @@ class DiagnosisInjectionService {
       rapidFire: rapidFire,
       flowBypassed: flowBypassed,
       genuiComponents: parsed.genuiComponents,
-      materialText: content,
+      materialText: (chapterContent != null && chapterContent.trim().isNotEmpty)
+          ? chapterContent
+          : (options.chapterFullText ?? content),
     );
     // 批次 50 临时测量：回复长度观测（仅 debug 留痕不干预）
     _replyObserver.observeReplyLength(
@@ -581,63 +602,4 @@ class DiagnosisInjectionService {
       );
     }
   }
-}
-
-/// 注入后 user 消息的**五段读数**（ADR-0009 · T-20261024-13 A 块）。
-///
-/// ★ 段 = **拼接边界**，不是文本分隔符。
-///   不用「空行分段」：空行属于正文内容，段数会随学员输入变化 ⇒ 上限钉不住。
-///   顺序固定 = 拼接顺序（`segmentCount` 是段数自检的唯一真源）。
-///
-/// ★ 为什么单独建模而不是就地拼字符串：体积红线要按段计量（正文变长不该红、
-///   系统注入变胖必须红），而 `directExplain` / `fadingBlock` 由私有异步方法
-///   按会话状态生成 ⇒ 只有在这里把边界固化成结构，测试才拿得到段级读数。
-@immutable
-class InjectionSegments {
-  const InjectionSegments({
-    required this.studentBody,
-    required this.fullTextBlock,
-    required this.protocolSuffix,
-    required this.directExplain,
-    required this.fadingBlock,
-  });
-
-  /// ① 学员正文（原样，未注入）
-  final String studentBody;
-
-  /// ② 章节全文块（无全文时为 `''`）
-  final String fullTextBlock;
-
-  /// ③ 诊断协议后缀（`kDiagnosisProtocolSuffix` 单一真源，本文件不复制）
-  final String protocolSuffix;
-
-  /// ④ 直接解释支架（运行时条件注入，可为 `''`）
-  final String directExplain;
-
-  /// ⑤ 渐退支架（ADR-C134，运行时条件注入，可为 `''`）
-  final String fadingBlock;
-
-  /// 段数的唯一真源 —— 判据用它做自检（缺段 = 没量到，不许静默只判前 N 段）。
-  static const int segmentCount = 5;
-
-  /// 装配：`'\n\n'` **只**插在第 ②/③ 段之间（与 ADR-0009 之前的拼接式逐字节等价）。
-  String get assembled =>
-      '$studentBody$fullTextBlock\n\n$protocolSuffix$directExplain$fadingBlock';
-
-  /// 按拼接顺序取各段 —— 供判据/测试逐段遍历（顺序即真源，勿另行硬编码）。
-  List<String> get byIndex => [
-    studentBody,
-    fullTextBlock,
-    protocolSuffix,
-    directExplain,
-    fadingBlock,
-  ];
-
-  static const List<String> names = [
-    'studentBody',
-    'fullTextBlock',
-    'protocolSuffix',
-    'directExplain',
-    'fadingBlock',
-  ];
 }

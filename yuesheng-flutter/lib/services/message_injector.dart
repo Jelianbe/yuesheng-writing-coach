@@ -1328,7 +1328,13 @@ class MessageInjector {
       final ctx = buildWorldHitContext(
         hitNames: hits,
         worlds: worlds,
-        conflicts: detectConflictsForWorlds(hitWorlds),
+        conflicts: detectConflictsForWorlds(
+          hitWorlds,
+          // 2026-12-11：断言 evidence 必须逐字落在本章正文里才参与检测
+          // （共享判据 `evidenceInChapter`）。跨章断言的摘录在本章正文里
+          // 核不上 ⇒ 不参与 —— 这正是「引文作者对、章标错」那类错位的出口。
+          chapterText: chapter.content,
+        ),
       );
       if (ctx != null) {
         markStage(BudgetStageNames.ruleDetectors);

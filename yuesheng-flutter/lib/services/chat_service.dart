@@ -79,6 +79,7 @@ import 'package:writingcoach/services/llm_usage.dart';
 import 'package:writingcoach/services/skill_dispatcher.dart';
 import 'package:writingcoach/services/stage_drop_notice.dart';
 import 'package:writingcoach/services/diagnosis_injection_service.dart';
+import 'package:writingcoach/services/injection_segments.dart';
 import 'package:writingcoach/services/prompt_assembly_service.dart';
 import 'package:writingcoach/services/message_assembly_service.dart';
 import 'package:writingcoach/types/teaching_types.dart';

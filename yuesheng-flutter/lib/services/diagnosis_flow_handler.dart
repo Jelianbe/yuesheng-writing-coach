@@ -82,8 +82,8 @@ import 'package:writingcoach/services/diagnosis_signal_monitor.dart';
 import 'package:writingcoach/services/fact_parser.dart' show stripFactBlock;
 import 'package:writingcoach/services/genui_parser.dart' show stripGenuiBlock;
 import 'package:writingcoach/services/llm_client.dart';
-import 'package:writingcoach/services/merge_convergence.dart'
-    show mergeOutputConvergence;
+import 'package:writingcoach/services/syndrome_cards.dart'
+    show syndromeCardsForDisplay;
 import 'package:writingcoach/services/message_card_service.dart'
     show
         DiagnosisSyndromeCard,
@@ -787,6 +787,7 @@ class DiagnosisFlowHandler {
       messageId: messageId,
       advice: advice,
       discovery: discovery,
+      chapterText: materialText,
     );
     await _diagnosisCommitter.applyPhaseMigration(
       sessionId: sessionId,
@@ -1426,38 +1427,11 @@ class DiagnosisFlowHandler {
     }
   }
 
-  /// 卡片展示用症候列表（R-019 清偿拆出）。
-  ///
-  /// W-15-A：机械收敛（去重→排序→截前 5）只作用**卡片展示集合**；
-  /// syndromeCount 保持全量（「共诊断 N 条」），落库集合与顺序不变
-  /// （ADR-C67 全量落库）。溢出条目进 ConvergenceReport（不丢弃）。
+  /// 卡片展示用症候列表（映射实现已迁至 `syndrome_cards.dart`，本处只转发）。
   List<DiagnosisSyndromeCard> _displayedSyndromeCards(
-    ParsedDiagnosis diagnosis,
-  ) {
-    return mergeOutputConvergence(diagnosis.syndromes).displayed
-        .map(
-          (s) => DiagnosisSyndromeCard(
-            syndromeId: s.syndromeId,
-            name: s.name,
-            severity: s.severity.value,
-            evidenceCount: s.evidence.length,
-            evidence: s.evidence,
-            // 批次 N10：透传症候教学解释（此前 payload 未接，用户侧不可见）。
-            explanation: s.explanation,
-            // W-19-A：透传干预价值档位（null = 未评定，渲染层可空缺）。
-            interventionValue: s.interventionValue,
-            // W-15-B：透传跨块因果缺口标记（true ⇒ 渲染「暂时无法判断」徽标）。
-            pendingContext: s.pendingContext,
-            // W-49：透传「对读者的影响」（合并层已 merge，此处只往下传）。
-            readerImpact: s.readerImpact,
-            // T-20261021-01：透传形态两要素（parser 已归一化；
-            // null = 无形态证据 ⇒ 渲染层不显示「形态：」行）。
-            formFactCount: s.formFactCount,
-            formStructure: s.formStructure,
-          ),
-        )
-        .toList();
-  }
+    ParsedDiagnosis diagnosis, [
+    String? chapterText,
+  ]) => syndromeCardsForDisplay(diagnosis, chapterText: chapterText);
 
   /// 教练建议文案：取 Teacher 二次流自然语言；空串 / null ⇒ null（建议段不渲染）。
   String? _teacherAdviceText(TeacherResult? teacherResult) {
@@ -1497,11 +1471,16 @@ class DiagnosisFlowHandler {
   Future<SummaryObservationSnapshot> _summaryObservationSnapshot({
     required String sessionId,
     required String messageId,
+    String? chapterText,
   }) async {
     return SummaryObservationReader(
       observationRepo: _editorObservationRepo,
       diagnosisRepo: _diagnosisRepo,
-    ).readRound(sessionId: sessionId, diagnosisMessageId: messageId);
+    ).readRound(
+      sessionId: sessionId,
+      diagnosisMessageId: messageId,
+      chapterText: chapterText,
+    );
   }
 
   /// 摘要结论句：只挑一句已有的，不新造。回退链逐字：
@@ -1523,11 +1502,13 @@ class DiagnosisFlowHandler {
     required String messageId,
     String? advice,
     DiscoverySectionCard? discovery,
+    String? chapterText,
   }) async {
     try {
       final snapshot = await _summaryObservationSnapshot(
         sessionId: sessionId,
         messageId: messageId,
+        chapterText: chapterText,
       );
       final observations = snapshot.items;
       final keep = observations.where((o) => o.tier == 'keep').length;
@@ -1543,11 +1524,12 @@ class DiagnosisFlowHandler {
           watchCount: watch,
           styleCount: style,
           diagnosisId: messageId,
-          syndromes: _displayedSyndromeCards(diagnosis),
+          syndromes: _displayedSyndromeCards(diagnosis, chapterText),
           observations: observations,
           observationStatus: snapshot.status,
           observationIssue: snapshot.issue,
           rejectedObservationCount: snapshot.rejectedCount,
+          unbackedObservationCount: snapshot.unbackedCount,
           advice: advice,
           chapterTitle: chapterTitle,
           discovery: discovery,

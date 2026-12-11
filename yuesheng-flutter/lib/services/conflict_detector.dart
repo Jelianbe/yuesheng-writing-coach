@@ -16,6 +16,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import '../types/character_types.dart';
+import 'evidence_in_chapter.dart';
 
 /// 时序矛盾观察项（挂 F05/P015 补充输入）
 class ConflictObservation {
@@ -139,6 +140,13 @@ class WorldConflictObservation {
   });
 }
 
+/// 设定层判据的输入 + 章正文（2026-12-11）：evidence 必须**逐字落在正文里**。
+///
+/// [chapterText] 为 `null` ⇒ **未测**，退回旧判（仅查非空）——这是遗留调用点
+/// （纯函数单测）的兼容口径；生产入口 `message_injector` 已一律传本章正文，
+/// 读不到正文时按「无从核对 ⇒ 不参与」处理（见 [detectWorldConflicts]）。
+typedef WorldFactGate = ({String? chapterText});
+
 /// 同（设定主题, 属性）不同取值 → 设定不一致观察项。
 ///
 /// **不挂 P 编号、不产症候、不进诊断面板**——去向只有 AI 上下文（ADR-C93 Q4）。
@@ -147,18 +155,24 @@ class WorldConflictObservation {
 ///      规则与例外（「灵气稀薄」+「此地有灵脉」）本就是不同主题下的两层；
 ///   2. **门槛更严**——除 [isActiveAssertion] 外还要求断言带 `evidence`（[_hasEvidence]），
 ///      无原文可核对的断言一律不参与，使「幽灵设定」在判据层不可能产出；
+///      2026-12-11 起再加一层：`evidence` 必须**逐字落在正文里**（共享判据
+///      `evidenceInChapter`），不再只是「字段里有字」；
 ///   3. **同章豁免**——两条断言出自同一章时不报：同一章内的两种措辞不是
 ///      时序矛盾，F05 的时间维度语义在此不成立；
 ///   4. **输出类型独立 + 措辞为「不一致」**（不是「矛盾」）。
 ///
 /// 输出按 (主题名, 属性) 字典序稳定排序，便于测试与上下文注入。
 List<WorldConflictObservation> detectWorldConflicts(
-  List<WorldFactInput> worlds,
-) {
+  List<WorldFactInput> worlds, {
+  WorldFactGate gate = const (chapterText: null),
+}) {
   final observations = <WorldConflictObservation>[];
 
   for (final world in worlds) {
-    final grouped = _groupActive(world.assertions, extraGuard: _hasEvidence);
+    final grouped = _groupActive(
+      world.assertions,
+      extraGuard: (a) => _hasEvidence(a, gate.chapterText),
+    );
     for (final entry in grouped.entries) {
       final ordered = _earliestTwoDistinct(entry.value);
       if (ordered == null) continue;
@@ -192,7 +206,18 @@ List<WorldConflictObservation> detectWorldConflicts(
 /// pending 态**（character_types.dart:26：枚举仅 confirmed/rejected，存量断言
 /// 默认 confirmed）——AI 抽取一经写入即参与检测，零缓冲。
 /// 判据层的这道门槛正是补这个缺口：无原文依据即不参与，且零类型改动。
-bool _hasEvidence(CharacterAssertion a) => (a.evidence ?? '').isNotEmpty;
+///
+/// 2026-12-11（舰长裁断 · 「缺失即伪造」同族第 4 次）：注释一直写的是
+/// 「正文原文摘录」，实现却只查 `isNotEmpty` ⇒ 塞一句像引文的转述即可通行。
+/// 现补上「在正文里」这一半：给了 [chapterText] 就逐字核对
+/// （共享判据 `evidenceInChapter`），核对不上即不参与；正文为 `null` 的遗留
+/// 调用点保持旧判（未测 ≠ 有据，见 `evidence_in_chapter.dart` 文件头纪律 2）。
+bool _hasEvidence(CharacterAssertion a, String? chapterText) {
+  final e = a.evidence;
+  if (e == null || e.trim().isEmpty) return false;
+  if (chapterText == null || chapterText.trim().isEmpty) return true;
+  return evidenceInChapter(e, chapterText);
+}
 
 // ─────────────────────────────────────────────────────────────
 // 判据共用骨架（唯一实现处——见文件头，勿在调用点重写）

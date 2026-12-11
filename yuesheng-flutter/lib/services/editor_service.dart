@@ -24,6 +24,7 @@ import 'package:writingcoach/services/agent_skills.dart';
 import 'package:writingcoach/services/editor_parser.dart';
 import 'package:writingcoach/services/editor_validator.dart';
 import 'package:writingcoach/services/error_handler.dart';
+import 'package:writingcoach/services/input_integrity.dart';
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/llm_retry.dart';
 import 'package:writingcoach/services/llm_usage.dart';
@@ -115,8 +116,16 @@ Future<ChatCompletionResult> _requestEditorCompletion(
   llmClient.markCallContext(
     const LlmCallContext(purpose: LlmCallPurpose.editorObservation),
   );
+  final messages = _buildEditorMessages(text, extraSystemMessages);
+  // 源面最小只读通路（2026-12-11）：观察链也要一条「正文有没有整段进 prompt」
+  // 的读数。只打日志，不阻断、不改返回值。
+  reportInputIntegrity(
+    stage: 'observation',
+    chapterText: text,
+    outgoingText: messages.last.content,
+  );
   return llmClient.chatCompletionWithContinuation(
-    _buildEditorMessages(text, extraSystemMessages),
+    messages,
     cancelToken: cancelToken,
     maxTokens: LlmConfig.editorObservationMaxTokens,
     retryPolicy: LlmRetryPolicy(

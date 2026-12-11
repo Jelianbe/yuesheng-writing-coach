@@ -47,6 +47,11 @@ const Key kPlotErrorKey = Key('plot-observation-error');
 /// T-20261211-D4：有观察但全部被「可数事实」硬拦挡下时的带条数空态
 /// （与详情面板 `kDetailPlotRejectedKey` 同口径，只此一处差异：卡体是摘要行）。
 const Key kPlotRejectedKey = Key('plot-observation-rejected');
+
+/// 2026-12-11：有观察但全部被「引文必须逐字落在本章正文里」硬拦挡下时的带条数
+/// 空态。与 [kPlotRejectedKey] 并列而不合并 —— 两道闸挡下的原因不同，
+/// 合并成一个数就再也说不清「是哪道闸挡的」。
+const Key kPlotUnbackedKey = Key('plot-observation-unbacked');
 const Key kObservationRetryKey = Key('observation-retry');
 
 class DiagnosisSummaryCard extends ConsumerStatefulWidget {
@@ -297,6 +302,21 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
             context,
             key: kPlotRejectedKey,
             placeholder: '本章 ${payload.rejectedObservationCount} 条观察未通过可数校验',
+          ),
+        ],
+      );
+    }
+    // 2026-12-11：引文校验挡下的条数。**必须带条数**——静默变空会把
+    // 「全被挡」读成「本章没问题」，那正是这次要根除的误读。
+    if (payload.unbackedObservationCount > 0) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: AppSpacing.sm),
+          _buildEmptyState(
+            context,
+            key: kPlotUnbackedKey,
+            placeholder: '本章 ${payload.unbackedObservationCount} 条观察未通过引文校验',
           ),
         ],
       );

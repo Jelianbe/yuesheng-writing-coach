@@ -18,6 +18,7 @@ DiagnosisSummaryCardPayload _payload({
   required String status,
   bool withItems = false,
   int rejected = 0,
+  int unbacked = 0,
 }) => DiagnosisSummaryCardPayload(
   conclusion: '基本完整',
   keepCount: withItems ? 1 : 0,
@@ -26,6 +27,7 @@ DiagnosisSummaryCardPayload _payload({
   diagnosisId: 'msg-1',
   observationStatus: status,
   rejectedObservationCount: rejected,
+  unbackedObservationCount: unbacked,
   observations: withItems
       ? const [
           DiagnosisObservationCard(
@@ -48,6 +50,7 @@ DiagnosisSummaryCardPayload _panelPayload({
   required String status,
   bool withItems = false,
   int rejected = 0,
+  int unbacked = 0,
 }) => DiagnosisSummaryCardPayload(
   conclusion: '基本完整',
   keepCount: 0,
@@ -56,6 +59,7 @@ DiagnosisSummaryCardPayload _panelPayload({
   diagnosisId: 'msg-1',
   observationStatus: status,
   rejectedObservationCount: rejected,
+  unbackedObservationCount: unbacked,
   observations: withItems
       ? const [
           DiagnosisObservationCard(
@@ -226,5 +230,72 @@ void main() {
 
     expect(find.byKey(kDetailPlotRejectedKey), findsNothing);
     expect(find.byKey(kDetailPlotClearKey), findsNothing);
+  });
+
+  // ── 2026-12-11：引文校验挡下的条数（与可数闸分开计数、分开文案）──
+
+  testWidgets('卡体 present 且观察全被引文校验挡：出带条数文案，不串可数/clear 文案', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        DiagnosisSummaryCard(
+          payload: _payload(status: kObservationStatusPresent, unbacked: 4),
+        ),
+      ),
+    );
+
+    expect(find.byKey(kPlotUnbackedKey), findsOneWidget);
+    expect(find.text('本章 4 条观察未通过引文校验'), findsOneWidget);
+    expect(find.byKey(kPlotRejectedKey), findsNothing);
+    expect(find.byKey(kPlotClearKey), findsNothing);
+    expect(find.text(kPlotObservationClearPlaceholder), findsNothing);
+  });
+
+  testWidgets('面板 present 且观察全被引文校验挡：出带条数空态', (tester) async {
+    await _openPanel(
+      tester,
+      _panelPayload(status: kObservationStatusPresent, unbacked: 2),
+    );
+
+    expect(find.byKey(kDetailPlotUnbackedKey), findsOneWidget);
+    expect(find.text('本章 2 条观察未通过引文校验'), findsOneWidget);
+    expect(find.byKey(kDetailPlotRejectedKey), findsNothing);
+    expect(find.byKey(kDetailPlotClearKey), findsNothing);
+  });
+
+  testWidgets('两道闸都有条数：可数闸优先出文案（不混成一个数）', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        DiagnosisSummaryCard(
+          payload: _payload(
+            status: kObservationStatusPresent,
+            rejected: 1,
+            unbacked: 5,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byKey(kPlotRejectedKey), findsOneWidget);
+    expect(find.text('本章 1 条观察未通过可数校验'), findsOneWidget);
+    expect(find.byKey(kPlotUnbackedKey), findsNothing);
+  });
+
+  test('payload 往返：unbackedObservationCount 落库并在 fromJson 复原', () {
+    final p = _payload(status: kObservationStatusPresent, unbacked: 3);
+    final json = p.toJson();
+    expect(json['unbackedObservationCount'], 3);
+    final back = DiagnosisSummaryCardPayload.fromJson(
+      Map<String, dynamic>.from(json),
+    );
+    expect(back.unbackedObservationCount, 3);
+    // 0 不落键（与 rejectedObservationCount 同口径），读回默认 0。
+    final zero = _payload(status: kObservationStatusPresent).toJson();
+    expect(zero.containsKey('unbackedObservationCount'), isFalse);
+    expect(
+      DiagnosisSummaryCardPayload.fromJson(
+        Map<String, dynamic>.from(zero),
+      ).unbackedObservationCount,
+      0,
+    );
   });
 }

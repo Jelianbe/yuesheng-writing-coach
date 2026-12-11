@@ -22,17 +22,25 @@ import 'conflict_detector.dart';
 /// 调用方契约：入参应是 `WorldFactRepository.listWorlds(manuscriptId)` 的结果
 /// ——默认已排除 `status='archived'` 的归档行（归档设定不该参与检测）。
 ///
+/// [chapterText] 为**本轮章正文**（2026-12-11）：给了就按共享判据
+/// `evidenceInChapter` 逐字核对断言 evidence，核对不上的断言不参与；
+/// `null`（纯函数单测等遗留调用点）退回旧判（仅查 evidence 非空）。
+///
 /// 断言解析必须走 [WorldFactRepository.parseAssertions]（DB 回读入口，保留
 /// status / source / evidence / chapterHash / stale 全字段）。若误用
 /// `CharacterAssertion.tryFromJson`（AI 协议入口），除 evidence 外全字段丢失，
 /// `stale` 排除（章节已删改）与「用户否决」一并失效，会开始报幽灵不一致——
 /// 这正是把适配收在本文件、不许调用方自行组合的原因。
 List<WorldConflictObservation> detectConflictsForWorlds(
-  List<WorldFact> worlds,
-) => detectWorldConflicts([
-  for (final w in worlds)
-    (
-      name: w.name,
-      assertions: WorldFactRepository.parseAssertions(w.assertions),
-    ),
-]);
+  List<WorldFact> worlds, {
+  String? chapterText,
+}) => detectWorldConflicts(
+  [
+    for (final w in worlds)
+      (
+        name: w.name,
+        assertions: WorldFactRepository.parseAssertions(w.assertions),
+      ),
+  ],
+  gate: (chapterText: chapterText),
+);

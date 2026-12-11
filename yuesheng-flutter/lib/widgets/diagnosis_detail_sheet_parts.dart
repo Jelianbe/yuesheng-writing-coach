@@ -53,6 +53,10 @@ const Key kDetailPlotNoMarkerKey = Key('detail-plot-no-marker'),
 /// 有观察但全部未通过「可数事实」硬拦时的空态 Key（T-20261210-08）。
 const Key kDetailPlotRejectedKey = Key('detail-plot-rejected');
 
+/// 2026-12-11：详情面板「全被引文校验挡下」的带条数空态（与卡体
+/// `kPlotUnbackedKey` 同口径，句面属面板侧独立占位）。
+const Key kDetailPlotUnbackedKey = Key('detail-plot-unbacked');
+
 /// 标题 + 顶部说明。
 Widget detailHeader(BuildContext context, DiagnosisSummaryCardPayload payload) {
   final chapter = payload.chapterTitle?.trim();
@@ -168,6 +172,15 @@ Widget? _plotPlaceholderBody(
     return Text(
       '本章 ${payload.rejectedObservationCount} 条观察未通过可数校验',
       key: kDetailPlotRejectedKey,
+      style: context.text.caption,
+    );
+  }
+  // 2026-12-11：被「引文必须逐字落在本章正文里」硬拦挡下的条数。与上一条
+  // 并列而不合并：合并成一个数就再也说不清是哪道闸挡的。同口径不依赖 absent。
+  if (payload.unbackedObservationCount > 0) {
+    return Text(
+      '本章 ${payload.unbackedObservationCount} 条观察未通过引文校验',
+      key: kDetailPlotUnbackedKey,
       style: context.text.caption,
     );
   }

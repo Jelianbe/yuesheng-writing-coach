@@ -220,6 +220,13 @@ class DiagnosisSummaryCardPayload {
   /// 剧情层空态显示「本章 N 条观察未通过可数校验」；N=0 走既有空态。
   final int rejectedObservationCount;
 
+  /// 本轮被「引文必须逐字落在本章正文里」硬拦挡下的观察条数（2026-12-11）。
+  ///
+  /// 与 [rejectedObservationCount] 分开两个量：前者是「现象句不可数」，
+  /// 后者是「引文在正文里找不到」。合并成一个数会让「哪道闸挡的」再也说不清。
+  /// 剧情层空态显示「本章 N 条观察未通过引文校验」；0 走既有空态。
+  final int unbackedObservationCount;
+
   const DiagnosisSummaryCardPayload({
     required this.conclusion,
     required this.keepCount,
@@ -231,6 +238,7 @@ class DiagnosisSummaryCardPayload {
     this.observationStatus = kObservationStatusPresent,
     this.observationIssue,
     this.rejectedObservationCount = 0,
+    this.unbackedObservationCount = 0,
     this.advice,
     this.chapterTitle,
     this.discovery,
@@ -277,6 +285,10 @@ class DiagnosisSummaryCardPayload {
           (json['rejectedObservationCount'] as num?)?.toInt() ??
           (json['rejected_observation_count'] as num?)?.toInt() ??
           0,
+      unbackedObservationCount:
+          (json['unbackedObservationCount'] as num?)?.toInt() ??
+          (json['unbacked_observation_count'] as num?)?.toInt() ??
+          0,
       advice: _firstNonEmpty(json['advice'], null),
       chapterTitle: _firstNonEmpty(json['chapterTitle'], json['chapter_title']),
       discovery: json['discovery'] is Map
@@ -320,6 +332,8 @@ class DiagnosisSummaryCardPayload {
         'observationIssue': observationIssue,
       if (rejectedObservationCount > 0)
         'rejectedObservationCount': rejectedObservationCount,
+      if (unbackedObservationCount > 0)
+        'unbackedObservationCount': unbackedObservationCount,
       if (trimmedAdvice != null && trimmedAdvice.isNotEmpty)
         'advice': trimmedAdvice,
       if (trimmedChapter != null && trimmedChapter.isNotEmpty)
