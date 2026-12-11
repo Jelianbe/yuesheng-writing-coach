@@ -27,6 +27,7 @@ import 'package:writingcoach/services/evidence_in_chapter.dart';
 import 'package:writingcoach/services/evidence_ref.dart';
 import 'package:writingcoach/services/observation_tier.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/support_verdict.dart';
 
 /// 本轮剧情层观察快照。
 ///
@@ -194,6 +195,7 @@ class SummaryObservationReader {
   ) {
     final dedup = <String, DiagnosisObservationCard>{};
     final hit = <String>[];
+    final support = <SupportJudgement>[];
     var unbacked = 0;
     var outlineSourced = 0;
     for (final row in rows) {
@@ -216,6 +218,7 @@ class SummaryObservationReader {
         }
         final key = '${o.dimension}$_dedupSeparator${o.phenomenon}';
         if (dedup.containsKey(key)) continue;
+        support.add(judgeSupport(claim: o.phenomenon, evidence: o.evidence));
         dedup[key] = _cardOf(o, strengths);
       }
     }
@@ -224,6 +227,7 @@ class SummaryObservationReader {
       chapterText,
       unbacked: unbacked,
       outlineSourced: outlineSourced,
+      support: SupportRate.of(support),
     );
     return (
       items: _applyKeepCap(dedup),
@@ -275,17 +279,21 @@ class SummaryObservationReader {
     }
   }
 
-  /// 命中率只进日志，不进 UI：面板文案是已批复的判据措辞，不经批不动。
+  /// 命中率与支撑率都只进日志，不进 UI：面板文案是已批复的判据措辞，不经批不动。
+  ///
+  /// 两个数是**两件事**，日志里分列不合并：`hit` 判「引文是不是原文」
+  /// （队列2），`support` 判「原文够不够撑这句结论」（队列5）。
   void _reportEvidenceRate(
     List<String> evidence,
     String? chapterText, {
     required int unbacked,
     required int outlineSourced,
+    required SupportRate support,
   }) {
     final rate = measureEvidenceHitRate(evidence, chapterText);
     debugPrint(
       '[EvidenceGate] ${rate.summary} items_unbacked=$unbacked '
-      'items_outline=$outlineSourced',
+      'items_outline=$outlineSourced | ${support.summary}',
     );
   }
 

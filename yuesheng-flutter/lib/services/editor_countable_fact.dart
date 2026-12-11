@@ -38,3 +38,21 @@ bool hasCountableFact(String phenomenon) {
       _kPositionWord.hasMatch(text) ||
       _kCrossChapter.hasMatch(text);
 }
+
+/// 把现象句里的**可数事实词**逐个取出（顺序保留、去重）。
+///
+/// 用途：结论↔证据支撑判定（`T-20261211 队列5`）要逐条核「这句症候承诺的
+/// 次数 / 位置 / 跨章呼应，引文里到底有没有」。与 [hasCountableFact] 同一个
+/// 真源（同一组正则），避免「闸门放行的口径」与「核对用的口径」两套漂移。
+List<String> countableFactTokens(String phenomenon) {
+  final text = phenomenon.trim();
+  if (text.isEmpty) return const [];
+  final tokens = <String>{};
+  for (final re in [_kCountNumeral, _kPositionWord, _kCrossChapter]) {
+    for (final m in re.allMatches(text)) {
+      final token = m.group(0)?.trim();
+      if (token != null && token.isNotEmpty) tokens.add(token);
+    }
+  }
+  return tokens.toList();
+}
