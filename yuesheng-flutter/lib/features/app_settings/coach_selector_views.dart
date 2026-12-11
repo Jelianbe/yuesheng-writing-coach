@@ -444,3 +444,39 @@ Color _personaColor(AppPalette p, CoachPersona persona) {
   }
   return p.primary;
 }
+
+/// 删除自定义教练前二次确认对话框（不可逆操作，避免误触垃圾桶一键删除）。
+///
+/// 输入项：教练名、是否当前激活；确认 / 取消经 `Navigator.pop` 回传，
+/// 持久化与回退编排由调用方处理。
+class DeletePersonaConfirmDialog extends StatelessWidget {
+  const DeletePersonaConfirmDialog({
+    super.key,
+    required this.personaName,
+    required this.isActive,
+  });
+
+  final String personaName;
+  final bool isActive;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('删除自定义教练'),
+      content: Text(
+        '确认删除「$personaName」？此操作不可恢复。'
+        '${isActive ? '\n\n当前正在使用，删除后将回退到系统预设「温柔语气」。' : ''}',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('取消'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('删除'),
+        ),
+      ],
+    );
+  }
+}
