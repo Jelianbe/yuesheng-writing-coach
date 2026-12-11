@@ -71,6 +71,8 @@ import 'package:writingcoach/services/diagnosis_drop_log.dart';
 import 'package:writingcoach/services/diagnosis_entry_observation_service.dart';
 import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 import 'package:writingcoach/services/diagnosis_failure_tracker.dart';
+import 'package:writingcoach/services/diagnosis_fingerprint.dart';
+import 'package:writingcoach/services/diagnosis_run_store.dart';
 import 'package:writingcoach/services/diagnosis_save_gap.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart'
     show kDiagnosisEnd, kDiagnosisStart, ParseResult, stripDiagnosisBlock;
@@ -739,8 +741,10 @@ class DiagnosisFlowHandler {
           refType: refType,
           refId: refId,
           isTeachingRound: isTeachingRound,
+          chapterText: materialText,
         ),
       );
+      await _reportFingerprintGroup(sessionId); // v52 归组读数（见方法注释）
       // T-20261207-11：诊断成功收尾后跑一次入口自动轻观察（不写消息、失败不阻断）。
       // 必须在摘要卡取数之前落库，本轮摘要卡 / 详情面板才能读到本条观察。
       await _runEntryObservation(
@@ -811,6 +815,7 @@ class DiagnosisFlowHandler {
     required String? refType,
     required String? refId,
     bool isTeachingRound = false,
+    String? chapterText,
   }) {
     return DiagnosisInput(
       sessionId: sessionId,
@@ -829,7 +834,31 @@ class DiagnosisFlowHandler {
       isTeachingRound: isTeachingRound,
       // ADR-0012（v50）：轮次级排除记录透传落库（ParsedDiagnosis.excluded 抄进 DiagnosisInput）。
       excluded: diagnosis.excluded,
+      // v52（同指纹归组）：归因键。章哈希取**本轮实际送入的章正文**
+      // （materialText）—— 归组要比的是「同一次测量」，输入变了就不是同一组；
+      // model / temperature 此处拿不到 ⇒ 留 null，不写假值。
+      fingerprint: buildDiagnosisFingerprint(chapterText: chapterText),
     );
+  }
+
+  /// v52（同指纹归组）：落库后读一次归组读数，只打日志。
+  ///
+  /// 不产生新结论、不写库、不阻断主链：仓储没装配 / 读失败只记一行。
+  /// 产品面（把「只出现一次的项」标成噪声）另立卡，不在本批偷做 UI。
+  Future<void> _reportFingerprintGroup(String sessionId) async {
+    try {
+      final runs = await readDiagnosisRuns(_diagnosisRepo, sessionId);
+      final groups = groupDiagnoses(runs);
+      if (groups.isEmpty) return;
+      final top = groups.first;
+      debugPrint(
+        '[Fingerprint] key=${top.key} runs=${top.runCount} '
+        'stable=${top.stable.length} one_off=${top.oneOff.length} '
+        'complete=${top.attributionComplete}',
+      );
+    } catch (e, s) {
+      _logSafeRun('同指纹归组读数', e, s);
+    }
   }
 
   /// T-20261208-07 落库来源闸：本轮是否具备可诊断来源。

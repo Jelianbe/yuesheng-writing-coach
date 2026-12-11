@@ -490,4 +490,100 @@ void main() {
       );
     });
   });
+
+  group('来源绑定分流（2026-12-11 · evidence{source,span}）', () {
+    const chapter =
+        '雨夜，主角独自走在长街上，灯笼一盏盏灭了下去。他在巷口停了很久，'
+        '最后推门进了茶楼。';
+    const outline = '设定：苏晚是本城顾家的养女；族规规定外人不得入祠。';
+
+    /// 一条带可数事实的观察，evidence 由调用方指定。
+    String jsonWithEvidence(List<String> evidence, {String? phenomenon}) =>
+        jsonEncode([
+          {
+            'dimension': 'plot_progression',
+            'dimension_name': '剧情推进',
+            'phenomenon': phenomenon ?? '第 3 段起连续两段没有推进',
+            'evidence': evidence,
+            'reader_impact': '读者会觉得停滞',
+            'observation_visibility': 'prominent',
+            'intent_alignment': 'aligned',
+          },
+        ]);
+
+    test('引文逐字在本章 ⇒ 进剧情层（chapter）', () async {
+      await insertDiagnosis(messageId: 'd1', ts: 100);
+      await insertObservation(
+        messageId: 'o1',
+        ts: 190,
+        phenomenon: 'x',
+        observationsJson: jsonWithEvidence(['他在巷口停了很久']),
+      );
+      final reader = SummaryObservationReader(
+        observationRepo: obsRepo,
+        diagnosisRepo: diagRepo,
+      );
+      final snap = await reader.readRound(
+        sessionId: sessionId,
+        diagnosisMessageId: 'd1',
+        chapterText: chapter,
+      );
+      expect(snap.items.length, 1);
+      expect(snap.unbackedCount, 0);
+      expect(snap.outlineSourcedCount, 0);
+    });
+
+    test('引文只在设定材料 ⇒ 不进剧情层，单列 outline 计数（不是编造）', () async {
+      await insertDiagnosis(messageId: 'd1', ts: 100);
+      await insertObservation(
+        messageId: 'o1',
+        ts: 190,
+        phenomenon: 'x',
+        observationsJson: jsonWithEvidence(['族规规定外人不得入祠']),
+      );
+      final reader = SummaryObservationReader(
+        observationRepo: obsRepo,
+        diagnosisRepo: diagRepo,
+      );
+      final snap = await reader.readRound(
+        sessionId: sessionId,
+        diagnosisMessageId: 'd1',
+        chapterText: chapter,
+        outlineText: outline,
+      );
+      expect(snap.items, isEmpty, reason: 'source=outline 不得进本章剧情层');
+      expect(snap.outlineSourcedCount, 1);
+      expect(snap.unbackedCount, 0, reason: 'outline 不许混进 unbacked');
+    });
+
+    test('两处都没有 ⇒ unbacked（且不给设定材料时同一句也归 unbacked）', () async {
+      await insertDiagnosis(messageId: 'd1', ts: 100);
+      await insertObservation(
+        messageId: 'o1',
+        ts: 190,
+        phenomenon: 'x',
+        observationsJson: jsonWithEvidence(['苏晚在祠堂前哭了整夜']),
+      );
+      final reader = SummaryObservationReader(
+        observationRepo: obsRepo,
+        diagnosisRepo: diagRepo,
+      );
+      final noOutline = await reader.readRound(
+        sessionId: sessionId,
+        diagnosisMessageId: 'd1',
+        chapterText: chapter,
+      );
+      expect(noOutline.unbackedCount, 1);
+      expect(noOutline.outlineSourcedCount, 0);
+
+      final withOutline = await reader.readRound(
+        sessionId: sessionId,
+        diagnosisMessageId: 'd1',
+        chapterText: chapter,
+        outlineText: outline,
+      );
+      expect(withOutline.unbackedCount, 1, reason: '给了设定材料也找不到 ⇒ 仍是 none');
+      expect(withOutline.outlineSourcedCount, 0);
+    });
+  });
 }

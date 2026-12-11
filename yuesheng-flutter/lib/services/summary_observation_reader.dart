@@ -24,6 +24,7 @@ import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
 import 'package:writingcoach/services/editor_validator.dart';
 import 'package:writingcoach/services/evidence_in_chapter.dart';
+import 'package:writingcoach/services/evidence_ref.dart';
 import 'package:writingcoach/services/observation_tier.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 
@@ -51,6 +52,13 @@ class SummaryObservationSnapshot {
   /// 无正文（未测）时恒为 0 —— 没测过就不许报「被挡了几条」。
   final int unbackedCount;
 
+  /// 本轮引文归属为 `outline`（只落在设定/大纲材料里、不在本章正文）的观察条数。
+  ///
+  /// 与 [unbackedCount] **分列**：`outline` 不是编造，是语境错位
+  /// （context displacement，外部实测 grounding 后的主流残余失败模式）；
+  /// `none` 才是两处都没有。两者混成一个数会把「错位」当「编造」统计。
+  final int outlineSourcedCount;
+
   const SummaryObservationSnapshot({
     required this.items,
     required this.hasData,
@@ -58,6 +66,7 @@ class SummaryObservationSnapshot {
     this.issue,
     this.rejectedCount = 0,
     this.unbackedCount = 0,
+    this.outlineSourcedCount = 0,
   });
 
   /// 无数据快照（本轮窗口内观察行为空）。
@@ -96,6 +105,7 @@ class SummaryObservationReader {
     required String sessionId,
     required String diagnosisMessageId,
     String? chapterText,
+    String? outlineText,
   }) async {
     final repo = _observationRepo;
     if (repo == null) return SummaryObservationSnapshot.absent;
@@ -109,7 +119,7 @@ class SummaryObservationReader {
       return _snapshotFromAttempt(repo, sessionId, diagnosisMessageId);
     }
 
-    final dedup = _dedupByLatest(kept, chapterText);
+    final dedup = _dedupByLatest(kept, chapterText, outlineText);
     final rejected = _countRejected(kept);
     return SummaryObservationSnapshot(
       hasData: true,
@@ -117,6 +127,7 @@ class SummaryObservationReader {
       status: kObservationStatusPresent,
       rejectedCount: rejected,
       unbackedCount: dedup.unbacked,
+      outlineSourcedCount: dedup.outlineSourced,
     );
   }
 
@@ -152,8 +163,9 @@ class SummaryObservationReader {
       sessionId,
       diagnosisMessageId,
     );
-    if (attempt == null || attempt.isEmpty)
+    if (attempt == null || attempt.isEmpty) {
       return SummaryObservationSnapshot.absent;
+    }
     return SummaryObservationSnapshot(
       items: const [],
       hasData: false,
@@ -170,60 +182,97 @@ class SummaryObservationReader {
   ///
   /// 2026-12-10（`T-20261207-13` AC3）：去重后追加**keep 条数上限**（U3 口径），
   /// 见 [_applyKeepCap]。
-  ({Map<String, DiagnosisObservationCard> items, int unbacked}) _dedupByLatest(
+  ({
+    Map<String, DiagnosisObservationCard> items,
+    int unbacked,
+    int outlineSourced,
+  })
+  _dedupByLatest(
     List<EditorObservationRow> rows,
     String? chapterText,
+    String? outlineText,
   ) {
     final dedup = <String, DiagnosisObservationCard>{};
     final hit = <String>[];
     var unbacked = 0;
+    var outlineSourced = 0;
     for (final row in rows) {
       final observations =
           deserializeObservations(row.observations) ?? const [];
       final strengths = deserializeStrengths(row.strengths) ?? const [];
       for (final o in observations) {
         hit.addAll(o.evidence);
-        // 剧情层判据硬门槛（T-20261210-08）：现象句必须带可数事实
-        // （次数 / 位置分布 / 跨章呼应），否则不进剧情层、也不进表达层。
-        // 被挡下的条数单独计入 rejectedCount，供空态文案与审计面读数。
-        if (!hasCountableFact(o.phenomenon)) {
-          continue;
-        }
-        // 剧情层判据硬门槛（2026-12-11 · 共享判据）：evidence 必须逐字落在
-        // 本章正文里。给了章正文才核；无原文 = 未测，不过滤（见 readRound）。
-        if ((chapterText?.trim().isNotEmpty ?? false) &&
-            !_evidenceBacked(o.evidence, chapterText)) {
-          unbacked++;
-          continue;
+        switch (_gateOf(o, chapterText, outlineText)) {
+          case _Gate.rejected:
+            continue;
+          case _Gate.outline:
+            outlineSourced++;
+            continue;
+          case _Gate.none:
+            unbacked++;
+            continue;
+          case _Gate.chapter:
+            break;
         }
         final key = '${o.dimension}$_dedupSeparator${o.phenomenon}';
         if (dedup.containsKey(key)) continue;
-        dedup[key] = DiagnosisObservationCard(
-          dimension: o.dimension,
-          dimensionName: o.dimensionName,
-          phenomenon: o.phenomenon,
-          evidence: o.evidence,
-          readerImpact: o.readerImpact,
-          tier: observationTierCode(classifyObservationTier(o, strengths)),
-          intentAlignment: o.intentAlignment,
-          visibility: o.observationVisibility,
-        );
+        dedup[key] = _cardOf(o, strengths);
       }
     }
-    _reportEvidenceRate(hit, chapterText, unbacked: unbacked);
-    return (items: _applyKeepCap(dedup), unbacked: unbacked);
+    _reportEvidenceRate(
+      hit,
+      chapterText,
+      unbacked: unbacked,
+      outlineSourced: outlineSourced,
+    );
+    return (
+      items: _applyKeepCap(dedup),
+      unbacked: unbacked,
+      outlineSourced: outlineSourced,
+    );
   }
 
-  /// 一条观察的 evidence 是否**全部**有据（空列表 ⇒ 无据）。
+  /// 一条观察 → 上屏卡片（keep 上限之前；三档归类在此定型）。
+  DiagnosisObservationCard _cardOf(
+    EditorObservation o,
+    List<String> strengths,
+  ) {
+    return DiagnosisObservationCard(
+      dimension: o.dimension,
+      dimensionName: o.dimensionName,
+      phenomenon: o.phenomenon,
+      evidence: o.evidence,
+      readerImpact: o.readerImpact,
+      tier: observationTierCode(classifyObservationTier(o, strengths)),
+      intentAlignment: o.intentAlignment,
+      visibility: o.observationVisibility,
+    );
+  }
+
+  /// 单条观察的准入判型（`T-20261210-08` 可数闸 + 2026-12-11 来源闸）。
   ///
-  /// 要求逐条命中而不是「有一条命中就算」：一条真、一条编，读者看到的是
-  /// 「有引文的观察」，编的那条会被当真读 —— 那正是这次要根除的病。
-  bool _evidenceBacked(List<String> evidence, String? chapterText) {
-    if (evidence.isEmpty) return false;
-    for (final e in evidence) {
-      if (!evidenceInChapter(e, chapterText)) return false;
+  /// [rejected] 现象句没有可数事实（次数 / 位置分布 / 跨章呼应）⇒ 不进剧情层、
+  /// 也不进表达层，单独计入 `rejectedCount`；
+  /// [outline] 引文只在设定材料里 ⇒ **不进本章剧情层**、单列计数（语境错位不是
+  /// 编造，混进 `unbacked` 就是把两类病算成一个数）；
+  /// [none] 两处都找不到 ⇒ 无据，计 `unbacked`；
+  /// [chapter] 引文可在本章正文中逐字找到 ⇒ 可进剧情层。
+  /// 未给章正文（[chapterText] 空）⇒ 来源面**未测**，不过滤（不拿「没测」当「没据」）。
+  _Gate _gateOf(EditorObservation o, String? chapterText, String? outlineText) {
+    if (!hasCountableFact(o.phenomenon)) return _Gate.rejected;
+    if (!(chapterText?.trim().isNotEmpty ?? false)) return _Gate.chapter;
+    switch (attributeEvidence(
+      o.evidence,
+      chapterText: chapterText,
+      outlineText: outlineText,
+    ).source) {
+      case EvidenceSource.outline:
+        return _Gate.outline;
+      case EvidenceSource.none:
+        return _Gate.none;
+      case EvidenceSource.chapter:
+        return _Gate.chapter;
     }
-    return true;
   }
 
   /// 命中率只进日志，不进 UI：面板文案是已批复的判据措辞，不经批不动。
@@ -231,9 +280,13 @@ class SummaryObservationReader {
     List<String> evidence,
     String? chapterText, {
     required int unbacked,
+    required int outlineSourced,
   }) {
     final rate = measureEvidenceHitRate(evidence, chapterText);
-    debugPrint('[EvidenceGate] ${rate.summary} items_unbacked=$unbacked');
+    debugPrint(
+      '[EvidenceGate] ${rate.summary} items_unbacked=$unbacked '
+      'items_outline=$outlineSourced',
+    );
   }
 
   /// keep 档展示上限（「只展示前 2 条」的硬顶，`T-20261207-13` U3 口径）。
@@ -304,3 +357,6 @@ class SummaryObservationReader {
     return 0;
   }
 }
+
+/// 单条观察的准入分型（见 `_SummaryObservationReaderState._gateOf`）。
+enum _Gate { chapter, outline, none, rejected }

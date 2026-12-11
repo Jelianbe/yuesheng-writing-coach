@@ -174,10 +174,84 @@ bool _isSpace(String c) =>
     c == '\u2007' ||
     c == '\u202F';
 
+/// 折叠后的文本 + **逐字原文坐标**（`text[i]` 对应原文 `[starts[i], ends[i])`）。
+///
+/// 2026-12-11 增（第 4 项 `evidence{source,span}`）：`span` 必须由**本地归一化
+/// 匹配算出**，不信模型自报区间 —— Varity 的结论是「LLM 自报 span 不可作
+/// ground truth」（`.ai/reports/2026-12-11-技术调研-引文校验与错位.md` §五.8）。
+/// 坐标口径与 [normalizeForMatch] **同一张折叠表**（一致性由
+/// `quote_verifier_test` 的「两实现同折」用例钉住）。
+class FoldedMatchText {
+  const FoldedMatchText({
+    required this.text,
+    required this.starts,
+    required this.ends,
+  });
+
+  final String text;
+
+  /// 每个折叠字符在原文的起始下标。
+  final List<int> starts;
+
+  /// 每个折叠字符在原文的结束下标（不含）。空白串 / 连字符串折叠时覆盖整段。
+  final List<int> ends;
+
+  /// 折叠串里 `[at, at + len)` 命中的原文区间 `[start, end)`。
+  List<int> spanOf(int at, int len) {
+    final last = at + len - 1;
+    return [starts[at], ends[last]];
+  }
+}
+
+/// 与 [normalizeForMatch] 等价的折叠，但保留逐字原文坐标。
+FoldedMatchText foldWithOffsets(String s) {
+  final buf = StringBuffer();
+  final starts = <int>[];
+  final ends = <int>[];
+  var pendingSpace = false;
+  var pendingSpaceAt = -1;
+  var started = false;
+  var lastWasDash = false;
+  for (var i = 0; i < s.length; i++) {
+    final c = s[i];
+    if (_isSpace(c)) {
+      if (started) {
+        if (!pendingSpace) pendingSpaceAt = i;
+        pendingSpace = true;
+      }
+      continue;
+    }
+    final folded = _foldChar(c);
+    if (folded.isEmpty) continue; // 软连字符
+    if (pendingSpace) {
+      // 破折号/连字符后紧跟空白时不补空格：`甲- 乙` 与 `甲-乙` 同读
+      if (!lastWasDash) {
+        buf.write(' ');
+        starts.add(pendingSpaceAt);
+        ends.add(i);
+      }
+      pendingSpace = false;
+      pendingSpaceAt = -1;
+    }
+    // 连字符族连续出现折叠为一个（中文破折号 `——` = 两个 em dash）：
+    // 前一个 '-' 的结束坐标向后吃掉这一个，保证 span 覆盖整段折号。
+    if (folded == '-' && lastWasDash) {
+      ends[ends.length - 1] = i + 1;
+      continue;
+    }
+    buf.write(folded);
+    starts.add(i);
+    ends.add(i + 1);
+    lastWasDash = folded == '-';
+    started = true;
+  }
+  return FoldedMatchText(text: buf.toString(), starts: starts, ends: ends);
+}
+
 /// 归一化：逐字符折叠 → 空白串折叠为单空格 → 两端 trim。
 ///
-/// 返回的串用于匹配；**原文坐标反查不在本文件提供**（本判据只判「在不在」，
-/// 需要坐标的地方走 `p0_verify/anchor.dart`）。
+/// 返回的串用于匹配；需要**原文坐标**时用 [foldWithOffsets]（同一张折叠表），
+/// 或走 `p0_verify/anchor.dart`（报批稿引文锚点，口径不同）。
 String normalizeForMatch(String s) {
   final buf = StringBuffer();
   var pendingSpace = false;

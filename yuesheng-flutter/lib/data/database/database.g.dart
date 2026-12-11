@@ -3009,6 +3009,72 @@ class $DiagnosisResultsTable extends DiagnosisResults
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _chapterHashMeta = const VerificationMeta(
+    'chapterHash',
+  );
+  @override
+  late final GeneratedColumn<String> chapterHash = GeneratedColumn<String>(
+    'chapter_hash',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _promptVersionMeta = const VerificationMeta(
+    'promptVersion',
+  );
+  @override
+  late final GeneratedColumn<String> promptVersion = GeneratedColumn<String>(
+    'prompt_version',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _ruleVersionMeta = const VerificationMeta(
+    'ruleVersion',
+  );
+  @override
+  late final GeneratedColumn<String> ruleVersion = GeneratedColumn<String>(
+    'rule_version',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modelIdMeta = const VerificationMeta(
+    'modelId',
+  );
+  @override
+  late final GeneratedColumn<String> modelId = GeneratedColumn<String>(
+    'model_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _temperatureTierMeta = const VerificationMeta(
+    'temperatureTier',
+  );
+  @override
+  late final GeneratedColumn<String> temperatureTier = GeneratedColumn<String>(
+    'temperature_tier',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rawSyndromeIdsMeta = const VerificationMeta(
+    'rawSyndromeIds',
+  );
+  @override
+  late final GeneratedColumn<String> rawSyndromeIds = GeneratedColumn<String>(
+    'raw_syndrome_ids',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3029,6 +3095,12 @@ class $DiagnosisResultsTable extends DiagnosisResults
     focusReason,
     status,
     excludedJson,
+    chapterHash,
+    promptVersion,
+    ruleVersion,
+    modelId,
+    temperatureTier,
+    rawSyndromeIds,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3180,6 +3252,57 @@ class $DiagnosisResultsTable extends DiagnosisResults
         ),
       );
     }
+    if (data.containsKey('chapter_hash')) {
+      context.handle(
+        _chapterHashMeta,
+        chapterHash.isAcceptableOrUnknown(
+          data['chapter_hash']!,
+          _chapterHashMeta,
+        ),
+      );
+    }
+    if (data.containsKey('prompt_version')) {
+      context.handle(
+        _promptVersionMeta,
+        promptVersion.isAcceptableOrUnknown(
+          data['prompt_version']!,
+          _promptVersionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('rule_version')) {
+      context.handle(
+        _ruleVersionMeta,
+        ruleVersion.isAcceptableOrUnknown(
+          data['rule_version']!,
+          _ruleVersionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('model_id')) {
+      context.handle(
+        _modelIdMeta,
+        modelId.isAcceptableOrUnknown(data['model_id']!, _modelIdMeta),
+      );
+    }
+    if (data.containsKey('temperature_tier')) {
+      context.handle(
+        _temperatureTierMeta,
+        temperatureTier.isAcceptableOrUnknown(
+          data['temperature_tier']!,
+          _temperatureTierMeta,
+        ),
+      );
+    }
+    if (data.containsKey('raw_syndrome_ids')) {
+      context.handle(
+        _rawSyndromeIdsMeta,
+        rawSyndromeIds.isAcceptableOrUnknown(
+          data['raw_syndrome_ids']!,
+          _rawSyndromeIdsMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3265,6 +3388,30 @@ class $DiagnosisResultsTable extends DiagnosisResults
         DriftSqlType.string,
         data['${effectivePrefix}excluded_json'],
       ),
+      chapterHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}chapter_hash'],
+      ),
+      promptVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}prompt_version'],
+      ),
+      ruleVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rule_version'],
+      ),
+      modelId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}model_id'],
+      ),
+      temperatureTier: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}temperature_tier'],
+      ),
+      rawSyndromeIds: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}raw_syndrome_ids'],
+      ),
     );
   }
 
@@ -3293,6 +3440,19 @@ class DiagnosisRow extends DataClass implements Insertable<DiagnosisRow> {
   final String? focusReason;
   final String status;
   final String? excludedJson;
+  final String? chapterHash;
+  final String? promptVersion;
+  final String? ruleVersion;
+  final String? modelId;
+  final String? temperatureTier;
+
+  /// v52：**本轮原始症候 id 列表**（JSON string[]，NO_OP 过滤**之前**）。
+  ///
+  /// 为什么不能直接拿 [syndromes] 归组：`commitDiagnosis` 会把「与上一轮同
+  /// severity 的症候」按 NO_OP 丢掉（C126 口径），于是**存下来的行不是这一轮
+  /// 的完整结论**。用它算交集会把「稳定复现」的项算成消失 ⇒ 归组读数虚高噪声
+  /// （把真稳定判成 oneOff）。本列只服务读数，不进任何上屏路径。
+  final String? rawSyndromeIds;
   const DiagnosisRow({
     required this.id,
     required this.sessionId,
@@ -3312,6 +3472,12 @@ class DiagnosisRow extends DataClass implements Insertable<DiagnosisRow> {
     this.focusReason,
     required this.status,
     this.excludedJson,
+    this.chapterHash,
+    this.promptVersion,
+    this.ruleVersion,
+    this.modelId,
+    this.temperatureTier,
+    this.rawSyndromeIds,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3354,6 +3520,24 @@ class DiagnosisRow extends DataClass implements Insertable<DiagnosisRow> {
     if (!nullToAbsent || excludedJson != null) {
       map['excluded_json'] = Variable<String>(excludedJson);
     }
+    if (!nullToAbsent || chapterHash != null) {
+      map['chapter_hash'] = Variable<String>(chapterHash);
+    }
+    if (!nullToAbsent || promptVersion != null) {
+      map['prompt_version'] = Variable<String>(promptVersion);
+    }
+    if (!nullToAbsent || ruleVersion != null) {
+      map['rule_version'] = Variable<String>(ruleVersion);
+    }
+    if (!nullToAbsent || modelId != null) {
+      map['model_id'] = Variable<String>(modelId);
+    }
+    if (!nullToAbsent || temperatureTier != null) {
+      map['temperature_tier'] = Variable<String>(temperatureTier);
+    }
+    if (!nullToAbsent || rawSyndromeIds != null) {
+      map['raw_syndrome_ids'] = Variable<String>(rawSyndromeIds);
+    }
     return map;
   }
 
@@ -3395,6 +3579,24 @@ class DiagnosisRow extends DataClass implements Insertable<DiagnosisRow> {
       excludedJson: excludedJson == null && nullToAbsent
           ? const Value.absent()
           : Value(excludedJson),
+      chapterHash: chapterHash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(chapterHash),
+      promptVersion: promptVersion == null && nullToAbsent
+          ? const Value.absent()
+          : Value(promptVersion),
+      ruleVersion: ruleVersion == null && nullToAbsent
+          ? const Value.absent()
+          : Value(ruleVersion),
+      modelId: modelId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(modelId),
+      temperatureTier: temperatureTier == null && nullToAbsent
+          ? const Value.absent()
+          : Value(temperatureTier),
+      rawSyndromeIds: rawSyndromeIds == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rawSyndromeIds),
     );
   }
 
@@ -3426,6 +3628,12 @@ class DiagnosisRow extends DataClass implements Insertable<DiagnosisRow> {
       focusReason: serializer.fromJson<String?>(json['focusReason']),
       status: serializer.fromJson<String>(json['status']),
       excludedJson: serializer.fromJson<String?>(json['excludedJson']),
+      chapterHash: serializer.fromJson<String?>(json['chapterHash']),
+      promptVersion: serializer.fromJson<String?>(json['promptVersion']),
+      ruleVersion: serializer.fromJson<String?>(json['ruleVersion']),
+      modelId: serializer.fromJson<String?>(json['modelId']),
+      temperatureTier: serializer.fromJson<String?>(json['temperatureTier']),
+      rawSyndromeIds: serializer.fromJson<String?>(json['rawSyndromeIds']),
     );
   }
   @override
@@ -3452,6 +3660,12 @@ class DiagnosisRow extends DataClass implements Insertable<DiagnosisRow> {
       'focusReason': serializer.toJson<String?>(focusReason),
       'status': serializer.toJson<String>(status),
       'excludedJson': serializer.toJson<String?>(excludedJson),
+      'chapterHash': serializer.toJson<String?>(chapterHash),
+      'promptVersion': serializer.toJson<String?>(promptVersion),
+      'ruleVersion': serializer.toJson<String?>(ruleVersion),
+      'modelId': serializer.toJson<String?>(modelId),
+      'temperatureTier': serializer.toJson<String?>(temperatureTier),
+      'rawSyndromeIds': serializer.toJson<String?>(rawSyndromeIds),
     };
   }
 
@@ -3474,6 +3688,12 @@ class DiagnosisRow extends DataClass implements Insertable<DiagnosisRow> {
     Value<String?> focusReason = const Value.absent(),
     String? status,
     Value<String?> excludedJson = const Value.absent(),
+    Value<String?> chapterHash = const Value.absent(),
+    Value<String?> promptVersion = const Value.absent(),
+    Value<String?> ruleVersion = const Value.absent(),
+    Value<String?> modelId = const Value.absent(),
+    Value<String?> temperatureTier = const Value.absent(),
+    Value<String?> rawSyndromeIds = const Value.absent(),
   }) => DiagnosisRow(
     id: id ?? this.id,
     sessionId: sessionId ?? this.sessionId,
@@ -3503,6 +3723,18 @@ class DiagnosisRow extends DataClass implements Insertable<DiagnosisRow> {
     focusReason: focusReason.present ? focusReason.value : this.focusReason,
     status: status ?? this.status,
     excludedJson: excludedJson.present ? excludedJson.value : this.excludedJson,
+    chapterHash: chapterHash.present ? chapterHash.value : this.chapterHash,
+    promptVersion: promptVersion.present
+        ? promptVersion.value
+        : this.promptVersion,
+    ruleVersion: ruleVersion.present ? ruleVersion.value : this.ruleVersion,
+    modelId: modelId.present ? modelId.value : this.modelId,
+    temperatureTier: temperatureTier.present
+        ? temperatureTier.value
+        : this.temperatureTier,
+    rawSyndromeIds: rawSyndromeIds.present
+        ? rawSyndromeIds.value
+        : this.rawSyndromeIds,
   );
   DiagnosisRow copyWithCompanion(DiagnosisResultsCompanion data) {
     return DiagnosisRow(
@@ -3544,6 +3776,22 @@ class DiagnosisRow extends DataClass implements Insertable<DiagnosisRow> {
       excludedJson: data.excludedJson.present
           ? data.excludedJson.value
           : this.excludedJson,
+      chapterHash: data.chapterHash.present
+          ? data.chapterHash.value
+          : this.chapterHash,
+      promptVersion: data.promptVersion.present
+          ? data.promptVersion.value
+          : this.promptVersion,
+      ruleVersion: data.ruleVersion.present
+          ? data.ruleVersion.value
+          : this.ruleVersion,
+      modelId: data.modelId.present ? data.modelId.value : this.modelId,
+      temperatureTier: data.temperatureTier.present
+          ? data.temperatureTier.value
+          : this.temperatureTier,
+      rawSyndromeIds: data.rawSyndromeIds.present
+          ? data.rawSyndromeIds.value
+          : this.rawSyndromeIds,
     );
   }
 
@@ -3567,13 +3815,19 @@ class DiagnosisRow extends DataClass implements Insertable<DiagnosisRow> {
           ..write('currentTeachingFocusId: $currentTeachingFocusId, ')
           ..write('focusReason: $focusReason, ')
           ..write('status: $status, ')
-          ..write('excludedJson: $excludedJson')
+          ..write('excludedJson: $excludedJson, ')
+          ..write('chapterHash: $chapterHash, ')
+          ..write('promptVersion: $promptVersion, ')
+          ..write('ruleVersion: $ruleVersion, ')
+          ..write('modelId: $modelId, ')
+          ..write('temperatureTier: $temperatureTier, ')
+          ..write('rawSyndromeIds: $rawSyndromeIds')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     sessionId,
     messageId,
@@ -3592,7 +3846,13 @@ class DiagnosisRow extends DataClass implements Insertable<DiagnosisRow> {
     focusReason,
     status,
     excludedJson,
-  );
+    chapterHash,
+    promptVersion,
+    ruleVersion,
+    modelId,
+    temperatureTier,
+    rawSyndromeIds,
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3614,7 +3874,13 @@ class DiagnosisRow extends DataClass implements Insertable<DiagnosisRow> {
           other.currentTeachingFocusId == this.currentTeachingFocusId &&
           other.focusReason == this.focusReason &&
           other.status == this.status &&
-          other.excludedJson == this.excludedJson);
+          other.excludedJson == this.excludedJson &&
+          other.chapterHash == this.chapterHash &&
+          other.promptVersion == this.promptVersion &&
+          other.ruleVersion == this.ruleVersion &&
+          other.modelId == this.modelId &&
+          other.temperatureTier == this.temperatureTier &&
+          other.rawSyndromeIds == this.rawSyndromeIds);
 }
 
 class DiagnosisResultsCompanion extends UpdateCompanion<DiagnosisRow> {
@@ -3636,6 +3902,12 @@ class DiagnosisResultsCompanion extends UpdateCompanion<DiagnosisRow> {
   final Value<String?> focusReason;
   final Value<String> status;
   final Value<String?> excludedJson;
+  final Value<String?> chapterHash;
+  final Value<String?> promptVersion;
+  final Value<String?> ruleVersion;
+  final Value<String?> modelId;
+  final Value<String?> temperatureTier;
+  final Value<String?> rawSyndromeIds;
   final Value<int> rowid;
   const DiagnosisResultsCompanion({
     this.id = const Value.absent(),
@@ -3656,6 +3928,12 @@ class DiagnosisResultsCompanion extends UpdateCompanion<DiagnosisRow> {
     this.focusReason = const Value.absent(),
     this.status = const Value.absent(),
     this.excludedJson = const Value.absent(),
+    this.chapterHash = const Value.absent(),
+    this.promptVersion = const Value.absent(),
+    this.ruleVersion = const Value.absent(),
+    this.modelId = const Value.absent(),
+    this.temperatureTier = const Value.absent(),
+    this.rawSyndromeIds = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   DiagnosisResultsCompanion.insert({
@@ -3677,6 +3955,12 @@ class DiagnosisResultsCompanion extends UpdateCompanion<DiagnosisRow> {
     this.focusReason = const Value.absent(),
     this.status = const Value.absent(),
     this.excludedJson = const Value.absent(),
+    this.chapterHash = const Value.absent(),
+    this.promptVersion = const Value.absent(),
+    this.ruleVersion = const Value.absent(),
+    this.modelId = const Value.absent(),
+    this.temperatureTier = const Value.absent(),
+    this.rawSyndromeIds = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        sessionId = Value(sessionId),
@@ -3700,6 +3984,12 @@ class DiagnosisResultsCompanion extends UpdateCompanion<DiagnosisRow> {
     Expression<String>? focusReason,
     Expression<String>? status,
     Expression<String>? excludedJson,
+    Expression<String>? chapterHash,
+    Expression<String>? promptVersion,
+    Expression<String>? ruleVersion,
+    Expression<String>? modelId,
+    Expression<String>? temperatureTier,
+    Expression<String>? rawSyndromeIds,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3722,6 +4012,12 @@ class DiagnosisResultsCompanion extends UpdateCompanion<DiagnosisRow> {
       if (focusReason != null) 'focus_reason': focusReason,
       if (status != null) 'status': status,
       if (excludedJson != null) 'excluded_json': excludedJson,
+      if (chapterHash != null) 'chapter_hash': chapterHash,
+      if (promptVersion != null) 'prompt_version': promptVersion,
+      if (ruleVersion != null) 'rule_version': ruleVersion,
+      if (modelId != null) 'model_id': modelId,
+      if (temperatureTier != null) 'temperature_tier': temperatureTier,
+      if (rawSyndromeIds != null) 'raw_syndrome_ids': rawSyndromeIds,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3745,6 +4041,12 @@ class DiagnosisResultsCompanion extends UpdateCompanion<DiagnosisRow> {
     Value<String?>? focusReason,
     Value<String>? status,
     Value<String?>? excludedJson,
+    Value<String?>? chapterHash,
+    Value<String?>? promptVersion,
+    Value<String?>? ruleVersion,
+    Value<String?>? modelId,
+    Value<String?>? temperatureTier,
+    Value<String?>? rawSyndromeIds,
     Value<int>? rowid,
   }) {
     return DiagnosisResultsCompanion(
@@ -3767,6 +4069,12 @@ class DiagnosisResultsCompanion extends UpdateCompanion<DiagnosisRow> {
       focusReason: focusReason ?? this.focusReason,
       status: status ?? this.status,
       excludedJson: excludedJson ?? this.excludedJson,
+      chapterHash: chapterHash ?? this.chapterHash,
+      promptVersion: promptVersion ?? this.promptVersion,
+      ruleVersion: ruleVersion ?? this.ruleVersion,
+      modelId: modelId ?? this.modelId,
+      temperatureTier: temperatureTier ?? this.temperatureTier,
+      rawSyndromeIds: rawSyndromeIds ?? this.rawSyndromeIds,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3830,6 +4138,24 @@ class DiagnosisResultsCompanion extends UpdateCompanion<DiagnosisRow> {
     if (excludedJson.present) {
       map['excluded_json'] = Variable<String>(excludedJson.value);
     }
+    if (chapterHash.present) {
+      map['chapter_hash'] = Variable<String>(chapterHash.value);
+    }
+    if (promptVersion.present) {
+      map['prompt_version'] = Variable<String>(promptVersion.value);
+    }
+    if (ruleVersion.present) {
+      map['rule_version'] = Variable<String>(ruleVersion.value);
+    }
+    if (modelId.present) {
+      map['model_id'] = Variable<String>(modelId.value);
+    }
+    if (temperatureTier.present) {
+      map['temperature_tier'] = Variable<String>(temperatureTier.value);
+    }
+    if (rawSyndromeIds.present) {
+      map['raw_syndrome_ids'] = Variable<String>(rawSyndromeIds.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3857,6 +4183,12 @@ class DiagnosisResultsCompanion extends UpdateCompanion<DiagnosisRow> {
           ..write('focusReason: $focusReason, ')
           ..write('status: $status, ')
           ..write('excludedJson: $excludedJson, ')
+          ..write('chapterHash: $chapterHash, ')
+          ..write('promptVersion: $promptVersion, ')
+          ..write('ruleVersion: $ruleVersion, ')
+          ..write('modelId: $modelId, ')
+          ..write('temperatureTier: $temperatureTier, ')
+          ..write('rawSyndromeIds: $rawSyndromeIds, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -25027,6 +25359,12 @@ typedef $$DiagnosisResultsTableCreateCompanionBuilder =
       Value<String?> focusReason,
       Value<String> status,
       Value<String?> excludedJson,
+      Value<String?> chapterHash,
+      Value<String?> promptVersion,
+      Value<String?> ruleVersion,
+      Value<String?> modelId,
+      Value<String?> temperatureTier,
+      Value<String?> rawSyndromeIds,
       Value<int> rowid,
     });
 typedef $$DiagnosisResultsTableUpdateCompanionBuilder =
@@ -25049,6 +25387,12 @@ typedef $$DiagnosisResultsTableUpdateCompanionBuilder =
       Value<String?> focusReason,
       Value<String> status,
       Value<String?> excludedJson,
+      Value<String?> chapterHash,
+      Value<String?> promptVersion,
+      Value<String?> ruleVersion,
+      Value<String?> modelId,
+      Value<String?> temperatureTier,
+      Value<String?> rawSyndromeIds,
       Value<int> rowid,
     });
 
@@ -25175,6 +25519,36 @@ class $$DiagnosisResultsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get chapterHash => $composableBuilder(
+    column: $table.chapterHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get promptVersion => $composableBuilder(
+    column: $table.promptVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ruleVersion => $composableBuilder(
+    column: $table.ruleVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get modelId => $composableBuilder(
+    column: $table.modelId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get temperatureTier => $composableBuilder(
+    column: $table.temperatureTier,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rawSyndromeIds => $composableBuilder(
+    column: $table.rawSyndromeIds,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$SessionsTableFilterComposer get sessionId {
     final $$SessionsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -25293,6 +25667,36 @@ class $$DiagnosisResultsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get chapterHash => $composableBuilder(
+    column: $table.chapterHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get promptVersion => $composableBuilder(
+    column: $table.promptVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ruleVersion => $composableBuilder(
+    column: $table.ruleVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modelId => $composableBuilder(
+    column: $table.modelId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get temperatureTier => $composableBuilder(
+    column: $table.temperatureTier,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rawSyndromeIds => $composableBuilder(
+    column: $table.rawSyndromeIds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$SessionsTableOrderingComposer get sessionId {
     final $$SessionsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -25397,6 +25801,34 @@ class $$DiagnosisResultsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get chapterHash => $composableBuilder(
+    column: $table.chapterHash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get promptVersion => $composableBuilder(
+    column: $table.promptVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ruleVersion => $composableBuilder(
+    column: $table.ruleVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get modelId =>
+      $composableBuilder(column: $table.modelId, builder: (column) => column);
+
+  GeneratedColumn<String> get temperatureTier => $composableBuilder(
+    column: $table.temperatureTier,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get rawSyndromeIds => $composableBuilder(
+    column: $table.rawSyndromeIds,
+    builder: (column) => column,
+  );
+
   $$SessionsTableAnnotationComposer get sessionId {
     final $$SessionsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -25469,6 +25901,12 @@ class $$DiagnosisResultsTableTableManager
                 Value<String?> focusReason = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<String?> excludedJson = const Value.absent(),
+                Value<String?> chapterHash = const Value.absent(),
+                Value<String?> promptVersion = const Value.absent(),
+                Value<String?> ruleVersion = const Value.absent(),
+                Value<String?> modelId = const Value.absent(),
+                Value<String?> temperatureTier = const Value.absent(),
+                Value<String?> rawSyndromeIds = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DiagnosisResultsCompanion(
                 id: id,
@@ -25489,6 +25927,12 @@ class $$DiagnosisResultsTableTableManager
                 focusReason: focusReason,
                 status: status,
                 excludedJson: excludedJson,
+                chapterHash: chapterHash,
+                promptVersion: promptVersion,
+                ruleVersion: ruleVersion,
+                modelId: modelId,
+                temperatureTier: temperatureTier,
+                rawSyndromeIds: rawSyndromeIds,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -25511,6 +25955,12 @@ class $$DiagnosisResultsTableTableManager
                 Value<String?> focusReason = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<String?> excludedJson = const Value.absent(),
+                Value<String?> chapterHash = const Value.absent(),
+                Value<String?> promptVersion = const Value.absent(),
+                Value<String?> ruleVersion = const Value.absent(),
+                Value<String?> modelId = const Value.absent(),
+                Value<String?> temperatureTier = const Value.absent(),
+                Value<String?> rawSyndromeIds = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DiagnosisResultsCompanion.insert(
                 id: id,
@@ -25531,6 +25981,12 @@ class $$DiagnosisResultsTableTableManager
                 focusReason: focusReason,
                 status: status,
                 excludedJson: excludedJson,
+                chapterHash: chapterHash,
+                promptVersion: promptVersion,
+                ruleVersion: ruleVersion,
+                modelId: modelId,
+                temperatureTier: temperatureTier,
+                rawSyndromeIds: rawSyndromeIds,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

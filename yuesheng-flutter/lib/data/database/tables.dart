@@ -187,6 +187,18 @@ class DiagnosisResults extends Table {
   // evidence_confidence）三态同名不同义，绝不互写（.ai/adr/0012 §4）。
   TextColumn get excludedJson => text().nullable()();
 
+  // v52 归因键（T-20261211-*）：nullable 无默认 ⇒ 存量行恒 NULL，归 `legacy` 组；
+  // 拿不到 model/temp 就留 NULL，不写 '-' 冒充（纪律债 4）。理由链见
+  // `.ai/reports/2026-12-11-扫描记录机制-层图与排坑.md` §七。
+  TextColumn get chapterHash => text().nullable()();
+  TextColumn get promptVersion => text().nullable()();
+  TextColumn get ruleVersion => text().nullable()();
+  TextColumn get modelId => text().nullable()();
+  TextColumn get temperatureTier => text().nullable()();
+  // raw_syndrome_ids：NO_OP 过滤**之前**的原始 id（`syndromes` 已被 NO_OP 裁过，
+  // 直接拿它算交集会把稳定复现算成消失）。只服务读数，不进任何上屏路径。
+  TextColumn get rawSyndromeIds => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 

@@ -9,6 +9,7 @@ import 'package:drift/drift.dart';
 import '../database/database.dart';
 import '../database/utils.dart';
 import '../../services/decode_guard.dart';
+import '../../services/diagnosis_run_store.dart';
 import '../../services/evidence_confidence.dart';
 import '../../services/manuscript_scope.dart';
 import '../../services/syndrome_recurrence.dart';
@@ -17,58 +18,11 @@ import '../../services/teaching_state_cache.dart';
 // 治理续批第二批（2026-10-20 · R-027 批准）：形态两要素的归一化函数
 // （normalizeFormFactCount / normalizeFormStructure）。
 import '../../types/teaching_types.dart';
+import 'diagnosis_input.dart';
 import 'repository_write_guard.dart';
 
-/// 诊断落库入参（复刻 DiagnosisResult 类型）
-/// 只包含 DAO 层需要的字段，AI 输出校验在 service 层做
-class DiagnosisInput {
-  final String sessionId;
-  final String messageId;
-  final List<Map<String, dynamic>> syndromes; // Syndrome[]
-  final List<String> suggestedActions;
-  final double confidence;
-  final String? rootCauseAnalysis;
-  final String? nextFocus;
-  final String? feedbackSummary;
-  final Map<String, dynamic>? teachingProgress;
-  final String? targetRefType; // 'manuscript' | 'chapter' | null
-  final String? targetRefId;
-  final String? currentTeachingFocusId;
-  final String? focusReason;
-  final String? teachingMode; // S4: socratic/mirror/conflict/direct
-
-  /// C126：是否教学轮（Teacher 二次流/反问学员）。true → 全量写 syndromes 且
-  /// status='pending'（未确认结论，不参与诊断次数计数）；false（默认）→ 现行
-  /// NO_OP 去重 + status='confirmed'。可选命名参数默认 false，不破坏既有构造点。
-  final bool isTeachingRound;
-
-  /// ★ ADR-0012（T-20261030-01 · v50）：轮次级排除记录（从未报出、判了否）。
-  ///
-  /// 轮次级（与 syndromes 同级），落 diagnosis_results.excluded_json（JSON 文本）。
-  /// 可选，缺省 const []——无排除轮次与改造前完全一致（零行为变更）。
-  /// ⚠️ B4 硬边界：绝不写入 active_problems / rejected 名册；UPSERT 循环
-  /// 只遍历 [syndromes]，本字段是独立 List（.ai/adr/0012 §4）。
-  final List<ParsedExclusion> excluded;
-
-  DiagnosisInput({
-    required this.sessionId,
-    required this.messageId,
-    required this.syndromes,
-    required this.suggestedActions,
-    required this.confidence,
-    this.rootCauseAnalysis,
-    this.nextFocus,
-    this.feedbackSummary,
-    this.teachingProgress,
-    this.targetRefType,
-    this.targetRefId,
-    this.currentTeachingFocusId,
-    this.focusReason,
-    this.teachingMode,
-    this.isTeachingRound = false,
-    this.excluded = const [],
-  });
-}
+// 入参 2026-12-11 拆出（理由见 diagnosis_input.dart 头注释）；既有 import 点不改。
+export 'diagnosis_input.dart';
 
 /// 活跃问题视图（复刻 listActiveProblems 返回类型）
 class ActiveProblemView {
@@ -209,6 +163,14 @@ class DiagnosisRepository {
               excludedJson: Value(
                 jsonEncode(input.excluded.map((e) => e.toJson()).toList()),
               ),
+              // v52：归因键（可选；未给 ⇒ NULL）+ 原始症候 id（存/读两端见
+              // `services/diagnosis_run_store.dart`）。
+              chapterHash: Value(input.fingerprint?.chapterHash),
+              promptVersion: Value(input.fingerprint?.promptVersion),
+              ruleVersion: Value(input.fingerprint?.ruleVersion),
+              modelId: Value(input.fingerprint?.modelId),
+              temperatureTier: Value(input.fingerprint?.temperatureTier),
+              rawSyndromeIds: Value(rawSyndromeIdsOf(input.syndromes)),
             ),
           );
 

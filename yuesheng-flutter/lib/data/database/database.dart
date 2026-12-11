@@ -13,6 +13,7 @@ import 'package:path/path.dart' as p;
 
 import 'backup_retention.dart';
 import 'diagnosis_retry_archive_table.dart';
+import 'migration_v52.dart';
 import 'schema_indexes.dart';
 import 'schema_self_heal.dart';
 import 'tables.dart';
@@ -80,7 +81,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(QueryExecutor e) : super(e);
 
   @override
-  int get schemaVersion => 51;
+  int get schemaVersion => 52;
 
   /// 表是否存在（C78 批次 1 加；批次 2a 提为公开）
   ///
@@ -1320,6 +1321,7 @@ class AppDatabase extends _$AppDatabase {
       if (from < 51) {
         await m.createTable(diagnosisRetryArchives);
       }
+      if (from < 52) await applySchemaV52(this); // 六列，见 migration_v52.dart
     },
 
     beforeOpen: (details) async {
