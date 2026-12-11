@@ -7,36 +7,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.dart';
 
-DiagnosisSummaryCardPayload _payload({bool withObservations = true}) =>
-    DiagnosisSummaryCardPayload(
-      conclusion: '基本完整',
-      keepCount: 2,
-      watchCount: 1,
-      styleCount: 3,
-      diagnosisId: 'msg-1',
-      observations: withObservations
-          ? [
-              DiagnosisObservationCard(
-                dimension: 'pacing_control',
-                dimensionName: '节奏控制',
-                phenomenon: '节奏偏平',
-                evidence: const ['前半段推进较慢'],
-                readerImpact: '容易让人觉得平淡',
-                tier: 'keep',
-              ),
-              DiagnosisObservationCard(
-                dimension: 'conflict_dynamics',
-                dimensionName: '冲突动态',
-                phenomenon: '冲突偏弱',
-                evidence: const ['对抗不够明确'],
-                readerImpact: '紧张感不足',
-                tier: 'watch',
-              ),
-            ]
-          : const [],
-      syndromes: const [],
-      advice: null,
-    );
+DiagnosisSummaryCardPayload _payload({
+  bool withObservations = true,
+  String? reviewNote,
+}) => DiagnosisSummaryCardPayload(
+  conclusion: '基本完整',
+  keepCount: 2,
+  watchCount: 1,
+  styleCount: 3,
+  diagnosisId: 'msg-1',
+  observations: withObservations
+      ? [
+          DiagnosisObservationCard(
+            dimension: 'pacing_control',
+            dimensionName: '节奏控制',
+            phenomenon: '节奏偏平',
+            evidence: const ['前半段推进较慢'],
+            readerImpact: '容易让人觉得平淡',
+            tier: 'keep',
+          ),
+          DiagnosisObservationCard(
+            dimension: 'conflict_dynamics',
+            dimensionName: '冲突动态',
+            phenomenon: '冲突偏弱',
+            evidence: const ['对抗不够明确'],
+            readerImpact: '紧张感不足',
+            tier: 'watch',
+          ),
+        ]
+      : const [],
+  syndromes: const [],
+  advice: null,
+  reviewNote: reviewNote,
+);
 
 Widget _wrap(Widget child) => MaterialApp(home: Scaffold(body: child));
 
@@ -89,5 +92,38 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('基本完整'), findsNothing);
+  });
+
+  testWidgets('空态 + reviewNote：渲染复核备注，不回落「未发现显著问题」', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        DiagnosisSummaryCard(
+          payload: _payload(
+            withObservations: false,
+            reviewNote: '本章可判项 6 条，其中 2 条整章复核不成立',
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('本章可判项 6 条，其中 2 条整章复核不成立'), findsOneWidget);
+    expect(find.text('本次未发现显著问题'), findsNothing);
+  });
+
+  testWidgets('有症候 + 地板备注：floorCopy 文案可见', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        DiagnosisSummaryCard(payload: _payload(reviewNote: '本次可判项偏少（2 条）')),
+      ),
+    );
+
+    expect(find.text('本次可判项偏少（2 条）'), findsOneWidget);
+  });
+
+  testWidgets('reviewNote 为 null：不渲染备注文案（不造空行）', (tester) async {
+    await tester.pumpWidget(_wrap(DiagnosisSummaryCard(payload: _payload())));
+
+    expect(find.text('本次可判项偏少（2 条）'), findsNothing);
+    expect(find.text('本章可判项 6 条，其中 2 条整章复核不成立'), findsNothing);
   });
 }

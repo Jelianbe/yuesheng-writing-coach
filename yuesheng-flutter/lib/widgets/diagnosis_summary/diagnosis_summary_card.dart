@@ -210,6 +210,11 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
         children: [
           if (payload.conclusion.isNotEmpty)
             Text(payload.conclusion, style: context.text.title),
+          if (payload.reviewNote != null && payload.reviewNote!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xxs),
+              child: Text(payload.reviewNote!, style: context.text.caption),
+            ),
           _buildPlotBlock(context, payload),
           const SizedBox(height: AppSpacing.sm),
           _buildEntry(context),

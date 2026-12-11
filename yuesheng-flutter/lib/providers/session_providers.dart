@@ -38,6 +38,7 @@ import '../data/repositories/training_result_repository.dart';
 import '../data/repositories/teaching_state_repository.dart';
 import '../services/chat_service.dart';
 import '../services/error_handler.dart';
+import '../services/cross_piece_review_gate.dart';
 import '../services/diagnosis_committer.dart';
 import '../services/diagnosis_flow_handler.dart';
 import '../services/diagnosis_service.dart';
@@ -210,6 +211,13 @@ final diagnosisFlowHandlerProvider = Provider<DiagnosisFlowHandler>((ref) {
   //   `general`。所以这里直接写 `general` + `context.event` 名，读侧按
   //   `context.event` 查，与既有诊断失败行口径一致。
   final errorLogRepo = ErrorLogRepository(db);
+  final reviewGate = CrossPieceReviewGate(
+    llmClient: ref.watch(llmClientProvider),
+    appStateRepo: AppStateRepository(db),
+    errorLogRepo: errorLogRepo,
+  );
+  registerCrossPieceReviewGate(reviewGate);
+  ref.onDispose(() => registerCrossPieceReviewGate(null));
   setDiagnosisOverflowSink((report) {
     errorLogRepo
         .insertErrorLog(

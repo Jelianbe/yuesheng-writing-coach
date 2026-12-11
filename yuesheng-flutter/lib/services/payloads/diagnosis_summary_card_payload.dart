@@ -227,6 +227,11 @@ class DiagnosisSummaryCardPayload {
   /// 剧情层空态显示「本章 N 条观察未通过引文校验」；0 走既有空态。
   final int unbackedObservationCount;
 
+  /// 跨片复核撤回后空态文案 / 地板提示文案（只读透传，不在此层造判断）。
+  ///
+  /// null / 空串 ⇒ 不渲染。取值顺序：撤回后空态优先，其次地板「可判项偏少」提示。
+  final String? reviewNote;
+
   const DiagnosisSummaryCardPayload({
     required this.conclusion,
     required this.keepCount,
@@ -239,6 +244,7 @@ class DiagnosisSummaryCardPayload {
     this.observationIssue,
     this.rejectedObservationCount = 0,
     this.unbackedObservationCount = 0,
+    this.reviewNote,
     this.advice,
     this.chapterTitle,
     this.discovery,
@@ -289,6 +295,7 @@ class DiagnosisSummaryCardPayload {
           (json['unbackedObservationCount'] as num?)?.toInt() ??
           (json['unbacked_observation_count'] as num?)?.toInt() ??
           0,
+      reviewNote: _firstNonEmpty(json['reviewNote'], null),
       advice: _firstNonEmpty(json['advice'], null),
       chapterTitle: _firstNonEmpty(json['chapterTitle'], json['chapter_title']),
       discovery: json['discovery'] is Map
@@ -314,6 +321,7 @@ class DiagnosisSummaryCardPayload {
     final trimmedRootCause = rootCauseAnalysis?.trim();
     final trimmedFeedback = feedbackSummary?.trim();
     final trimmedNextFocus = nextFocus?.trim();
+    final trimmedReviewNote = reviewNote?.trim();
     return {
       'conclusion': conclusion,
       'keepCount': keepCount,
@@ -334,6 +342,8 @@ class DiagnosisSummaryCardPayload {
         'rejectedObservationCount': rejectedObservationCount,
       if (unbackedObservationCount > 0)
         'unbackedObservationCount': unbackedObservationCount,
+      if (trimmedReviewNote != null && trimmedReviewNote.isNotEmpty)
+        'reviewNote': trimmedReviewNote,
       if (trimmedAdvice != null && trimmedAdvice.isNotEmpty)
         'advice': trimmedAdvice,
       if (trimmedChapter != null && trimmedChapter.isNotEmpty)

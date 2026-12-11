@@ -84,11 +84,9 @@ import 'package:writingcoach/services/diagnosis_signal_monitor.dart';
 import 'package:writingcoach/services/fact_parser.dart' show stripFactBlock;
 import 'package:writingcoach/services/genui_parser.dart' show stripGenuiBlock;
 import 'package:writingcoach/services/llm_client.dart';
-import 'package:writingcoach/services/syndrome_cards.dart'
-    show syndromeCardsForDisplay;
+import 'package:writingcoach/services/cross_piece_review_gate.dart';
 import 'package:writingcoach/services/message_card_service.dart'
     show
-        DiagnosisSyndromeCard,
         GenuiCardPayload,
         buildSuggestionPayload,
         insertGenuiCard,
@@ -1456,12 +1454,6 @@ class DiagnosisFlowHandler {
     }
   }
 
-  /// 卡片展示用症候列表（映射实现已迁至 `syndrome_cards.dart`，本处只转发）。
-  List<DiagnosisSyndromeCard> _displayedSyndromeCards(
-    ParsedDiagnosis diagnosis, [
-    String? chapterText,
-  ]) => syndromeCardsForDisplay(diagnosis, chapterText: chapterText);
-
   /// 教练建议文案：取 Teacher 二次流自然语言；空串 / null ⇒ null（建议段不渲染）。
   String? _teacherAdviceText(TeacherResult? teacherResult) {
     final text = teacherResult?.naturalLanguage.trim();
@@ -1544,6 +1536,7 @@ class DiagnosisFlowHandler {
       final watch = observations.where((o) => o.tier == 'watch').length;
       final style = observations.where((o) => o.tier == 'style').length;
       final chapterTitle = await _resolveChapterTitle(sessionId);
+      final reviewed = await resolveCards(messageId, diagnosis, chapterText);
       await insertDiagnosisSummaryCard(
         _sessionRepo,
         sessionId,
@@ -1553,7 +1546,8 @@ class DiagnosisFlowHandler {
           watchCount: watch,
           styleCount: style,
           diagnosisId: messageId,
-          syndromes: _displayedSyndromeCards(diagnosis, chapterText),
+          syndromes: reviewed.cards,
+          reviewNote: reviewed.note,
           observations: observations,
           observationStatus: snapshot.status,
           observationIssue: snapshot.issue,

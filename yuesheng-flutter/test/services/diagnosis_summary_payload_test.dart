@@ -21,34 +21,40 @@ DiagnosisObservationCard _observation({
   tier: tier,
 );
 
-DiagnosisSummaryCardPayload _buildPayload({String? advice}) =>
-    DiagnosisSummaryCardPayload(
-      conclusion: '基本完整',
-      keepCount: 2,
-      watchCount: 1,
-      styleCount: 3,
-      diagnosisId: 'msg-1',
-      syndromes: const [
-        DiagnosisSyndromeCard(
-          syndromeId: 'P001',
-          name: '概述代替呈现',
-          severity: 'L2',
-          evidenceCount: 1,
-          evidence: ['这段直接交代结论'],
-          readerImpact: '读者没有被说服的过程',
-        ),
-      ],
-      observations: [
-        _observation(tier: 'keep'),
-        _observation(tier: 'watch', phenomenon: '冲突偏弱'),
-      ],
-      advice: advice,
-    );
+DiagnosisSummaryCardPayload _buildPayload({
+  String? advice,
+  String? reviewNote,
+}) => DiagnosisSummaryCardPayload(
+  conclusion: '基本完整',
+  keepCount: 2,
+  watchCount: 1,
+  styleCount: 3,
+  diagnosisId: 'msg-1',
+  syndromes: const [
+    DiagnosisSyndromeCard(
+      syndromeId: 'P001',
+      name: '概述代替呈现',
+      severity: 'L2',
+      evidenceCount: 1,
+      evidence: ['这段直接交代结论'],
+      readerImpact: '读者没有被说服的过程',
+    ),
+  ],
+  observations: [
+    _observation(tier: 'keep'),
+    _observation(tier: 'watch', phenomenon: '冲突偏弱'),
+  ],
+  advice: advice,
+  reviewNote: reviewNote,
+);
 
 void main() {
   group('round-trip', () {
     test('toJson → fromJson 字段逐值一致', () {
-      final payload = _buildPayload(advice: '先把冲突点立住');
+      final payload = _buildPayload(
+        advice: '先把冲突点立住',
+        reviewNote: '本章可判项 6 条，其中 2 条整章复核不成立',
+      );
       final restored = DiagnosisSummaryCardPayload.fromJson(
         jsonDecode(jsonEncode(payload.toJson())) as Map<String, dynamic>,
       );
@@ -63,6 +69,7 @@ void main() {
       expect(restored.observations.length, 2);
       expect(restored.observations.first.dimensionName, '节奏控制');
       expect(restored.advice, '先把冲突点立住');
+      expect(restored.reviewNote, '本章可判项 6 条，其中 2 条整章复核不成立');
     });
   });
 
@@ -164,6 +171,17 @@ void main() {
 
       final restored = DiagnosisSummaryCardPayload.fromJson({'advice': ''});
       expect(restored.advice, isNull);
+    });
+
+    test('reviewNote 为 null 不写 key；空串归一为 null', () {
+      final json = _buildPayload().toJson();
+      expect(json.containsKey('reviewNote'), isFalse);
+
+      final restored = DiagnosisSummaryCardPayload.fromJson({'reviewNote': ''});
+      expect(restored.reviewNote, isNull);
+
+      final withNote = _buildPayload(reviewNote: '  本次可判项偏少（2 条）  ').toJson();
+      expect(withNote['reviewNote'], '本次可判项偏少（2 条）');
     });
   });
 }

@@ -32,12 +32,20 @@ List<String> backedEvidenceOnly(List<String> evidence, String chapterText) => [
 ];
 
 /// 诊断 → 卡片展示用症候行（顺序与收敛规则见文件头注释）。
+///
+/// [withdrawnIds]：跨片复核撤回的症候 ID（匹配 `Syndrome.syndromeId`），
+/// 只从展示集合剔除；落库集合与顺序不变（复核撤回 ≠ 数据不存在）。
 List<DiagnosisSyndromeCard> syndromeCardsForDisplay(
   ParsedDiagnosis diagnosis, {
   String? chapterText,
+  List<String>? withdrawnIds,
 }) {
   final gate = chapterText?.trim().isNotEmpty ?? false;
-  return mergeOutputConvergence(diagnosis.syndromes).displayed
+  final withdrawn = withdrawnIds?.toSet() ?? const <String>{};
+  final keptSyndromes = diagnosis.syndromes
+      .where((s) => !withdrawn.contains(s.syndromeId))
+      .toList();
+  return mergeOutputConvergence(keptSyndromes).displayed
       .map(
         (s) => DiagnosisSyndromeCard(
           syndromeId: s.syndromeId,
