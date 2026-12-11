@@ -41,6 +41,12 @@ void main() {
       for (final f in [
         'lib/services/chat_service.dart',
         'lib/services/message_injector.dart',
+        // ★ C1-5 第 1 批（2026-12-12）：message_injector 设定注入支下沉 ——
+        //   原在 message_injector.dart 的 11 处降级点随方法迁至这两个文件，
+        //   各自定义同名 helper。**纳入而非豁免**（同 B5 甲-1 / ADR-0004 步 5
+        //   批 1 口径：换了归属、总数不变、覆盖面扩大）。
+        'lib/services/message_injector_profile.dart',
+        'lib/services/message_injector_setting.dart',
         // ★ B5 甲-1（2026-10-06）：新纳入 —— 该文件承载原
         //   `ChatServiceDiagnosisFocus` 的降级 catch，其降级点走**注入的
         //   `onSafeRun` 回调**（宿主传 `_logSafeRun` 的引用）。
@@ -67,15 +73,18 @@ void main() {
         //   故按「两者出现数之和」计总数点。
         // ⚠️ 不写成 `(_logSafeRun|onSafeRun)\(` 单正则：那会把字段声明
         //   `final void Function(...) onSafeRun;` 与构造参数 `required this.onSafeRun`
-        //   一并计入，与「调用数」语义不符（既有代码对 `_logSafeRun` 用 -1
-        //   扣定义也是同一类手工校正，见下方注释）。
+        //   一并计入，与「调用数」语义不符。
+        // ★ C1-5 第 1 批：定义处不再按文件名特判 `-1`，改为按**helper 函数签名
+        //   实际出现次数**扣减 —— 文件一分为三后按名特判会漏扣（多文件各有一份定义）。
+        final defs = RegExp(
+          r"void _logSafeRun\(String stage, Object e, StackTrace s\)",
+        ).allMatches(src).length;
         final calls =
             RegExp(r"_logSafeRun\(").allMatches(src).length +
             RegExp(
               r"(?<!this\.)(?<!final )onSafeRun\(",
             ).allMatches(src).length -
-            // 宿主文件里减去 helper 自身定义 1 处
-            (f.endsWith('chat_service.dart') ? 1 : 0);
+            defs;
         expect(calls, greaterThan(0), reason: '$f 至少一个降级点调用留痕通道');
       }
       // 全量：message_injector 36 + chat_service 2 + diagnosis_focus 1 = 39 处降级点
@@ -98,12 +107,36 @@ void main() {
       //   `ChatServiceDiagnosisFocus` 迁至 `chat_service_diagnosis_focus.dart`，
       //   通道由 `_logSafeRun` 直调改为 `onSafeRun` 回调注入。
       //   ⇒ 覆盖面**扩大**（多扫一个文件），总数逐处可追溯。
+      // ★ C1-5 第 1 批（2026-12-12）：message_injector 设定注入支一分为三。
+      //   字面计数（扣除各自 helper 定义 1 处）：mi 25 + profile 2 + setting 9
+      //   = **36**，与 HEAD 的 mi 单文件 36 处**逐分相等**；故总数 40 不变，
+      //   只是归属变了（换了归属，不是放宽；覆盖面由 4 文件扩到 6 文件）。
       final mi = File('lib/services/message_injector.dart').readAsStringSync();
+      final pr = File(
+        'lib/services/message_injector_profile.dart',
+      ).readAsStringSync();
+      final st = File(
+        'lib/services/message_injector_setting.dart',
+      ).readAsStringSync();
       final cs = File('lib/services/chat_service.dart').readAsStringSync();
       final df = File(
         'lib/services/chat_service_diagnosis_focus.dart',
       ).readAsStringSync();
-      final miCalls = '_logSafeRun('.allMatches(mi).length - 1;
+      final miCalls =
+          '_logSafeRun('.allMatches(mi).length -
+          RegExp(
+            r"void _logSafeRun\(String stage, Object e, StackTrace s\)",
+          ).allMatches(mi).length;
+      final prCalls =
+          '_logSafeRun('.allMatches(pr).length -
+          RegExp(
+            r"void _logSafeRun\(String stage, Object e, StackTrace s\)",
+          ).allMatches(pr).length;
+      final stCalls =
+          '_logSafeRun('.allMatches(st).length -
+          RegExp(
+            r"void _logSafeRun\(String stage, Object e, StackTrace s\)",
+          ).allMatches(st).length;
       final csCalls = '_logSafeRun('.allMatches(cs).length - 1;
       final dfCalls = RegExp(r"(?<!this\.)onSafeRun\(").allMatches(df).length;
       // ★ ADR-0004 步 5 批 1（2026-10-07）：诊断簇新归属文件。原属
@@ -120,11 +153,12 @@ void main() {
       ).readAsStringSync();
       final disCalls = '_logSafeRun('.allMatches(dis).length;
       expect(
-        miCalls + csCalls + dfCalls + disCalls,
+        miCalls + prCalls + stCalls + csCalls + dfCalls + disCalls,
         40,
         reason:
             'CR-53 应覆盖全部降级点'
-            '（实际 mi=$miCalls cs=$csCalls df=$dfCalls dis=$disCalls）',
+            '（实际 mi=$miCalls pr=$prCalls st=$stCalls '
+            'cs=$csCalls df=$dfCalls dis=$disCalls）',
       );
     });
 
@@ -164,11 +198,28 @@ void main() {
             'df=${pattern.allMatches(df).length} '
             'dis=${pattern.allMatches(dis).length}）',
       );
+      // ★ C1-5 第 1 批（2026-12-12）：设定注入支下沉后，带栈 catch 的「mi 面」
+      //   横跨三文件（HEAD mi 35 处 → 拆后 mi + profile + setting 仍 **35** 处）。
+      //   门槛 24 不动：分母不是「单文件」而是「message_injector 面」，
+      //   只换归属、不放宽。
+      final pr = File(
+        'lib/services/message_injector_profile.dart',
+      ).readAsStringSync();
+      final st = File(
+        'lib/services/message_injector_setting.dart',
+      ).readAsStringSync();
+      final miFace =
+          pattern.allMatches(mi).length +
+          pattern.allMatches(pr).length +
+          pattern.allMatches(st).length;
       expect(
-        pattern.allMatches(mi).length,
+        miFace,
         greaterThanOrEqualTo(24),
         reason:
-            'message_injector 降级点必须带栈（实测 ${pattern.allMatches(mi).length} 处）',
+            'message_injector 面降级点必须带栈（实测 $miFace 处：'
+            'mi=${pattern.allMatches(mi).length} '
+            'pr=${pattern.allMatches(pr).length} '
+            'st=${pattern.allMatches(st).length}）',
       );
     });
   });
