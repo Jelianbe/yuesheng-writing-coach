@@ -17,6 +17,7 @@ import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.da
 DiagnosisSummaryCardPayload _payload({
   required String status,
   bool withItems = false,
+  int rejected = 0,
 }) => DiagnosisSummaryCardPayload(
   conclusion: '基本完整',
   keepCount: withItems ? 1 : 0,
@@ -24,6 +25,7 @@ DiagnosisSummaryCardPayload _payload({
   styleCount: withItems ? 1 : 0,
   diagnosisId: 'msg-1',
   observationStatus: status,
+  rejectedObservationCount: rejected,
   observations: withItems
       ? const [
           DiagnosisObservationCard(
@@ -156,6 +158,37 @@ void main() {
     // F6 起分组标题是「标签 + 横线 + 条数」三段式，条数单独成 Text。
     expect(find.text(kTierKeep), findsOneWidget);
     expect(find.text('1'), findsOneWidget);
+  });
+
+  // ── 舰长 2026-12-11 裁 D-4：卡体不得把「被拦」伪装成「没有可留意」 ──
+
+  testWidgets('卡体 present 且观察全被可数硬拦：出带条数文案，不串 B1 空态', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        DiagnosisSummaryCard(
+          payload: _payload(status: kObservationStatusPresent, rejected: 3),
+        ),
+      ),
+    );
+
+    expect(find.byKey(kPlotRejectedKey), findsOneWidget);
+    expect(find.text('本章 3 条观察未通过可数校验'), findsOneWidget);
+    expect(find.byKey(kPlotClearKey), findsNothing);
+    expect(find.text(kPlotObservationClearPlaceholder), findsNothing);
+  });
+
+  testWidgets('卡体 status 缺键（unknown）且无条目：不声称「无可留意」（不猜）', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        DiagnosisSummaryCard(
+          payload: _payload(status: kObservationStatusUnknown),
+        ),
+      ),
+    );
+
+    expect(find.byKey(kPlotClearKey), findsNothing);
+    expect(find.text(kPlotObservationClearPlaceholder), findsNothing);
+    expect(find.byKey(kPlotRejectedKey), findsNothing);
   });
 
   // ── T-20261210-08 定稿：有观察但全部未通过可数校验 ⇒ 带条数空态 ──

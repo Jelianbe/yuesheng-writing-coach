@@ -43,6 +43,10 @@ const Key kPlotClearKey = Key('plot-observation-clear');
 const Key kPlotNoMarkerKey = Key('plot-observation-no-marker');
 const Key kPlotTruncatedKey = Key('plot-observation-truncated');
 const Key kPlotErrorKey = Key('plot-observation-error');
+
+/// T-20261211-D4：有观察但全部被「可数事实」硬拦挡下时的带条数空态
+/// （与详情面板 `kDetailPlotRejectedKey` 同口径，只此一处差异：卡体是摘要行）。
+const Key kPlotRejectedKey = Key('plot-observation-rejected');
 const Key kObservationRetryKey = Key('observation-retry');
 
 class DiagnosisSummaryCard extends ConsumerStatefulWidget {
@@ -238,7 +242,30 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
         ],
       );
     }
+    // T-20261211-D4（舰长 2026-12-11 裁）：有观察记录、条目为空、但**有被闸挡下的条数**
+    // ⇒ 必须出带条数文案。此前该分支无条件走「本章剧情暂无明显可留意之处」，
+    // 等于把「报了但被拦」伪装成「没有可留意」—— 属「缺失即伪造」同族。
+    // ★ 本分支与面板同口径（`diagnosis_detail_sheet_parts.dart:167`），不依赖
+    //   `observationStatus` 取值：上游落的是 present + 0 条目 + rejectedCount>0。
+    if (payload.observations.isEmpty && payload.rejectedObservationCount > 0) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: AppSpacing.sm),
+          _buildEmptyState(
+            context,
+            key: kPlotRejectedKey,
+            placeholder: '本章 ${payload.rejectedObservationCount} 条观察未通过可数校验',
+          ),
+        ],
+      );
+    }
     if (payload.observations.isEmpty) {
+      // status 缺键（unknown）⇒ 读侧不猜：既不能声称「没数据」，也不能声称
+      // 「无异常」—— 不出任何空态文案，等上游补写（与面板 `unknown → null` 同口径）。
+      if (payload.observationStatus == kObservationStatusUnknown) {
+        return const SizedBox.shrink();
+      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

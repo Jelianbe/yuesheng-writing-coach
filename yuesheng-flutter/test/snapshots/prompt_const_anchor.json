@@ -32,8 +32,8 @@
     "fnv": "c3ebc432f74ff26"
   },
   "editor_skill_yuesheng": {
-    "len": 2791,
-    "fnv": "6d32f570485d5c0b"
+    "len": 2585,
+    "fnv": "184f5b2ebb7ab2bd"
   },
   "meta": {
     "exceptionIds": [
@@ -74,7 +74,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "caa6b278c2f11c74"
+      "pins_keys_fnv": "6e564a006f5d4622"
     }
   }
 }

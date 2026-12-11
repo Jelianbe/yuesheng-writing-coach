@@ -19,15 +19,22 @@ void main() {
   group('Editor 表述面：现象 + 预计效果允许，建议不出（单一出口归 Teacher）', () {
     final editor = kEditorObservationSkillContent;
 
-    test('AC1-a Editor 显式声明「不出建议」，并点名建议出口是 Teacher', () {
+    test('AC1-a Editor 文本不谈「建议」二字（单一出口归 Teacher，越层即无效）', () {
+      // 舰长 2026-12-11 裁 D-2：prompt 体积按 redline 口径收紧 —— Editor 正文
+      // 里「建议」相关语句整句删除（禁令本身仍由 §三「不下命令」/ 结构与
+      // 代写红线 + Teacher 侧授权承载）。故这里改为**反向断言**：Editor 正文
+      // 不得再出现「不出建议」「建议单一出口」这类把「建议」写进 Editor 的话语。
       expect(
         editor,
-        contains('不出建议'),
-        reason:
-            'Editor 必须显式声明不出建议（设计稿 §3；旧文本只禁「评价/命令」，'
-            '没把「建议」单列 ⇒ 被误当成可出）',
+        isNot(contains('不出建议')),
+        reason: 'Editor 正文不谈建议（舰长 2026-12-11 D-2 裁：删建议相关语句）',
       );
-      expect(editor, contains('建议单一出口'));
+      expect(editor, isNot(contains('建议单一出口')));
+      expect(editor, isNot(contains('禁止：建议句')));
+      // 禁令的骨架仍在：不下命令 + 结构三件 + 代写红线。
+      expect(editor, contains('不下"应该怎么改"的命令'));
+      expect(editor, contains('现象 + 证据 + 预计效果'));
+      expect(editor, contains('禁止：代写正文'));
     });
 
     test('AC1-b Editor 允许两类句被单列成「允许」条目', () {
