@@ -37,7 +37,7 @@ publish_to: 'none'
 #   由 `yuesheng-landing/tool/release.py` 强制写 `yuesheng-landing/RELEASES.md` 一行。
 #   `0.6.4` 发布点：tag `v0.6.4` → **`6e8c7047`**（发布提交，非 `c2e86ef5`）。
 #   ★ arm64 split 包内 versionCode 预期 = build + 2000（出包后以 aapt2 实测为准）。
-version: 0.6.5+4028
+version: 0.6.5+4029
 
 environment:
   sdk: ^3.12.2
