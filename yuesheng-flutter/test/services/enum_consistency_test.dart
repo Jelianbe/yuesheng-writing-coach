@@ -32,8 +32,37 @@ import 'package:writingcoach/services/diagnosis_parser.dart';
 import 'package:writingcoach/services/skill_registry.dart';
 import 'package:writingcoach/types/teaching_types.dart';
 
-/// tables.dart 相对项目根的路径（flutter test 以项目根为 cwd）
-const String kTablesPath = 'lib/data/database/tables.dart';
+/// tables 源码相对项目根的目录（flutter test 以项目根为 cwd）
+///
+/// 表定义自结构债 `T-20261209-05` C1-2 起按域拆到 `tables*.dart`，
+/// `tables.dart` 只留 barrel；本用例改为拼接目录下全部 `tables*.dart`
+/// 作为源码语料，语义不变（仍是「表定义源码里的 CHECK 字面量」）。
+const String kTablesDir = 'lib/data/database';
+const String kTablesGlobPrefix = 'tables';
+
+/// 表定义源码全文（tables.dart barrel + 全部 tables_*.dart 分域文件）。
+String readTablesSource() {
+  final dir = Directory(kTablesDir);
+  if (!dir.existsSync()) {
+    fail('找不到 $kTablesDir（flutter test 的 cwd 应为项目根目录）');
+  }
+  final files =
+      dir
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))
+          .where((f) {
+            final name = f.uri.pathSegments.last;
+            return name.startsWith(kTablesGlobPrefix) &&
+                !name.endsWith('.g.dart');
+          })
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
+  if (files.isEmpty) {
+    fail('$kTablesDir 下找不到任何 $kTablesGlobPrefix*.dart');
+  }
+  return files.map((f) => f.readAsStringSync()).join('\n');
+}
 
 /// prompt 语料：注册表里**全部** skill 的正文（未切片，含 L1 常驻 + 3 态度 +
 /// L2 各组 + 2 个虚拟索引）。取未切片的 content 是为了让方向 A 覆盖到
@@ -53,22 +82,18 @@ final RegExp kDbLiteral = RegExp(r"'([A-Z]\d_[A-Z]+(?:_[A-Z]+)*)'");
 Set<String> tokensOf(String src, RegExp re) =>
     re.allMatches(src).map((m) => m.group(0)!).toSet();
 
-/// 从 tables.dart 抽取指定列的 CHECK 取值集合。
+/// 从表定义源码抽取指定列的 CHECK 取值集合。
 ///
 /// CHECK 是编译期常量列表，drift 未对外暴露可读取取值的 API，只能退回源码
 /// 文本解析。定位方式：从 `TextColumn get <column>` 起，截到下一个列定义
 /// 或 `@override` 之前，再取其中全部形如 'P0_ENGAGE' 的字面量。
 /// 解析不出任何取值时**直接 fail**——静默放行会让护栏形同虚设。
 Set<String> dbCheckValues(String column) {
-  final file = File(kTablesPath);
-  if (!file.existsSync()) {
-    fail('找不到 $kTablesPath（flutter test 的 cwd 应为项目根目录）');
-  }
-  final src = file.readAsStringSync();
+  final src = readTablesSource();
   final head = 'TextColumn get $column';
   final start = src.indexOf(head);
   if (start == -1) {
-    fail('$kTablesPath 中找不到列定义：$column（列名是否改过？）');
+    fail('$kTablesDir 的表定义中找不到列定义：$column（列名是否改过？）');
   }
   final rest = src.substring(start + head.length);
   final bounds = <String>['TextColumn get ', 'IntColumn get ', '@override'];
@@ -77,7 +102,7 @@ Set<String> dbCheckValues(String column) {
   final values = kDbLiteral.allMatches(body).map((m) => m.group(1)!).toSet();
   if (values.isEmpty) {
     fail(
-      '$kTablesPath 的列 $column 未解析出任何 CHECK 取值，'
+      '$kTablesDir 的列 $column 未解析出任何 CHECK 取值，'
       '护栏无法成立（约束被删了还是格式变了？）',
     );
   }

@@ -3,7 +3,8 @@
 //
 // 防「教学注入面误读历史 excluded 进注入 prompt」：drift 列字段名 `excludedJson`
 // 在 lib/ 全树**只允许出现在三处**：
-//   ① lib/data/database/tables.dart               （列定义本体）
+//   ① lib/data/database/tables_diagnosis.dart      （DiagnosisResults 表列定义本体，
+//      结构债 `T-20261209-05` C1-2 前在 tables.dart）
 //   ② lib/data/database/database.g.dart           （build_runner 生成物，不手改）
 //   ③ lib/data/repositories/diagnosis_repository.dart
 //      （commitDiagnosis 写入 + _parseExcludedList/excludedOf 读回——唯一 sanctioned 消费点）
@@ -31,7 +32,7 @@ Directory _findPackageRoot() {
 
 /// 白名单：excludedJson 允许出现的 lib/ 文件（归一化正斜杠相对路径）。
 const Set<String> _allowed = {
-  'lib/data/database/tables.dart',
+  'lib/data/database/tables_diagnosis.dart',
   'lib/data/database/database.g.dart',
   'lib/data/repositories/diagnosis_repository.dart',
 };

@@ -3445,13 +3445,6 @@ class DiagnosisRow extends DataClass implements Insertable<DiagnosisRow> {
   final String? ruleVersion;
   final String? modelId;
   final String? temperatureTier;
-
-  /// v52：**本轮原始症候 id 列表**（JSON string[]，NO_OP 过滤**之前**）。
-  ///
-  /// 为什么不能直接拿 [syndromes] 归组：`commitDiagnosis` 会把「与上一轮同
-  /// severity 的症候」按 NO_OP 丢掉（C126 口径），于是**存下来的行不是这一轮
-  /// 的完整结论**。用它算交集会把「稳定复现」的项算成消失 ⇒ 归组读数虚高噪声
-  /// （把真稳定判成 oneOff）。本列只服务读数，不进任何上屏路径。
   final String? rawSyndromeIds;
   const DiagnosisRow({
     required this.id,
