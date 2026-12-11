@@ -58,7 +58,13 @@ import os
 import re
 import sys
 
-SCHEMA = os.path.join('lib', 'data', 'database', 'tables.dart')
+SCHEMA_DIR = os.path.join('lib', 'data', 'database')
+SCHEMA = os.path.join(SCHEMA_DIR, 'tables.dart')
+# 表定义自结构债 `T-20261209-05` C1-2 起按域拆分：`tables.dart` 只留 barrel，
+# 真正的列定义在 `tables_manuscript/session/diagnosis/setting/ops.dart`。
+# 因此 schema 语料 = 目录下全部 `tables*.dart`（含 barrel，排除 .g.dart 生成物）。
+SCHEMA_GLOB_PREFIX = 'tables'
+
 DEFAULT_BASELINE = os.path.join('tool', 'wiring_baseline.json')
 LOW_THRESHOLD = 2
 
@@ -68,6 +74,31 @@ _WRITE_RE = re.compile(
     r'%s\s*:\s*(Value|const|params|input|absent)' )
 
 
+def _is_schema_file(dirpath, filename):
+    """是否是 schema 源文件（tables*.dart，非生成物）。"""
+    return (
+        filename.endswith('.dart')
+        and not filename.endswith('.g.dart')
+        and filename.startswith(SCHEMA_GLOB_PREFIX)
+        and os.path.basename(dirpath) == os.path.basename(SCHEMA_DIR)
+    )
+
+
+def _read_schema():
+    """拼接全部 schema 源文件；返回 (全文, 文件数)。"""
+    parts, count = [], 0
+    for root, _, files in os.walk(SCHEMA_DIR):
+        if os.path.basename(root) != os.path.basename(SCHEMA_DIR):
+            continue
+        for f in sorted(files):
+            if not _is_schema_file(root, f):
+                continue
+            with open(os.path.join(root, f), encoding='utf-8', errors='replace') as fh:
+                parts.append(fh.read())
+            count += 1
+    return '\n'.join(parts), count
+
+
 def _load_lib_sources(lib_root='lib'):
     """全 lib 源（排除生成文件与 schema 自身）。"""
     out = {}
@@ -75,7 +106,7 @@ def _load_lib_sources(lib_root='lib'):
         for f in files:
             if not f.endswith('.dart') or f.endswith('.g.dart'):
                 continue
-            if f == 'tables.dart' and root.endswith(os.path.join('data', 'database')):
+            if _is_schema_file(root, f):
                 continue
             p = os.path.join(root, f)
             with open(p, encoding='utf-8', errors='replace') as fh:
@@ -111,11 +142,15 @@ def main():
     if args.json and args.baseline:
         print('FAIL 参数冲突：--json 与 --baseline 不得同用（重生成 vs 检查）')
         return 2
-    if not os.path.exists(SCHEMA):
-        print('FAIL 找不到 schema：%s（须在 yuesheng-flutter/ 下运行）' % SCHEMA)
+    if not os.path.exists(SCHEMA_DIR):
+        print('FAIL 找不到 schema 目录：%s（须在 yuesheng-flutter/ 下运行）' % SCHEMA_DIR)
         return 2
 
-    schema_src = open(SCHEMA, encoding='utf-8', errors='replace').read()
+    schema_src, schema_files = _read_schema()
+    if schema_files == 0:
+        print('FAIL 找不到任何 schema 源（%s/%s*.dart），先人工核实'
+              % (SCHEMA_DIR, SCHEMA_GLOB_PREFIX))
+        return 2
     cols = sorted(set(_COL_RE.findall(schema_src)))
     if not cols:
         print('FAIL schema 零列命中——正则或 schema 结构变化，先人工核实')

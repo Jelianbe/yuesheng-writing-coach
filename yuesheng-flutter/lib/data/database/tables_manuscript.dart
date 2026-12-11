@@ -1,12 +1,4 @@
-// ─────────────────────────────────────────────────────────────
-// drift 表定义 · manuscript 域
-//
-// 从 `tables.dart` 按域拆出（结构债 `T-20261209-05` C1-2）：`tables.dart` 只留
-// 一个 barrel `export`，全仓既有 import 点与 drift 代码生成输入不变。
-// 纯位移：表名/列名/默认值/索引/块内顺序一字未改；跨域外键按「下行依赖」
-// （manuscript ← session ← diagnosis，setting ← manuscript）显式 import，
-// 不构成循环（门禁 3）。
-// ─────────────────────────────────────────────────────────────
+// drift 表定义 · tables_manuscript（结构债 `T-20261209-05` C1-2 从 tables.dart 按域拆出，纯位移）
 
 import 'package:drift/drift.dart';
 
