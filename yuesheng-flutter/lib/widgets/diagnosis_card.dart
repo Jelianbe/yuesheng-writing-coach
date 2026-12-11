@@ -23,7 +23,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_motion.dart';
 import '../config/app_theme.dart';
-import '../config/diagnosis_style.dart';
 import '../config/teaching_labels.dart';
 import 'thinking_chain.dart';
 import 'yue_sheet.dart';
@@ -45,25 +44,17 @@ import 'excluded_folded_section.dart';
 import 'discovery_folded_section.dart';
 import 'm2_recall_bar.dart';
 import 'syndrome_confirmation_bar.dart';
+import 'diagnosis_card_support.dart';
+import 'diagnosis_detail_section.dart';
 import '../theme/app_typography.dart';
 import '../config/app_palette.dart';
 import '../config/svc_copy.dart';
 import '../services/interaction_event_service.dart'
     show InteractionEventService;
 
-/// 严重度 → 矿物色 + 文字色
-class _SeverityConfig {
-  final Color bgColor;
-  final Color textColor;
-  const _SeverityConfig(this.bgColor, this.textColor);
-}
-
-/// 严重度 → 配色（委托唯一真源 `config/diagnosis_style.dart`：
-/// 详情面板与症候卡共用一套矿物色，未知 key 回退 L1 语义不变）。
-_SeverityConfig _severityConfigFor(AppPalette p, String s) {
-  final accent = severityAccent(p, s);
-  return _SeverityConfig(accent.bg, accent.accent);
-}
+// 公开标签真源下沉至 diagnosis_card_support.dart；此处再导出，供既有外部
+// widget（诊断观察项 / 详情弹层表达式 / 尾部纯文本段）按原 import 复用。
+export 'diagnosis_card_support.dart';
 
 /// 教学状态 → 色点颜色（批次 45：对齐 RN SyndromeTag P0-3，
 /// 教学状态存在时色点优先显示教学状态色，否则回退严重度色）
@@ -75,35 +66,6 @@ Color _teachingStateDotColor(BuildContext context, TeachingState state) =>
       TeachingState.mastered => context.palette.disabledText, // 已掌握 → 禁用灰
     };
 
-/// 卡片默认文案（不用 record 类型：字段访问不能出现在 const 表达式中）
-class _CardText {
-  static const String headerTitle = '本次诊断';
-  static const String problemSuffix = ' 个问题';
-  static const String evidenceLabel = '证据：';
-
-  /// 症候教学解释行标签（批次 N10）。
-  static const String whyLabel = '为什么：';
-  static const String rewriteTitle = '改写建议';
-  static const String emptyHint = '本次未发现显著问题';
-  static const String noEvidence = '（无证据列表）';
-
-  // ── W-49 / T-20261105-03：诊断话语标签 ──
-  // 三条口径（不可违反）：① 与 whyLabel / evidenceLabel / 「归因」两两不同，否则学员分不清语义；
-  // ② 不得硬编码在 widget 里；③ 皆有对应断言（C5：两两 isNot）。
-  static const String readerImpactLabel = '预计效果：';
-  static const String rootCauseLabel = '根因';
-  static const String feedbackSummaryLabel = '本轮小结';
-
-  // ── T-20261021-01：干预价值徽标 + 形态行标签 ──
-  // 同族口径：与上述标签及「暂时无法判断」徽标两两不同（C5 断言）。
-  static const String formLabel = '形态：';
-
-  /// T-20261105-03：下一步重点行标签（与上述标签两两不同，C5 断言同族）。
-  static const String nextFocusLabel = '下一步重点：';
-  static const String roleLabel = '作用：'; // T-20261110-12：R5 裁前缀型 · C5 同族断言
-  const _CardText._();
-}
-
 /// T-20261021-01：干预价值档位 → 徽标文案（卡片侧映射）。
 ///
 /// high=值得练 / medium=可练；**low 与 null 不渲染**（low = 无信息量，
@@ -112,31 +74,6 @@ class _CardText {
 /// severity 矿物色分开（C7：不同色系），形态复用 [_buildTeachingStateBadge]
 /// 同款视觉参数。
 const Map<String, String> _kIvLabels = {'high': '值得练', 'medium': '可练'};
-
-/// T-20261021-01：形态结构标记 → 中文名（卡片侧映射，卡 §三规则 3）。
-///
-/// 英文真源在 `teaching_types.dart` 的 `kFormStructures` /
-/// `normalizeFormStructure`（DB CHECK 约束与归一化口径）——**不动真源**，
-/// 只在此加展示层中文名 ⇒ 零 R-027。
-const Map<String, String> _kFormStructureLabels = {
-  'expository': '论文式',
-  'interruption': '打断',
-  'narrative': '叙事流内',
-};
-
-/// 预计效果行标签公开真源：详情面板等外部 widget 复用，避免字面量双写漂移。
-const String kReaderImpactLabel = _CardText.readerImpactLabel;
-
-/// 判据标签（设计稿 §4.2「[违背意图][显著]」）公开真源。
-///
-/// 2026-12-08 补：DTO 缺这两个字段时条目只剩档位，读者看不到"为什么进这一档"。
-const String kTagIntentAgainst = '违背意图';
-const String kTagVisibilityPronounced = '显著';
-
-/// 根因 / 本轮小结 / 下一步重点标签公开真源（同上：外部 widget 复用，禁止新写字面量）。
-const String kRootCauseLabel = _CardText.rootCauseLabel;
-const String kFeedbackSummaryLabel = _CardText.feedbackSummaryLabel;
-const String kNextFocusLabel = _CardText.nextFocusLabel;
 
 class DiagnosisCard extends ConsumerStatefulWidget {
   final int syndromeCount;
@@ -464,7 +401,7 @@ class _DiagnosisCardState extends ConsumerState<DiagnosisCard>
     });
   }
 
-  _SeverityConfig _sev(String s) => _severityConfigFor(context.palette, s);
+  SeverityConfig _sev(String s) => severityConfigFor(context.palette, s);
 
   @override
   Widget build(BuildContext context) {
@@ -596,7 +533,7 @@ class _DiagnosisCardState extends ConsumerState<DiagnosisCard>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          _CardText.rootCauseLabel,
+          CardText.rootCauseLabel,
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
@@ -651,7 +588,7 @@ class _DiagnosisCardState extends ConsumerState<DiagnosisCard>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          _CardText.feedbackSummaryLabel,
+          CardText.feedbackSummaryLabel,
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
@@ -676,7 +613,7 @@ class _DiagnosisCardState extends ConsumerState<DiagnosisCard>
     final raw = widget.nextFocus?.trim();
     if (raw == null || raw.isEmpty) return null;
     final text = raw.length <= 160 ? raw : '${raw.substring(0, 160)}…';
-    return '${_CardText.nextFocusLabel}$text';
+    return '${CardText.nextFocusLabel}$text';
   }
 
   // ── W-22 G1/G3：候选焦点区（整合层 A3 候选的用户侧权力入口）──
@@ -888,7 +825,7 @@ class _DiagnosisCardState extends ConsumerState<DiagnosisCard>
               ),
               const SizedBox(width: 8),
               Text(
-                _CardText.headerTitle,
+                CardText.headerTitle,
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
@@ -910,7 +847,7 @@ class _DiagnosisCardState extends ConsumerState<DiagnosisCard>
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          '${widget.syndromeCount}${_CardText.problemSuffix}',
+          '${widget.syndromeCount}${CardText.problemSuffix}',
           style: context.text.subBody,
         ),
         const SizedBox(width: 8),
@@ -1145,7 +1082,7 @@ class _DiagnosisCardState extends ConsumerState<DiagnosisCard>
               borderRadius: BorderRadius.circular(AppRadius.pill),
             ),
             child: Text(
-              _CardText.emptyHint,
+              CardText.emptyHint,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
@@ -1189,7 +1126,7 @@ class _DiagnosisCardState extends ConsumerState<DiagnosisCard>
   /// E-9：教学状态非 identified 时标注「训练中/趋稳中/已掌握」，
   /// 显式提示该症候已有对应训练介入（与训练建议卡互引）。
   Widget _buildChipLabel(
-    _SeverityConfig cfg,
+    SeverityConfig cfg,
     Color dotColor,
     DiagnosisSyndromeCard s,
     TeachingState? teachingState,
@@ -1264,7 +1201,7 @@ class _DiagnosisCardState extends ConsumerState<DiagnosisCard>
       if (role != null) ...[
         const SizedBox(width: 4),
         _buildTeachingStateBadge(
-          '${_CardText.roleLabel}$role',
+          '${CardText.roleLabel}$role',
           severityTextColor,
         ),
       ],
@@ -1358,7 +1295,7 @@ class _DiagnosisCardState extends ConsumerState<DiagnosisCard>
     if (widget.syndromes.isEmpty) {
       return Padding(
         padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
-        child: Text(_CardText.emptyHint, style: context.text.subBody),
+        child: Text(CardText.emptyHint, style: context.text.subBody),
       );
     }
 
@@ -1398,7 +1335,7 @@ class _DiagnosisCardState extends ConsumerState<DiagnosisCard>
   Widget _buildSyndromeBlock(DiagnosisSyndromeCard s) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      _SyndromeBlock(
+      SyndromeBlock(
         syndrome: s,
         tracked: _trends[s.syndromeId],
         // ADR-C132 批3（anchor_ack）：确认指认交互下传（无诊断上下文
@@ -1459,7 +1396,7 @@ class _DiagnosisCardState extends ConsumerState<DiagnosisCard>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _CardText.rewriteTitle,
+                      CardText.rewriteTitle,
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
@@ -1508,464 +1445,6 @@ class _DiagnosisCardState extends ConsumerState<DiagnosisCard>
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-// ── 症候详情块内部组件 ──
-class _SyndromeBlock extends StatefulWidget {
-  final DiagnosisSyndromeCard syndrome;
-
-  /// 跨轮次追踪（可能为 null：新症候无历史/加载失败时不显示趋势行）
-  final SyndromeTracked? tracked;
-
-  /// ADR-C132 批3（anchor_ack）：已确认指认的证据集合 + 确认回调
-  ///（null = 无诊断上下文，不渲染确认入口）。
-  final Set<String> acknowledgedEvidence;
-  final ValueChanged<String>? onAcknowledgeEvidence;
-
-  const _SyndromeBlock({
-    required this.syndrome,
-    this.tracked,
-    this.acknowledgedEvidence = const {},
-    this.onAcknowledgeEvidence,
-  });
-
-  @override
-  State<_SyndromeBlock> createState() => _SyndromeBlockState();
-}
-
-class _SyndromeBlockState extends State<_SyndromeBlock> {
-  /// 证据原文展开状态（点击「展开证据」切换）。
-  bool _evidenceExpanded = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final cfg = _severityConfigFor(context.palette, widget.syndrome.severity);
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // 左侧严重度色条
-        Container(
-          width: 4,
-          height: 44,
-          decoration: BoxDecoration(
-            color: cfg.bgColor,
-            borderRadius: BorderRadius.circular(AppRadius.xs),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildNameChip(cfg),
-              const SizedBox(height: 8),
-              _buildWhyRow(),
-              // T-20261021-01：形态行（症候级）。置于「为什么」之后、
-              // 「对读者」之前——先讲为何判定，再讲它成什么形态，
-              // 最后讲读者体验（卡 §三落点）。
-              _buildFormRow(),
-              // W-49：对读者的影响（症候级）。紧跟「为什么 / 形态」——
-              // 先讲问题为何成立、成什么形态，
-              // 再讲它让读者体验到什么，最后给证据原文。
-              _buildReaderImpactRow(),
-              _buildTrendRow(),
-              const SizedBox(height: 4),
-              _buildEvidenceRow(),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// 症候名小 chip（R-019 清偿：批次 N10 由 build 拆出，为「为什么」行腾额）。
-  /// 若该症候有「量」维度标签（诊断维度改进方案 §2.1），在名后追加小徽章。
-  Widget _buildNameChip(_SeverityConfig cfg) {
-    final qty = quantityTagOf(widget.syndrome.syndromeId);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.sm,
-            vertical: AppSpacing.xxs,
-          ),
-          decoration: BoxDecoration(
-            color: cfg.bgColor,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-          ),
-          child: Text(
-            widget.syndrome.name,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: cfg.textColor,
-            ),
-          ),
-        ),
-        if (qty != null) ...[
-          const SizedBox(width: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.xs,
-              vertical: 1,
-            ),
-            decoration: BoxDecoration(
-              border: Border.all(color: cfg.textColor.withValues(alpha: 0.4)),
-              borderRadius: BorderRadius.circular(AppRadius.xs),
-            ),
-            child: Text(
-              qty.label,
-              style: TextStyle(
-                fontSize: 10,
-                color: cfg.textColor.withValues(alpha: 0.7),
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  /// 教学解释行（批次 N10）：`syndromes[].explanation` —— 该症候
-  /// **为什么被判定存在**（AI 定义为「问题描述 + 判断理由」）。
-  ///
-  /// 该字段此前从未进入卡片 payload，故恒不渲染；接线后**默认展示、不需额外点击**，
-  /// 与同块内「证据」行（指出位置）共同构成用户诉求的「指出位置 + 为什么」。
-  /// null / 空串时不渲染（数据诚实：不编造理由）。
-  ///
-  /// 视觉提档（批次 N11，2026-09-18）：原与「证据」正文**同级同色**
-  /// （`caption` = 12px + textSecondary）⇒ 独立验证判断「长卡片里易被当作
-  /// 辅助说明略过，有重演『接出来了但用户仍不看』的风险」。
-  /// 现提为 13px + `textDeep`（深青）+ `height: 1.5`，成为症候块内的**视觉次强项**
-  /// （仅弱于严重度 chip），且 13px 与本卡片既有次级档一致
-  /// （header meta / 改写建议 / 本文件 1087 行的 13px textDeep 散文行）。
-  Widget _buildWhyRow() {
-    final why = widget.syndrome.explanation?.trim();
-    if (why == null || why.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _CardText.whyLabel,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: context.palette.textDeep,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            why,
-            style: context.text.subBody.copyWith(
-              color: context.palette.textDeep,
-              height: 1.5,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// T-20261021-01：形态行（症候级）——成段事实条数 + 结构标记。
-  ///
-  /// 两字段**均非空**才渲染：形态是双要素（组合⑤），缺一即无形态证据
-  /// （数据诚实：不编造）。位置口径（卡 §三）：「为什么」之后、
-  /// 「对读者」之前——先讲为何判定，再讲它成什么形态，最后讲读者体验。
-  ///
-  /// 中文映射见 [_kFormStructureLabels]（卡片侧常量）：英文真源
-  /// （`kFormStructures` / `normalizeFormStructure`）与 DB CHECK 约束不动
-  /// ⇒ 零 R-027。两字段是**结构化数据**（int + 枚举），不是 AI 的话
-  /// ⇒ 可渲染为结构化标签，不适用 R-009「不替用户改写」。
-  Widget _buildFormRow() {
-    final count = widget.syndrome.formFactCount;
-    final structure = widget.syndrome.formStructure;
-    if (count == null || structure == null) return const SizedBox.shrink();
-    final structureLabel = _kFormStructureLabels[structure];
-    // 兜底：越界枚举（理论上游已归一，此处防直接构造的未归一 DTO）
-    // ⇒ 不渲染、不抛、不编造。
-    if (structureLabel == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            _CardText.formLabel,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: context.palette.textDeep,
-            ),
-          ),
-          const SizedBox(width: 4),
-          // Flexible：长结构名 + 大计数在窄屏可换行，不溢出。
-          Flexible(
-            child: Text(
-              '$structureLabel · $count 条成段事实',
-              style: context.text.subBody.copyWith(
-                color: context.palette.textDeep,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// W-49：该症候「对读者的影响」行。空 ⇒ [SizedBox.shrink]（不占位、不编造）。
-  ///
-  /// 80 字截断（比轮次级 200 更紧）：症候块里经常有 3–5 条，逐条长段落会把
-  /// 卡片撑高到需要滚动才能看完一轮诊断。截断而非改写（R-009）。
-  Widget _buildReaderImpactRow() {
-    final impact = widget.syndrome.readerImpact?.trim();
-    if (impact == null || impact.isEmpty) return const SizedBox.shrink();
-    final text = impact.length <= 80 ? impact : '${impact.substring(0, 80)}…';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _CardText.readerImpactLabel,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: context.palette.textDeep,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            text,
-            style: context.text.subBody.copyWith(
-              color: context.palette.textDeep,
-              height: 1.5,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 趋势行：仅 improving/worsening 显示（stable 不制造噪音；
-  /// 诚实派生自跨轮次严重度差分，无数据时不显示）。
-  Widget _buildTrendRow() {
-    final tracked = widget.tracked;
-    if (tracked == null) return const SizedBox.shrink();
-    final (icon, text, color) = switch (tracked.trend) {
-      'improving' => ('↗', '较上次诊断好转', context.palette.primary),
-      'worsening' => ('↘', '较上次诊断加重', context.palette.danger),
-      _ => (null, null, null),
-    };
-    if (text == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            icon!,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
-          ),
-          const SizedBox(width: 3),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 证据行：无证据 / 有原文可展开 / 仅计数（旧数据无原文时如实展示）。
-  Widget _buildEvidenceRow() {
-    final evidence = widget.syndrome.evidence;
-    final count = widget.syndrome.evidenceCount;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // 证据
-        Text(
-          _CardText.evidenceLabel,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: context.palette.textDeep,
-          ),
-        ),
-        const SizedBox(height: 4),
-        if (count == 0)
-          Text(_CardText.noEvidence, style: context.text.caption)
-        else if (evidence.isNotEmpty)
-          _buildEvidenceToggle(evidence, count)
-        else
-          // 旧版数据仅有计数、无证据原文：不承诺可查看（批次80 M1 教训延续）
-          Text(
-            '（共 $count 处证据）',
-            style: TextStyle(
-              fontSize: 12,
-              color: context.palette.textDeep,
-              fontStyle: FontStyle.italic,
-            ),
-          ),
-        if (_evidenceExpanded && evidence.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          for (final e in evidence)
-            _EvidenceQuote(
-              text: e,
-              // ADR-C132 批3（anchor_ack）：确认指认 = 学员确认教练
-              // 指认的片段位置（埋点；无诊断上下文时静默不可用）。
-              acknowledged: widget.acknowledgedEvidence.contains(e),
-              onAcknowledge: widget.onAcknowledgeEvidence == null
-                  ? null
-                  : () => widget.onAcknowledgeEvidence!(e),
-            ),
-          _buildFalseBoundaryHint(),
-        ],
-      ],
-    );
-  }
-
-  /// E-5：误判边界提示——manual 已有例外情况条款，本条把人工边界延伸到 UI，
-  /// 告诉学员刻意的写作手法可能不适用此条诊断。
-  Widget _buildFalseBoundaryHint() {
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Text(
-        '若此处是你刻意的写作手法（如重复表现人物语气），此条可忽略。',
-        style: context.text.caption.copyWith(
-          color: context.palette.textTertiary,
-          fontSize: 11,
-          fontStyle: FontStyle.italic,
-        ),
-      ),
-    );
-  }
-
-  /// 证据展开/收起开关（有原文时显示可点击入口）。
-  Widget _buildEvidenceToggle(List<String> evidence, int count) {
-    return GestureDetector(
-      onTap: () => setState(() => _evidenceExpanded = !_evidenceExpanded),
-      behavior: HitTestBehavior.opaque,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            _evidenceExpanded ? '▾ 收起证据（$count 处）' : '▸ 展开证据（$count 处）',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: context.palette.primary,
-            ),
-          ),
-          const SizedBox(width: 4),
-          Icon(
-            Icons.keyboard_arrow_down,
-            size: 14,
-            color: context.palette.primary,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 证据原文引用块：左侧竹青色竖线 + 斜体弱色文本。
-/// ADR-C132 批3（anchor_ack）：可选「确认指认」动作（学员确认教练
-/// 指认的片段 → 埋点；已确认态显示勾选，不重复记录）。
-class _EvidenceQuote extends StatelessWidget {
-  final String text;
-  final bool acknowledged;
-  final VoidCallback? onAcknowledge;
-
-  const _EvidenceQuote({
-    required this.text,
-    this.acknowledged = false,
-    this.onAcknowledge,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 3,
-            height: 16,
-            margin: const EdgeInsets.only(top: 2, right: 8),
-            decoration: BoxDecoration(
-              color: context.palette.primary,
-              borderRadius: BorderRadius.circular(AppRadius.xs),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                fontSize: 12,
-                height: 1.5,
-                color: context.palette.textDeep,
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-          ),
-          if (onAcknowledge != null) ...[
-            const SizedBox(width: 8),
-            _buildAcknowledgeAction(context),
-          ],
-        ],
-      ),
-    );
-  }
-
-  /// R-019 拆出：「确认指认」动作（未确认态可点；已确认态显示勾选，不重复记录）。
-  Widget _buildAcknowledgeAction(BuildContext context) {
-    return InkWell(
-      onTap: acknowledged ? null : onAcknowledge,
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        child: acknowledged
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.check_circle,
-                    size: 14,
-                    color: context.palette.primary,
-                  ),
-                  const SizedBox(width: 2),
-                  Text(
-                    '已确认',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: context.palette.primary,
-                    ),
-                  ),
-                ],
-              )
-            : Text(
-                '确认指认',
-                style: TextStyle(fontSize: 11, color: context.palette.primary),
-              ),
       ),
     );
   }
