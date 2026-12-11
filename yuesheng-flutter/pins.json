@@ -3,23 +3,23 @@
  "meta": {
   "generator": "tool/pins_derive.py",
   "mode": "write",
-  "derive_wall_s": 9.5,
+  "derive_wall_s": 28.9,
   "threshold_s": 60.0,
   "source": "6 个 test/services/*_anchor_test.dart 写模式（乙案：从 lib 当次重算）",
   "non_equality_keys": 9,
   "check_face": 256,
   "last_write": {
-   "ts": "2026-12-11T09:36:27+0800",
+   "ts": "2026-12-11T22:10:11+0800",
    "keys_changed": 1,
    "derived_changed": 0,
    "non_equality_changed": 0,
    "changed_groups": {
     "prompt_const": 1
    },
-   "manifest": "outputs/pins_write/pinwrite-20261211-093627.jsonl",
-   "manifest_sha256": "a1a5da67c62bde7ca8de5fcb2b632bf78e4df3cd015bdf0222cdd57594c312b0"
+   "manifest": "outputs/pins_write/pinwrite-20261211-221011.jsonl",
+   "manifest_sha256": "969b9d971eaedfeff29a3695f22f625c6281918f3bc6ba3a4f398b9db2623a8a"
   },
-  "pins_fnv": "6e564a006f5d4622"
+  "pins_fnv": "6c9afa72df542b9e"
  },
  "pins": {
   "chunk_message.paragraphs_3x1199.user[0]": {
@@ -827,8 +827,8 @@
    "fnv": "c3ebc432f74ff26"
   },
   "prompt_const.editor_skill_yuesheng": {
-   "len": 2585,
-   "fnv": "184f5b2ebb7ab2bd"
+   "len": 2693,
+   "fnv": "550078ce5ab077eb"
   },
   "prompt_const.kChunkSystemPrompt": {
    "len": 8896,
