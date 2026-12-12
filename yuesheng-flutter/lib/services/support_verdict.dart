@@ -18,6 +18,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'editor_countable_fact.dart';
+import 'evidence_in_chapter.dart';
 
 /// 三态。`notMeasured` 是「本层不判」，**不是**「撑住了」。
 enum SupportVerdict {
@@ -51,13 +52,22 @@ class SupportJudgement {
 /// 判一条结论（现象句 / 症候描述）能不能被它的引文撑住。
 ///
 /// [claim] 结论本体；[evidence] 引文列表（同一结论的全部引文**合起来**算）。
+/// [chapterText] 给了正文时，先把不落在本章正文里的引文剔出支撑判定的
+/// haystack；过滤后为空 ⇒ [SupportVerdict.notMeasured]（不拿「没正文 / 编串」
+/// 撑住结论）。未传正文时行为与现状一致。
 SupportJudgement judgeSupport({
   required String claim,
   required List<String> evidence,
+  String? chapterText,
 }) {
-  final quotes = evidence.where((e) => e.trim().isNotEmpty).toList();
-  if (quotes.isEmpty)
+  final rawQuotes = evidence.where((e) => e.trim().isNotEmpty).toList();
+  final hasSource = chapterText?.trim().isNotEmpty ?? false;
+  final quotes = hasSource
+      ? rawQuotes.where((e) => evidenceInChapter(e, chapterText)).toList()
+      : rawQuotes;
+  if (quotes.isEmpty) {
     return const SupportJudgement(verdict: SupportVerdict.notMeasured);
+  }
   final facts = countableFactTokens(claim);
   // 无可数事实：本层判不了（不越界替可数闸判，也不替语义蕴含判）。
   if (facts.isEmpty) {

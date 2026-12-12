@@ -343,6 +343,38 @@ void main() {
     expect(await observationRepo.countObservations(sessionId), 1);
   });
 
+  // ── forceRerun：同 messageId 强制重跑，旁路查表短路（重试链路用）─────────
+
+  test('forceRerun 同 messageId 第二次仍调模型并 upsert 刷新，落库仍一行', () async {
+    await _insertMessage('rerun-1');
+    final llm = _CountingLlm(
+      response:
+          '[YS_EDITOR]\n${_editorJson('character_agency', '人物能动性', '强制重跑现象')}\n[/YS_EDITOR]',
+    );
+    final svc = DiagnosisEntryObservationService(
+      llmClient: llm,
+      observationRepo: observationRepo,
+    );
+
+    final first = await svc.runOnce(
+      sessionId: sessionId,
+      messageId: 'rerun-1',
+      materialText: '待观察正文',
+    );
+    final forced = await svc.runOnce(
+      sessionId: sessionId,
+      messageId: 'rerun-1',
+      materialText: '待观察正文',
+      forceRerun: true,
+    );
+
+    expect(first.persisted, isTrue);
+    expect(forced.persisted, isTrue, reason: '强制重跑应旁路查表、再落一轮');
+    expect(llm.metaCalls, 2, reason: 'forceRerun 必须再调一次模型');
+    // 同 (session, message_id) 幂等 upsert：不另存独立行，仍一行。
+    expect(await observationRepo.countObservations(sessionId), 1);
+  });
+
   // ── AC5：一次诊断内 Editor 调用 +1（fake 计数口径）─────────────
 
   test('AC5 单次入口观察进入一次 Editor 模型调用', () async {

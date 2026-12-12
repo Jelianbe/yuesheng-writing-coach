@@ -158,7 +158,7 @@ class CrossPieceReviewGate {
     final syndromes = diagnosis.syndromes;
     final items = <ReviewItem>[];
     final idToSyndromeId = <String, String>{};
-    _buildItems(syndromes, items, idToSyndromeId);
+    _buildItems(syndromes, items, idToSyndromeId, chapterText);
 
     final user = buildCrossPieceReviewUser(
       chapterTitle: chapterTitle ?? '',
@@ -275,17 +275,24 @@ class CrossPieceReviewGate {
     List<Syndrome> syndromes,
     List<ReviewItem> items,
     Map<String, String> idToSyndromeId,
+    String? chapterText,
   ) {
+    // G-08：装配复核输入前先滤未核引文（与展示侧 syndrome_cards 同口径）。
+    // 条目不删，只把未逐字落在本章正文里的引文从 evidence 列表剔除。
+    final gate = chapterText?.trim().isNotEmpty ?? false;
     for (var i = 0; i < syndromes.length; i++) {
       final s = syndromes[i];
       final itemId = '${s.syndromeId}#${i + 1}';
+      final backed = gate
+          ? backedEvidenceOnly(s.evidence, chapterText!)
+          : s.evidence;
       items.add(
         ReviewItem(
           id: itemId,
           phenomenon: s.explanation,
           // Syndrome 无维度名字段：留空串，prompt 不写「维度=」，不拿严重度冒充维度。
           dimensionName: '',
-          evidence: s.evidence,
+          evidence: backed,
           severity: s.severity.value,
         ),
       );

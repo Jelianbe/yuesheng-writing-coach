@@ -60,6 +60,52 @@ bool evidenceInChapter(String? evidence, String? chapterText) {
   return checkQuote(e, chapterText).inSource;
 }
 
+/// 切片比对结论（A 版本地回比）。
+///
+/// 边界口径：`untested` = 无正文（未测，不下「编造」结论）；`skipped` = 引文空白
+/// 或短引文（< 4 字）跳过；其余四态复用 [checkQuote] 的归一化与判定。
+///
+/// 本层只判「字符串在不在正文」：不比对、不采信任何模型自报区间，
+/// 也不推断模型是否知道位置 / 定位是否准确。
+enum SliceVerdict { exact, sameWords, altered, notFound, skipped, untested }
+
+/// 单条切片比对结果。
+class SliceCompareResult {
+  const SliceCompareResult({required this.verdict});
+
+  final SliceVerdict verdict;
+
+  /// 引文是否落在本章正文里（门禁口径：exact + sameWords）。
+  bool get inSource =>
+      verdict == SliceVerdict.exact || verdict == SliceVerdict.sameWords;
+}
+
+/// 切片回比：把引文 [citedText] 与章正文 [chapterText] 逐字比对（归一化与四态
+/// 只复用 [checkQuote] 一份实现，不另造措辞态）。
+///
+/// 顺序：无正文 ⇒ [SliceVerdict.untested]（未测，不下编造结论）；引文空白 ⇒
+/// [SliceVerdict.skipped]；否则按 [checkQuote] 映射四态。
+SliceCompareResult sliceCompare(String? citedText, String? chapterText) {
+  final cited = citedText?.trim() ?? '';
+  final hasSource = chapterText?.trim().isNotEmpty ?? false;
+  if (!hasSource) {
+    return const SliceCompareResult(verdict: SliceVerdict.untested);
+  }
+  if (cited.isEmpty) {
+    return const SliceCompareResult(verdict: SliceVerdict.skipped);
+  }
+  final check = checkQuote(cited, chapterText);
+  return SliceCompareResult(
+    verdict: switch (check.verdict) {
+      QuoteVerdict.exact => SliceVerdict.exact,
+      QuoteVerdict.sameWords => SliceVerdict.sameWords,
+      QuoteVerdict.altered => SliceVerdict.altered,
+      QuoteVerdict.notFound => SliceVerdict.notFound,
+      QuoteVerdict.skipped => SliceVerdict.skipped,
+    },
+  );
+}
+
 /// 批量判定并给读数（分母口径写死在这里，调用方不得自算）。
 EvidenceHitRate measureEvidenceHitRate(
   List<String> evidence,

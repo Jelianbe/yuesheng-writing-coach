@@ -136,6 +136,26 @@ void main() {
     });
   });
 
+  group('G-06 支撑判定回正文', () {
+    test('引文只存在于编串里 ⇒ 不判 supported（过滤后无正文引文）', () {
+      final j = judgeSupport(
+        claim: '第3次冲突放在结尾，出现两处',
+        evidence: const ['宗祠前跪了一整夜，第3次冲突压到结尾。'],
+        chapterText: '雨夜主角独自走在长街上，雨一直下到后半夜。',
+      );
+      expect(j.verdict, isNot(SupportVerdict.supported));
+    });
+
+    test('引文逐字落在正文里 ⇒ 仍按事实词自洽判 supported', () {
+      final j = judgeSupport(
+        claim: '第3次推进都在开头交代，写法重复',
+        evidence: const ['第3次推进同样在开头交代一句了事'],
+        chapterText: '第3次推进同样在开头交代一句了事。雨一直下到后半夜。',
+      );
+      expect(j.verdict, SupportVerdict.supported);
+    });
+  });
+
   test('与可数闸同源：放行的口径与核对的口径是同一组正则', () {
     const claim = '开头第1段到第3段全是交代';
     expect(hasCountableFact(claim), isTrue);

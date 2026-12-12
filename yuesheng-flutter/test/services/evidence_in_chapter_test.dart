@@ -88,6 +88,41 @@ void main() {
     });
   });
 
+  group('sliceCompare（A 版切片回比）', () {
+    test('编串长句 ⇒ notFound，inSource=false', () {
+      final r = sliceCompare('顾夫人提起旧年婚约，族规因此松动', _chapter);
+      expect(r.verdict, SliceVerdict.notFound);
+      expect(r.inSource, isFalse);
+    });
+
+    test('真引文（逐字 / 归一化命中）⇒ exact 或 sameWords，inSource=true', () {
+      final exact = sliceCompare('雨从卯时下到申时，檐下的水线一直没有断过。', _chapter);
+      expect(exact.verdict, SliceVerdict.exact);
+      expect(exact.inSource, isTrue);
+      // 引号全半角差异：归一化后命中 ⇒ sameWords。
+      final norm = sliceCompare('只在转身的时候说了一句"我知道了"', _chapter);
+      expect(norm.verdict, SliceVerdict.sameWords);
+      expect(norm.inSource, isTrue);
+    });
+
+    test('<4 字短引文 ⇒ skipped', () {
+      final r = sliceCompare('铜壶', _chapter);
+      expect(r.verdict, SliceVerdict.skipped);
+      expect(r.inSource, isFalse);
+    });
+
+    test('无正文（null / 空白）⇒ untested，不下编造结论', () {
+      expect(sliceCompare('雨从卯时下到申时', null).verdict, SliceVerdict.untested);
+      expect(sliceCompare('雨从卯时下到申时', '   ').verdict, SliceVerdict.untested);
+      expect(sliceCompare('雨从卯时下到申时', null).inSource, isFalse);
+    });
+
+    test('引文空白 ⇒ skipped', () {
+      expect(sliceCompare('  ', _chapter).verdict, SliceVerdict.skipped);
+      expect(sliceCompare(null, _chapter).verdict, SliceVerdict.skipped);
+    });
+  });
+
   group('measureEvidenceHitRate（读数口径）', () {
     test('有正文：命中率按分母算，空白进 empty 不进分母', () {
       final r = measureEvidenceHitRate([

@@ -118,6 +118,9 @@ class DiagnosisObservationRetryService {
           sessionId: sessionId,
           messageId: diagnosisMessageId,
           materialText: materialText,
+          // 重试即显式重跑：旁路「同 messageId 已有观察即短路」的 AC3 查表，
+          // 强制再调一轮模型；落库仍挂原 diagnosisMessageId（真实消息行，外键成立）。
+          forceRerun: true,
         );
 
     final outlineText = await _outlineTextFor(sessionId);

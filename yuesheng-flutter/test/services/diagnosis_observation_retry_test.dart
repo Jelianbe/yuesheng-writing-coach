@@ -907,5 +907,66 @@ void main() {
       expect(payload.observationIssue, kObservationIssueNoMarker);
       expect(payload.observations, isEmpty, reason: '旧条目属于上一轮，不能冒充本轮观察');
     });
+
+    test('force-rerun：首轮观察行已在库，重试仍真跑一次并 upsert 刷新，不被短路成 0 调用', () async {
+      await _bindChapter();
+      const diagMsgId = 'diag-msg-rerun';
+      // 真实消息行（FK 成立）。
+      await db
+          .into(db.messages)
+          .insert(
+            MessagesCompanion.insert(
+              id: diagMsgId,
+              sessionId: sessionId,
+              role: 'assistant',
+              content: '首轮诊断消息',
+            ),
+          );
+      // 首轮观察行挂 diagMsgId。
+      final firstParsed = parseEditorObservation(
+        '[YS_EDITOR]\n${_successJson('首轮白鸥动向现象，出现一处', ['一只白鸥掠过浪尖'])}\n[/YS_EDITOR]',
+      );
+      await observationRepo.insertEditorObservation(
+        InsertEditorObservationParams(
+          sessionId: sessionId,
+          messageId: diagMsgId,
+          editorResult: firstParsed.observation!,
+          teacherTriggered: false,
+          pronouncedCount: 0,
+          againstCount: 0,
+          markNoCountableFact: true,
+        ),
+      );
+
+      final llm = _CountingLlm(
+        response:
+            '[YS_EDITOR]\n${_successJson('重试后礁石细节现象，出现一处', ['礁石'])}\n[/YS_EDITOR]',
+      );
+      final service = DiagnosisObservationRetryService(
+        ObservationRetryDependencies(
+          sessionRepo: sessionRepo,
+          diagnosisRepo: diagnosisRepo,
+          observationRepo: observationRepo,
+          referenceRepo: referenceRepo,
+          chapterRepo: chapterRepo,
+          llmClient: llm,
+        ),
+      );
+
+      final result = await service.retryOnce(
+        summaryMessageId: messageId,
+        diagnosisMessageId: diagMsgId,
+        current: _currentPayload(),
+      );
+      expect(result.refreshed, isTrue);
+      expect(llm.metaCalls, 1, reason: 'forceRerun 旁路查表短路，必须真跑一轮模型');
+
+      // 观察行仍挂 diagMsgId（真实消息行，外键成立）；同 (session, message_id)
+      // 幂等 upsert 刷新，不另存独立行。
+      final obs = await observationRepo.getObservationByMessage(diagMsgId);
+      expect(obs, isNotNull);
+      expect(obs!.messageId, diagMsgId);
+      expect(await observationRepo.countObservations(sessionId), 1);
+    });
   });
 }

@@ -256,7 +256,13 @@ class SummaryObservationReader {
       }
       final key = '${o.dimension}$_dedupSeparator${o.phenomenon}';
       if (dedup.containsKey(key)) continue;
-      support.add(judgeSupport(claim: o.phenomenon, evidence: o.evidence));
+      support.add(
+        judgeSupport(
+          claim: o.phenomenon,
+          evidence: o.evidence,
+          chapterText: chapterText,
+        ),
+      );
       dedup[key] = _cardOf(o, strengths);
     }
   }

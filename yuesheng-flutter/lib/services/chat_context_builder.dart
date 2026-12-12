@@ -15,6 +15,7 @@ import 'package:writingcoach/config/shared_constants.dart';
 import 'package:writingcoach/data/repositories/reference_repository.dart';
 import 'package:writingcoach/services/conflict_detector.dart';
 import 'package:writingcoach/services/dialogue_tag_detector.dart';
+import 'package:writingcoach/services/evidence_in_chapter.dart';
 import 'package:writingcoach/services/event_causality_detector.dart';
 import 'package:writingcoach/services/grammar_lexical_detector.dart';
 import 'package:writingcoach/services/subplot_closure_detector.dart';
@@ -339,16 +340,22 @@ String? buildSubplotClosureContext(
       '${budgeted.kept.join('\n')}$summary$notice';
 }
 
-/// 基础文法观察上下文（批次70 F12，挂 P018 重复用词/基础语病 补充）
-///
-/// 输入 grammar_lexical_detector 输出的观察项（相邻重复字/连续标点/
-/// 句首重复/高频词密度，带原文证据）。
-/// 无观察项 → 返回 null（调用方不注入，零 token 成本）。
-/// 注入措辞遵循 A1 约束：只定位不代改、温和提问、软引导非硬拦截。
-String? buildGrammarLexicalContext(List<GrammarLexicalIssue> issues) {
-  if (issues.isEmpty) return null;
+List<T>? _backed<T>(List<T> issues, String? ct, String Function(T) ev) {
+  final keep = ct?.trim().isNotEmpty ?? false;
+  final matched = keep
+      ? issues.where((o) => evidenceInChapter(ev(o), ct)).toList()
+      : issues;
+  return matched.isEmpty ? null : matched;
+}
 
-  final lines = issues
+/// 基础文法观察上下文（批次70 F12，挂 P018 补充）；[chapterText] 给正文时只装配 evidence 命中正文的 issue（G-17）。
+String? buildGrammarLexicalContext(
+  List<GrammarLexicalIssue> issues, {
+  String? chapterText,
+}) {
+  final backed = _backed(issues, chapterText, (o) => o.evidence);
+  if (backed == null) return null;
+  final lines = backed
       .map((o) => '- ${o.description}：「${o.evidence}」')
       .join('\n');
 
@@ -361,15 +368,14 @@ String? buildGrammarLexicalContext(List<GrammarLexicalIssue> issues) {
       '$lines';
 }
 
-/// 对话标签观察上下文（批次71 F02，挂 P009 对话疲劳症 增强补充）
-///
-/// 输入 dialogue_tag_detector 输出的观察项（同一修饰性对话标签重复，
-/// 带原文证据）。无观察项 → 返回 null（调用方不注入，零 token 成本）。
-/// 注入措辞遵循 A1 约束：只定位不代改、温和提问、软引导非硬拦截。
-String? buildDialogueTagContext(List<DialogueTagIssue> issues) {
-  if (issues.isEmpty) return null;
-
-  final lines = issues
+/// 对话标签观察上下文（批次71 F02，挂 P009 补充）；[chapterText] 给正文时只装配 evidence 命中正文的 issue（G-17）。
+String? buildDialogueTagContext(
+  List<DialogueTagIssue> issues, {
+  String? chapterText,
+}) {
+  final backed = _backed(issues, chapterText, (o) => o.evidence);
+  if (backed == null) return null;
+  final lines = backed
       .map((o) => '- ${o.description}：「${o.evidence}」')
       .join('\n');
 

@@ -247,7 +247,10 @@ class ChapterObservationInjectionSupport {
       final chapter = await _chapterRepo.getChapter(primaryRef!.refId);
       if (chapter == null) return;
       final issues = detectGrammarLexicalIssues(chapter.content);
-      final ctx = buildGrammarLexicalContext(issues);
+      final ctx = buildGrammarLexicalContext(
+        issues,
+        chapterText: chapter.content,
+      );
       if (ctx != null) {
         markStage(BudgetStageNames.ruleDetectors);
         messages.add(ChatMessage(role: 'system', content: ctx));
@@ -270,7 +273,7 @@ class ChapterObservationInjectionSupport {
       final chapter = await _chapterRepo.getChapter(primaryRef!.refId);
       if (chapter == null) return;
       final issues = detectDialogueTagIssues(chapter.content);
-      final ctx = buildDialogueTagContext(issues);
+      final ctx = buildDialogueTagContext(issues, chapterText: chapter.content);
       if (ctx != null) {
         markStage(BudgetStageNames.ruleDetectors);
         messages.add(ChatMessage(role: 'system', content: ctx));

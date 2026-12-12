@@ -63,12 +63,15 @@ class DiagnosisEntryObservationService {
   /// 跑一次入口轻观察并落库（与本轮诊断绑定同一 [messageId]）。
   ///
   /// [materialText] 为本轮可观察原文；null / 空白 ⇒ 无从观察，跳过。
+  /// [forceRerun] 为 `true` 时旁路查表短路、强制重跑一轮（重试链路显式重跑用）；
+  /// 默认 `false` 保持 AC3：同 messageId 已有观察 ⇒ 短路，不二次计费。
   Future<DiagnosisEntryObservationOutcome> runOnce({
     required String sessionId,
     required String messageId,
     required String? materialText,
     String? targetRefType,
     String? targetRefId,
+    bool forceRerun = false,
   }) async {
     final repo = _observationRepo;
     if (repo == null) return _skipped;
@@ -78,8 +81,11 @@ class DiagnosisEntryObservationService {
     var editorCalls = 0;
     try {
       // R4 / AC3：触发前先查表。同 messageId 已有观察 ⇒ 短路，不二次计费。
-      final existing = await repo.getObservationByMessage(messageId);
-      if (existing != null) return _skipped;
+      // forceRerun：重试链路显式重跑，旁路该短路。
+      if (!forceRerun) {
+        final existing = await repo.getObservationByMessage(messageId);
+        if (existing != null) return _skipped;
+      }
 
       final result = await _observe(text);
       editorCalls = 1;

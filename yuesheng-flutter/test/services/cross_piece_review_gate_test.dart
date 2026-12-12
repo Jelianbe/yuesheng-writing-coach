@@ -201,6 +201,38 @@ void main() {
       expect(result.withdrawnSyndromeIds, isEmpty);
       expect(result.displayedCount, 3);
     });
+
+    test('⑩ G-08：装配复核项前滤掉未核引文；条目保留、编造引文不进请求', () async {
+      const backed = '雨夜主角独自走在长街上';
+      const fabricated = '宗祠前跪了一整夜';
+      final llm = _CountingLlm(
+        response: '{"verdicts":[{"id":"P002#1","verdict":"维持"}]}',
+      );
+      final gate = buildGate(llm);
+      final diagnosis = ParsedDiagnosis(
+        syndromes: [
+          Syndrome(
+            syndromeId: 'P002',
+            name: '问题1',
+            severity: Severity.l2,
+            evidence: const [backed, fabricated],
+            explanation: '现象说明 1',
+          ),
+        ],
+        suggestedActions: const [],
+        confidence: 0.8,
+      );
+      await gate.runOnce(
+        sessionId: 's1',
+        messageId: 'm1',
+        diagnosis: diagnosis,
+        chapterText: '雨夜主角独自走在长街上，雨一直下到后半夜。',
+      );
+      expect(llm.calls, 1);
+      final userContent = llm.captured.last.content;
+      expect(userContent, contains(backed));
+      expect(userContent, isNot(contains(fabricated)));
+    });
   });
 
   group('地板机制', () {
