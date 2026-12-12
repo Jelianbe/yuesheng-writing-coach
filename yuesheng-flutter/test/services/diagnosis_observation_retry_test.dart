@@ -41,7 +41,7 @@ String _editorJson(String phenomenon) =>
       "dimension": "character_agency",
       "dimension_name": "人物能动性",
       "phenomenon": "$phenomenon",
-      "evidence": ["第3段"],
+      "evidence": ["第3段 对话段落"],
       "reader_impact": "读者难以代入",
       "observation_visibility": "subtle",
       "intent_alignment": "aligned"
@@ -205,7 +205,9 @@ void main() {
     final chapterId = await chapterRepo.createChapter(
       manuscriptId,
       title: '第一章',
-      content: '这是本轮待观察正文。',
+      // 正文含夹具引文原文（第3段 / 对话段落 / 人物描写）：retry 路径现在与首轮
+      // 同口径传 chapterText，引文不在正文里会被来源闸挡掉（那是正确行为）。
+      content: '这是本轮待观察正文。第3段 对话段落 人物描写，逐字落在本章。',
     );
     await (db.update(db.sessions)..where((t) => t.id.equals(sessionId))).write(
       SessionsCompanion(chapterId: Value(chapterId)),
@@ -294,7 +296,9 @@ void main() {
     final chapterId = await chapterRepo.createChapter(
       manuscriptId,
       title: '第一章',
-      content: '这是本轮待观察正文。',
+      // 正文含夹具引文原文（第3段 / 对话段落 / 人物描写）：retry 路径现在与首轮
+      // 同口径传 chapterText，引文不在正文里会被来源闸挡掉（那是正确行为）。
+      content: '这是本轮待观察正文。第3段 对话段落 人物描写，逐字落在本章。',
     );
     await (db.update(db.sessions)..where((t) => t.id.equals(sessionId))).write(
       SessionsCompanion(chapterId: Value(chapterId)),
@@ -395,7 +399,9 @@ void main() {
     final chapterId = await chapterRepo.createChapter(
       manuscriptId,
       title: '第一章',
-      content: '这是本轮待观察正文。',
+      // 正文含夹具引文原文（第3段 / 对话段落 / 人物描写）：retry 路径现在与首轮
+      // 同口径传 chapterText，引文不在正文里会被来源闸挡掉（那是正确行为）。
+      content: '这是本轮待观察正文。第3段 对话段落 人物描写，逐字落在本章。',
     );
     await (db.update(db.sessions)..where((t) => t.id.equals(sessionId))).write(
       SessionsCompanion(chapterId: Value(chapterId)),

@@ -18,6 +18,7 @@ import '../../config/app_palette.dart';
 import '../../config/app_theme.dart';
 import '../../config/diagnosis_style.dart';
 import '../../data/repositories/chapter_repository.dart';
+import '../../data/repositories/outline_repository.dart';
 import '../../data/repositories/diagnosis_repository.dart';
 import '../../data/repositories/editor_observation_repository.dart';
 import '../../data/repositories/reference_repository.dart';
@@ -183,6 +184,7 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
       observationRepo: EditorObservationRepository(db),
       referenceRepo: ReferenceRepository(db),
       chapterRepo: ChapterRepository(db),
+      outlineRepo: OutlineRepository(db),
       llmClient: ref.read(llmClientProvider),
     );
   }

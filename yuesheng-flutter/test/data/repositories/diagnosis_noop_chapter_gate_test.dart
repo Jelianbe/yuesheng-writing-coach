@@ -265,4 +265,72 @@ void main() {
       expect(group.attributionComplete, isFalse, reason: '缺键 = 不可判，不得冒充完整归因');
     });
   });
+
+  // 裁 1（2026-12-12）：replace 由「删旧行」改为「标 status='replaced' 不删行」。
+  // 旧行留给读数面（效果追踪 / 归组 / 观察窗口），面板与计数只看有效行。
+  group('裁1 标 replaced 不删行', () {
+    test('7 同章两次：全部行 2（1 confirmed + 1 replaced），有效行恒 1，面板条数 5→5', () async {
+      final sid = await sessionRepo.createBlankSession();
+      for (var i = 1; i <= 2; i++) {
+        await repo.commitDiagnosis(
+          DiagnosisInput(
+            sessionId: sid,
+            messageId: 'msg-r$i',
+            syndromes: _fiveSyndromes(),
+            suggestedActions: const [],
+            confidence: 0.8,
+            fingerprint: _fp(_chapterA),
+          ),
+        );
+      }
+
+      final all = await repo.listAllDiagnosisHistory(sid);
+      expect(all, hasLength(2), reason: '旧行仍在（标 replaced），不是删除');
+      expect(
+        all.map((r) => r.status).toList(),
+        ['confirmed', 'replaced'],
+        reason: 'DESC：本轮 confirmed 在前，上一轮 replaced 在后',
+      );
+      expect(
+        all.map(_syndromeCount).toList(),
+        [5, 5],
+        reason: '两行各持本轮全量 5 条 => 全量 10；不删行也不改写旧行内容',
+      );
+
+      final effective = await repo.listDiagnosisHistory(sid);
+      expect(effective, hasLength(1), reason: '有效行（面板/计数面）恒 1');
+      final latest = effective.single;
+      expect(latest.status, 'confirmed');
+      expect(_syndromeCount(latest), 5, reason: '面板条数 5->5，不进 replaced 行');
+      expect(
+        (await repo.getLatestDiagnosis(sid))!.id,
+        latest.id,
+        reason: '最新有效行就是本轮',
+      );
+    });
+
+    test('8 效果追踪仍取得到上一次（getAllDiagnoses 含 replaced 行）', () async {
+      final sid = await sessionRepo.createBlankSession();
+      for (var i = 1; i <= 2; i++) {
+        await repo.commitDiagnosis(
+          DiagnosisInput(
+            sessionId: sid,
+            messageId: 'msg-eff-$i',
+            syndromes: _fiveSyndromes(),
+            suggestedActions: const [],
+            confidence: 0.8,
+            fingerprint: _fp(_chapterA),
+          ),
+        );
+      }
+      final flat = await repo.getAllDiagnoses(sessionId: sid);
+      expect(flat, hasLength(10), reason: '5 症候 × 2 轮（旧行仍在）=> 效果追踪有 >=2 条可比');
+      final p001 = flat.where((e) => e.syndromeId == 'P001').toList();
+      expect(
+        p001,
+        hasLength(2),
+        reason: '同症候两次出现，calculateEffectiveness 才能取 [0]/[1] 比严重度',
+      );
+    });
+  });
 }

@@ -261,7 +261,8 @@ extension EvaluationRoundExtension on EvaluationService {
     String sessionId,
     int round,
   ) async {
-    final diagnoses = await _diagnosisRepo.listDiagnosisHistory(sessionId);
+    // 轮次评估的 trend / records 要历史（含 replaced 旧行），不是只看每章一行。
+    final diagnoses = await _diagnosisRepo.listAllDiagnosisHistory(sessionId);
     if (diagnoses.isEmpty) return null;
 
     final (

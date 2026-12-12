@@ -110,7 +110,8 @@ void main() {
       _input(sid, 'msg-confirmed', [_s('P034', 'L2'), _s('P017', 'L2')]),
     );
 
-    final oldPending = (await repo.listDiagnosisHistory(
+    // 历史面（含 replaced 行）：否则「pending 变 replaced」这条断言看不到旧行。
+    final oldPending = (await repo.listAllDiagnosisHistory(
       sid,
     )).firstWhere((r) => r.messageId == 'msg-pending');
     expect(
@@ -129,7 +130,8 @@ void main() {
       _input(sid, 'msg-confirmed', [_s('P005', 'L2')]),
     );
 
-    final oldPending = (await repo.listDiagnosisHistory(
+    // 历史面（含 replaced 行）：否则「pending 变 replaced」这条断言看不到旧行。
+    final oldPending = (await repo.listAllDiagnosisHistory(
       sid,
     )).firstWhere((r) => r.messageId == 'msg-pending');
     expect(

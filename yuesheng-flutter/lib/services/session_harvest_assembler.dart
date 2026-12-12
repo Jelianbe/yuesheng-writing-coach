@@ -81,7 +81,10 @@ class SessionHarvestAssembler {
     required List<({String id, String severity})> currentSyndromes,
     String? nextFocusId,
   }) async {
-    final history = await diagRepo.listDiagnosisHistory(sessionId);
+    // 次数与「与上次相比」都要历史（含 replaced 旧行）：replace 标行不删行后，
+    // 有效行只剩「每章一行」，若用有效行计数，同章第二次诊断会显示「第 1 次」
+    // 且收口卡不触发（diagnosisCount >= 2 永假）。
+    final history = await diagRepo.listAllDiagnosisHistory(sessionId);
     final diagnosisCount = history.length;
     final training = await trainingRepo.queryBySession(sessionId);
     final completion = await completionQuerier.queryBySession(sessionId);

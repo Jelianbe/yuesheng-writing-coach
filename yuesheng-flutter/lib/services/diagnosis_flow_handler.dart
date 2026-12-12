@@ -872,12 +872,12 @@ class DiagnosisFlowHandler {
   }
 
   /// v52（同指纹归组）：落库后读一次归组读数，只打日志。
-  ///
   /// 不产生新结论、不写库、不阻断主链：仓储没装配 / 读失败只记一行。
   /// 产品面（把「只出现一次的项」标成噪声）另立卡，不在本批偷做 UI。
+  /// 读全量历史（含 replaced 旧行）：同章多轮的 stable/oneOff 靠多轮，不是只看有效行。
   Future<void> _reportFingerprintGroup(String sessionId) async {
     try {
-      final rows = await _diagnosisRepo.listDiagnosisHistory(sessionId);
+      final rows = await _diagnosisRepo.listAllDiagnosisHistory(sessionId);
       final groups = groupDiagnoses(diagnosisRunsFrom(rows));
       if (groups.isEmpty) return;
       final top = groups.first;

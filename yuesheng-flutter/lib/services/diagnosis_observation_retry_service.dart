@@ -20,6 +20,8 @@ import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/services/diagnosis_entry_observation_service.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 import 'package:writingcoach/services/llm_client.dart';
+import 'package:writingcoach/data/repositories/outline_repository.dart';
+import 'package:writingcoach/services/diagnosis_outline_material.dart';
 import 'package:writingcoach/services/summary_observation_reader.dart';
 
 /// 重试结果（测试可断言口径）。
@@ -47,6 +49,9 @@ class ObservationRetryDependencies {
   final ChapterRepository chapterRepo;
   final LlmClient llmClient;
 
+  /// 设定/大纲仓储（可空）：给了才拼 outlineText，未注入 ⇒ 该来源「未测」。
+  final OutlineRepository? outlineRepo;
+
   const ObservationRetryDependencies({
     required this.sessionRepo,
     required this.diagnosisRepo,
@@ -54,6 +59,7 @@ class ObservationRetryDependencies {
     required this.referenceRepo,
     required this.chapterRepo,
     required this.llmClient,
+    this.outlineRepo,
   });
 }
 
@@ -114,10 +120,25 @@ class DiagnosisObservationRetryService {
           materialText: materialText,
         );
 
-    final snapshot = await SummaryObservationReader(
-      observationRepo: _deps.observationRepo,
-      diagnosisRepo: _deps.diagnosisRepo,
-    ).readRound(sessionId: sessionId, diagnosisMessageId: diagnosisMessageId);
+    // 传章正文 / 设定大纲材料：不传 ⇒ 引文核验「未测」，重试路径与首轮口径不一致
+    // （首轮 handler 是传的），「再观察一次」就会拿到未核验的剧情层。
+    final outlineText = _deps.outlineRepo == null
+        ? null
+        : await DiagnosisOutlineMaterialReader(
+            referenceRepo: _deps.referenceRepo,
+            chapterRepo: _deps.chapterRepo,
+            outlineRepo: _deps.outlineRepo,
+          ).read(sessionId);
+    final snapshot =
+        await SummaryObservationReader(
+          observationRepo: _deps.observationRepo,
+          diagnosisRepo: _deps.diagnosisRepo,
+        ).readRound(
+          sessionId: sessionId,
+          diagnosisMessageId: diagnosisMessageId,
+          chapterText: materialText,
+          outlineText: outlineText,
+        );
 
     final refreshed = _mergePayload(current, snapshot);
     await _deps.sessionRepo.updateMessageContent(

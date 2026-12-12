@@ -56,8 +56,10 @@ class ChatServiceDiagnosisFocus {
       return true;
     }
     // 诊断次数阈值：某症候累计诊断次数达阈值即绕过（统计失败降级为不绕过）
-    // G15：诊断次数唯一口径 = diagnosis_results 全表（confirmed 行按症候聚合），
+    // G15：诊断次数唯一口径 = diagnosis_results 的 confirmed 行按症候聚合，
     // 不再读 teaching_history（后者仅历史流水、全量 append 含 NO_OP 重复）。
+    // 2026-12-12 裁 1 后：同章重跑把旧 confirmed 行标 replaced，本计数因此是
+    // 「每章一次」而非「每次诊断一次」——升级阀按章数计，不是按跑数计。
     try {
       final diagnosisCounts = await diagnosisRepo
           .countConfirmedDiagnosesBySyndrome(sessionId);

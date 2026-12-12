@@ -382,7 +382,9 @@ class SummaryObservationReader {
   Future<Set<String>> _diagnosisMessageIds(String sessionId) async {
     final diagRepo = _diagnosisRepo;
     if (diagRepo == null) return const {};
-    final history = await diagRepo.listDiagnosisHistory(sessionId);
+    // 窗口要历史（含 replaced 旧行）：replace 标行不删行后，旧轮 messageId
+    // 仍在，窗口起点才是「上一条诊断」而不是 0（否则跨轮观察全被并进来）。
+    final history = await diagRepo.listAllDiagnosisHistory(sessionId);
     return history.map((r) => r.messageId).toSet();
   }
 
@@ -391,7 +393,7 @@ class SummaryObservationReader {
   Future<int> _roundStartSec(String sessionId, String currentMessageId) async {
     final diagRepo = _diagnosisRepo;
     if (diagRepo == null) return 0;
-    final history = await diagRepo.listDiagnosisHistory(sessionId);
+    final history = await diagRepo.listAllDiagnosisHistory(sessionId);
     for (final row in history) {
       if (row.messageId != currentMessageId) return row.timestamp;
     }

@@ -176,7 +176,9 @@ class ProgressService {
   /// 诊断历史（复刻 RN getDiagnosisHistory：syndromes JSON → 症候计数）
   Future<List<DiagnosisRecord>> getDiagnosisHistory(String sessionId) async {
     final diagRepo = DiagnosisRepository(_db);
-    final rows = await diagRepo.listDiagnosisHistory(sessionId);
+    // 明细列表 = 历史面，含 replaced 旧行（逐条记录不因去重而消失）；
+    // 计数口径（totalDiagnoses）另走 confirmed 过滤，两者不混。
+    final rows = await diagRepo.listAllDiagnosisHistory(sessionId);
     return [
       for (final row in rows)
         DiagnosisRecord(

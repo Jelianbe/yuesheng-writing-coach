@@ -81,8 +81,10 @@ class DiagnosisRepository {
   /// 落库诊断结果 + 状态联动（事务原子）
   /// 复刻 commitDiagnosis(result)
   /// 步骤：
-  ///   0. replace（仅 confirmed 路径）：同 session + 同章的旧 confirmed 行先删，
-  ///      再插本轮全量症候；教学轮（pending）不删行、不套 replace。
+  ///   0. replace（仅 confirmed 路径）：同 session + 同章的旧 confirmed 行
+  ///      **标 status='replaced'（不删行）**，再插本轮全量症候；教学轮
+  ///      （pending）不标行、不套 replace。旧行保留给读数面（效果追踪 / 归组
+  ///      / 观察窗口），面板与计数只看「当前有效行」。
   ///   1. INSERT diagnosis_results（本轮全量症候，confirmed 路径不再做 NO_OP 压制）
   ///   2. UPSERT active_problem（全部症候）
   ///   3. UPDATE sessions.diagnosis_summary（重算 total/resolved + top_syndromes）
@@ -91,35 +93,42 @@ class DiagnosisRepository {
   /// 注意：阶段迁移校验（validatePhaseTransition）在 service 层做，
   ///       DAO 只负责落库，不做业务校验。
   ///
-  /// 口径（2026-12-12 本卡后）：diagnosis_results 由「每轮 append 一行」改为
-  /// 「同 session + 同章作用域内 replace」——同章连跑 N 次只留本轮一行，旧行
-  /// 在同一事务内删除。章标识取 input.fingerprint?.chapterHash；其为 null 的
-  /// legacy 退化路径不删旧行、只全量写（不许把 null 当相等去删别章行）。
-  /// 跨章行严格不在删除范围。schema、rawSyndromeIdsOf 取值与上屏条数逻辑未动。
+  /// 口径（2026-12-12 裁 1 后）：diagnosis_results 由「每轮 append 一行」改为
+  /// 「同 session + 同章作用域内 replace」，replace 的实现是**把旧 confirmed 行
+  /// 标 status='replaced'，不 DELETE**——同章连跑 N 次，库里有 N 行（1 有效 +
+  /// N-1 旧行），「当前有效行」进面板/计数，旧行只给读数面（效果追踪
+  /// `calculateEffectiveness`、归组 stable/oneOff、观察窗口起点）。
+  /// 删行会把「改稿后有没有好转」的历史碾掉，故不删。章标识取
+  /// input.fingerprint?.chapterHash；其为 null 的 legacy 退化路径不标旧行、
+  /// 只全量写（不许把 null 当相等去标别章行）。跨章行严格不在 replace 范围。
+  /// schema、rawSyndromeIdsOf 取值与上屏条数逻辑未动。
   Future<String> commitDiagnosis(
     DiagnosisInput input,
   ) => guardRepoWrite('diagnosis', 'commitDiagnosis', () async {
     final id = generateUuid();
     final now = nowSec();
 
-    // 0. replace（仅 confirmed 路径）：同 session + 同章的旧 confirmed 行先删，
-    // 再插本轮全量症候。教学轮（isTeachingRound）写 pending：不删行、不套 replace。
+    // 0. replace（仅 confirmed 路径）：同 session + 同章的旧 confirmed 行先标
+    // status='replaced'（不删行），再插本轮全量症候。教学轮（isTeachingRound）
+    // 写 pending：不标旧行、不套 replace。
     final targetStatus = input.isTeachingRound ? 'pending' : 'confirmed';
 
     await _db.transaction(() async {
       if (targetStatus == 'confirmed') {
         final chapterHash = input.fingerprint?.chapterHash;
-        // chapterHash 非 null：按 session + 章等值删旧 confirmed 行，跨章行不碰。
-        // chapterHash 为 null 的 legacy 退化路径不删旧行、只全量写——
-        // 不许把 null 当相等去删别章行。
+        // chapterHash 非 null：按 session + 章等值把旧 confirmed 行标 replaced，
+        // 跨章行不碰。chapterHash 为 null 的 legacy 退化路径不标旧行、只全量写——
+        // 不许把 null 当相等去标别章行。
         if (chapterHash != null) {
-          await (_db.delete(_db.diagnosisResults)..where(
+          await (_db.update(_db.diagnosisResults)..where(
                 (t) =>
                     t.sessionId.equals(input.sessionId) &
                     t.status.equals('confirmed') &
                     t.chapterHash.equals(chapterHash),
               ))
-              .go();
+              .write(
+                const DiagnosisResultsCompanion(status: Value('replaced')),
+              );
         }
       }
 
@@ -279,11 +288,14 @@ class DiagnosisRepository {
     return id;
   });
 
-  /// 获取最新一条诊断
+  /// 获取最新一条**当前有效**诊断（status != 'replaced'）。
   /// 复刻 getLatestDiagnosis(sessionId)
   Future<DiagnosisRow?> getLatestDiagnosis(String sessionId) async {
     return (_db.select(_db.diagnosisResults)
-          ..where((t) => t.sessionId.equals(sessionId))
+          ..where(
+            (t) =>
+                t.sessionId.equals(sessionId) & t.status.isNotValue('replaced'),
+          )
           ..orderBy([
             (t) =>
                 OrderingTerm(expression: t.timestamp, mode: OrderingMode.desc),
@@ -292,11 +304,35 @@ class DiagnosisRepository {
         .getSingleOrNull();
   }
 
-  /// 列出诊断历史（按 timestamp DESC）
-  /// 复刻 listDiagnosisHistory(sessionId)
+  /// 列出**当前有效**诊断历史（按 timestamp DESC；status=='replaced' 的行
+  /// 不进本列表）。
+  ///
+  /// ★ 有效行过滤只在本仓储实现一处（[listAllDiagnosisHistory] 是唯一的
+  /// 「含 replaced」入口）：面板 / 计数 / 成长页 / 收口卡一律走这里；
+  /// 效果追踪、同指纹归组、观察窗口需要历史，显式走全量入口。
   Future<List<DiagnosisRow>> listDiagnosisHistory(String sessionId) async {
+    return _listDiagnosisHistory(sessionId, includeReplaced: false);
+  }
+
+  /// 列出**全部**诊断历史（含 status=='replaced' 的旧行，按 timestamp DESC）。
+  ///
+  /// 只给读数面用：calculateEffectiveness（要上一次的严重度）、groupDiagnoses
+  /// （stable/oneOff 要同指纹多轮）、summary_observation_reader 的轮次窗口起点。
+  Future<List<DiagnosisRow>> listAllDiagnosisHistory(String sessionId) async {
+    return _listDiagnosisHistory(sessionId, includeReplaced: true);
+  }
+
+  Future<List<DiagnosisRow>> _listDiagnosisHistory(
+    String sessionId, {
+    required bool includeReplaced,
+  }) async {
     return (_db.select(_db.diagnosisResults)
-          ..where((t) => t.sessionId.equals(sessionId))
+          ..where(
+            (t) => includeReplaced
+                ? t.sessionId.equals(sessionId)
+                : t.sessionId.equals(sessionId) &
+                      t.status.isNotValue('replaced'),
+          )
           ..orderBy([
             (t) =>
                 OrderingTerm(expression: t.timestamp, mode: OrderingMode.desc),

@@ -97,7 +97,8 @@ class SyndromeTracker {
 
   /// 聚合会话内所有症候的跨轮次追踪（对齐 RN loadSyndromeTrends）
   Future<List<SyndromeTracked>> loadSyndromeTrends(String sessionId) async {
-    final rows = await _repo.listDiagnosisHistory(sessionId);
+    // 跨轮次趋势要历史（含 replaced 旧行）：occurrenceCount / trend 靠多轮。
+    final rows = await _repo.listAllDiagnosisHistory(sessionId);
     if (rows.isEmpty) return [];
 
     final map = _aggregateSyndromeMap(rows);
