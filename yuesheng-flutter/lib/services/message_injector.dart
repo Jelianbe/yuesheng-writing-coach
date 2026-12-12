@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'syndrome_tracker.dart';
 import 'message_injector_profile.dart';
 import 'message_injector_setting.dart';
+import 'message_injector_observation.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:writingcoach/config/shared_constants.dart' show FocusSwitch;
@@ -40,26 +41,10 @@ import 'package:writingcoach/services/chat_context_builder.dart'
         ReferenceItem,
         ReferenceResolvers,
         VolumeDetail,
-        buildCausalityBreakContext,
-        buildConflictObservationsContext,
-        buildDialogueTagContext,
-        buildGrammarLexicalContext,
         buildReferencesContext,
-        buildStructuredSyndromeContext,
-        buildSubplotClosureContext,
-        findKeywordExcerpt;
-import 'package:writingcoach/services/story_structure_profile.dart';
-import 'package:writingcoach/services/character_identity.dart';
-// 批次 E1-b-2：设定层适配入口（对位 character_identity 的共享判据出口）。
-import 'package:writingcoach/services/world_setting.dart';
-// C78 批次2b：conflict_detector 的 import 已移除——本文件改走
-// character_identity 的共享判据入口（detectConflictsForFacts / fillConflictExcerpts），
-// 不再直接引用 detectCharacterConflicts，避免调用方自行组合导致判据分叉。
+        buildStructuredSyndromeContext;
 import 'package:writingcoach/services/diagnosis_committer.dart';
-import 'package:writingcoach/services/dialogue_tag_detector.dart';
-import 'package:writingcoach/services/event_causality_detector.dart';
 import 'package:writingcoach/services/focus_resolver.dart' as focus;
-import 'package:writingcoach/services/grammar_lexical_detector.dart';
 import 'package:writingcoach/services/intent_classifier.dart';
 import 'package:writingcoach/services/llm_client.dart' show ChatMessage;
 import 'package:writingcoach/services/mastery_gate.dart';
@@ -67,9 +52,7 @@ import 'package:writingcoach/services/message_card_service.dart'
     show PhaseSummaryCardPayload, SyndromeChangeItem, insertPhaseSummaryCard;
 import 'package:writingcoach/services/premise_trigger.dart'
     show maybeInjectPremiseTeaching;
-import 'package:writingcoach/services/style_fingerprint.dart';
 import 'package:writingcoach/services/style_technique_router.dart';
-import 'package:writingcoach/services/subplot_closure_detector.dart';
 import 'package:writingcoach/services/spaced_repetition.dart';
 import 'package:writingcoach/services/syndrome_skill_levels.dart';
 import 'package:writingcoach/services/teaching_arbiter.dart';
@@ -96,15 +79,6 @@ class MessageInjector {
   final VolumeRepository? _volumeRepo;
   final MasteryGate _masteryGate;
 
-  /// 协议块字符串构造（K-3 已迁 DiagnosisCommitter），通过 DI 复用
-  final DiagnosisCommitter _diagnosisCommitter;
-
-  // ─── 可选依赖（X-041c 模式：nullable，不装配则跳过对应观察项）───
-  final CharacterFactRepository? _characterFactRepo;
-  final EventFactRepository? _eventFactRepo;
-  final SubplotFactRepository? _subplotFactRepo;
-  final WorldFactRepository? _worldFactRepo;
-
   // ─── 内部状态：4 个缓存，跟着方法一起搬 ───
   /// 引用详情预载缓存（每次 injectReferences 调用前预加载，调用后清空）
   /// A-3 N+1 消除的产物：单次 `WHERE id IN(...)` 批量取全，
@@ -124,6 +98,10 @@ class MessageInjector {
   /// 大纲事实/设定命中展开见 message_injector_setting.dart。
   final ProfileInjectionSupport _profile;
   final SettingInjectionSupport _setting;
+
+  /// 章节观察支委托持有者：世界事实闸门见 message_injector_world.dart，
+  /// 章节观察段编排与各观察项见 message_injector_observation.dart。
+  late final ChapterObservationInjectionSupport _observation;
 
   MessageInjector({
     required SessionRepository sessionRepo,
@@ -149,11 +127,6 @@ class MessageInjector {
        _chapterRepo = chapterRepo,
        _manuscriptRepo = manuscriptRepo,
        _volumeRepo = volumeRepo,
-       _diagnosisCommitter = diagnosisCommitter,
-       _characterFactRepo = characterFactRepo,
-       _eventFactRepo = eventFactRepo,
-       _subplotFactRepo = subplotFactRepo,
-       _worldFactRepo = worldFactRepo,
        _profile = ProfileInjectionSupport(
          sessionRepo: sessionRepo,
          diagnosisRepo: diagnosisRepo,
@@ -170,7 +143,19 @@ class MessageInjector {
          material: material,
          diagnosisCommitter: diagnosisCommitter,
        ),
-       _masteryGate = MasteryGate(trainingResultRepo);
+       _masteryGate = MasteryGate(trainingResultRepo) {
+    _observation = ChapterObservationInjectionSupport(
+      chapterRepo: chapterRepo,
+      diagnosisRepo: diagnosisRepo,
+      studentModelRepo: studentModelRepo,
+      characterFactRepo: characterFactRepo,
+      eventFactRepo: eventFactRepo,
+      subplotFactRepo: subplotFactRepo,
+      diagnosisCommitter: diagnosisCommitter,
+      worldFactRepo: worldFactRepo,
+      setting: _setting,
+    );
+  }
 
   // ════════════════════════════════════════════════════════════════
   // 公开 API：5 个注入入口（每个 ≤ 50 行 R-019 硬上限）
@@ -312,188 +297,13 @@ class MessageInjector {
     // 下传，已排除本轮 content 防 double-count）。默认 const [] = 仅本轮进热度。
     List<String> priorUserTexts = const [],
   }) async {
-    await _injectFactTableObservations(
+    await _observation.injectChapterObservations(
       sessionId: sessionId,
       content: content,
       primaryRef: primaryRef,
       messages: messages,
       markStage: markStage,
       priorUserTexts: priorUserTexts,
-    );
-    await _injectTextObservations(
-      content: content,
-      primaryRef: primaryRef,
-      messages: messages,
-      markStage: markStage,
-    );
-  }
-
-  /// R-019 编排 helper：事实表驱动观察（声线漂移 / F05 / 设定层 / F07 / F11）。
-  Future<void> _injectFactTableObservations({
-    required String sessionId,
-    required String content,
-    required ReferenceItem? primaryRef,
-    required List<ChatMessage> messages,
-    required void Function(String) markStage,
-    List<String> priorUserTexts = const [],
-  }) async {
-    await _injectCoreFactObservations(
-      sessionId: sessionId,
-      content: content,
-      primaryRef: primaryRef,
-      messages: messages,
-      markStage: markStage,
-    );
-    // R-019 拆分（2026-09-17）：设定类观察独立成方法防超 50 行。
-    await _setting.injectSettingObservations(
-      content: content,
-      primaryRef: primaryRef,
-      messages: messages,
-      markStage: markStage,
-      priorUserTexts: priorUserTexts,
-    );
-  }
-
-  /// 事实表核心五类观察：声线漂移 / 冲突 / 世界观设定 / 因果 / 支线收束。
-  ///
-  /// 五者参数口径一致、顺序串行注入（R-019 从 _injectFactTableObservations 拆出）。
-  Future<void> _injectCoreFactObservations({
-    required String sessionId,
-    required String content,
-    required ReferenceItem? primaryRef,
-    required List<ChatMessage> messages,
-    required void Function(String) markStage,
-  }) async {
-    await _injectVoiceDriftObservation(
-      sessionId: sessionId,
-      content: content,
-      primaryRef: primaryRef,
-      messages: messages,
-      markStage: markStage,
-    );
-    await _injectConflictObservation(
-      sessionId: sessionId,
-      content: content,
-      primaryRef: primaryRef,
-      messages: messages,
-      markStage: markStage,
-    );
-    await _injectWorldSettingObservation(
-      sessionId: sessionId,
-      content: content,
-      primaryRef: primaryRef,
-      messages: messages,
-      markStage: markStage,
-    );
-    await _injectCausalityObservation(
-      sessionId: sessionId,
-      content: content,
-      primaryRef: primaryRef,
-      messages: messages,
-      markStage: markStage,
-    );
-    await _injectSubplotClosureObservation(
-      sessionId: sessionId,
-      content: content,
-      primaryRef: primaryRef,
-      messages: messages,
-      markStage: markStage,
-    );
-    await _injectStoryStructureProfile(
-      sessionId: sessionId,
-      content: content,
-      primaryRef: primaryRef,
-      messages: messages,
-      markStage: markStage,
-    );
-  }
-
-  /// ADR-0006：故事结构画像注入（事件序列 → 结构指标压缩块）。
-  ///
-  /// 与 F07 因果观察同款通道（运行时 system 消息、诊断轮守卫、chapter 引用
-  /// 守卫、repo 非空守卫、异常不阻断），差异只在内容源：F07 只报「断裂」
-  /// 清单，本块给「整体结构画像」（类型分布/因果覆盖/密度曲线/孤儿计数），
-  /// 首行强制覆盖度声明（H-1）——事件是诊断派生的，不标注覆盖度就会
-  /// 「局部冒充整体」。
-  ///
-  /// 覆盖度分子 = 本书 diagnosis_results 中 targetRefType=chapter 的
-  /// targetRefId 去重集合（真实已诊断章节，非估计）；分母 = 非归档章节数。
-  Future<void> _injectStoryStructureProfile({
-    required String sessionId,
-    required String content,
-    required ReferenceItem? primaryRef,
-    required List<ChatMessage> messages,
-    required void Function(String) markStage,
-  }) async {
-    if (!content.contains(_kDiagnosisRequestMarker)) return;
-    if (primaryRef?.refType != 'chapter') return;
-    if (_eventFactRepo == null) return;
-    try {
-      final chapter = await _chapterRepo.getChapter(primaryRef!.refId);
-      if (chapter == null) return;
-      final events = await _eventFactRepo.listEvents(chapter.manuscriptId);
-      if (events.isEmpty) return;
-      final chapters = await _chapterRepo.listChapters(chapter.manuscriptId);
-      if (chapters.isEmpty) return;
-      final diagnosedKeys = await _collectDiagnosedChapterKeys(
-        chapter.manuscriptId,
-      );
-      final profile = buildStoryStructureProfile(
-        events: events
-            .map(
-              (e) => (
-                name: e.name,
-                chapter: e.chapter,
-                chapterSortOrder: e.chapterSortOrder,
-                eventType: e.eventType,
-                causeEventId: e.causeEventId,
-                stale: e.stale != 0,
-              ),
-            )
-            .toList(),
-        diagnosedChapterKeys: diagnosedKeys,
-        totalChapters: chapters.length,
-      );
-      // H-2/降级路径：画像不可注入 ⇒ 不注入、不报错、不编造。
-      if (!profile.injectable) return;
-      markStage(BudgetStageNames.ruleDetectors);
-      messages.add(ChatMessage(role: 'system', content: profile.text!));
-    } catch (e, st) {
-      _logSafeRun('结构画像注入失败不阻断主流程', e, st);
-    }
-  }
-
-  /// 本书已诊断章节的身份键集合（chapter.sort_order 字符串化）。
-  /// 诊断行 targetRefType=chapter 的 targetRefId 即 chapter id。
-  Future<Set<String>> _collectDiagnosedChapterKeys(String manuscriptId) async {
-    final rows = await _diagnosisRepo.listDiagnosesForManuscript(manuscriptId);
-    final chapterIds = rows
-        .where((r) => r.targetRefType == 'chapter' && r.targetRefId != null)
-        .map((r) => r.targetRefId!)
-        .toSet();
-    if (chapterIds.isEmpty) return const {};
-    final chapters = await _chapterRepo.getChaptersByIds(chapterIds.toList());
-    return chapters.map((c) => c.sortOrder.toString()).toSet();
-  }
-
-  /// R-019 编排 helper：本章正文驱动观察（基础文法 / 对话标签）。
-  Future<void> _injectTextObservations({
-    required String content,
-    required ReferenceItem? primaryRef,
-    required List<ChatMessage> messages,
-    required void Function(String) markStage,
-  }) async {
-    await _injectGrammarObservation(
-      content: content,
-      primaryRef: primaryRef,
-      messages: messages,
-      markStage: markStage,
-    );
-    await _injectDialogueTagObservation(
-      content: content,
-      primaryRef: primaryRef,
-      messages: messages,
-      markStage: markStage,
     );
   }
 
@@ -959,325 +769,6 @@ class MessageInjector {
   // ════════════════════════════════════════════════════════════════
   // injectOutlineFactsAndFiles helpers (3)
   // ════════════════════════════════════════════════════════════════
-
-  // ════════════════════════════════════════════════════════════════
-  // injectChapterObservations helpers (7)
-  // ════════════════════════════════════════════════════════════════
-
-  /// §5.1.2：声线漂移检测 + 提示注入（L3 style_fingerprint → L1 实时提示）
-  Future<void> _injectVoiceDriftObservation({
-    required String sessionId,
-    required String content,
-    required ReferenceItem? primaryRef,
-    required List<ChatMessage> messages,
-    required void Function(String) markStage,
-  }) async {
-    if (!content.contains(_kDiagnosisRequestMarker)) return;
-    if (primaryRef?.refType != 'chapter') return;
-    try {
-      final chapter = await _chapterRepo.getChapter(primaryRef!.refId);
-      if (chapter == null) return;
-      final current = extractStyleFingerprint(chapter.content);
-      if (current == null) return;
-      final baseline = await _studentModelRepo.getStyleFingerprint(sessionId);
-      final hints = (baseline == null || baseline.sentencesCount == 0)
-          ? const <String>[]
-          : detectVoiceDrift(baseline, current);
-      if (hints.isEmpty) {
-        await _studentModelRepo.updateStyleFingerprint(sessionId, current);
-      } else {
-        markStage(BudgetStageNames.ruleDetectors);
-        messages.add(
-          ChatMessage(
-            role: 'system',
-            content: _diagnosisCommitter.buildDriftHintContext(hints),
-          ),
-        );
-      }
-    } catch (e, st) {
-      _logSafeRun('漂移检测失败不阻断主流程', e, st);
-    }
-  }
-
-  /// §5.1.3：时序矛盾冲突观察（A6 首步）
-  Future<void> _injectConflictObservation({
-    required String sessionId,
-    required String content,
-    required ReferenceItem? primaryRef,
-    required List<ChatMessage> messages,
-    required void Function(String) markStage,
-  }) async {
-    if (!content.contains(_kDiagnosisRequestMarker)) return;
-    if (primaryRef?.refType != 'chapter') return;
-    if (_characterFactRepo == null) return;
-    try {
-      final chapter = await _chapterRepo.getChapter(primaryRef!.refId);
-      if (chapter == null) return;
-      final facts = await _characterFactRepo.listCharacters(
-        chapter.manuscriptId,
-      );
-      if (facts.isEmpty) return;
-      // C78 批次2b（§5.3）：改走共享判据入口——先按身份合并（别名行不漏检），
-      // 再检测；摘录仍在本地填（AI 侧用当前诊断章节正文，与判据刻意分离）。
-      // 逐行等价于原 .map() 构造 inputs + detectCharacterConflicts + 填 excerpt，
-      // 零行为变更，唯一差别是**先做了身份合并**（原逻辑漏掉的一环）。
-      final raw = detectConflictsForFacts(facts);
-      final observations = fillConflictExcerpts(raw, chapter.content);
-      final ctx = buildConflictObservationsContext(observations);
-      if (ctx != null) {
-        markStage(BudgetStageNames.ruleDetectors);
-        messages.add(ChatMessage(role: 'system', content: ctx));
-      }
-    } catch (e, st) {
-      _logSafeRun('冲突检测失败不阻断主流程', e, st);
-    }
-  }
-
-  /// §5.1.3b：设定层不一致观察（批次 E1-b-2，ADR-C93）
-  ///
-  /// 与 §5.1.3 的 F05 时序矛盾**并列而独立**：世界观是**规则**、天然带例外
-  /// （「灵气稀薄」+「此地有灵脉」是层次不是矛盾），套 F05 判据必产幽灵矛盾
-  /// （ADR-C93 D1）。故走独立判据 [detectConflictsForWorlds]。
-  ///
-  /// 去向**只有 AI 上下文**（ADR-C93 Q4）：不挂 P 编号、不产症候、不进诊断
-  /// 面板——判据未经实测，先让 AI 复核兜底，可见化等误报率数据。
-  ///
-  /// **通路现状**（C3 订正：旧注释「world_fact 当前无生产写入方、恒在
-  /// `worlds.isEmpty` 早退」已过时）：world_fact 现已有生产写入方 ——
-  /// `WorldEditorService.upsertWorld`、详情页「＋追加设定」、设定正文提炼。
-  /// 故本方法**有数据时会真出观察项**，不再恒空；空稿仍在 `worlds.isEmpty` 早退。
-  Future<void> _injectWorldSettingObservation({
-    required String sessionId,
-    required String content,
-    required ReferenceItem? primaryRef,
-    required List<ChatMessage> messages,
-    required void Function(String) markStage,
-  }) async {
-    if (!content.contains(_kDiagnosisRequestMarker)) return;
-    if (primaryRef?.refType != 'chapter') return;
-    if (_worldFactRepo == null) return;
-    try {
-      final chapter = await _chapterRepo.getChapter(primaryRef!.refId);
-      if (chapter == null) return;
-      final worlds = await _worldFactRepo.listWorlds(chapter.manuscriptId);
-      if (worlds.isEmpty) return;
-      // 分级供给 L1（世界观侧，2026-09-17）：命中主题展开 + 命中矛盾 +
-      // 冷元信息，替代原「每轮全量检测」——成本随对话复杂度而非库容增长
-      // （母备忘 §2.3 成本模型）。
-      // ADR-C106 A7：本轮用户消息即入参 content。注入发生在历史追加之前
-      //（chat_service._finalizeSendContext），此刻 messages 里没有任何 user
-      // 消息，故 _lastUserText(messages) 恒空——L1 用户点名匹配因此静默失效。
-      final userText = content;
-      final hits = matchHitWorlds(
-        chapterContent: chapter.content,
-        userText: userText,
-        worlds: worlds,
-      );
-      final hitWorlds = [
-        for (final w in worlds)
-          if (hits.contains(w.name)) w,
-      ];
-      final ctx = buildWorldHitContext(
-        hitNames: hits,
-        worlds: worlds,
-        conflicts: detectConflictsForWorlds(
-          hitWorlds,
-          // 2026-12-11：断言 evidence 必须逐字落在本章正文里才参与检测
-          // （共享判据 `evidenceInChapter`）。跨章断言的摘录在本章正文里
-          // 核不上 ⇒ 不参与 —— 这正是「引文作者对、章标错」那类错位的出口。
-          chapterText: chapter.content,
-        ),
-      );
-      if (ctx != null) {
-        markStage(BudgetStageNames.ruleDetectors);
-        messages.add(ChatMessage(role: 'system', content: ctx));
-      }
-    } catch (e, st) {
-      _logSafeRun('设定层检测失败不阻断主流程', e, st);
-    }
-  }
-
-  /// §5.1.4：因果链断裂观察
-  Future<void> _injectCausalityObservation({
-    required String sessionId,
-    required String content,
-    required ReferenceItem? primaryRef,
-    required List<ChatMessage> messages,
-    required void Function(String) markStage,
-  }) async {
-    if (!content.contains(_kDiagnosisRequestMarker)) return;
-    if (primaryRef?.refType != 'chapter') return;
-    if (_eventFactRepo == null) return;
-    try {
-      final chapter = await _chapterRepo.getChapter(primaryRef!.refId);
-      if (chapter == null) return;
-      final events = await _eventFactRepo.listEvents(chapter.manuscriptId);
-      if (events.isEmpty) return;
-      final inputs = events
-          .map(
-            (e) => (
-              name: e.name,
-              chapter: e.chapter,
-              eventType: e.eventType,
-              causeEventId: e.causeEventId,
-              effectEventId: e.effectEventId,
-              // C78 批次2b（§5.3）：EventFact.stale 是 **int**（SQLite 布尔惯例，
-              // drift 生成为 `final int stale`），typedef 定的是 bool，故显式转换。
-              stale: e.stale != 0,
-            ),
-          )
-          .toList();
-      final raw = detectCausalityBreaks(inputs);
-      final observations = raw
-          .map(
-            (o) => CausalityBreakObservation(
-              name: o.name,
-              chapter: o.chapter,
-              eventType: o.eventType,
-              description: o.description,
-              excerpt: findKeywordExcerpt(chapter.content, o.name),
-            ),
-          )
-          .toList();
-      final ctx = buildCausalityBreakContext(observations);
-      if (ctx != null) {
-        markStage(BudgetStageNames.ruleDetectors);
-        messages.add(ChatMessage(role: 'system', content: ctx));
-      }
-    } catch (e, st) {
-      _logSafeRun('因果链检测失败不阻断主流程', e, st);
-    }
-  }
-
-  /// §5.1.5：情节闭环观察
-  Future<void> _injectSubplotClosureObservation({
-    required String sessionId,
-    required String content,
-    required ReferenceItem? primaryRef,
-    required List<ChatMessage> messages,
-    required void Function(String) markStage,
-  }) async {
-    if (!content.contains(_kDiagnosisRequestMarker)) return;
-    if (primaryRef?.refType != 'chapter') return;
-    if (_subplotFactRepo == null) return;
-    try {
-      final chapter = await _chapterRepo.getChapter(primaryRef!.refId);
-      if (chapter == null) return;
-      final subplots = await _subplotFactRepo.listSubplots(
-        chapter.manuscriptId,
-      );
-      if (subplots.isEmpty) return;
-      // A8：现存章节 sortOrder 集合 —— 引入章已被删的「幽灵支线」先剔除，
-      // 否则其 introducedKey 指向不存在的章，被误算成「引入后 N 章未回收」。
-      final existingChapters = await _chapterRepo.listChapters(
-        chapter.manuscriptId,
-      );
-      final existingSortOrders = existingChapters
-          .map((c) => c.sortOrder)
-          .toSet();
-      final inputs = dropGhostIntroducedSubplots(
-        _subplotInputs(subplots),
-        existingSortOrders,
-      );
-      if (inputs.isEmpty) return;
-      final raw = detectUnclosedSubplots(
-        inputs,
-        currentChapter: chapter.sortOrder,
-      );
-      final observations = _attachSubplotExcerpts(raw, chapter.content);
-      final ctx = buildSubplotClosureContext(observations);
-      if (ctx != null) {
-        markStage(BudgetStageNames.ruleDetectors);
-        messages.add(ChatMessage(role: 'system', content: ctx));
-      }
-    } catch (e, st) {
-      _logSafeRun('情节闭环检测失败不阻断主流程', e, st);
-    }
-  }
-
-  /// 检测器输出补「关键词摘录」→ 最终观察列表（R-019 拆出）。
-  List<UnclosedSubplotObservation> _attachSubplotExcerpts(
-    List<UnclosedSubplotObservation> raw,
-    String chapterContent,
-  ) {
-    return raw
-        .map(
-          (o) => UnclosedSubplotObservation(
-            name: o.name,
-            introducedChapter: o.introducedChapter,
-            currentChapter: o.currentChapter,
-            description: o.description,
-            excerpt: findKeywordExcerpt(chapterContent, o.name),
-          ),
-        )
-        .toList();
-  }
-
-  /// 支线行 → F11 检测器输入（`N12-F3b` / `ADR-C96`）。
-  ///
-  /// ★ 身份与展示值**分开传**：减法判据吃 [SubplotFactInput.introducedSortOrder]
-  ///   （= `subplot_fact.introduced_chapter_sort_order`）；存量行该列为 null ⇒
-  ///   检测器退回 [SubplotFactInput.introducedChapter]。描述文案仍用 AI 原报的
-  ///   那个数 —— phase 1 不改任何可见输出。
-  /// 独立成方法（而非内联 `.map`）：它承载了一条**语义**（两个数不同义），
-  /// 内联时只能以注释形式飘在列表字面量里。
-  List<SubplotFactInput> _subplotInputs(List<SubplotFact> rows) {
-    return [
-      for (final s in rows)
-        (
-          name: s.name,
-          introducedChapter: s.introducedChapter,
-          resolvedChapter: s.resolvedChapter,
-          introducedSortOrder: s.introducedChapterSortOrder,
-        ),
-    ];
-  }
-
-  /// §5.1.6：基础文法观察
-  Future<void> _injectGrammarObservation({
-    required String content,
-    required ReferenceItem? primaryRef,
-    required List<ChatMessage> messages,
-    required void Function(String) markStage,
-  }) async {
-    if (!content.contains(_kDiagnosisRequestMarker)) return;
-    if (primaryRef?.refType != 'chapter') return;
-    try {
-      final chapter = await _chapterRepo.getChapter(primaryRef!.refId);
-      if (chapter == null) return;
-      final issues = detectGrammarLexicalIssues(chapter.content);
-      final ctx = buildGrammarLexicalContext(issues);
-      if (ctx != null) {
-        markStage(BudgetStageNames.ruleDetectors);
-        messages.add(ChatMessage(role: 'system', content: ctx));
-      }
-    } catch (e, st) {
-      _logSafeRun('基础文法检测失败不阻断主流程', e, st);
-    }
-  }
-
-  /// §5.1.7：对话标签观察
-  Future<void> _injectDialogueTagObservation({
-    required String content,
-    required ReferenceItem? primaryRef,
-    required List<ChatMessage> messages,
-    required void Function(String) markStage,
-  }) async {
-    if (!content.contains(_kDiagnosisRequestMarker)) return;
-    if (primaryRef?.refType != 'chapter') return;
-    try {
-      final chapter = await _chapterRepo.getChapter(primaryRef!.refId);
-      if (chapter == null) return;
-      final issues = detectDialogueTagIssues(chapter.content);
-      final ctx = buildDialogueTagContext(issues);
-      if (ctx != null) {
-        markStage(BudgetStageNames.ruleDetectors);
-        messages.add(ChatMessage(role: 'system', content: ctx));
-      }
-    } catch (e, st) {
-      _logSafeRun('对话标签检测失败不阻断主流程', e, st);
-    }
-  }
 
   // ════════════════════════════════════════════════════════════════
   // injectDiagnosisLock helpers (6)
@@ -1961,10 +1452,6 @@ class _FocusResolveResult {
     this.trainingInput,
   });
 }
-
-/// 诊断请求标记（章节诊断 prompt 的特征子串，
-/// 声线漂移 / 冲突观察等统一命中条件）
-const String _kDiagnosisRequestMarker = kDiagnosisRequestMarker;
 
 // ════════════════════════════════════════════════════════════════
 // ADR-C116 A2（v2）：学员焦点选择序数/别名解析（纯函数，无仓储依赖）

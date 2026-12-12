@@ -47,6 +47,13 @@ void main() {
         //   批 1 口径：换了归属、总数不变、覆盖面扩大）。
         'lib/services/message_injector_profile.dart',
         'lib/services/message_injector_setting.dart',
+        // ★ C1-5 第 2 批（2026-12-12）：世界事实闸门 + 章节观察支下沉 ——
+        //   原在 message_injector.dart 的 8 处降级点随方法迁至这三个文件，
+        //   各自定义同名 helper。**纳入而非豁免**（同第 1 批口径：换了归属、
+        //   总数不变、覆盖面扩大）。
+        'lib/services/message_injector_world.dart',
+        'lib/services/message_injector_fact.dart',
+        'lib/services/message_injector_observation.dart',
         // ★ B5 甲-1（2026-10-06）：新纳入 —— 该文件承载原
         //   `ChatServiceDiagnosisFocus` 的降级 catch，其降级点走**注入的
         //   `onSafeRun` 回调**（宿主传 `_logSafeRun` 的引用）。
@@ -111,12 +118,25 @@ void main() {
       //   字面计数（扣除各自 helper 定义 1 处）：mi 25 + profile 2 + setting 9
       //   = **36**，与 HEAD 的 mi 单文件 36 处**逐分相等**；故总数 40 不变，
       //   只是归属变了（换了归属，不是放宽；覆盖面由 4 文件扩到 6 文件）。
+      // ★ C1-5 第 2 批（2026-12-12）：世界事实闸门 + 章节观察支再下沉。
+      //   字面计数：mi 17 + profile 2 + setting 9 + wd 1 + ft 4 + ob 3
+      //   = **36**（mi 面 36 处逐分相等）；叠加 cs 2 + df 1 + dis 1，总数 40 不变。
+      //   覆盖面由 6 文件扩到 9 文件，换归属不放宽。
       final mi = File('lib/services/message_injector.dart').readAsStringSync();
       final pr = File(
         'lib/services/message_injector_profile.dart',
       ).readAsStringSync();
       final st = File(
         'lib/services/message_injector_setting.dart',
+      ).readAsStringSync();
+      final wd = File(
+        'lib/services/message_injector_world.dart',
+      ).readAsStringSync();
+      final ft = File(
+        'lib/services/message_injector_fact.dart',
+      ).readAsStringSync();
+      final ob = File(
+        'lib/services/message_injector_observation.dart',
       ).readAsStringSync();
       final cs = File('lib/services/chat_service.dart').readAsStringSync();
       final df = File(
@@ -137,6 +157,21 @@ void main() {
           RegExp(
             r"void _logSafeRun\(String stage, Object e, StackTrace s\)",
           ).allMatches(st).length;
+      final wdCalls =
+          '_logSafeRun('.allMatches(wd).length -
+          RegExp(
+            r"void _logSafeRun\(String stage, Object e, StackTrace s\)",
+          ).allMatches(wd).length;
+      final obCalls =
+          '_logSafeRun('.allMatches(ob).length -
+          RegExp(
+            r"void _logSafeRun\(String stage, Object e, StackTrace s\)",
+          ).allMatches(ob).length;
+      final ftCalls =
+          '_logSafeRun('.allMatches(ft).length -
+          RegExp(
+            r"void _logSafeRun\(String stage, Object e, StackTrace s\)",
+          ).allMatches(ft).length;
       final csCalls = '_logSafeRun('.allMatches(cs).length - 1;
       final dfCalls = RegExp(r"(?<!this\.)onSafeRun\(").allMatches(df).length;
       // ★ ADR-0004 步 5 批 1（2026-10-07）：诊断簇新归属文件。原属
@@ -153,12 +188,20 @@ void main() {
       ).readAsStringSync();
       final disCalls = '_logSafeRun('.allMatches(dis).length;
       expect(
-        miCalls + prCalls + stCalls + csCalls + dfCalls + disCalls,
+        miCalls +
+            prCalls +
+            stCalls +
+            wdCalls +
+            ftCalls +
+            obCalls +
+            csCalls +
+            dfCalls +
+            disCalls,
         40,
         reason:
             'CR-53 应覆盖全部降级点'
-            '（实际 mi=$miCalls pr=$prCalls st=$stCalls '
-            'cs=$csCalls df=$dfCalls dis=$disCalls）',
+            '（实际 mi=$miCalls pr=$prCalls st=$stCalls wd=$wdCalls '
+            'ft=$ftCalls ob=$obCalls cs=$csCalls df=$dfCalls dis=$disCalls）',
       );
     });
 
@@ -202,16 +245,30 @@ void main() {
       //   横跨三文件（HEAD mi 35 处 → 拆后 mi + profile + setting 仍 **35** 处）。
       //   门槛 24 不动：分母不是「单文件」而是「message_injector 面」，
       //   只换归属、不放宽。
+      // ★ C1-5 第 2 批（2026-12-12）：世界事实闸门 + 章节观察支再下沉 ——
+      //   mi 面扩到六文件：mi 16 + pr 2 + st 9 + wd 1 + ft 4 + ob 3 = **35** 处逐分相等。
       final pr = File(
         'lib/services/message_injector_profile.dart',
       ).readAsStringSync();
       final st = File(
         'lib/services/message_injector_setting.dart',
       ).readAsStringSync();
+      final wd = File(
+        'lib/services/message_injector_world.dart',
+      ).readAsStringSync();
+      final ft = File(
+        'lib/services/message_injector_fact.dart',
+      ).readAsStringSync();
+      final ob = File(
+        'lib/services/message_injector_observation.dart',
+      ).readAsStringSync();
       final miFace =
           pattern.allMatches(mi).length +
           pattern.allMatches(pr).length +
-          pattern.allMatches(st).length;
+          pattern.allMatches(st).length +
+          pattern.allMatches(wd).length +
+          pattern.allMatches(ft).length +
+          pattern.allMatches(ob).length;
       expect(
         miFace,
         greaterThanOrEqualTo(24),
@@ -219,7 +276,10 @@ void main() {
             'message_injector 面降级点必须带栈（实测 $miFace 处：'
             'mi=${pattern.allMatches(mi).length} '
             'pr=${pattern.allMatches(pr).length} '
-            'st=${pattern.allMatches(st).length}）',
+            'st=${pattern.allMatches(st).length} '
+            'wd=${pattern.allMatches(wd).length} '
+            'ft=${pattern.allMatches(ft).length} '
+            'ob=${pattern.allMatches(ob).length}）',
       );
     });
   });
