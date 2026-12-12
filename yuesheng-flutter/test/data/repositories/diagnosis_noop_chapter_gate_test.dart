@@ -25,6 +25,7 @@ import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/services/diagnosis_fingerprint.dart';
+import 'package:writingcoach/services/diagnosis_run_store.dart';
 
 /// 固定两章归因键（直连构造，确定性；不走 buildDiagnosisFingerprint 正文哈希）。
 DiagnosisFingerprint _fp(String chapterHash) => DiagnosisFingerprint(
@@ -204,6 +205,64 @@ void main() {
         expect(_syndromeCount(row), 1, reason: 'legacy 行全量写入，不被剔空');
         expect(row.chapterHash, isNull, reason: '未给指纹 ⇒ 章哈希恒 NULL');
       }
+    });
+  });
+
+  // G10（2026-12-12）：归因键两列落库。修前 handler 只传 chapterText，
+  // model_id / temperature_tier 恒 NULL ⇒ attributionComplete 恒 false，
+  // 归组把「不同模型 / 不同温度档」当成同一次测量。
+  group('G10 归因键落库', () {
+    test('⑤ 指纹带 model / tier ⇒ 两列写实值，归组可得完整归因', () async {
+      final sid = await sessionRepo.createBlankSession();
+      await repo.commitDiagnosis(
+        DiagnosisInput(
+          sessionId: sid,
+          messageId: 'msg-attr',
+          syndromes: _fiveSyndromes(),
+          suggestedActions: const [],
+          confidence: 0.8,
+          fingerprint: DiagnosisFingerprint(
+            chapterHash: _chapterA,
+            promptVersion: 'pv-g10',
+            ruleVersion: 'rv-g10',
+            modelId: 'deepseek-flash',
+            temperatureTier: 'steady',
+          ),
+        ),
+      );
+
+      final rows = await repo.listDiagnosisHistory(sid);
+      final latest = rows.single;
+      expect(latest.modelId, 'deepseek-flash', reason: 'model_id 必须写实，不得 NULL');
+      expect(latest.temperatureTier, 'steady', reason: 'temperature_tier 必须写实');
+      expect(latest.chapterHash, _chapterA);
+      final group = groupDiagnoses(diagnosisRunsFrom(rows)).single;
+      expect(
+        group.attributionComplete,
+        isTrue,
+        reason: '章哈希 + 模型 + 温度档齐 ⇒ 归因完整',
+      );
+    });
+
+    test('⑥ 指纹缺 model / tier ⇒ 两列 NULL（不写空串、不写假值）', () async {
+      final sid = await sessionRepo.createBlankSession();
+      await repo.commitDiagnosis(
+        DiagnosisInput(
+          sessionId: sid,
+          messageId: 'msg-noattr',
+          syndromes: _fiveSyndromes(),
+          suggestedActions: const [],
+          confidence: 0.8,
+          fingerprint: _fp(_chapterA),
+        ),
+      );
+
+      final rows = await repo.listDiagnosisHistory(sid);
+      final latest = rows.single;
+      expect(latest.modelId, isNull, reason: '未传 ⇒ NULL，不是空串');
+      expect(latest.temperatureTier, isNull);
+      final group = groupDiagnoses(diagnosisRunsFrom(rows)).single;
+      expect(group.attributionComplete, isFalse, reason: '缺键 = 不可判，不得冒充完整归因');
     });
   });
 }

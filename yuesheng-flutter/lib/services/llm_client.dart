@@ -185,6 +185,15 @@ class LlmClient {
     return _configStorage.getLlmConfig();
   }
 
+  /// 归因键读数（体检表 G10）：**最近一次实际下发**的模型 id（请求体里
+  /// `model` 的值）；从未发过请求 ⇒ null。
+  ///
+  /// 刻意不回读配置存储：配置读取在无插件的测试环境会挂起，而归因要的是
+  /// 「这一次测量用的谁」，不是「现在配置是谁」。
+  String? get lastServedModel => _lastServedModel;
+
+  String? _lastServedModel;
+
   /// 免费测试模式教学文案已随「无 key」职责域迁至
   /// `platform_quota_dispatch.dart`（`kFreeTestReply`）—— 那段文案现在
   /// 与「平台通道不可用」共用同一个出口，留在两处必然漂移。
@@ -910,6 +919,7 @@ class LlmClient {
     int? maxTokens,
     Map<String, dynamic>? extraBody,
   }) {
+    _lastServedModel = c.model; // G10 归因：记下这次实际下发的模型
     final profile = classifyLlmModel(c.model);
     final body = <String, dynamic>{
       'model': c.model,
@@ -944,6 +954,7 @@ class LlmClient {
     List<ChatMessage> messages, {
     Map<String, dynamic>? extraBody,
   }) {
+    _lastServedModel = c.model; // G10 归因：同 chat 请求体
     final profile = classifyLlmModel(c.model);
     final body = <String, dynamic>{
       'model': c.model,

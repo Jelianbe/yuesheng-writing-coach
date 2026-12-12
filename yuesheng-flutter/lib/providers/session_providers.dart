@@ -267,6 +267,8 @@ final diagnosisFlowHandlerProvider = Provider<DiagnosisFlowHandler>((ref) {
     pilotMetricsRepo: ref.watch(pilotMetricsRepositoryProvider),
     // 批 1（裁点 1 乙）：编辑观察仓储注入，供摘要卡读该 session 最近一条观察。
     editorObservationRepo: EditorObservationRepository(db),
+    // G10（2026-12-12）：归因键读数要读 app_state 的诊断温度档。
+    appStateRepo: AppStateRepository(db),
     // C78 批次3（FR-10）：批次沉淀登记到内存态注册表（ADR-C78 冲突 C，
     // 不落库；重启后提示卡消失——如实标注语义在卡片/角色页横幅）
     onFactBatch: ({required messageId, required count, required manuscriptId}) {

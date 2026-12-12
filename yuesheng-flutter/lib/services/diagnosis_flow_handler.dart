@@ -59,6 +59,7 @@ import 'package:writingcoach/data/repositories/teaching_state_repository.dart';
 import 'package:writingcoach/data/repositories/training_result_repository.dart';
 import 'package:writingcoach/services/chat_context_builder.dart'
     show ReferenceItem;
+import 'package:writingcoach/data/repositories/app_state_repository.dart';
 import 'package:writingcoach/services/chat_gates.dart'
     show persistTeacherSuggestion, shouldTriggerTeacherForDiagnosis;
 import 'package:writingcoach/services/error_handler.dart';
@@ -67,6 +68,7 @@ import 'package:writingcoach/services/chat_message_types.dart'
 import 'package:writingcoach/services/chat_training_parser.dart'
     show parseTrainingProtocol, stripTrainingBlock;
 import 'package:writingcoach/services/diagnosis_committer.dart';
+import 'package:writingcoach/services/diagnosis_attribution_key.dart';
 import 'package:writingcoach/services/diagnosis_drop_log.dart';
 import 'package:writingcoach/services/diagnosis_entry_observation_service.dart';
 import 'package:writingcoach/services/diagnosis_failure_reason.dart';
@@ -248,6 +250,14 @@ class DiagnosisFlowHandler {
   final DiagnosisSummaryPayloadBuilder _summaryPayloadBuilder =
       const DiagnosisSummaryPayloadBuilder();
 
+  /// G10：归因键读数（模型 id / 温度档）；appState 未装配 ⇒ 温度档为 null。
+  final AppStateRepository? _appStateRepo;
+  late final DiagnosisAttributionKeyReader _attributionKeyReader =
+      DiagnosisAttributionKeyReader(
+        llmClient: _llmClient,
+        appStateRepo: _appStateRepo,
+      );
+
   DiagnosisFlowHandler({
     required SessionRepository sessionRepo,
     required TeachingStateRepository stateRepo,
@@ -265,6 +275,7 @@ class DiagnosisFlowHandler {
     OutlineRepository? outlineRepo,
     PilotMetricsRepository? pilotMetricsRepo,
     EditorObservationRepository? editorObservationRepo,
+    AppStateRepository? appStateRepo,
     void Function({
       required String messageId,
       required int count,
@@ -292,6 +303,7 @@ class DiagnosisFlowHandler {
        _outlineRepo = outlineRepo,
        _editorObservationRepo = editorObservationRepo,
        _pilotMetricsRepo = pilotMetricsRepo,
+       _appStateRepo = appStateRepo,
        _onFactBatch = onFactBatch;
 
   /// SafeRun 降级统一留痕（CR-51）：失败路径不阻断主流程，debugPrint +
@@ -747,7 +759,7 @@ class DiagnosisFlowHandler {
   }) async {
     try {
       await _diagnosisService.commitDiagnosisWithHistory(
-        _buildDiagnosisInput(
+        await _buildDiagnosisInput(
           sessionId: sessionId,
           messageId: messageId,
           diagnosis: diagnosis,
@@ -821,7 +833,8 @@ class DiagnosisFlowHandler {
   }
 
   /// 私有 helper：构造诊断落库输入（两条路径共用，消除超长参数列表）。
-  DiagnosisInput _buildDiagnosisInput({
+  /// G10（2026-12-12）：归因键的 model / temperature 现从配置与 app_state 读实值。
+  Future<DiagnosisInput> _buildDiagnosisInput({
     required String sessionId,
     required String messageId,
     required ParsedDiagnosis diagnosis,
@@ -829,7 +842,7 @@ class DiagnosisFlowHandler {
     required String? refId,
     bool isTeachingRound = false,
     String? chapterText,
-  }) {
+  }) async {
     return DiagnosisInput(
       sessionId: sessionId,
       messageId: messageId,
@@ -849,8 +862,12 @@ class DiagnosisFlowHandler {
       excluded: diagnosis.excluded,
       // v52（同指纹归组）：归因键。章哈希取**本轮实际送入的章正文**
       // （materialText）—— 归组要比的是「同一次测量」，输入变了就不是同一组；
-      // model / temperature 此处拿不到 ⇒ 留 null，不写假值。
-      fingerprint: buildDiagnosisFingerprint(chapterText: chapterText),
+      // G10：model / temperature 现从配置与 app_state 读实值（读不到 ⇒ null 不写假值）。
+      fingerprint: buildDiagnosisFingerprint(
+        chapterText: chapterText,
+        modelId: await _attributionKeyReader.modelId(),
+        temperatureTier: await _attributionKeyReader.temperatureTier(),
+      ),
     );
   }
 
