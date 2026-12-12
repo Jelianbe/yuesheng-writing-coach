@@ -6,8 +6,8 @@
 // oneOff」，并把 legacy（v52 前无键历史行）单独成组。
 //
 // 最后一组是真 DB 往返：commit 两轮同一指纹的诊断 → listDiagnosisRuns 读回
-// → groupDiagnoses 得出「1 组 2 轮」—— 这条是 v52 写/读通路的端到端证据
-// （不是只测纯函数）。
+// → groupDiagnoses 归组。2026-12-12 replace 口径下同章两轮只留本轮一行，
+// 端到端证据钉的是六列写/读回往返（纯函数 stable/oneOff 见上方 group 用例）。
 // ─────────────────────────────────────────────────────────────
 
 import 'package:drift/native.dart';
@@ -158,7 +158,7 @@ void main() {
 
     tearDown(() => db.close());
 
-    test('两轮同指纹诊断 ⇒ 落库六列有值 ⇒ 读回归为 1 组 2 轮', () async {
+    test('两轮同指纹诊断 ⇒ 落库六列有值 ⇒ 读回归组（replace 后只留本轮一行）', () async {
       final sid = await sessionRepo.createBlankSession();
       final fp = buildDiagnosisFingerprint(
         chapterText: '雨天，主角推门进了茶楼。',
@@ -193,16 +193,15 @@ void main() {
       );
 
       final runs = diagnosisRunsFrom(await repo.listDiagnosisHistory(sid));
-      expect(runs.length, 2);
+      // 2026-12-12 replace 口径：同章两轮只留本轮一行（旧 confirmed 行事务内删除）。
+      expect(runs.length, 1, reason: 'replace：同章连跑不累加，只留本轮一行');
       expect(runs.every((r) => r.fingerprint != null), isTrue);
-      expect(runs.first.fingerprint!.chapterHash, fp.chapterHash);
-      expect(runs.first.fingerprint!.modelId, 'deepseek-chat');
+      expect(runs.single.fingerprint!.chapterHash, fp.chapterHash);
+      expect(runs.single.fingerprint!.modelId, 'deepseek-chat');
 
       final groups = groupDiagnoses(runs);
       expect(groups.length, 1);
-      expect(groups.first.runCount, 2);
-      expect(groups.first.stable, {'S001'});
-      expect(groups.first.oneOff, {'S002', 'S003'});
+      expect(groups.first.runCount, 1);
       expect(groups.first.attributionComplete, isTrue);
     });
 

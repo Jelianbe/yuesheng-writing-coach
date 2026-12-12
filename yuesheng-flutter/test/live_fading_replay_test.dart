@@ -179,8 +179,9 @@ bool _compliantGuidedRecall(String out) =>
 /// 经 DiagnosisRepository 的 confirm 流程（commitDiagnosis, isTeachingRound=false
 /// → status='confirmed'）预置同症候 confirmed 行。
 ///
-/// NO_OP 去重坑：同症候同 severity 重复诊断会被滤除不建行；故交替 L2/L1
-/// severity 绕过去重，保证 countConfirmedDiagnosesBySyndrome 精确=c。
+/// 2026-12-12 replace 口径：种子不带指纹（chapterHash=NULL）⇒ 走 legacy 退化
+/// 路径，不删旧行、逐条全量 append；countConfirmedDiagnosesBySyndrome 逐行计数，
+/// 预置条数精确等于 priorConfirmed。
 Future<void> _seedConfirmed(
   DiagnosisRepository repo,
   String sessionId,

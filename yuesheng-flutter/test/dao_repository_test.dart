@@ -594,9 +594,10 @@ void main() {
       expect(problems, isEmpty); // 已 resolved 的不被复活
     });
 
-    // B1 记忆合并（Mem0 风格）：同症候同严重度 → 跳过 INSERT，active_problem 仍更新
-    // 复刻 RN diagnosis-dao.test.ts 'NO_OP 症候：同症候同严重度时跳过 INSERT'
-    test('记忆合并 NO_OP：同症候同严重度跳过 INSERT，active_problem 仍更新', () async {
+    // 2026-12-12：confirmed 路径 NO_OP 整批剔除已移除——本轮 input.syndromes 全量
+    // 落行内 syndromes；同 session + 同章作用域内 replace 旧 confirmed 行。
+    // 下列用例钉「复现症候全量写入、active_problem 仍更新」，不再钉 NO_OP 剔除。
+    test('同症候连跑两次（legacy 无指纹）：两轮全量写入，active_problem 仍更新', () async {
       final sesRepo = SessionRepository(db);
       final diagRepo = DiagnosisRepository(db);
       final sessionId = await sesRepo.createBlankSession();
@@ -630,12 +631,13 @@ void main() {
       );
 
       final history = await diagRepo.listDiagnosisHistory(sessionId);
-      expect(history.length, 2);
-      // 最新一条 syndromes 被过滤为空（NO_OP）
+      expect(history.length, 2, reason: 'null 章退化路径不删旧行，两轮各落一行');
+      // 最新一条 syndromes 为全量（confirmed 不再 NO_OP 剔除）
       final latest = history.first;
       final latestSyndromes = jsonDecode(latest.syndromes) as List;
-      expect(latestSyndromes, isEmpty);
-      // active_problem 仍更新（含 NO_OP）
+      expect(latestSyndromes.length, 1, reason: '本轮复现症候全量写入，不被剔空');
+      expect((latestSyndromes.first as Map)['syndrome_id'], 'P002');
+      // active_problem 仍更新
       final problems = await diagRepo.listActiveProblems(sessionId);
       expect(problems.length, 1);
       expect(problems.first.syndromeId, 'P002');
@@ -684,7 +686,7 @@ void main() {
       expect(problems.first.severity, 'L3');
     });
 
-    test('记忆合并：混合场景——NO_OP 与 ADD 并行', () async {
+    test('混合场景：复现症候 + 新症候全量写入 active_problem', () async {
       final sesRepo = SessionRepository(db);
       final diagRepo = DiagnosisRepository(db);
       final sessionId = await sesRepo.createBlankSession();
@@ -703,7 +705,7 @@ void main() {
         ),
       );
 
-      // 第二轮：P002 同 L2（NO_OP）+ P007 全新症候（ADD）
+      // 第二轮：P002 同 L2（复现）+ P007 全新症候——confirmed 不再剔除复现症候
       final msgId2 = await sesRepo.addMessage(sessionId, 'assistant', '诊断2');
       await diagRepo.commitDiagnosis(
         DiagnosisInput(
@@ -721,9 +723,12 @@ void main() {
       final history = await diagRepo.listDiagnosisHistory(sessionId);
       final latest = history.first;
       final latestSyndromes = jsonDecode(latest.syndromes) as List;
-      // 仅保留 ADD 的 P007
-      expect(latestSyndromes.length, 1);
-      expect((latestSyndromes.first as Map)['syndrome_id'], 'P007');
+      // 两条都全量落行内（复现症候不再被 NO_OP 剔除）
+      expect(latestSyndromes.length, 2);
+      expect((latestSyndromes.map((e) => (e as Map)['syndrome_id'])).toSet(), {
+        'P002',
+        'P007',
+      });
       // active_problem 含全部两个症候
       final problems = await diagRepo.listActiveProblems(sessionId);
       expect(problems.length, 2);

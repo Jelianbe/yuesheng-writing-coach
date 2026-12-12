@@ -81,56 +81,49 @@ class DiagnosisRepository {
   /// 落库诊断结果 + 状态联动（事务原子）
   /// 复刻 commitDiagnosis(result)
   /// 步骤：
-  ///   0. 记忆合并：识别 NO_OP 症候（同症候同严重度 → 跳过 INSERT，active_problem 仍更新）
-  ///   1. INSERT diagnosis_results（仅非 NO_OP 症候）
-  ///   2. UPSERT active_problem（全部症候，含 NO_OP）
+  ///   0. replace（仅 confirmed 路径）：同 session + 同章的旧 confirmed 行先删，
+  ///      再插本轮全量症候；教学轮（pending）不删行、不套 replace。
+  ///   1. INSERT diagnosis_results（本轮全量症候，confirmed 路径不再做 NO_OP 压制）
+  ///   2. UPSERT active_problem（全部症候）
   ///   3. UPDATE sessions.diagnosis_summary（重算 total/resolved + top_syndromes）
   ///   4. UPDATE chapters.last_diagnosed_at（仅章节引用时）
   ///
   /// 注意：阶段迁移校验（validatePhaseTransition）在 service 层做，
   ///       DAO 只负责落库，不做业务校验。
   ///
-  /// G15 口径：diagnosis_results 即「诊断次数」唯一口径（append-only 事件流水）。
-  /// 步骤 0 的 NO_OP 去重属有意设计（勿动）——重复症候不进入行内 syndromes，
-  /// 统计诊断次数时重复结论不膨胀；teaching_history 不再承担次数统计语义，
-  /// 次数统计统一走 countConfirmedDiagnosesBySyndrome（confirmed 行）。
+  /// 口径（2026-12-12 本卡后）：diagnosis_results 由「每轮 append 一行」改为
+  /// 「同 session + 同章作用域内 replace」——同章连跑 N 次只留本轮一行，旧行
+  /// 在同一事务内删除。章标识取 input.fingerprint?.chapterHash；其为 null 的
+  /// legacy 退化路径不删旧行、只全量写（不许把 null 当相等去删别章行）。
+  /// 跨章行严格不在删除范围。schema、rawSyndromeIdsOf 取值与上屏条数逻辑未动。
   Future<String> commitDiagnosis(
     DiagnosisInput input,
   ) => guardRepoWrite('diagnosis', 'commitDiagnosis', () async {
     final id = generateUuid();
     final now = nowSec();
 
-    // 0. 记忆合并（Mem0 风格）：与最近一条**正式诊断**比对，同症候同严重度 → NO_OP
-    // C126：教学轮（isTeachingRound）全量写、不做 NO_OP；且只有最新行是
-    // status='confirmed' 时才作为 NO_OP 基线（pending/replaced 行不得压制后续正式诊断）。
+    // 0. replace（仅 confirmed 路径）：同 session + 同章的旧 confirmed 行先删，
+    // 再插本轮全量症候。教学轮（isTeachingRound）写 pending：不删行、不套 replace。
     final targetStatus = input.isTeachingRound ? 'pending' : 'confirmed';
-    final latestRow = await getLatestDiagnosis(input.sessionId);
-    final useNoOp =
-        !input.isTeachingRound &&
-        latestRow != null &&
-        latestRow.status == 'confirmed';
-    final latestSyndromes = useNoOp
-        ? _parseSyndromes(latestRow.syndromes)
-        : <Map<String, dynamic>>[];
-    final noOpSyndromeIds = <String>{};
-    for (final s in input.syndromes) {
-      final sid = s['syndrome_id'] as String? ?? '';
-      if (sid.isEmpty) continue;
-      final match = latestSyndromes
-          .where((ls) => ls['syndrome_id'] == sid)
-          .toList();
-      if (match.isNotEmpty && match.first['severity'] == s['severity']) {
-        noOpSyndromeIds.add(sid);
-      }
-    }
-    final filteredSyndromes = useNoOp
-        ? input.syndromes
-              .where((s) => !noOpSyndromeIds.contains(s['syndrome_id']))
-              .toList()
-        : input.syndromes;
 
     await _db.transaction(() async {
-      // 1. INSERT diagnosis_results（仅非 NO_OP 症候）
+      if (targetStatus == 'confirmed') {
+        final chapterHash = input.fingerprint?.chapterHash;
+        // chapterHash 非 null：按 session + 章等值删旧 confirmed 行，跨章行不碰。
+        // chapterHash 为 null 的 legacy 退化路径不删旧行、只全量写——
+        // 不许把 null 当相等去删别章行。
+        if (chapterHash != null) {
+          await (_db.delete(_db.diagnosisResults)..where(
+                (t) =>
+                    t.sessionId.equals(input.sessionId) &
+                    t.status.equals('confirmed') &
+                    t.chapterHash.equals(chapterHash),
+              ))
+              .go();
+        }
+      }
+
+      // 1. INSERT diagnosis_results（本轮全量症候；confirmed 路径不再做 NO_OP 压制）
       await _db
           .into(_db.diagnosisResults)
           .insert(
@@ -138,7 +131,7 @@ class DiagnosisRepository {
               id: id,
               sessionId: input.sessionId,
               messageId: input.messageId,
-              syndromes: Value(jsonEncode(filteredSyndromes)),
+              syndromes: Value(jsonEncode(input.syndromes)),
               suggestedActions: Value(jsonEncode(input.suggestedActions)),
               rootCauseAnalysis: Value(input.rootCauseAnalysis),
               nextFocus: Value(input.nextFocus),
@@ -177,7 +170,7 @@ class DiagnosisRepository {
       // C126 §2.3：新正式诊断（confirmed）落库后，裁决同 session 旧 pending 行终态。
       // 教学轮（写 pending）不触发；pending 行互相不升级。
       if (targetStatus == 'confirmed') {
-        await _resolvePendingLifecycle(input.sessionId, filteredSyndromes);
+        await _resolvePendingLifecycle(input.sessionId, input.syndromes);
       }
 
       // 2. UPSERT active_problem（不复活已 resolved 的症候）
@@ -377,15 +370,15 @@ class DiagnosisRepository {
 
   /// G15：按 syndromeId 累计「正式诊断次数」——统计/画像侧诊断次数的唯一口径。
   ///
-  /// 口径归属（B 组裁定 G15）：诊断次数一律以 diagnosis_results 全表
-  /// （append-only 事件流水）为准；teaching_history
-  /// （[StudentModelRepository.appendTeachingHistory]）仅作历史流水，
-  /// **不再承担次数统计语义**（它全量 append、含 NO_OP 重复，口径偏多）。
+  /// 口径归属（B 组裁定 G15）：诊断次数一律以 diagnosis_results 为准；
+  /// teaching_history（[StudentModelRepository.appendTeachingHistory]）仅作历史
+  /// 流水，**不再承担次数统计语义**。
   ///
+  /// 2026-12-12 replace 口径：同 session + 同章作用域内旧 confirmed 行在事务内
+  /// 删除、只留本轮一行（不再是 append-only 多行流水）。本方法逐行聚合 confirmed
+  /// 行内 syndromes——同章复现只计本轮一行，次数不再随连跑轮次累加。
   /// 只聚合 status='confirmed'（权威正式诊断）：pending（教学轮反问）/ replaced
   /// 未确认结论不计入，对齐 C126 growth 页 queryDiagnosisTotal。
-  /// commitDiagnosis 内的 NO_OP 去重（同 id+severity 重复症候滤除，有意设计，勿动）
-  /// 在此自然生效——重复症候不进入行内 syndromes JSON，故不重复膨胀次数。
   Future<Map<String, int>> countConfirmedDiagnosesBySyndrome(
     String sessionId,
   ) async {
