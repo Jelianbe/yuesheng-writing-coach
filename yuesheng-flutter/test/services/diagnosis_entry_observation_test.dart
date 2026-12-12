@@ -119,8 +119,8 @@ String _diagnosisResp() =>
 class _CountingLlm extends LlmClient {
   _CountingLlm({this.response, this.error});
 
-  final String? response;
   final Exception? error;
+  String? response;
   int metaCalls = 0;
   List<ChatMessage> captured = [];
 
@@ -373,6 +373,49 @@ void main() {
     expect(llm.metaCalls, 2, reason: 'forceRerun 必须再调一次模型');
     // 同 (session, message_id) 幂等 upsert：不另存独立行，仍一行。
     expect(await observationRepo.countObservations(sessionId), 1);
+  });
+
+  test('forceRerun upsert 覆盖：只留本轮新值，旧现象不残留、不生成第二行', () async {
+    await _insertMessage('rerun-2');
+    final llm = _CountingLlm(
+      response:
+          '[YS_EDITOR]\n${_editorJson('character_agency', '人物能动性', '旧现象-首轮出现两处')}\n[/YS_EDITOR]',
+    );
+    final svc = DiagnosisEntryObservationService(
+      llmClient: llm,
+      observationRepo: observationRepo,
+    );
+
+    final first = await svc.runOnce(
+      sessionId: sessionId,
+      messageId: 'rerun-2',
+      materialText: '待观察正文',
+    );
+    // 第二轮换成新现象后强制重跑（旁路查表短路）。
+    llm.response =
+        '[YS_EDITOR]\n${_editorJson('pacing_control', '节奏控制', '新现象-重跑出现一处')}\n[/YS_EDITOR]';
+    final forced = await svc.runOnce(
+      sessionId: sessionId,
+      messageId: 'rerun-2',
+      materialText: '待观察正文',
+      forceRerun: true,
+    );
+
+    expect(first.persisted, isTrue);
+    expect(forced.persisted, isTrue);
+    expect(llm.metaCalls, 2);
+    expect(
+      await observationRepo.countObservations(sessionId),
+      1,
+      reason: 'upsert 不另存第二行',
+    );
+
+    final row = await observationRepo.getObservationByMessage('rerun-2');
+    expect(row, isNotNull);
+    final obs = deserializeObservations(row!.observations) ?? const [];
+    final phenomena = obs.map((o) => o.phenomenon).toList();
+    expect(phenomena, contains('新现象-重跑出现一处'));
+    expect(phenomena, isNot(contains('旧现象-首轮出现两处')), reason: '覆盖后旧内容不得残留');
   });
 
   // ── AC5：一次诊断内 Editor 调用 +1（fake 计数口径）─────────────

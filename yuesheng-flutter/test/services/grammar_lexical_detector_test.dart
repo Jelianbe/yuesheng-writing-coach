@@ -96,4 +96,41 @@ void main() {
     expect(ctx, contains('P018'));
     expect(ctx, contains('只定位，不代改正文'));
   });
+
+  // G-17 回比闸：给了本章正文时，引文不落正文的 issue 不进装配文本；
+  // 未给正文（未测）⇒ 放行，不拿「没测」当「没据」。
+  test('#10 给正文：未核引文不进装配文本，命中正文的保留', () {
+    const chapter = '雨夜，主角独自走在长街上，灯笼在风里轻轻晃。';
+    const issues = [
+      GrammarLexicalIssue(
+        kind: GrammarIssueKind.dupChar,
+        evidence: '雨夜，主角独自走在长街上',
+        description: '相邻重复字「了」',
+      ),
+      GrammarLexicalIssue(
+        kind: GrammarIssueKind.dupPunct,
+        evidence: '机关算尽太聪明反误了卿卿性命',
+        description: '连续重复标点',
+      ),
+    ];
+
+    final ctx = buildGrammarLexicalContext(issues, chapterText: chapter);
+    expect(ctx, isNotNull);
+    expect(ctx, contains('雨夜，主角独自走在长街上'));
+    expect(ctx, isNot(contains('机关算尽太聪明反误了卿卿性命')));
+  });
+
+  test('#11 未给正文（未测）：两条都放行，不过滤', () {
+    const issues = [
+      GrammarLexicalIssue(
+        kind: GrammarIssueKind.dupChar,
+        evidence: '另一段查无此句的引文',
+        description: '相邻重复字「了」',
+      ),
+    ];
+
+    expect(buildGrammarLexicalContext(issues), isNotNull);
+    expect(buildGrammarLexicalContext(issues, chapterText: null), isNotNull);
+    expect(buildGrammarLexicalContext(issues, chapterText: '   '), isNotNull);
+  });
 }
