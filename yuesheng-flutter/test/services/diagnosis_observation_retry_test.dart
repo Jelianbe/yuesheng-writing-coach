@@ -21,9 +21,11 @@ import 'package:writingcoach/data/repositories/chapter_repository.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
 import 'package:writingcoach/data/repositories/manuscript_repository.dart';
+import 'package:writingcoach/data/repositories/outline_repository.dart';
 import 'package:writingcoach/data/repositories/reference_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/services/diagnosis_observation_retry_service.dart';
+import 'package:writingcoach/services/editor_parser.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/llm_retry.dart';
@@ -86,6 +88,36 @@ class _CountingLlm extends LlmClient {
   }) async {
     metaCalls++;
     return ChatCompletionResult(content: response ?? '', finishReason: 'stop');
+  }
+
+  @override
+  Future<void> streamChat(
+    List<ChatMessage> messages,
+    void Function(LlmStreamResponse response) callback, {
+    CancelToken? cancelToken,
+    Map<String, dynamic>? extraBody,
+  }) async {
+    callback(const LlmStreamResponse(content: '', isDone: true));
+  }
+}
+
+/// 可切换 Fake LLM：响应内容可在两段之间改写，记录调用次数。
+class _SwitchingLlm extends LlmClient {
+  _SwitchingLlm({this.response = ''});
+
+  String response;
+  int metaCalls = 0;
+
+  @override
+  Future<ChatCompletionResult> chatCompletionWithMeta(
+    List<ChatMessage> messages, {
+    int? maxTokens,
+    Map<String, dynamic>? extraBody,
+    CancelToken? cancelToken,
+    LlmRetryPolicy retryPolicy = LlmRetryPolicy.standard,
+  }) async {
+    metaCalls++;
+    return ChatCompletionResult(content: response, finishReason: 'stop');
   }
 
   @override
@@ -549,4 +581,331 @@ void main() {
   });
 
   // 绑定会话章节（直写 sessions 行，避免走 createSession 的引用链）。
+
+  // ── 失败态三面对照 + 计数搬运 + 旧行掩盖（2026-12-12）──────────────
+  //
+  // 受控样本与 outputs/g8-controlled-sample.json 同文；本批只验到单元/夹具
+  // 层级，真机段未跑，不写成「已真机验证」。
+  group('retry 失败态三面对照（2026-12-12）', () {
+    const chapterText =
+        '林渡在黄昏时分登上礁石，海风吹得外衣猎猎作响。他背着旧帆布包，'
+        '包里装着半壶凉水和一卷海图。潮水一层层漫过滩涂，把碎贝壳推到木桩脚下。'
+        '远处浮标随着浪头起伏，橙红色的灯一盏接一盏亮起。他在栈桥头停下，'
+        '回头望了一眼山下的渔村。岸边的渔网晾在竹竿上，水珠顺着网眼往下滴落。'
+        '一只白鸥掠过浪尖，朝灯塔的方向飞去。石阶湿滑，他扶着栏杆慢慢往上走。'
+        '塔顶的灯室积着薄灰，窗玻璃上留着盐渍。他推开木门，门轴发出一声沉闷的吱呀。';
+
+    Future<({String manuscriptId, String chapterId})> _bindChapter() async {
+      final manuscriptId = await manuscriptRepo.createManuscript(
+        title: '受控样本作品',
+      );
+      final chapterId = await chapterRepo.createChapter(
+        manuscriptId,
+        title: '第一章',
+        content: chapterText,
+      );
+      await referenceRepo.addReference(
+        sessionId,
+        'chapter',
+        chapterId,
+        isPrimary: true,
+      );
+      await (db.update(db.sessions)..where((t) => t.id.equals(sessionId)))
+          .write(SessionsCompanion(chapterId: Value(chapterId)));
+      return (manuscriptId: manuscriptId, chapterId: chapterId);
+    }
+
+    // schema 至少 3 条 observation：一条本章有据，另两条作对照（被来源闸挡出）。
+    String _successJson(String phenomenon, List<String> evidence) =>
+        '''
+{
+  "possible_intent": "表达情绪",
+  "intent_confidence": "moderate",
+  "observations": [
+    {
+      "dimension": "pacing_control",
+      "dimension_name": "节奏控制",
+      "phenomenon": "$phenomenon",
+      "evidence": ${jsonEncode(evidence)},
+      "reader_impact": "读者会留意该处",
+      "observation_visibility": "subtle",
+      "intent_alignment": "aligned"
+    },
+    {
+      "dimension": "theme_expression",
+      "dimension_name": "主题表达",
+      "phenomenon": "第 2 段起措辞偏直白，出现一处",
+      "evidence": ["宗祠前哭了整夜"],
+      "reader_impact": "辨识度偏低",
+      "observation_visibility": "subtle",
+      "intent_alignment": "aligned"
+    },
+    {
+      "dimension": "dialogue_dynamics",
+      "dimension_name": "对话动态",
+      "phenomenon": "开头一处对话节奏偏慢，出现一处",
+      "evidence": ["并列句罗列"],
+      "reader_impact": "节奏偏缓",
+      "observation_visibility": "subtle",
+      "intent_alignment": "aligned"
+    }
+  ],
+  "overall_impression": "整体有潜力",
+  "strengths": ["pacing_control"]
+}''';
+
+    Future<DiagnosisSummaryCardPayload> _storedPayload(String messageId) async {
+      final stored = await sessionRepo.getMessage(messageId);
+      expect(stored, isNotNull);
+      return DiagnosisSummaryCardPayload.fromJson(
+        jsonDecode(stored!.content) as Map<String, dynamic>,
+      );
+    }
+
+    test(
+      'B1 失败段 unavailable+issue 且 attempt 写入；恢复段 present+issue null 且 attempt 清除',
+      () async {
+        await _bindChapter();
+        final llm = _SwitchingLlm(response: '本段是不含任何标记的废文本，无法解析。');
+        final service = DiagnosisObservationRetryService(
+          ObservationRetryDependencies(
+            sessionRepo: sessionRepo,
+            diagnosisRepo: diagnosisRepo,
+            observationRepo: observationRepo,
+            referenceRepo: referenceRepo,
+            chapterRepo: chapterRepo,
+            llmClient: llm,
+          ),
+        );
+
+        // ① 失败段：模型返回无标记文本 ⇒ 观察未取得。
+        final failed = await service.retryOnce(
+          summaryMessageId: messageId,
+          current: _currentPayload(),
+        );
+        expect(failed.refreshed, isTrue);
+        expect(
+          failed.issue,
+          kObservationIssueNoMarker,
+          reason: '无 [YS_EDITOR] 块 ⇒ no_marker 分型',
+        );
+
+        // 面①：obs_attempt 键写入失败分型。
+        final attemptAfterFail = await observationRepo.getObservationAttempt(
+          sessionId,
+          messageId,
+        );
+        expect(attemptAfterFail, kObservationIssueNoMarker);
+
+        // 面②/③：摘要 payload 的 observationStatus / observationIssue。
+        final failPayload = await _storedPayload(messageId);
+        expect(failPayload.observationStatus, kObservationStatusUnavailable);
+        expect(failPayload.observationIssue, kObservationIssueNoMarker);
+        expect(failPayload.observations, isEmpty, reason: '失败段不得带上旧条目冒充本轮');
+
+        // ② 恢复段：同一 messageId 重跑成功（失败段未落库 ⇒ 本次仍会调模型 1 次）。
+        llm.response =
+            '[YS_EDITOR]\n${_successJson('第 7 段起白鸥动向被留意，出现一处', ['一只白鸥掠过浪尖'])}\n[/YS_EDITOR]';
+        final recovered = await service.retryOnce(
+          summaryMessageId: messageId,
+          current: _currentPayload(),
+        );
+        expect(recovered.refreshed, isTrue);
+        expect(recovered.issue, isNull);
+        expect(llm.metaCalls, 2, reason: '失败段 1 调 + 恢复段 1 调；重复触发才会被短路');
+
+        final attemptAfterRecover = await observationRepo.getObservationAttempt(
+          sessionId,
+          messageId,
+        );
+        expect(attemptAfterRecover, isNull, reason: '成功落库后清除尝试标记');
+
+        final recoverPayload = await _storedPayload(messageId);
+        expect(recoverPayload.observationStatus, kObservationStatusPresent);
+        expect(recoverPayload.observationIssue, isNull);
+        expect(recoverPayload.observations, hasLength(1));
+      },
+    );
+
+    test(
+      'B2 重试后快照计数必须搬运进 payload（outline/unbacked/rejected/shortSkipped）',
+      () async {
+        final bound = await _bindChapter();
+        final outlineRepo = OutlineRepository(db);
+        await outlineRepo.insertEntity(
+          manuscriptId: bound.manuscriptId,
+          entityType: 'village',
+          entityKey: '北港村',
+        );
+        final entity = (await outlineRepo.listEntities(
+          bound.manuscriptId,
+        )).single;
+        final impId = await outlineRepo.insertImpression(
+          entityId: entity.id,
+          impression: '村规规定外乡人不得进入灯塔顶层',
+        );
+        await outlineRepo.approveImpression(impId);
+
+        final multiJson = jsonEncode({
+          'possible_intent': '表达情绪',
+          'intent_confidence': 'moderate',
+          'overall_impression': '整体有潜力',
+          'strengths': ['pacing_control'],
+          'observations': [
+            {
+              'dimension': 'pacing_control',
+              'dimension_name': '节奏控制',
+              'phenomenon': '开头一段人物随身物件被提及，出现一处',
+              'evidence': ['旧帆布包'],
+              'reader_impact': '读者留意随身物',
+              'observation_visibility': 'subtle',
+              'intent_alignment': 'aligned',
+            },
+            {
+              'dimension': 'theme_expression',
+              'dimension_name': '主题表达',
+              'phenomenon': '第 2 段起设定复述偏多，出现一处',
+              'evidence': ['外乡人不得进入灯塔顶层'],
+              'reader_impact': '读者觉得照搬设定',
+              'observation_visibility': 'pronounced',
+              'intent_alignment': 'against',
+            },
+            {
+              'dimension': 'dialogue_dynamics',
+              'dimension_name': '对话动态',
+              'phenomenon': '对话多用并列句',
+              'evidence': ['并列句罗列'],
+              'reader_impact': '辨识度偏低',
+              'observation_visibility': 'subtle',
+              'intent_alignment': 'aligned',
+            },
+            {
+              'dimension': 'pacing_control',
+              'dimension_name': '节奏控制',
+              'phenomenon': '开头一处景物细节被重复，出现一处',
+              'evidence': ['礁石'],
+              'reader_impact': '节奏偏慢',
+              'observation_visibility': 'subtle',
+              'intent_alignment': 'aligned',
+            },
+            {
+              'dimension': 'character_depth',
+              'dimension_name': '角色立体度',
+              'phenomenon': '中段一处人物心事被点出，出现一处',
+              'evidence': ['宗祠前哭了整夜'],
+              'reader_impact': '形象尚可',
+              'observation_visibility': 'subtle',
+              'intent_alignment': 'aligned',
+            },
+          ],
+        });
+
+        final llm = _SwitchingLlm(
+          response: '[YS_EDITOR]\n$multiJson\n[/YS_EDITOR]',
+        );
+        final service = DiagnosisObservationRetryService(
+          ObservationRetryDependencies(
+            sessionRepo: sessionRepo,
+            diagnosisRepo: diagnosisRepo,
+            observationRepo: observationRepo,
+            referenceRepo: referenceRepo,
+            chapterRepo: chapterRepo,
+            llmClient: llm,
+            outlineRepo: outlineRepo,
+          ),
+        );
+
+        final result = await service.retryOnce(
+          summaryMessageId: messageId,
+          current: _currentPayload(),
+        );
+        expect(result.refreshed, isTrue);
+
+        // 独立回读快照，与 payload 对账。
+        final snapshot = await _reader().readRound(
+          sessionId: sessionId,
+          diagnosisMessageId: messageId,
+          chapterText: chapterText,
+          outlineText:
+              '设定：林渡是北港渔村人，幼年随父亲出海打鱼。'
+              '设定：村规规定外乡人不得进入灯塔顶层。'
+              '设定：旧帆布包是林渡母亲留下的遗物。',
+        );
+        final payload = await _storedPayload(messageId);
+
+        expect(snapshot.outlineSourcedCount, 1);
+        expect(snapshot.unbackedCount, 1);
+        expect(snapshot.rejectedCount, 1);
+        expect(snapshot.shortSkippedCount, 1);
+
+        expect(
+          payload.outlineSourcedCount,
+          snapshot.outlineSourcedCount,
+          reason: 'G8 计数不得在重试后被抹成 0',
+        );
+        expect(payload.unbackedObservationCount, snapshot.unbackedCount);
+        expect(payload.rejectedObservationCount, snapshot.rejectedCount);
+        expect(payload.shortSkippedCount, snapshot.shortSkippedCount);
+      },
+    );
+
+    test('B3 本轮失败不得被上一轮旧观察行掩盖：unavailable+issue+条目清空', () async {
+      await _bindChapter();
+
+      // 上一轮旧观察行（挂在另一条 messageId 上，仍在本轮窗口内）。
+      await db
+          .into(db.messages)
+          .insert(
+            MessagesCompanion.insert(
+              id: 'old-msg-1',
+              sessionId: sessionId,
+              role: 'assistant',
+              content: '上一轮观察行（夹具）',
+            ),
+          );
+      final oldParsed = parseEditorObservation(
+        '[YS_EDITOR]\n${_successJson('第 7 段起白鸥动向被留意，出现一处', ['一只白鸥掠过浪尖'])}\n[/YS_EDITOR]',
+      );
+      await observationRepo.insertEditorObservation(
+        InsertEditorObservationParams(
+          sessionId: sessionId,
+          messageId: 'old-msg-1',
+          editorResult: oldParsed.observation!,
+          teacherTriggered: false,
+          pronouncedCount: 0,
+          againstCount: 0,
+          markNoCountableFact: true,
+        ),
+      );
+
+      // 本轮 retry 模型返回无标记文本 ⇒ 本轮 outcome.issue != null。
+      final llm = _SwitchingLlm(response: '本段是不含任何标记的废文本，无法解析。');
+      final service = DiagnosisObservationRetryService(
+        ObservationRetryDependencies(
+          sessionRepo: sessionRepo,
+          diagnosisRepo: diagnosisRepo,
+          observationRepo: observationRepo,
+          referenceRepo: referenceRepo,
+          chapterRepo: chapterRepo,
+          llmClient: llm,
+        ),
+      );
+
+      final result = await service.retryOnce(
+        summaryMessageId: messageId,
+        current: _currentPayload(),
+      );
+      expect(result.refreshed, isTrue);
+      expect(result.issue, kObservationIssueNoMarker);
+
+      final payload = await _storedPayload(messageId);
+      expect(
+        payload.observationStatus,
+        kObservationStatusUnavailable,
+        reason: '本轮失败必须显式 unavailable，不许沿用旧行的 present',
+      );
+      expect(payload.observationIssue, kObservationIssueNoMarker);
+      expect(payload.observations, isEmpty, reason: '旧条目属于上一轮，不能冒充本轮观察');
+    });
+  });
 }

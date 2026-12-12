@@ -18,6 +18,9 @@ import 'package:writingcoach/data/database/utils.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
+import 'package:writingcoach/services/editor_validator.dart'
+    show EditorObservation, hasCountableFact;
+import 'package:writingcoach/services/evidence_ref.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 import 'package:writingcoach/services/summary_observation_reader.dart';
 
@@ -761,5 +764,235 @@ void main() {
         );
       },
     );
+  });
+
+  // ── G8 受控样本（2026-12-12 · 虚构场景；三条证伪 + 条目可回溯）─────────
+  //
+  // 样本文本落 outputs/g8-controlled-sample.json，真机段照抄；本批只验到
+  // 单元/夹具层级（真机段未跑，不许写成「G8 已真机验证」）。
+  group('G8 受控样本（虚构场景三条证伪）', () {
+    const chapterText =
+        '林渡在黄昏时分登上礁石，海风吹得外衣猎猎作响。他背着旧帆布包，'
+        '包里装着半壶凉水和一卷海图。潮水一层层漫过滩涂，把碎贝壳推到木桩脚下。'
+        '远处浮标随着浪头起伏，橙红色的灯一盏接一盏亮起。他在栈桥头停下，'
+        '回头望了一眼山下的渔村。岸边的渔网晾在竹竿上，水珠顺着网眼往下滴落。'
+        '一只白鸥掠过浪尖，朝灯塔的方向飞去。石阶湿滑，他扶着栏杆慢慢往上走。'
+        '塔顶的灯室积着薄灰，窗玻璃上留着盐渍。他推开木门，门轴发出一声沉闷的吱呀。';
+    const outlineText =
+        '设定：林渡是北港渔村人，幼年随父亲出海打鱼。'
+        '设定：村规规定外乡人不得进入灯塔顶层。'
+        '设定：旧帆布包是林渡母亲留下的遗物。';
+
+    String obsJson({
+      required String dimension,
+      required String dimensionName,
+      required String phenomenon,
+      required List<String> evidence,
+      String alignment = 'aligned',
+    }) => jsonEncode([
+      {
+        'dimension': dimension,
+        'dimension_name': dimensionName,
+        'phenomenon': phenomenon,
+        'evidence': evidence,
+        'reader_impact': '读者会留意该处',
+        'observation_visibility': 'pronounced',
+        'intent_alignment': alignment,
+      },
+    ]);
+
+    /// 独立逐条归类（不走 reader 内部 tally）：先过可数事实闸，再按证据组判源。
+    Future<int> countOutlineRows() async {
+      final rows = await obsRepo.getObservationsSince(sessionId, 0, limit: 50);
+      var outline = 0;
+      for (final row in rows) {
+        for (final EditorObservation o
+            in deserializeObservations(row.observations) ?? const []) {
+          if (!hasCountableFact(o.phenomenon)) continue;
+          final attr = attributeEvidence(
+            o.evidence,
+            chapterText: chapterText,
+            outlineText: outlineText,
+          );
+          if (attr.source == EvidenceSource.outline) outline++;
+        }
+      }
+      return outline;
+    }
+
+    test('A 引文只在设定材料 ⇒ source=outline、count=1、items 空、unbacked=0', () async {
+      await insertDiagnosis(messageId: 'd1', ts: 100);
+      await insertObservation(
+        messageId: 'o1',
+        ts: 190,
+        phenomenon: '第 2 段起设定复述偏多，出现一处',
+        observationsJson: obsJson(
+          dimension: 'theme_expression',
+          dimensionName: '主题表达',
+          phenomenon: '第 2 段起设定复述偏多，出现一处',
+          evidence: ['外乡人不得进入灯塔顶层'],
+          alignment: 'against',
+        ),
+      );
+
+      final reader = SummaryObservationReader(
+        observationRepo: obsRepo,
+        diagnosisRepo: diagRepo,
+      );
+      final snap = await reader.readRound(
+        sessionId: sessionId,
+        diagnosisMessageId: 'd1',
+        chapterText: chapterText,
+        outlineText: outlineText,
+      );
+
+      expect(snap.items, isEmpty, reason: 'outline 归类不得进本章剧情层 items');
+      expect(snap.outlineSourcedCount, 1);
+      expect(snap.unbackedCount, 0, reason: 'outline 不许混进 unbacked');
+      expect(snap.shortSkippedCount, 0, reason: '引文 >=4 字，不进 shortSkipped');
+    });
+
+    test('B 同一句正文与设定都有 ⇒ 判 chapter、items=1、outlineSourcedCount=0', () async {
+      await insertDiagnosis(messageId: 'd1', ts: 100);
+      await insertObservation(
+        messageId: 'o1',
+        ts: 190,
+        phenomenon: '开头一段人物随身物件被提及，出现一处',
+        observationsJson: obsJson(
+          dimension: 'pacing_control',
+          dimensionName: '节奏控制',
+          phenomenon: '开头一段人物随身物件被提及，出现一处',
+          evidence: ['旧帆布包'],
+        ),
+      );
+
+      final reader = SummaryObservationReader(
+        observationRepo: obsRepo,
+        diagnosisRepo: diagRepo,
+      );
+      final snap = await reader.readRound(
+        sessionId: sessionId,
+        diagnosisMessageId: 'd1',
+        chapterText: chapterText,
+        outlineText: outlineText,
+      );
+
+      expect(snap.items.length, 1, reason: '本章优先 ⇒ 该条进剧情层');
+      expect(snap.items.single.phenomenon, '开头一段人物随身物件被提及，出现一处');
+      expect(snap.outlineSourcedCount, 0);
+      expect(snap.unbackedCount, 0);
+    });
+
+    test(
+      'C 同一轮 chapter+outline ⇒ count=逐条 outline 条数，items 只含 chapter',
+      () async {
+        await insertDiagnosis(messageId: 'd1', ts: 100);
+        await insertObservation(
+          messageId: 'o1',
+          ts: 190,
+          phenomenon: '开头一段人物随身物件被提及，出现一处',
+          observationsJson: obsJson(
+            dimension: 'pacing_control',
+            dimensionName: '节奏控制',
+            phenomenon: '开头一段人物随身物件被提及，出现一处',
+            evidence: ['旧帆布包'],
+          ),
+        );
+        await insertObservation(
+          messageId: 'o2',
+          ts: 180,
+          phenomenon: '第 2 段起设定复述偏多，出现一处',
+          observationsJson: obsJson(
+            dimension: 'theme_expression',
+            dimensionName: '主题表达',
+            phenomenon: '第 2 段起设定复述偏多，出现一处',
+            evidence: ['外乡人不得进入灯塔顶层'],
+            alignment: 'against',
+          ),
+        );
+
+        final reader = SummaryObservationReader(
+          observationRepo: obsRepo,
+          diagnosisRepo: diagRepo,
+        );
+        final snap = await reader.readRound(
+          sessionId: sessionId,
+          diagnosisMessageId: 'd1',
+          chapterText: chapterText,
+          outlineText: outlineText,
+        );
+
+        // 逐条独立判源，再与 reader 计数对账（不许只断言总数）。
+        final perRowOutline = await countOutlineRows();
+        expect(perRowOutline, 1, reason: '逐条归类：仅设定复述那条判 outline');
+        expect(
+          snap.outlineSourcedCount,
+          perRowOutline,
+          reason: 'reader 计数与逐条一致',
+        );
+        expect(snap.items.length, 1, reason: 'items 只含本章有据的那条');
+        expect(snap.items.single.phenomenon, '开头一段人物随身物件被提及，出现一处');
+        expect(
+          snap.items.any((o) => o.phenomenon == '第 2 段起设定复述偏多，出现一处'),
+          isFalse,
+          reason: 'outline 那条不得混进剧情层 items',
+        );
+        expect(snap.unbackedCount, 0);
+      },
+    );
+
+    test('条目可回溯：每个 item 的 (dimension+phenomenon) 键都在本轮窗口行集合里', () async {
+      await insertDiagnosis(messageId: 'd1', ts: 100);
+      await insertObservation(
+        messageId: 'o1',
+        ts: 190,
+        phenomenon: '开头一段人物随身物件被提及，出现一处',
+        observationsJson: obsJson(
+          dimension: 'pacing_control',
+          dimensionName: '节奏控制',
+          phenomenon: '开头一段人物随身物件被提及，出现一处',
+          evidence: ['旧帆布包'],
+        ),
+      );
+      await insertObservation(
+        messageId: 'o2',
+        ts: 180,
+        phenomenon: '第 2 段起设定复述偏多，出现一处',
+        observationsJson: obsJson(
+          dimension: 'theme_expression',
+          dimensionName: '主题表达',
+          phenomenon: '第 2 段起设定复述偏多，出现一处',
+          evidence: ['外乡人不得进入灯塔顶层'],
+          alignment: 'against',
+        ),
+      );
+
+      final reader = SummaryObservationReader(
+        observationRepo: obsRepo,
+        diagnosisRepo: diagRepo,
+      );
+      final snap = await reader.readRound(
+        sessionId: sessionId,
+        diagnosisMessageId: 'd1',
+        chapterText: chapterText,
+        outlineText: outlineText,
+      );
+
+      final rows = await obsRepo.getObservationsSince(sessionId, 0, limit: 50);
+      final windowKeys = <String>{
+        for (final row in rows)
+          for (final EditorObservation o
+              in deserializeObservations(row.observations) ?? const [])
+            '${o.dimension}\u001F${o.phenomenon}',
+      };
+      for (final item in snap.items) {
+        final key = '${item.dimension}\u001F${item.phenomenon}';
+        expect(
+          windowKeys.contains(key),
+          isTrue,
+          reason: 'item 键 $key 必须能回溯到本轮窗口观察行',
+        );
+      }
+    });
   });
 }

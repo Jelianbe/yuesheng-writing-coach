@@ -120,15 +120,7 @@ class DiagnosisObservationRetryService {
           materialText: materialText,
         );
 
-    // 传章正文 / 设定大纲材料：不传 ⇒ 引文核验「未测」，重试路径与首轮口径不一致
-    // （首轮 handler 是传的），「再观察一次」就会拿到未核验的剧情层。
-    final outlineText = _deps.outlineRepo == null
-        ? null
-        : await DiagnosisOutlineMaterialReader(
-            referenceRepo: _deps.referenceRepo,
-            chapterRepo: _deps.chapterRepo,
-            outlineRepo: _deps.outlineRepo,
-          ).read(sessionId);
+    final outlineText = await _outlineTextFor(sessionId);
     final snapshot =
         await SummaryObservationReader(
           observationRepo: _deps.observationRepo,
@@ -140,7 +132,14 @@ class DiagnosisObservationRetryService {
           outlineText: outlineText,
         );
 
-    final refreshed = _mergePayload(current, snapshot);
+    // 本轮失败（outcome.issue != null）：旧观察行属于上一轮，不得冒充本轮——
+    // 状态置 unavailable、条目清空、计数归零；成功才沿用本轮快照。
+    final refreshed = _mergePayload(
+      current,
+      snapshot,
+      forceUnavailable: outcome.issue != null,
+      failureIssue: outcome.issue,
+    );
     await _deps.sessionRepo.updateMessageContent(
       summaryMessageId,
       jsonEncode(refreshed.toJson()),
@@ -150,6 +149,21 @@ class DiagnosisObservationRetryService {
       payload: refreshed,
       issue: outcome.issue,
     );
+  }
+
+  /// 设定大纲材料（R-019 拆出：_retryRound 的 outlineText 解析）。
+  ///
+  /// 传章正文 / 设定大纲材料：不传 ⇒ 引文核验「未测」，重试路径与首轮口径不一致
+  /// （首轮 handler 是传的），「再观察一次」就会拿到未核验的剧情层。
+  /// 未注入 `outlineRepo` ⇒ null（该来源「未测」，不推默认）。
+  Future<String?> _outlineTextFor(String sessionId) async {
+    final outlineRepo = _deps.outlineRepo;
+    if (outlineRepo == null) return null;
+    return DiagnosisOutlineMaterialReader(
+      referenceRepo: _deps.referenceRepo,
+      chapterRepo: _deps.chapterRepo,
+      outlineRepo: outlineRepo,
+    ).read(sessionId);
   }
 
   /// 解析本轮可观察原文：会话章节绑定 ⇒ 章节正文；否则按主引用（chapter）取正文。
@@ -173,29 +187,42 @@ class DiagnosisObservationRetryService {
 
   /// 把 reader 快照合并进既有 payload：保留结论 / 症候 / 建议等字段，
   /// 只刷新剧情层条目、状态与失败分型。
+  ///
+  /// [forceUnavailable] 为本轮观察失败（`outcome.issue != null`）：旧观察行属于
+  /// 上一轮，状态固定 unavailable、条目与四类计数清空，失败分型取 [failureIssue]；
+  /// 成功则沿用本轮快照的状态、条目与计数（G8 / unbacked / rejected / shortSkipped
+  /// 不被重试抹成 0）。
   DiagnosisSummaryCardPayload _mergePayload(
     DiagnosisSummaryCardPayload current,
-    SummaryObservationSnapshot snapshot,
-  ) {
+    SummaryObservationSnapshot snapshot, {
+    required bool forceUnavailable,
+    String? failureIssue,
+  }) {
     final keep = snapshot.items.where((o) => o.tier == 'keep').length;
     final watch = snapshot.items.where((o) => o.tier == 'watch').length;
     final style = snapshot.items.where((o) => o.tier == 'style').length;
     return DiagnosisSummaryCardPayload(
       conclusion: current.conclusion,
-      keepCount: keep,
-      watchCount: watch,
-      styleCount: style,
+      keepCount: forceUnavailable ? 0 : keep,
+      watchCount: forceUnavailable ? 0 : watch,
+      styleCount: forceUnavailable ? 0 : style,
       diagnosisId: current.diagnosisId,
       syndromes: current.syndromes,
-      observations: snapshot.items,
-      observationStatus: snapshot.status,
-      observationIssue: snapshot.issue,
+      observations: forceUnavailable ? const [] : snapshot.items,
+      observationStatus: forceUnavailable
+          ? kObservationStatusUnavailable
+          : snapshot.status,
+      observationIssue: forceUnavailable ? failureIssue : snapshot.issue,
       advice: current.advice,
       chapterTitle: current.chapterTitle,
       discovery: current.discovery,
       rootCauseAnalysis: current.rootCauseAnalysis,
       feedbackSummary: current.feedbackSummary,
       nextFocus: current.nextFocus,
+      rejectedObservationCount: forceUnavailable ? 0 : snapshot.rejectedCount,
+      unbackedObservationCount: forceUnavailable ? 0 : snapshot.unbackedCount,
+      outlineSourcedCount: forceUnavailable ? 0 : snapshot.outlineSourcedCount,
+      shortSkippedCount: forceUnavailable ? 0 : snapshot.shortSkippedCount,
     );
   }
 }
