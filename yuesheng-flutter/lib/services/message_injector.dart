@@ -5,15 +5,17 @@
 
 import 'dart:convert';
 
-import 'syndrome_tracker.dart';
 import 'message_injector_profile.dart';
 import 'message_injector_setting.dart';
 import 'message_injector_observation.dart';
+import 'message_injector_hint.dart';
+import 'message_injector_reference.dart';
+import 'message_injector_review.dart';
+import 'message_injector_diagnosis.dart';
+import 'message_injector_training.dart';
 import 'package:flutter/foundation.dart';
 
-import 'package:writingcoach/config/shared_constants.dart' show FocusSwitch;
 import 'package:writingcoach/services/error_handler.dart';
-import 'package:writingcoach/config/token_budget_table.dart';
 import 'package:writingcoach/contracts/material_capability.dart';
 import 'package:writingcoach/contracts/reference_capability.dart';
 import 'package:writingcoach/data/repositories/chapter_repository.dart';
@@ -22,8 +24,6 @@ import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/event_fact_repository.dart';
 import 'package:writingcoach/data/repositories/manuscript_repository.dart';
 import 'package:writingcoach/data/repositories/setting_entry_repository.dart';
-import 'package:writingcoach/data/database/database.dart';
-import 'package:writingcoach/data/database/utils.dart' show nowSec;
 import 'package:writingcoach/data/repositories/volume_repository.dart';
 import 'package:writingcoach/data/repositories/outline_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
@@ -32,34 +32,9 @@ import 'package:writingcoach/data/repositories/training_result_repository.dart';
 import 'package:writingcoach/data/repositories/subplot_fact_repository.dart';
 import 'package:writingcoach/data/repositories/world_fact_repository.dart';
 import 'package:writingcoach/services/chat_context_builder.dart'
-    show
-        ActiveFocusContext,
-        ActiveSyndromeView,
-        ChapterBrief,
-        FocusSource,
-        ManuscriptDetail,
-        ReferenceItem,
-        ReferenceResolvers,
-        VolumeDetail,
-        buildReferencesContext,
-        buildStructuredSyndromeContext;
+    show ReferenceItem;
 import 'package:writingcoach/services/diagnosis_committer.dart';
-import 'package:writingcoach/services/focus_resolver.dart' as focus;
-import 'package:writingcoach/services/intent_classifier.dart';
 import 'package:writingcoach/services/llm_client.dart' show ChatMessage;
-import 'package:writingcoach/services/mastery_gate.dart';
-import 'package:writingcoach/services/message_card_service.dart'
-    show PhaseSummaryCardPayload, SyndromeChangeItem, insertPhaseSummaryCard;
-import 'package:writingcoach/services/premise_trigger.dart'
-    show maybeInjectPremiseTeaching;
-import 'package:writingcoach/services/style_technique_router.dart';
-import 'package:writingcoach/services/spaced_repetition.dart';
-import 'package:writingcoach/services/syndrome_skill_levels.dart';
-import 'package:writingcoach/services/teaching_arbiter.dart';
-import 'package:writingcoach/services/training_evaluator.dart';
-import 'package:writingcoach/services/training_few_shot_library.dart';
-import 'package:writingcoach/services/training_input_builder.dart';
-import 'package:writingcoach/services/training_knowledge_base.dart';
 import 'package:writingcoach/types/teaching_types.dart';
 
 /// 系统消息注入编排器
@@ -69,31 +44,6 @@ import 'package:writingcoach/types/teaching_types.dart';
 /// 通过 markStage 闭包参数与 chat_service 主链解耦，
 /// 维持 sendMessage 主流程的整体节拍不变。
 class MessageInjector {
-  // ─── 必备依赖（聚类 A 共性，见 RECON §4）───
-  final SessionRepository _sessionRepo;
-  final DiagnosisRepository _diagnosisRepo;
-  final StudentModelRepository _studentModelRepo;
-  final ReferenceCapability _referenceRepo;
-  final ChapterRepository _chapterRepo;
-  final ManuscriptRepository _manuscriptRepo;
-  final VolumeRepository? _volumeRepo;
-  final MasteryGate _masteryGate;
-
-  // ─── 内部状态：4 个缓存，跟着方法一起搬 ───
-  /// 引用详情预载缓存（每次 injectReferences 调用前预加载，调用后清空）
-  /// A-3 N+1 消除的产物：单次 `WHERE id IN(...)` 批量取全，
-  /// 因 buildReferencesContext 是同步函数需要同步缓存访问
-  final Map<String, AttachedFileRow> _cachedAttachedFiles = {};
-  final Map<String, ChapterBrief> _cachedChapters = {};
-  final Map<String, ManuscriptDetail> _cachedManuscripts = {};
-
-  /// 卷引用缓存（方案2b：卷结构信息注入）
-  final Map<String, VolumeDetail> _cachedVolumes = {};
-
-  /// 批次63（B62b）：L1 意图向量——每个 session 最近 3 次交互意图
-  /// 随 _injectProfileAndIntents 迁入
-  final Map<String, List<String>> _recentIntentsBySession = {};
-
   /// 设定注入支委托持有者：画像/教学计划延续见 message_injector_profile.dart，
   /// 大纲事实/设定命中展开见 message_injector_setting.dart。
   final ProfileInjectionSupport _profile;
@@ -102,6 +52,21 @@ class MessageInjector {
   /// 章节观察支委托持有者：世界事实闸门见 message_injector_world.dart，
   /// 章节观察段编排与各观察项见 message_injector_observation.dart。
   late final ChapterObservationInjectionSupport _observation;
+
+  /// 尾部提示支委托持有者：意图向量/颗粒度/前提承接见 message_injector_hint.dart。
+  final TrailingHintInjectionSupport _hint;
+
+  /// 引用锚定支委托持有者：引用段装配与详情预载缓存见 message_injector_reference.dart。
+  final ReferenceInjectionSupport _reference;
+
+  /// 复习调度支委托持有者：FSRS 间隔重复段见 message_injector_review.dart。
+  final ReviewScheduleInjectionSupport _review;
+
+  /// 诊断锁支委托持有者：焦点裁决/结构化上下文见 message_injector_diagnosis.dart。
+  late final DiagnosisLockInjectionSupport _diagnosis;
+
+  /// 训练编排支委托持有者：介入级别/训练上下文/阶段总结卡见 message_injector_training.dart。
+  final TrainingOrchestrationSupport _training;
 
   MessageInjector({
     required SessionRepository sessionRepo,
@@ -120,14 +85,7 @@ class MessageInjector {
     WorldFactRepository? worldFactRepo,
     SettingEntryRepository? settingEntryRepo,
     TrainingResultRepository? trainingResultRepo,
-  }) : _sessionRepo = sessionRepo,
-       _diagnosisRepo = diagnosisRepo,
-       _studentModelRepo = studentModelRepo,
-       _referenceRepo = referenceRepo,
-       _chapterRepo = chapterRepo,
-       _manuscriptRepo = manuscriptRepo,
-       _volumeRepo = volumeRepo,
-       _profile = ProfileInjectionSupport(
+  }) : _profile = ProfileInjectionSupport(
          sessionRepo: sessionRepo,
          diagnosisRepo: diagnosisRepo,
          studentModelRepo: studentModelRepo,
@@ -143,7 +101,23 @@ class MessageInjector {
          material: material,
          diagnosisCommitter: diagnosisCommitter,
        ),
-       _masteryGate = MasteryGate(trainingResultRepo) {
+       _hint = TrailingHintInjectionSupport(),
+       _reference = ReferenceInjectionSupport(
+         referenceRepo: referenceRepo,
+         chapterRepo: chapterRepo,
+         manuscriptRepo: manuscriptRepo,
+         volumeRepo: volumeRepo,
+       ),
+       _review = ReviewScheduleInjectionSupport(
+         diagnosisRepo: diagnosisRepo,
+         studentModelRepo: studentModelRepo,
+       ),
+       _training = TrainingOrchestrationSupport(
+         diagnosisRepo: diagnosisRepo,
+         studentModelRepo: studentModelRepo,
+         sessionRepo: sessionRepo,
+         trainingResultRepo: trainingResultRepo,
+       ) {
     _observation = ChapterObservationInjectionSupport(
       chapterRepo: chapterRepo,
       diagnosisRepo: diagnosisRepo,
@@ -154,6 +128,12 @@ class MessageInjector {
       diagnosisCommitter: diagnosisCommitter,
       worldFactRepo: worldFactRepo,
       setting: _setting,
+    );
+    _diagnosis = DiagnosisLockInjectionSupport(
+      diagnosisRepo: diagnosisRepo,
+      studentModelRepo: studentModelRepo,
+      sessionRepo: sessionRepo,
+      parseUserFocus: _parseUserFocusFromMessage,
     );
   }
 
@@ -192,9 +172,9 @@ class MessageInjector {
   ///
   /// 前缀稳定契约：prompt 前缀必须逐轮逐字节相同才能命中上下文缓存。
   /// 本方法产出的两类提示都依赖当前 user 消息：
-  ///   - [_injectUserIntentVector]：`classifyUserIntent(content)` + 最近 3 次
+  ///   - 意图向量：`classifyUserIntent(content)` + 最近 3 次
   ///     意图滚动窗口 ⇒ 内容变 **或整项消失**（`compose` 返回 null）；
-  ///   - [_injectReplyDetailGuidance]：`detectReplyDetail(content)` 命中
+  ///   - 颗粒度：`detectReplyDetail(content)` 命中
   ///     长话短说/详细点信号时才有内容。
   /// 二者置于历史之后 ⇒ 前面的注入段 + Live + 历史全部保持前缀稳定。
   void injectTrailingHints({
@@ -202,15 +182,15 @@ class MessageInjector {
     required String content,
     required List<ChatMessage> messages,
   }) {
-    _injectUserIntentVector(
+    _hint.injectUserIntentVector(
       sessionId: sessionId,
       content: content,
       messages: messages,
     );
-    _injectReplyDetailGuidance(content: content, messages: messages);
+    _hint.injectReplyDetailGuidance(content: content, messages: messages);
     // T-20261110-13：P031 前提层承接（甲裁定）——题材关键词命中轮注入
     // 教学上下文（非诊断触发，G1 诊断优先判据在 premise_trigger 内）。
-    maybeInjectPremiseTeaching(content: content, messages: messages);
+    _hint.injectPremiseTeaching(content: content, messages: messages);
     // A-1c：认知风格注文（消息级动态项）追加在历史之后——前缀保持稳定。
     final note = _profile.cognitiveStyleNote;
     if (note != null) {
@@ -221,32 +201,17 @@ class MessageInjector {
   /// 5.1 引用内容注入（含 K-8 合并的 _preloadReferenceDetails）。
   ///
   /// 返回 primaryRef（5.2 附属文件注入推导 manuscriptId）+ chapterContent
-  /// chat_service.dart 原 _injectReferences L1186-L1250 = 65 行 +
-  /// 原 _preloadReferenceDetails L1641-L1725 = 85 行（K-8 合并），
-  /// 按 R-019 拆为 6 个 helper。
   Future<({ReferenceItem? primaryRef, String? chapterContent})>
   injectReferences({
     required String sessionId,
     required List<ChatMessage> messages,
     required void Function(String) markStage,
   }) async {
-    final refs = await _loadReferencedItems(sessionId);
-    if (refs.isEmpty) return (primaryRef: null, chapterContent: null);
-
-    final referenceItems = refs.map(_toReferenceItem).toList();
-    final primaryRef = _pickPrimaryRef(referenceItems);
-
-    await _preloadReferenceDetails(refs: refs);
-    final referencesContext = buildReferencesContext(
-      referenceItems,
-      resolvers: _buildReferenceResolvers(),
+    return _reference.injectReferences(
+      sessionId: sessionId,
+      messages: messages,
+      markStage: markStage,
     );
-    if (referencesContext.isNotEmpty) {
-      markStage(BudgetStageNames.references);
-      messages.add(ChatMessage(role: 'system', content: referencesContext));
-    }
-    _clearReferenceCaches();
-    return (primaryRef: primaryRef, chapterContent: null);
   }
 
   /// 5.1.8 / 5.1.9 / 5.2：大纲实体 + 事实协议 + 附属文件注入
@@ -318,135 +283,12 @@ class MessageInjector {
     required List<ChatMessage> messages,
     required void Function(String) markStage,
   }) async {
-    if (phase != TeachingPhase.p3Training) return;
-    try {
-      final active = await _diagnosisRepo.listActiveProblems(sessionId);
-      if (active.isEmpty) return;
-      final history = await _studentModelRepo.getTeachingHistory(sessionId);
-      final now = nowSec();
-      final scheduled = _classifyReviewSchedule(
-        active: active,
-        history: history,
-        now: now,
-      );
-      if (scheduled.due.isEmpty && scheduled.upcoming.isEmpty) return;
-      markStage(BudgetStageNames.reviewSchedule);
-      messages.add(
-        ChatMessage(
-          role: 'system',
-          content: _buildReviewScheduleSection(scheduled),
-        ),
-      );
-    } catch (_) {
-      // R-028 边界：复习调度解析失败不阻断发送（降级为不注入）
-    }
-  }
-
-  /// P2-9 helper：逐症候判定复习状态（R-019 拆出，<=50 行）。
-  ({List<String> due, List<String> upcoming}) _classifyReviewSchedule({
-    required List<ActiveProblemView> active,
-    required List<Map<String, dynamic>> history,
-    required int now,
-  }) {
-    final due = <String>[];
-    final upcoming = <String>[];
-    for (final p in active) {
-      final recs = _syndromeTrainingRecords(history, p.syndromeId);
-      if (recs.isEmpty) continue;
-      // 批1·N2：有效通过次数（含用户回忆难度自评折算；无自评 = 原值，
-      // 与改造前逐字节相同）。间隔与到期状态**共用同一个有效次数** ——
-      // 否则会出现「间隔 8 天」与「已到期」并存的自相矛盾。
-      final effectivePasses = _effectivePasses(recs);
-      final lastTs = (recs.last['timestamp'] as num?)?.toInt() ?? now;
-      final daysSince = ((now - lastTs) / 86400).floor();
-      final label =
-          '${p.syndromeId} ${p.syndromeName}（距上次训练 $daysSince 天，间隔 ${fsrsIntervalDaysFor(effectivePasses)} 天）';
-      final status = reviewStatusFor(effectivePasses, daysSince);
-      if (status == ReviewStatus.due) {
-        due.add(label);
-      } else if (status == ReviewStatus.upcoming) {
-        upcoming.add(label);
-      }
-    }
-    return (due: due, upcoming: upcoming);
-  }
-
-  /// P2-9 helper：过滤指定症候的训练记录（按时间 ASC）。
-  ///
-  /// ★ 单轨ID（2026-10-05）：直比`syndromeId`，不再过归一函数。
-  List<Map<String, dynamic>> _syndromeTrainingRecords(
-    List<Map<String, dynamic>> history,
-    String syndromeId,
-  ) {
-    return history
-        .where(
-          (r) =>
-              r['type'] == 'training' &&
-              r['syndromeId'] is String &&
-              r['syndromeId'] == syndromeId,
-        )
-        .toList()
-      ..sort((a, b) {
-        final ta = (a['timestamp'] as num?)?.toInt() ?? 0;
-        final tb = (b['timestamp'] as num?)?.toInt() ?? 0;
-        return ta.compareTo(tb);
-      });
-  }
-
-  /// P2-9 helper：末尾连续通过次数（B2：按本地自然日去重）。
-  ///
-  /// 间隔阶梯（1/2/4/8/14 天）以「跨天回忆」为单位推进：同一自然日内的
-  /// 多次 passed 只记 1 次步进，防止一天内连刷把阶梯一日拉满到 14 天。
-  /// 遇到第一条非 passed 即断链（失败重置语义不变）。
-  int _countTrailingPasses(List<Map<String, dynamic>> recs) {
-    var passes = 0;
-    int? lastDay;
-    for (final r in recs.reversed) {
-      if (r['result'] != 'passed') break;
-      final ts = (r['timestamp'] as num?)?.toInt() ?? 0;
-      final day = _localDayKey(ts);
-      if (day == lastDay) continue; // 同一自然日的重复通过不累计步进
-      lastDay = day;
-      passes++;
-    }
-    return passes;
-  }
-
-  /// B2 helper：unix 秒 → 本地自然日键（yyyyMMdd），用于同日去重。
-  int _localDayKey(int tsSec) {
-    final d = DateTime.fromMillisecondsSinceEpoch(tsSec * 1000);
-    return d.year * 10000 + d.month * 100 + d.day;
-  }
-
-  /// 批1·N2 helper：**有效**连续通过次数（含用户回忆难度自评折算）。
-  ///
-  /// - 无自评（旧数据 / 学员跳过 / 值无法解析）⇒ **原值返回**，与改造前逐字节相同
-  /// - 有自评 ⇒ `effectivePassesFor` 折算（again 归零 / hard −1 / good 0 / easy +1）
-  int _effectivePasses(List<Map<String, dynamic>> recs) {
-    if (recs.isEmpty) return 0;
-    final passes = _countTrailingPasses(recs);
-    final rating = FsrsRating.fromValue(recs.last['userRating'] as String?);
-    return rating == null ? passes : effectivePassesFor(passes, rating);
-  }
-
-  /// P2-9 helper：复习调度段文案。
-  String _buildReviewScheduleSection(
-    ({List<String> due, List<String> upcoming}) scheduled,
-  ) {
-    final sb = StringBuffer('### 症候复习调度（FSRS 间隔重复）\n\n');
-    if (scheduled.due.isNotEmpty) {
-      sb.writeln('**到期需复习（本轮优先，至多 2 个）**：');
-      for (final l in scheduled.due.take(2)) {
-        sb.writeln('- $l —— 学员可提取性低，容易遗忘，优先安排复习');
-      }
-    }
-    if (scheduled.upcoming.isNotEmpty) {
-      sb.writeln('**即将到期（可预防性巩固）**：');
-      for (final l in scheduled.upcoming.take(3)) {
-        sb.writeln('- $l');
-      }
-    }
-    return sb.toString();
+    await _review.injectReviewSchedule(
+      sessionId: sessionId,
+      phase: phase,
+      messages: messages,
+      markStage: markStage,
+    );
   }
 
   /// 返回 trainingSyndromeId（X-1-7-2 训练记录用）；原 chat_service L841-L1108 按 R-019 拆为 6 个 helper。
@@ -466,7 +308,7 @@ class MessageInjector {
       return trainingSyndromeId;
     }
     if (activeProblems.isEmpty) return null;
-    final focusResult = await _resolveTrainingFocus(
+    final focusResult = await _diagnosis.resolveTrainingFocus(
       sessionId: sessionId,
       content: content,
       activeProblems: activeProblems,
@@ -474,11 +316,11 @@ class MessageInjector {
       beginnerLevel: beginnerLevel,
       trainingSyndromeId: trainingSyndromeId,
     );
-    _injectFocusRejectionContext(
+    _diagnosis.injectFocusRejectionContext(
       messages: messages,
       rejectReason: focusResult.rejectReason,
     );
-    await _evaluateActiveFocusProblem(
+    await _training.evaluateActiveFocusProblem(
       sessionId: sessionId,
       content: content,
       activeProblems: activeProblems,
@@ -487,818 +329,37 @@ class MessageInjector {
       messages: messages,
       markStage: markStage,
     );
-    await _injectStructuredSyndromeContext(
+    await _diagnosis.injectStructuredSyndromeContext(
       sessionId: sessionId,
       activeProblems: activeProblems,
       focusResult: focusResult,
       messages: messages,
       markStage: markStage,
     );
-    _injectStudentSkillLevelGuidance(
+    _diagnosis.injectStudentSkillLevelGuidance(
       beginnerLevel: beginnerLevel,
       messages: messages,
     );
     return focusResult.activatedFocusId;
   }
 
-  /// 6 续：active focus problem 不为空时跑 §6.3 (介入 + 训练评估)
-  Future<void> _evaluateActiveFocusProblem({
-    required String sessionId,
-    required String content,
-    required List<ActiveProblemView> activeProblems,
-    required TeachingSubphase? currentSubphase,
-    required _FocusResolveResult focusResult,
-    required List<ChatMessage> messages,
-    required void Function(String) markStage,
-  }) async {
-    final syndromeId =
-        focusResult.activatedFocusId ??
-        _pickFocusProblem(activeProblems, null)?.syndromeId;
-    if (syndromeId == null) return;
-    final focusProblem = _pickFocusProblem(
-      activeProblems,
-      focusResult.activatedFocusId,
-    );
-    if (focusProblem == null) return;
-    await _injectInterventionLevel(
-      sessionId: sessionId,
-      focusSyndromeId: syndromeId,
-      focusProblem: focusProblem,
-      messages: messages,
-    );
-    await _injectTrainingEvaluationContext(
-      sessionId: sessionId,
-      currentSubphase: currentSubphase,
-      focusSyndromeId: syndromeId,
-      focusProblem: focusProblem,
-      messages: messages,
-      markStage: markStage,
-      // D3：复用 arbiter 已算好的 trainingInput（fallback 时为 null，
-      // _injectTrainingFsmAndContext 会回退到原 buildTrainingInputForActiveSyndrome
-      // 调用——守「字节级一致」边界）
-      trainingInput: focusResult.trainingInput,
-    );
-  }
-  // ════════════════════════════════════════════════════════════════
-  // injectProfileAndIntents helpers (4)
-  // ════════════════════════════════════════════════════════════════
-
-  /// 5.0.1：意图分类（最近 3 次向量）
-  void _injectUserIntentVector({
-    required String sessionId,
-    required String content,
-    required List<ChatMessage> messages,
-  }) {
-    final intent = classifyUserIntent(content);
-    final recentIntents = _recentIntentsBySession.putIfAbsent(
-      sessionId,
-      () => [],
-    );
-    recentIntents.add(intent.value);
-    if (recentIntents.length > 3) recentIntents.removeAt(0);
-    final intentNote = buildIntentInstruction(intent, recentIntents);
-    if (intentNote != null) {
-      messages.add(ChatMessage(role: 'system', content: intentNote));
-    }
-  }
-
-  /// 5.0.2：颗粒度控制（长话短说/详细点时注入）
-  void _injectReplyDetailGuidance({
-    required String content,
-    required List<ChatMessage> messages,
-  }) {
-    final detailNote = buildReplyDetailInstruction(detectReplyDetail(content));
-    if (detailNote != null) {
-      messages.add(ChatMessage(role: 'system', content: detailNote));
-    }
-  }
-
-  // ════════════════════════════════════════════════════════════════
-  // injectReferences helpers（K-8 合并 _preloadReferenceDetails）
-  // ════════════════════════════════════════════════════════════════
-
-  /// 5.1：加载会话引用原始记录
-  Future<List<ReferencedItem>> _loadReferencedItems(String sessionId) async {
-    try {
-      final refs = await _referenceRepo.listReferences(sessionId);
-      return refs;
-    } catch (e, st) {
-      _logSafeRun('引用列表加载失败不阻断主流程', e, st);
-      return const [];
-    }
-  }
-
-  /// ReferencedItem → ReferenceItem（chat_context_builder 入参类型）
-  ReferenceItem _toReferenceItem(ReferencedItem r) {
-    return ReferenceItem(
-      refType: r.refType,
-      refId: r.refId,
-      title: r.title,
-      isPrimary: r.isPrimary,
-      manuscriptId: r.manuscriptId,
-      excerptRange: r.excerptRange,
-    );
-  }
-
-  /// 主引用选择（isPrimary == 1 优先，回退首条）
-  ReferenceItem? _pickPrimaryRef(List<ReferenceItem> items) {
-    if (items.isEmpty) return null;
-    return items.firstWhere((r) => r.isPrimary == 1, orElse: () => items.first);
-  }
-
-  /// 同步访问预载缓存的 resolver 三角
-  ReferenceResolvers _buildReferenceResolvers() {
-    return ReferenceResolvers(
-      fileResolver: (fileId) => _cachedAttachedFiles[fileId],
-      chapterResolver: (chapterId) => _cachedChapters[chapterId],
-      manuscriptResolver: (manuscriptId) => _cachedManuscripts[manuscriptId],
-      volumeResolver: (volumeId) => _cachedVolumes[volumeId],
-    );
-  }
-
-  void _clearReferenceCaches() {
-    _cachedAttachedFiles.clear();
-    _cachedChapters.clear();
-    _cachedManuscripts.clear();
-    _cachedVolumes.clear();
-  }
-
-  /// A-3 N+1 消除：单次 `WHERE id IN(...)` 批量取全
-  /// 按 refType 分 3 类，每类独立 try/catch 保留「单类失败不阻断」语义
+  /// 阶段总结卡（B1）：某症候训练达标 mastered 时插入（公开，供外部诊断链路调用）
   ///
-  /// chat_service.dart 原 _preloadReferenceDetails L1641-L1725 = 85 行
-  /// 按 R-019 拆为 1 个分发器 + 3 个查询段 helper。
-  Future<void> _preloadReferenceDetails({
-    required List<ReferencedItem> refs,
-  }) async {
-    if (refs.isEmpty) return;
-    final chapterIds = <String>[];
-    final manuscriptIds = <String>[];
-    final fileIds = <String>[];
-    final volumeRefs = <ReferencedItem>[];
-    for (final ref in refs) {
-      switch (ref.refType) {
-        case 'chapter':
-          chapterIds.add(ref.refId);
-        case 'manuscript':
-          manuscriptIds.add(ref.refId);
-        case 'file':
-          fileIds.add(ref.refId);
-        case 'volume':
-          volumeRefs.add(ref);
-      }
-    }
-    await _preloadChapters(chapterIds);
-    await _preloadAttachedFiles(fileIds);
-    await _preloadManuscripts(manuscriptIds);
-    await _preloadVolumes(volumeRefs);
-  }
-
-  /// 章节引用：单次 `WHERE id IN(...)` 取全
-  Future<void> _preloadChapters(List<String> chapterIds) async {
-    if (chapterIds.isEmpty) return;
-    try {
-      final chapters = await _chapterRepo.getChaptersByIds(chapterIds);
-      for (final ch in chapters) {
-        _cachedChapters[ch.id] = ChapterBrief(
-          id: ch.id,
-          title: ch.title,
-          wordCount: ch.wordCount,
-          sortOrder: ch.sortOrder,
-          content: ch.content,
-        );
-      }
-    } catch (e, st) {
-      _logSafeRun('章节批量加载失败不阻断整体', e, st);
-    }
-  }
-
-  /// 素材文件引用：单次 `WHERE id IN(...)` 取全
-  Future<void> _preloadAttachedFiles(List<String> fileIds) async {
-    if (fileIds.isEmpty) return;
-    try {
-      final files = await _referenceRepo.getAttachedFilesByIds(fileIds);
-      for (final f in files) {
-        _cachedAttachedFiles[f.id] = f;
-      }
-    } catch (e, st) {
-      _logSafeRun('素材批量加载失败不阻断整体', e, st);
-    }
-  }
-
-  /// 作品引用：manuscripts + 其章节，2 查询替代 2N
-  Future<void> _preloadManuscripts(List<String> manuscriptIds) async {
-    if (manuscriptIds.isEmpty) return;
-    try {
-      final manuscripts = await _manuscriptRepo.getManuscriptsByIds(
-        manuscriptIds,
-      );
-      final msById = {for (final m in manuscripts) m.id: m};
-      final chapters = await _chapterRepo.listChaptersForManuscripts(
-        manuscriptIds,
-      );
-      final chaptersByMs = <String, List<ChapterBrief>>{};
-      for (final ch in chapters) {
-        (chaptersByMs[ch.manuscriptId] ??= []).add(
-          ChapterBrief(
-            id: ch.id,
-            title: ch.title,
-            wordCount: ch.wordCount,
-            sortOrder: ch.sortOrder,
-            content: ch.content,
-          ),
-        );
-      }
-      for (final id in manuscriptIds) {
-        final m = msById[id];
-        if (m == null) continue; // 目标被删，跳过（等价原 if(m==null) continue）
-        _cachedManuscripts[id] = ManuscriptDetail(
-          genre: m.genre,
-          description: m.description,
-          chapters: chaptersByMs[id] ?? const [],
-        );
-      }
-    } catch (e, st) {
-      _logSafeRun('作品批量加载失败不阻断整体', e, st);
-    }
-  }
-
-  /// 卷引用：按作品分组取卷 + 卷内章节（方案2b 结构信息，不注入正文）。
-  Future<void> _preloadVolumes(List<ReferencedItem> volumeRefs) async {
-    final volRepo = _volumeRepo;
-    if (volumeRefs.isEmpty || volRepo == null) return;
-    try {
-      final msIds = volumeRefs
-          .map((r) => r.manuscriptId)
-          .whereType<String>()
-          .toSet()
-          .toList();
-      final allVolumes = <Volume>[];
-      for (final msId in msIds) {
-        allVolumes.addAll(await volRepo.listVolumes(msId));
-      }
-      final chapters = await _chapterRepo.listChaptersForManuscripts(msIds);
-      final manuscripts = await _manuscriptRepo.getManuscriptsByIds(msIds);
-      final msTitleById = {for (final m in manuscripts) m.id: m.title};
-      for (final ref in volumeRefs) {
-        final vol = allVolumes.where((v) => v.id == ref.refId).firstOrNull;
-        if (vol == null) continue; // 卷已删，跳过
-        final volChapters = chapters
-            .where((c) => c.volumeId == vol.id)
-            .map(
-              (c) => ChapterBrief(
-                id: c.id,
-                title: c.title,
-                wordCount: c.wordCount,
-                sortOrder: c.sortOrder,
-                content: c.content,
-              ),
-            )
-            .toList();
-        _cachedVolumes[vol.id] = VolumeDetail(
-          title: vol.title,
-          manuscriptTitle: msTitleById[ref.manuscriptId] ?? '',
-          chapters: volChapters,
-        );
-      }
-    } catch (e, st) {
-      _logSafeRun('卷批量加载失败不阻断整体', e, st);
-    }
-  }
-
-  // ════════════════════════════════════════════════════════════════
-  // injectOutlineFactsAndFiles helpers (3)
-  // ════════════════════════════════════════════════════════════════
-
-  // ════════════════════════════════════════════════════════════════
-  // injectDiagnosisLock helpers (6)
-  // ════════════════════════════════════════════════════════════════
-
-  /// 6.1 focus-resolver 6 项校验门控
-  Future<_FocusResolveResult> _resolveTrainingFocus({
-    required String sessionId,
-    required String content,
-    required List<ActiveProblemView> activeProblems,
-    required TeachingSubphase? currentSubphase,
-    required BeginnerLevel? beginnerLevel,
-    String? trainingSyndromeId,
-  }) async {
-    final aiSuggestedFocusId = await _diagnosisRepo.getLatestTeachingFocus(
-      sessionId,
-    );
-    final focusHistory = await _buildFocusHistory(sessionId);
-    // ADR-C116 A2（v2）：directExplain 全貌清单只在 AI 上一条回复，messages 尚未追加历史，故自取会话库；失败返回 null 不阻断主流程。
-    final recentText = await _recentAssistantListText(sessionId);
-    final userFocusOverride = trainingSyndromeId?.isNotEmpty == true
-        ? trainingSyndromeId
-        : _parseUserFocusFromMessage(content, activeProblems, recentText);
-    final focusProblems = _toFocusProblems(activeProblems);
-    final focusHistoryEntries = focusHistory
-        .map(
-          (h) => focus.FocusHistoryEntry(
-            focusId: h.focusId,
-            timestamp: h.timestamp,
-          ),
-        )
-        .toList();
-    final focusInput = focus.ResolveFocusInput(
-      problems: focusProblems,
-      aiSuggestedFocusId: aiSuggestedFocusId,
-      userFocusOverride: userFocusOverride,
-      subphase: currentSubphase,
-      focusHistory: focusHistoryEntries,
-      studentSkillLevel: skillLevelForBeginner(beginnerLevel),
-    );
-    return _invokeArbiterAndWrap(
-      sessionId: sessionId,
-      activeProblems: activeProblems,
-      focusInput: focusInput,
-    );
-  }
-
-  /// D3：调用 teaching_arbiter 并把结果包成 _FocusResolveResult（R-019 拆出）
-  ///
-  /// arbiter 内部按 3 阀顺序调；守「不触 R-027」边界——shouldTeach 字段
-  /// 不闸门注入路径，仅作 trace + D3.5/D7 闸门预留位
-  Future<_FocusResolveResult> _invokeArbiterAndWrap({
-    required String sessionId,
-    required List<ActiveProblemView> activeProblems,
-    required focus.ResolveFocusInput focusInput,
-  }) async {
-    final arbitration = await arbitrate(
-      ArbitrationInput(
-        syndromes: _toSyndromes(activeProblems),
-        focusInput: focusInput,
-        studentModelRepo: _studentModelRepo,
-        sessionId: sessionId,
-        activeProblems: activeProblems,
-        diagnosisRepo: _diagnosisRepo,
-      ),
-    );
-    return _FocusResolveResult(
-      activatedFocusId: arbitration.focusOutput.activatedFocusId,
-      source: arbitration.focusOutput.source,
-      reason: arbitration.focusOutput.reason,
-      rejectReason: arbitration.focusOutput.rejectReason,
-      trainingInput: arbitration.trainingInput,
-    );
-  }
-
-  /// D3：ActiveProblemView → Syndrome 转换（供 shouldTriggerTeacherForDiagnosis）
-  ///
-  /// ActiveProblemView 不携带 evidence/explanation，但 shouldTriggerTeacherForDiagnosis
-  /// 只看 severity + syndromes.length，缺字段不影响结果。
-  List<Syndrome> _toSyndromes(List<ActiveProblemView> activeProblems) {
-    return activeProblems
-        .map(
-          (p) => Syndrome(
-            syndromeId: p.syndromeId,
-            name: p.syndromeName,
-            severity: Severity.fromString(p.severity) ?? Severity.l2,
-            evidence: const [],
-            explanation: '',
-          ),
-        )
-        .toList();
-  }
-
-  /// ActiveProblemView → FocusProblem 转换（R-019 行数止血）
-  List<FocusProblem> _toFocusProblems(List<ActiveProblemView> activeProblems) {
-    return activeProblems
-        .map(
-          (p) => FocusProblem(
-            syndromeId: p.syndromeId,
-            syndromeName: p.syndromeName,
-            severity: Severity.fromString(p.severity) ?? Severity.l2,
-            confirmationStatus:
-                ConfirmationStatus.fromString(p.confirmationStatus) ??
-                ConfirmationStatus.suspected,
-            status: 'active',
-            confirmedAt: p.confirmedAt,
-            // 治理续批第二批（2026-10-20 · R-027 批准）：形态两要素透传。
-            formFactCount: p.formFactCount,
-            formStructure: p.formStructure,
-          ),
-        )
-        .toList();
-  }
-
-  /// 6.2：focus 拒绝原因注入
-  void _injectFocusRejectionContext({
-    required List<ChatMessage> messages,
-    required String? rejectReason,
-  }) {
-    if (rejectReason == null) return;
-    messages.add(
-      ChatMessage(role: 'system', content: '# Focus 切换提示\n\n$rejectReason'),
-    );
-  }
-
-  /// 6.3 上半段：训练介入级别注入（D3 复发 + 7.2 表现感知）
-  Future<void> _injectInterventionLevel({
-    required String sessionId,
-    required String focusSyndromeId,
-    required ActiveProblemView focusProblem,
-    required List<ChatMessage> messages,
-  }) async {
-    try {
-      final performance = await computeTrainingPerformance(
-        _studentModelRepo,
-        sessionId,
-        focusSyndromeId,
-      );
-      final trainingCount = performance?.totalCount ?? 0;
-      final relapse = await _resolveRelapseSignal(focusSyndromeId);
-      final currentSeverity =
-          Severity.fromString(focusProblem.severity) ?? Severity.l2;
-      final intervention = interventionLevelForTrainingCount(
-        trainingCount,
-        currentSeverity: currentSeverity,
-        relapse: relapse,
-        performance: performance,
-      );
-      final adjustmentNote = _buildInterventionAdjustmentNote(
-        trainingCount: trainingCount,
-        currentSeverity: currentSeverity,
-        relapse: relapse,
-        performance: performance,
-      );
-      messages.add(
-        ChatMessage(
-          role: 'system',
-          content: _formatInterventionLevelMessage(
-            trainingCount: trainingCount,
-            intervention: intervention,
-            adjustmentNote: adjustmentNote,
-          ),
-        ),
-      );
-    } catch (e, st) {
-      _logSafeRun('训练评估注入失败不阻断主流程', e, st);
-    }
-  }
-
-  /// 6.3 上半段 helper：复发信号查询失败降级 false
-  Future<bool> _resolveRelapseSignal(String focusSyndromeId) async {
-    try {
-      return await _diagnosisRepo.hasResolvedHistory(focusSyndromeId);
-    } catch (e, st) {
-      _logSafeRun('复发信号查询失败降级 false', e, st);
-      return false;
-    }
-  }
-
-  /// 6.3 上半段 helper：训练介入级别消息内容
-  String _formatInterventionLevelMessage({
-    required int trainingCount,
-    required InterventionLevel intervention,
-    required String adjustmentNote,
-  }) {
-    final adjLine = adjustmentNote.isEmpty ? '' : '$adjustmentNote\n';
-    return '# 训练介入级别（逐步撤除脚手架）\n\n'
-        '本症候已训练 $trainingCount 次，本轮采用介入级别：'
-        '${intervention.value}（${intervention.label}）。'
-        '$adjLine'
-        '按级别组织训练：\n'
-        '- I do：给完整示范参考 + 常见错误提醒 + 自查锚点，让学员先看懂\n'
-        '- We do：常见错误提醒 + 自查锚点保留，示范改为引导方向，学员动手写为主\n'
-        '- You do：只给自查锚点，不做示范，学员独立练习 + 你来点评\n'
-        '（本注入是参考输入，具体执行由你按学员情况判断）';
-  }
-
-  /// 7.2（批次16）：介入级别修正原因说明（ADR-C74 K-7 由 chat_service 迁入）。
-  ///
-  /// D3（复发/L3）或 performance_gate（G1-G5）命中时返回一句说明，
-  /// 供介入级别注入消息标注修正原因，帮助 AI 校准教学力度；未命中返回空串。
-  /// 规则顺序与 interventionLevelForTrainingCount 完全一致（D3 > G1 > G2 > G3 > 次数 > G4 > G5）。
-  String _buildInterventionAdjustmentNote({
-    required int trainingCount,
-    required Severity currentSeverity,
-    required bool relapse,
-    required TrainingPerformance? performance,
-  }) {
-    if (relapse) return '（本轮因复发回退脚手架到 I do）';
-    if (currentSeverity == Severity.l3) {
-      return '（本轮因严重度 L3 回退脚手架到 I do）';
-    }
-    if (performance == null) return '';
-
-    final base = trainingCount >= 4
-        ? InterventionLevel.youDo
-        : trainingCount >= 2
-        ? InterventionLevel.weDo
-        : InterventionLevel.iDo;
-
-    if (performance.consecutiveFails >= 3) {
-      return '（连续 ${performance.consecutiveFails} 次未达标，回退脚手架到 I do）';
-    }
-    if (performance.passRate < 0.5 && base != InterventionLevel.iDo) {
-      final pct = (performance.passRate * 100).round();
-      return '（历史达标率 $pct%，回退脚手架一档）';
-    }
-    if (performance.consecutiveFails >= 2 && base == InterventionLevel.youDo) {
-      return '（最近两次未达标，暂不进入独立练习）';
-    }
-
-    if (base == InterventionLevel.iDo &&
-        performance.totalCount >= 1 &&
-        performance.consecutivePasses == performance.totalCount) {
-      return '（首次训练即通过，提前进入引导练习）';
-    }
-    if (base == InterventionLevel.weDo &&
-        performance.totalCount >= 2 &&
-        performance.consecutivePasses == performance.totalCount) {
-      return '（连续训练全部通过，提前进入独立练习）';
-    }
-
-    return '';
-  }
-
-  /// 6.3 下半段：训练评估上下文（FSM 迁移 + 知识库 + few-shot）
-  ///
-  /// 调度器：try 包裹两个独立子任务（FSM+context + 知识库+few-shot），
-  /// 任一失败不阻断另一。
-  Future<void> _injectTrainingEvaluationContext({
-    required String sessionId,
-    required TeachingSubphase? currentSubphase,
-    required String focusSyndromeId,
-    required ActiveProblemView focusProblem,
-    required List<ChatMessage> messages,
-    required void Function(String) markStage,
-    // D3：arbiter 已算好的 trainingInput；fallback 时为 null，
-    // 由 _injectTrainingFsmAndContext 重新调 buildTrainingInputForActiveSyndrome
-    EvaluationSummaryInput? trainingInput,
-  }) async {
-    try {
-      await _injectTrainingFsmAndContext(
-        sessionId: sessionId,
-        currentSubphase: currentSubphase,
-        focusSyndromeId: focusSyndromeId,
-        focusProblem: focusProblem,
-        messages: messages,
-        trainingInput: trainingInput,
-      );
-    } catch (e, st) {
-      _logSafeRun('训练上下文构建失败不阻断主流程', e, st);
-    }
-    await _injectTrainingKnowledge(
-      focusSyndromeId: focusSyndromeId,
-      messages: messages,
-      markStage: markStage,
-    );
-  }
-
-  /// 6.3 子任务 A：buildTrainingInput + FSM 迁移写回 + contextInjection 注入
-  ///
-  /// D3：若 arbiter 已算好 [trainingInput]（activatedFocusId 路径），直接复用；
-  /// 若为 null（fallback syndromeId 路径，activatedFocusId 原为空），回退到
-  /// 原始 `buildTrainingInputForActiveSyndrome` 调用——守「字节级一致」边界。
-  Future<void> _injectTrainingFsmAndContext({
-    required String sessionId,
-    required TeachingSubphase? currentSubphase,
-    required String focusSyndromeId,
-    required ActiveProblemView focusProblem,
-    required List<ChatMessage> messages,
-    EvaluationSummaryInput? trainingInput,
-  }) async {
-    final effectiveTrainingInput =
-        trainingInput ??
-        await buildTrainingInputForActiveSyndrome(
-          _studentModelRepo,
-          sessionId,
-          focusSyndromeId,
-          ActiveProblemMeta(
-            currentSeverity:
-                Severity.fromString(focusProblem.severity) ?? Severity.l2,
-          ),
-          // v19：传 DiagnosisRepo 让 startingTeachingState 优先读持久化起点
-          diagnosisRepo: _diagnosisRepo,
-        );
-    if (effectiveTrainingInput == null) return;
-    final summary = buildEvaluationSummary(
-      focusSyndromeId,
-      effectiveTrainingInput,
-    );
-    await _persistFsmTransitionOnMastered(
-      sessionId: sessionId,
-      focusSyndromeId: focusSyndromeId,
-      summary: summary,
-      trainingInput: effectiveTrainingInput,
-      focusProblem: focusProblem,
-      currentSubphase: currentSubphase,
-    );
-    if (summary.contextInjection.isNotEmpty) {
-      messages.add(
-        ChatMessage(role: 'system', content: summary.contextInjection),
-      );
-    }
-  }
-
-  /// 6.3 子任务 A 续：FSM 状态机迁移写回 DB（mastered → 立即解锁 + 总结卡）
-  Future<void> _persistFsmTransitionOnMastered({
-    required String sessionId,
-    required String focusSyndromeId,
-    required EvaluationSummary summary,
-    required EvaluationSummaryInput trainingInput,
-    required ActiveProblemView focusProblem,
-    required TeachingSubphase? currentSubphase,
-  }) async {
-    if (summary.teachingState == trainingInput.teachingState) return;
-    if (summary.teachingState == TeachingState.mastered &&
-        currentSubphase == TeachingSubphase.feedback) {
-      return;
-    }
-    if (summary.teachingState == TeachingState.mastered &&
-        !await _masteryGate.canMaster(sessionId, focusSyndromeId)) {
-      return;
-    }
-    try {
-      await _diagnosisRepo.updateTeachingState(
-        sessionId,
-        focusSyndromeId,
-        summary.teachingState.value,
-      );
-      if (summary.teachingState != TeachingState.mastered) return;
-      try {
-        await _diagnosisRepo.resolveSyndromesBatch(sessionId, [
-          focusSyndromeId,
-        ]);
-      } catch (e, st) {
-        _logSafeRun('resolveSyndromesBatch 内层', e, st);
-      }
-      // B1：达标→解锁同时插入阶段总结卡
-      await insertPhaseSummaryOnMastered(
-        sessionId,
-        focusSyndromeId,
-        focusProblem.syndromeName,
-        trainingInput.passRateInput.totalCount,
-      );
-    } catch (e, st) {
-      _logSafeRun('FSM updateTeachingState 外层', e, st);
-    }
-  }
-
-  /// 6.3 子任务 B：注入训练教学知识 + few-shot 借鉴
-  Future<void> _injectTrainingKnowledge({
-    required String focusSyndromeId,
-    required List<ChatMessage> messages,
-    required void Function(String) markStage,
-  }) async {
-    try {
-      final trainingKnowledge = getTrainingContent([focusSyndromeId]);
-      if (trainingKnowledge.isNotEmpty) {
-        markStage(BudgetStageNames.trainingKnowledge);
-        messages.add(ChatMessage(role: 'system', content: trainingKnowledge));
-      }
-      final fewShot = getTrainingFewShot([focusSyndromeId]);
-      if (fewShot.isNotEmpty) {
-        messages.add(ChatMessage(role: 'system', content: fewShot));
-      }
-    } catch (e, st) {
-      _logSafeRun('知识库注入失败不阻断主流程', e, st);
-    }
-  }
-
-  /// 6.4：L3 结构化症候详情（含文笔画像旁路路由 + B 档症候历史注入）
-  ///
-  /// 内部 2 个 await（拉取 latestStyleProfile、症候历史追踪），其后
-  /// routeStyleTechniques / formatStyleTechniqueSection /
-  /// buildStructuredSyndromeContext / formatSyndromeHistory 全同步。
-  Future<void> _injectStructuredSyndromeContext({
-    required String sessionId,
-    required List<ActiveProblemView> activeProblems,
-    required _FocusResolveResult focusResult,
-    required List<ChatMessage> messages,
-    required void Function(String) markStage,
-  }) async {
-    // P0-3：从 teaching_history 读最近质疑理由，带给 LLM（避免系统按同样依据再报同一条）。
-    final disputeReasons = await _loadRecentDisputeReasons(sessionId);
-    final activeSyndromeViews = activeProblems
-        .map(
-          (p) => ActiveSyndromeView(
-            syndromeId: p.syndromeId,
-            syndromeName: p.syndromeName,
-            severity: Severity.fromString(p.severity) ?? Severity.l2,
-            confirmationStatus:
-                ConfirmationStatus.fromString(p.confirmationStatus) ??
-                ConfirmationStatus.suspected,
-            disputeReason: disputeReasons[p.syndromeId],
-          ),
-        )
-        .toList();
-    // 文笔画像旁路路由（fire-and-forget try/catch——失败不阻断主流程）
-    String? styleTechniqueSection;
-    try {
-      final latestStyleProfile = await _studentModelRepo
-          .getLatestStyleProfile();
-      final suggestion = routeStyleTechniques(
-        styleProfile: latestStyleProfile,
-        activeProblems: activeSyndromeViews,
-        masteredTechniqueIds: deriveMasteredTechniqueIds(activeProblems),
-        focusSyndromeId: focusResult.activatedFocusId,
-      );
-      styleTechniqueSection = formatStyleTechniqueSection(suggestion);
-    } catch (e, st) {
-      _logSafeRun('文笔画像旁路路由失败不阻断主流程', e, st);
-    }
-    final structuredContext = buildStructuredSyndromeContext(
-      activeSyndromeViews,
-      activeFocus: ActiveFocusContext(
-        focusId: focusResult.activatedFocusId,
-        source: _mapFocusSource(focusResult.source),
-        reason: focusResult.reason,
-      ),
-      styleTechniqueSection: styleTechniqueSection,
-    );
-    markStage(BudgetStageNames.l3Structure);
-    messages.add(ChatMessage(role: 'system', content: structuredContext));
-    await _injectSyndromeHistory(sessionId, messages);
-  }
-
-  /// P0-3：读 teaching_history 最近 N 条 disputed 记录，提取 disputeReason 按 syndromeId 映射。
-  /// 失败静默降级（不影响主注入链）。
-  Future<Map<String, String>> _loadRecentDisputeReasons(
+  /// 内部仍被 FSM 迁移写回路径调用（聚类 A 跟随 helper），
+  /// 同时供 ChatService._handleTrainingResult 暂用（K-9 收尾后改由
+  /// DiagnosisFlowHandler 持此引用，本类不再被 ChatService 委派）。
+  Future<void> insertPhaseSummaryOnMastered(
     String sessionId,
+    String syndromeId,
+    String syndromeName,
+    int trainingCount,
   ) async {
-    try {
-      final history = await _studentModelRepo.getTeachingHistory(sessionId);
-      final result = <String, String>{};
-      for (final rec in history) {
-        if (rec['action'] != 'disputed') continue;
-        final reason = rec['disputeReason'];
-        if (reason is! String || reason.isEmpty) continue;
-        final ids = rec['syndromes'];
-        if (ids is List) {
-          for (final id in ids) {
-            if (id is String && id.isNotEmpty) result[id] = reason;
-          }
-        }
-      }
-      return result;
-    } catch (_) {
-      return <String, String>{};
-    }
-  }
-
-  /// B 档：注入跨轮次症候历史（出现次数/趋势），让 AI 在回复中引用
-  /// 「第 N 次出现 / 较上次好转」。加载失败静默——历史是增强不是依赖。
-  Future<void> _injectSyndromeHistory(
-    String sessionId,
-    List<ChatMessage> messages,
-  ) async {
-    try {
-      final tracker = SyndromeTracker(_diagnosisRepo);
-      final tracked = await tracker.loadSyndromeTrends(sessionId);
-      final section = formatSyndromeHistory(tracked);
-      if (section.isEmpty) return;
-      messages.add(ChatMessage(role: 'system', content: section));
-    } catch (e, st) {
-      _logSafeRun('症候历史注入失败不阻断主流程', e, st);
-    }
-  }
-
-  /// 6.5：学员技能层级软引导
-  void _injectStudentSkillLevelGuidance({
-    required BeginnerLevel? beginnerLevel,
-    required List<ChatMessage> messages,
-  }) {
-    final studentSkillLevel = skillLevelForBeginner(beginnerLevel);
-    if (studentSkillLevel == null) return;
-    messages.add(
-      ChatMessage(
-        role: 'system',
-        content:
-            '# 学员技能层级\n\n'
-            '学员当前技能层级：${studentSkillLevel.value} ${studentSkillLevel.label}。\n'
-            '反馈建议：优先给当前层级+1 以内的问题做重点反馈；'
-            '若诊断出更高层级的问题可以提及，但作为次要项，不要一次展开超出学员理解范围的内容。',
-      ),
+    await _training.insertPhaseSummaryOnMastered(
+      sessionId,
+      syndromeId,
+      syndromeName,
+      trainingCount,
     );
-  }
-
-  // ════════════════════════════════════════════════════════════════
-  // injectDiagnosisLock focus 系列 helper (3)
-  // ════════════════════════════════════════════════════════════════
-
-  /// 构建 focus 历史条目（从诊断历史提取最近 N 条 focus_id）
-  Future<List<_FocusHistoryItem>> _buildFocusHistory(String sessionId) async {
-    try {
-      final diagnoses = await _diagnosisRepo.listDiagnosisHistory(sessionId);
-      final threshold = FocusSwitch.threshold;
-      final items = <_FocusHistoryItem>[];
-      for (final d in diagnoses.take(threshold)) {
-        final focusId = d.currentTeachingFocusId;
-        if (focusId != null && focusId.isNotEmpty) {
-          items.add(
-            _FocusHistoryItem(focusId: focusId, timestamp: d.timestamp),
-          );
-        }
-      }
-      return items;
-    } catch (e, st) {
-      _logSafeRun('buildFocusHistory 失败', e, st);
-      return [];
-    }
   }
 
   /// 从用户消息解析 focus 切换意图。
@@ -1326,88 +387,6 @@ class MessageInjector {
     return r.focusId;
   }
 
-  /// ADR-C116 A2（v2）：取会话最近一条 assistant 消息文本。
-  ///
-  /// directExplain 全貌清单只出现在 AI 上一条回复中；注入编排时 messages
-  /// 尚未追加历史（历史在 step 7 才拼上），故此处直取会话库。
-  /// 读取失败静默返回 null（序数映射随之整体跳过，回退旧行为）。
-  Future<String?> _recentAssistantListText(String sessionId) async {
-    try {
-      final messages = await _sessionRepo.listMessages(sessionId);
-      for (var i = messages.length - 1; i >= 0; i--) {
-        final m = messages[i];
-        if (m.role == 'assistant') return m.content;
-      }
-      return null;
-    } catch (e, st) {
-      _logSafeRun('读取最近 assistant 清单失败不阻断主流程', e, st);
-      return null;
-    }
-  }
-
-  /// 映射 focus-resolver 的 FocusSource 到 chat_context_builder 的 FocusSource
-  FocusSource _mapFocusSource(focus.FocusSource source) {
-    switch (source) {
-      case focus.FocusSource.aiSuggested:
-        return FocusSource.aiSuggested;
-      case focus.FocusSource.userOverride:
-        return FocusSource.userOverride;
-      case focus.FocusSource.fallback:
-        return FocusSource.fallback;
-      case focus.FocusSource.none:
-        return FocusSource.none;
-    }
-  }
-
-  /// 选取焦点症候对应的 ActiveProblemView
-  ActiveProblemView? _pickFocusProblem(
-    List<ActiveProblemView> activeProblems,
-    String? focusSyndromeId,
-  ) {
-    if (activeProblems.isEmpty) return null;
-    final sid = focusSyndromeId ?? activeProblems.first.syndromeId;
-    return activeProblems.where((p) => p.syndromeId == sid).firstOrNull;
-  }
-
-  // ════════════════════════════════════════════════════════════════
-  // B1 阶段总结卡（公开 API，供 ChatService._handleTrainingResult 在 K-9 收尾前
-  // 仍走本编排器；K-9 完成后改由 DiagnosisFlowHandler 注入此处）
-  // ════════════════════════════════════════════════════════════════
-
-  /// 阶段总结卡（B1）：某症候训练达标 mastered 时插入（公开，供外部诊断链路调用）
-  ///
-  /// 内部仍被 [_injectDiagnosisLock] 调用（聚类 A 跟随 helper），
-  /// 同时供 ChatService._handleTrainingResult 暂用（K-9 收尾后改由
-  /// DiagnosisFlowHandler 持此引用，本类不再被 ChatService 委派）。
-  Future<void> insertPhaseSummaryOnMastered(
-    String sessionId,
-    String syndromeId,
-    String syndromeName,
-    int trainingCount,
-  ) async {
-    try {
-      await insertPhaseSummaryCard(
-        _sessionRepo,
-        sessionId,
-        PhaseSummaryCardPayload(
-          result: 'passed',
-          resolvedSyndromeCount: 1,
-          trainingCount: trainingCount,
-          trend: 'improving',
-          syndromeChanges: [
-            SyndromeChangeItem(
-              syndromeId: syndromeId,
-              syndromeName: syndromeName,
-              trend: 'improving',
-            ),
-          ],
-        ),
-      );
-    } catch (e, st) {
-      _logSafeRun('阶段总结卡插入失败不阻断主流程', e, st);
-    }
-  }
-
   /// SafeRun 降级统一留痕（CR-53）。
   ///
   /// 本类的失败路径一律「不阻断主流程」——异常已被 catch 处理、不会上抛，
@@ -1425,32 +404,6 @@ class MessageInjector {
       stack: s.toString(),
     );
   }
-}
-
-/// 内部 focus 历史条目
-class _FocusHistoryItem {
-  final String focusId;
-  final int timestamp;
-  const _FocusHistoryItem({required this.focusId, required this.timestamp});
-}
-
-/// 内部 focus 解析结果（focus-resolver → 主流程）
-class _FocusResolveResult {
-  final String? activatedFocusId;
-  final focus.FocusSource source;
-  final String reason;
-  final String? rejectReason;
-
-  /// D3：arbiter 一次算好的 trainingInput（_injectTrainingFsmAndContext 复用，
-  /// 避免重复调用 buildTrainingInputForActiveSyndrome；守「不触 R-027」边界）
-  final EvaluationSummaryInput? trainingInput;
-  const _FocusResolveResult({
-    required this.activatedFocusId,
-    required this.source,
-    required this.reason,
-    required this.rejectReason,
-    this.trainingInput,
-  });
 }
 
 // ════════════════════════════════════════════════════════════════

@@ -9,7 +9,7 @@
 //     · 五层技能层级 L1 基础表达 / L2 叙事节奏 / L3 角色塑造 / L4 情节结构 / L5 风格声线
 //       （由 `kSyndromeSkillLevelsDerived` 从注册表派生，非手写）
 //     · 学员层级映射 `skillLevelForBeginner`（N0/N1→L1 · N2→L2 · N3→L3 · N4→L4）
-//     · 已接两处生效点：`message_injector._injectStudentSkillLevelGuidance`
+//     · 已接两处生效点：`message_injector_diagnosis.injectStudentSkillLevelGuidance`
 //       （注入「优先给当前层级+1 以内的问题做重点反馈」）
 //       + `focus_resolver._preferLevelAppropriate`（focus fallback 排序降级）
 //   但它的真源是 `teaching_state.beginner_level`（冷启动「写作水平」采集），

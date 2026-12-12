@@ -1064,8 +1064,10 @@ extension ChatServiceSend on ChatService {
   /// 按 V1.4 P0-2 处置判据缺的是**留痕**不是捕获。此前只有 debugPrint，
   /// 而 release 构建不输出 → 生产环境这些降级全程静默、无法归因。
   /// 保留 debugPrint（开发期即时可见）+ captureError 落 error_logs。
-  /// 同模式实现见 diagnosis_committer.dart:142 / diagnosis_flow_handler.dart:198 /
-  /// message_injector.dart:1487 —— 4 份分散实现本批先不抽公用 helper，逐文件独立维护。
+  /// 同模式实现见 diagnosis_committer.dart:166 / message_injector.dart:398 及
+  /// message_injector_{profile,setting,world,fact,observation,reference,diagnosis,training}.dart
+  /// —— 现共 11 份分散实现（含 diagnosis_flow_handler 的 onSafeRun 回调形），
+  /// 仍不抽公用 helper，逐文件独立维护（C1-5 第 3 批后按文件边界改写，不再钉单一 lag 行号）。
   void _logSafeRun(String stage, Object e, StackTrace s) {
     debugPrint('[SafeRun] $stage: $e');
     ErrorHandler.instance.captureError(

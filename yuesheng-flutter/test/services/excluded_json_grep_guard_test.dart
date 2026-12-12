@@ -8,7 +8,7 @@
 //   ② lib/data/database/database.g.dart           （build_runner 生成物，不手改）
 //   ③ lib/data/repositories/diagnosis_repository.dart
 //      （commitDiagnosis 写入 + _parseExcludedList/excludedOf 读回——唯一 sanctioned 消费点）
-// 其余任何文件（重点：message_injector.dart:2235 读 listDiagnosisHistory 的注入装配面）
+// 其余任何文件（重点：message_injector_diagnosis.dart:336 读 listDiagnosisHistory 的注入装配面）
 // 出现 excludedJson ⇒ 红（历史排除记录被读进教学注入 prompt 的第一道机器闸）。
 //
 // ★ 可红判据：在 lib/ 白名单外任一文件加一行含 `excludedJson` 的代码 ⇒ 本用例红。

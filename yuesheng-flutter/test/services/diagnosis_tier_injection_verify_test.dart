@@ -8,7 +8,8 @@
 //   到底有没有对教练说出不同的话。
 //
 // ★ 为什么可以不联网测（关键取舍）：
-//   `_injectStudentSkillLevelGuidance`（`message_injector.dart:2069`）是
+//   `injectStudentSkillLevelGuidance`（`message_injector_diagnosis.dart:315`，
+//   原 `_injectStudentSkillLevelGuidance`，C1-5 第 3 批随诊断支下沉并由私有转公开）是
 //   **纯本地**的：只把 `skillLevelForBeginner(beginnerLevel)` 的结果拼成
 //   一段 system 文本追加到 messages，**不发任何请求**。
 //   ⇒ 注入内容的差异是**确定性可测**的，不需要 API Key。
@@ -39,7 +40,7 @@ import 'package:writingcoach/services/chat_context_builder.dart'
 import 'package:writingcoach/services/diagnosis_tier_bridge.dart';
 import 'package:writingcoach/services/message_injector.dart';
 
-/// skill level 注入段的定位特征（对齐 message_injector:2078 的标题文本）。
+/// skill level 注入段的定位特征（对齐 message_injector_diagnosis.dart:325 的标题文本）。
 const _kLevelHeading = '# 学员技能层级';
 
 List<String> _systemTexts(List<ChatMessage> msgs) =>
