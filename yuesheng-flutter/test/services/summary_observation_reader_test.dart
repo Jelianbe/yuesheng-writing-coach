@@ -18,6 +18,7 @@ import 'package:writingcoach/data/database/utils.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
+import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 import 'package:writingcoach/services/summary_observation_reader.dart';
 
 String _observationJson(String phenomenon) => jsonEncode([
@@ -629,5 +630,136 @@ void main() {
       expect(snap.shortSkippedCount, 0);
       expect(snap.unbackedCount, 0);
     });
+
+    // ── G8（2026-12-12）：outlineText 接线到 readRound，outlineSourcedCount 出真值 ──
+
+    test('G8-1 只在设定库出现的证据 ⇒ outline、count=1，不进剧情层 items', () async {
+      await insertDiagnosis(messageId: 'd1', ts: 100);
+      await insertObservation(
+        messageId: 'o1',
+        ts: 190,
+        phenomenon: 'x',
+        observationsJson: jsonWithEvidence(['族规规定外人不得入祠']),
+      );
+      final reader = SummaryObservationReader(
+        observationRepo: obsRepo,
+        diagnosisRepo: diagRepo,
+      );
+      final snap = await reader.readRound(
+        sessionId: sessionId,
+        diagnosisMessageId: 'd1',
+        chapterText: chapter,
+        outlineText: outline,
+      );
+      expect(snap.items, isEmpty, reason: 'outline 归类不得进本章剧情层 items');
+      expect(snap.outlineSourcedCount, 1);
+      expect(snap.unbackedCount, 0, reason: 'outline 不许混进 unbacked');
+    });
+
+    test('G8-2 同一句同时在正文与设定 ⇒ 判 chapter（本章优先未被接通破坏）', () async {
+      await insertDiagnosis(messageId: 'd1', ts: 100);
+      await insertObservation(
+        messageId: 'o1',
+        ts: 190,
+        phenomenon: 'x',
+        observationsJson: jsonWithEvidence(['他在巷口停了很久']),
+      );
+      final reader = SummaryObservationReader(
+        observationRepo: obsRepo,
+        diagnosisRepo: diagRepo,
+      );
+      final snap = await reader.readRound(
+        sessionId: sessionId,
+        diagnosisMessageId: 'd1',
+        chapterText: chapter,
+        outlineText: '设定：他在巷口停了很久，随后退入暗处。',
+      );
+      expect(snap.items.length, 1, reason: '本章优先 ⇒ 该条进剧情层');
+      expect(snap.outlineSourcedCount, 0);
+      expect(snap.unbackedCount, 0);
+    });
+
+    test('G8-3 整章跑一轮：count=逐条判 outline 的命中数，且与 payload JSON 相等', () async {
+      await insertDiagnosis(messageId: 'd1', ts: 100);
+      // 本章有据一条。
+      await insertObservation(
+        messageId: 'o1',
+        ts: 190,
+        phenomenon: '第 1 段起信息呈现偏直，出现两处',
+        observationsJson: jsonWithEvidence([
+          '最后推门进了茶楼',
+        ], phenomenon: '第 1 段起信息呈现偏直，出现两处'),
+      );
+      // 仅设定有据一条。
+      await insertObservation(
+        messageId: 'o2',
+        ts: 180,
+        phenomenon: '第 2 段起设定复述偏多，出现一处',
+        observationsJson: jsonWithEvidence([
+          '族规规定外人不得入祠',
+        ], phenomenon: '第 2 段起设定复述偏多，出现一处'),
+      );
+      final reader = SummaryObservationReader(
+        observationRepo: obsRepo,
+        diagnosisRepo: diagRepo,
+      );
+      final snap = await reader.readRound(
+        sessionId: sessionId,
+        diagnosisMessageId: 'd1',
+        chapterText: chapter,
+        outlineText: outline,
+      );
+      expect(snap.items.length, 1, reason: '仅本章有据的那条进剧情层');
+      expect(snap.outlineSourcedCount, 1, reason: '逐条判为 outline 的命中数 = 1');
+
+      final payload = DiagnosisSummaryCardPayload(
+        conclusion: '',
+        keepCount: 0,
+        watchCount: 0,
+        styleCount: 0,
+        diagnosisId: 'd1',
+        outlineSourcedCount: snap.outlineSourcedCount,
+      );
+      final json = payload.toJson();
+      expect(
+        json['outlineSourcedCount'],
+        1,
+        reason: 'payload JSON 与 reader 计数同一真源',
+      );
+      final restored = DiagnosisSummaryCardPayload.fromJson(
+        jsonDecode(jsonEncode(json)) as Map<String, dynamic>,
+      );
+      expect(restored.outlineSourcedCount, 1);
+    });
+
+    test(
+      'G8-4 反向闸：outlineText=null ⇒ 与接线前一致（count=0，不产生 outline 归类）',
+      () async {
+        await insertDiagnosis(messageId: 'd1', ts: 100);
+        await insertObservation(
+          messageId: 'o1',
+          ts: 190,
+          phenomenon: 'x',
+          observationsJson: jsonWithEvidence(['族规规定外人不得入祠']),
+        );
+        final reader = SummaryObservationReader(
+          observationRepo: obsRepo,
+          diagnosisRepo: diagRepo,
+        );
+        // 不传 outlineText（null = 该来源未测，不是「0 命中」）。
+        final snap = await reader.readRound(
+          sessionId: sessionId,
+          diagnosisMessageId: 'd1',
+          chapterText: chapter,
+        );
+        expect(snap.outlineSourcedCount, 0);
+        expect(snap.items, isEmpty, reason: '未测设定 ⇒ 该句按 none 处理，不进剧情层');
+        expect(
+          snap.unbackedCount,
+          1,
+          reason: '接线前行为：两处都找不到 ⇒ unbacked，不是 outline',
+        );
+      },
+    );
   });
 }

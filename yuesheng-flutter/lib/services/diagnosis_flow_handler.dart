@@ -72,6 +72,8 @@ import 'package:writingcoach/services/diagnosis_entry_observation_service.dart';
 import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 import 'package:writingcoach/services/diagnosis_failure_tracker.dart';
 import 'package:writingcoach/services/diagnosis_fingerprint.dart';
+import 'package:writingcoach/services/diagnosis_outline_material.dart';
+import 'package:writingcoach/services/diagnosis_summary_payload_builder.dart';
 import 'package:writingcoach/services/diagnosis_run_store.dart';
 import 'package:writingcoach/services/diagnosis_save_gap.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart'
@@ -92,7 +94,7 @@ import 'package:writingcoach/services/message_card_service.dart'
         insertGenuiCard,
         insertTeacherSuggestionCard;
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart'
-    show DiagnosisSummaryCardPayload, insertDiagnosisSummaryCard;
+    show insertDiagnosisSummaryCard;
 import 'package:writingcoach/services/summary_observation_reader.dart'
     show SummaryObservationReader, SummaryObservationSnapshot;
 import 'package:writingcoach/services/mastery_gate.dart';
@@ -232,6 +234,19 @@ class DiagnosisFlowHandler {
   late final DiagnosisFailureTracker _failureTracker = DiagnosisFailureTracker(
     sessionRepo: _sessionRepo,
   );
+
+  /// G8：摘要卡读侧大纲材料读取协作者（2026-12-12 从本类纯位移抽出）。
+  late final DiagnosisOutlineMaterialReader _outlineMaterialReader =
+      DiagnosisOutlineMaterialReader(
+        referenceRepo: _referenceRepo,
+        chapterRepo: _chapterRepo,
+        outlineRepo: _outlineRepo,
+        onSafeRun: _logSafeRun,
+      );
+
+  /// 摘要卡 DTO 装配协作者（2026-12-12 从本类纯位移抽出）。
+  final DiagnosisSummaryPayloadBuilder _summaryPayloadBuilder =
+      const DiagnosisSummaryPayloadBuilder();
 
   DiagnosisFlowHandler({
     required SessionRepository sessionRepo,
@@ -1493,6 +1508,7 @@ class DiagnosisFlowHandler {
     required String sessionId,
     required String messageId,
     String? chapterText,
+    String? outlineMaterial,
   }) async {
     return SummaryObservationReader(
       observationRepo: _editorObservationRepo,
@@ -1501,19 +1517,8 @@ class DiagnosisFlowHandler {
       sessionId: sessionId,
       diagnosisMessageId: messageId,
       chapterText: chapterText,
+      outlineText: outlineMaterial,
     );
-  }
-
-  /// 摘要结论句：只挑一句已有的，不新造。回退链逐字：
-  /// overall.verdict → feedbackSummary → 空症候兜底 / 症候条数兜底。
-  String _summaryConclusion(ParsedDiagnosis diagnosis) {
-    final verdict = diagnosis.overall?.verdict.trim() ?? '';
-    if (verdict.isNotEmpty) return verdict;
-    final feedback = (diagnosis.feedbackSummary ?? '').trim();
-    if (feedback.isNotEmpty) return feedback;
-    return diagnosis.syndromes.isEmpty
-        ? '本次未发现显著问题'
-        : '本轮发现 ${diagnosis.syndromes.length} 处可留意之处';
   }
 
   /// 私有 helper：插入诊断摘要卡（批 1；明细迁入详情面板）。
@@ -1526,43 +1531,25 @@ class DiagnosisFlowHandler {
     String? chapterText,
   }) async {
     try {
+      final outlineMaterial = await _outlineMaterialReader.read(sessionId);
       final snapshot = await _summaryObservationSnapshot(
         sessionId: sessionId,
         messageId: messageId,
         chapterText: chapterText,
+        outlineMaterial: outlineMaterial,
       );
-      final observations = snapshot.items;
-      final keep = observations.where((o) => o.tier == 'keep').length;
-      final watch = observations.where((o) => o.tier == 'watch').length;
-      final style = observations.where((o) => o.tier == 'style').length;
       final chapterTitle = await _resolveChapterTitle(sessionId);
       final reviewed = await resolveCards(messageId, diagnosis, chapterText);
-      await insertDiagnosisSummaryCard(
-        _sessionRepo,
-        sessionId,
-        DiagnosisSummaryCardPayload(
-          conclusion: _summaryConclusion(diagnosis),
-          keepCount: keep,
-          watchCount: watch,
-          styleCount: style,
-          diagnosisId: messageId,
-          syndromes: reviewed.cards,
-          reviewNote: reviewed.note,
-          observations: observations,
-          observationStatus: snapshot.status,
-          observationIssue: snapshot.issue,
-          rejectedObservationCount: snapshot.rejectedCount,
-          unbackedObservationCount: snapshot.unbackedCount,
-          outlineSourcedCount: snapshot.outlineSourcedCount,
-          shortSkippedCount: snapshot.shortSkippedCount,
-          advice: advice,
-          chapterTitle: chapterTitle,
-          discovery: discovery,
-          rootCauseAnalysis: diagnosis.rootCauseAnalysis,
-          feedbackSummary: diagnosis.feedbackSummary,
-          nextFocus: diagnosis.nextFocus,
-        ),
+      final payload = _summaryPayloadBuilder.build(
+        diagnosisId: messageId,
+        diagnosis: diagnosis,
+        snapshot: snapshot,
+        chapterTitle: chapterTitle,
+        reviewed: reviewed,
+        advice: advice,
+        discovery: discovery,
       );
+      await insertDiagnosisSummaryCard(_sessionRepo, sessionId, payload);
     } catch (e, s) {
       _logSafeRun('诊断摘要卡插入失败不阻断主流程', e, s, messageId);
     }

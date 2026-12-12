@@ -115,6 +115,35 @@ class OutlineService {
         '${lines.join('\n')}';
   }
 
+  /// 摘要卡观察读侧用的设定/大纲材料（G8 接线）。
+  ///
+  /// 把手稿下全部实体的规范名 / 别名与 **active** 印象原文拼成纯文本，供读侧
+  /// `outlineText` 做逐字归属；不含 `buildEntityProtocolContext` 这类指令措辞。
+  /// 印象口径与索引上下文一致（仅 active，pending 不纳入）。
+  /// 无实体 / 拼装为空 ⇒ `null`（该来源未测，不是「0 命中」）。
+  Future<String?> buildOutlineMaterialText(String manuscriptId) async {
+    final entities = await _repo.listEntities(manuscriptId);
+    if (entities.isEmpty) return null;
+
+    final lines = <String>[];
+    for (final entity in entities) {
+      final aliases = OutlineRepository.parseAliases(entity.aliases);
+      final aliasText = aliases.isEmpty ? '' : '（别名：${aliases.join('、')}）';
+      final impressions = await _repo.listImpressions(entity.id);
+      final active = impressions
+          .where((i) => i.status == 'active')
+          .map((i) => i.impression)
+          .where((t) => t.trim().isNotEmpty)
+          .join('；');
+      final parts = <String>[entity.entityKey, aliasText];
+      if (active.isNotEmpty) parts.add(active);
+      final line = parts.where((p) => p.isNotEmpty).join(' ');
+      if (line.trim().isNotEmpty) lines.add(line);
+    }
+    final material = lines.join('\n').trim();
+    return material.isEmpty ? null : material;
+  }
+
   /// 应用 AI 大纲提取结果（匹配/合并/冲突落库）
   ///
   /// 匹配优先级：

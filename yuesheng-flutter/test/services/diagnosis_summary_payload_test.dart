@@ -219,14 +219,30 @@ void main() {
       expect(DiagnosisSummaryCardPayload.fromJson(json).outlineSourcedCount, 0);
     });
 
-    test('handler 装配面透传不漏：snapshot.outlineSourcedCount 进 payload', () {
+    test('装配面透传不漏：snapshot.outlineSourcedCount 进 payload（builder）', () {
+      final builder = File(
+        'lib/services/diagnosis_summary_payload_builder.dart',
+      ).readAsStringSync();
+      expect(
+        builder.contains('outlineSourcedCount: snapshot.outlineSourcedCount'),
+        isTrue,
+        reason: '摘要卡装配漏传 outlineSourcedCount ⇒ 审计数落库即失',
+      );
+    });
+
+    test('handler 接线面：大纲材料传到 readRound 的 outlineText（G8）', () {
       final handler = File(
         'lib/services/diagnosis_flow_handler.dart',
       ).readAsStringSync();
       expect(
-        handler.contains('outlineSourcedCount: snapshot.outlineSourcedCount'),
+        handler.contains('outlineText: outlineMaterial'),
         isTrue,
-        reason: '摘要卡装配漏传 outlineSourcedCount ⇒ 审计数落库即失',
+        reason: '大纲材料未接到 readRound ⇒ outlineSourcedCount 恒 0',
+      );
+      expect(
+        handler.contains('_outlineMaterialReader.read'),
+        isTrue,
+        reason: '缺少大纲材料读取接缝',
       );
     });
   });
