@@ -3,6 +3,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
@@ -182,6 +183,51 @@ void main() {
 
       final withNote = _buildPayload(reviewNote: '  本次可判项偏少（2 条）  ').toJson();
       expect(withNote['reviewNote'], '本次可判项偏少（2 条）');
+    });
+  });
+
+  group('G7 outlineSourcedCount 审计通道（只存不上屏）', () {
+    test('>0 ⇒ JSON 落 outlineSourcedCount 键且值相等，往返复原', () {
+      const payload = DiagnosisSummaryCardPayload(
+        conclusion: '',
+        keepCount: 0,
+        watchCount: 0,
+        styleCount: 0,
+        diagnosisId: '',
+        outlineSourcedCount: 2,
+      );
+
+      final json = payload.toJson();
+      expect(json['outlineSourcedCount'], 2);
+
+      final restored = DiagnosisSummaryCardPayload.fromJson(
+        jsonDecode(jsonEncode(json)) as Map<String, dynamic>,
+      );
+      expect(restored.outlineSourcedCount, 2);
+    });
+
+    test('==0 ⇒ 键不落；缺键读回默认 0（既有口径）', () {
+      final json = const DiagnosisSummaryCardPayload(
+        conclusion: '',
+        keepCount: 0,
+        watchCount: 0,
+        styleCount: 0,
+        diagnosisId: '',
+      ).toJson();
+
+      expect(json.containsKey('outlineSourcedCount'), isFalse);
+      expect(DiagnosisSummaryCardPayload.fromJson(json).outlineSourcedCount, 0);
+    });
+
+    test('handler 装配面透传不漏：snapshot.outlineSourcedCount 进 payload', () {
+      final handler = File(
+        'lib/services/diagnosis_flow_handler.dart',
+      ).readAsStringSync();
+      expect(
+        handler.contains('outlineSourcedCount: snapshot.outlineSourcedCount'),
+        isTrue,
+        reason: '摘要卡装配漏传 outlineSourcedCount ⇒ 审计数落库即失',
+      );
     });
   });
 }

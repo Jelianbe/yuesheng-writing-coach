@@ -227,6 +227,13 @@ class DiagnosisSummaryCardPayload {
   /// 剧情层空态显示「本章 N 条观察未通过引文校验」；0 走既有空态。
   final int unbackedObservationCount;
 
+  /// 本轮引文归属为 `outline`（只落在设定/大纲材料里、不在本章正文）的观察条数。
+  ///
+  /// 与 [unbackedObservationCount] **分列**：`outline` 是语境错位不是编造，
+  /// 混成一个数会把「错位」当「编造」统计。审计面读数，本轮不渲染文案；
+  /// G8（`outlineText` 接线）未接通前本链路该值恒为 0。
+  final int outlineSourcedCount;
+
   /// 跨片复核撤回后空态文案 / 地板提示文案（只读透传，不在此层造判断）。
   ///
   /// null / 空串 ⇒ 不渲染。取值顺序：撤回后空态优先，其次地板「可判项偏少」提示。
@@ -250,6 +257,7 @@ class DiagnosisSummaryCardPayload {
     this.observationIssue,
     this.rejectedObservationCount = 0,
     this.unbackedObservationCount = 0,
+    this.outlineSourcedCount = 0,
     this.shortSkippedCount = 0,
     this.reviewNote,
     this.advice,
@@ -302,6 +310,7 @@ class DiagnosisSummaryCardPayload {
           (json['unbackedObservationCount'] as num?)?.toInt() ??
           (json['unbacked_observation_count'] as num?)?.toInt() ??
           0,
+      outlineSourcedCount: (json['outlineSourcedCount'] as num?)?.toInt() ?? 0,
       shortSkippedCount: (json['shortSkipped'] as num?)?.toInt() ?? 0,
       reviewNote: _firstNonEmpty(json['reviewNote'], null),
       advice: _firstNonEmpty(json['advice'], null),
@@ -350,6 +359,7 @@ class DiagnosisSummaryCardPayload {
         'rejectedObservationCount': rejectedObservationCount,
       if (unbackedObservationCount > 0)
         'unbackedObservationCount': unbackedObservationCount,
+      if (outlineSourcedCount > 0) 'outlineSourcedCount': outlineSourcedCount,
       if (shortSkippedCount > 0) 'shortSkipped': shortSkippedCount,
       if (trimmedReviewNote != null && trimmedReviewNote.isNotEmpty)
         'reviewNote': trimmedReviewNote,

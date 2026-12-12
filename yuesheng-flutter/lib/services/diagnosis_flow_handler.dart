@@ -1553,6 +1553,7 @@ class DiagnosisFlowHandler {
           observationIssue: snapshot.issue,
           rejectedObservationCount: snapshot.rejectedCount,
           unbackedObservationCount: snapshot.unbackedCount,
+          outlineSourcedCount: snapshot.outlineSourcedCount,
           shortSkippedCount: snapshot.shortSkippedCount,
           advice: advice,
           chapterTitle: chapterTitle,
