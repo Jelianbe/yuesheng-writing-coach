@@ -5,6 +5,36 @@
 
 // ─── 教学阶段 FSM（复刻 phase_transition.dart 逐条规则）──────────
 const PHASE_ORDER = ['P0', 'P1', 'P2', 'P3', 'P4'];
+
+// ★ 2026-12-13 · AC4（e 一致性总账红面 · A 类 · A4 同一 P3_TRAINING 两端阶段结论）
+// 【为什么这张表必须钉在 PHASE_ORDER 旁边】协议侧（App `TeachingPhase`）落的是
+//   **长枚举** P0_ENGAGE/P1_WORLD/P2_PRACTICE_LOOP/P3_TRAINING/P4_REVIEW，而 web 的
+//   FSM 只认短码（PHASE_ORDER）。此前 diagnose.html 只特判替了一个
+//   `P2_PRACTICE_LOOP` ⇒ P3_TRAINING 落到 `PHASE_ORDER.includes` 为 false ⇒ 归一成
+//   null ⇒ **静默丢弃**（不迁移、也不进拦截分支）。模型只要报 P3 就是白报。
+// 【为什么单点定义在这里】映射是「协议值 → FSM 短码」的唯一换算，页面只调用；
+//   页面里再抄一份就立刻出现第二份真源（本项目已因「同一事实多处表述」返工多次）。
+// 【为什么非法值仍返回 null】归一后不在 PHASE_ORDER 内 = 不是合法阶段值 ⇒ 返回 null，
+//   由 applyPhaseSuggestion 早退（行为与该改动前完全一致：不迁移、不编造阶段）。
+const PHASE_ALIAS = {
+  P0_ENGAGE: 'P0',
+  P1_WORLD: 'P1',
+  P2_PRACTICE_LOOP: 'P2',
+  P3_TRAINING: 'P3',
+  P4_REVIEW: 'P4',
+};
+
+// 模型回包 suggested_phase 归一：长枚举/短码/大小写/首尾空白 → PHASE_ORDER 短码；
+// 非法（含空串、null、非 P0-P4 的值）→ null。纯函数，无副作用。
+function normalizePhaseSuggestion(raw) {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim().toUpperCase();
+  if (!s) return null;
+  const mapped = Object.prototype.hasOwnProperty.call(PHASE_ALIAS, s)
+    ? PHASE_ALIAS[s] : s;
+  return PHASE_ORDER.includes(mapped) ? mapped : null;
+}
+
 const PHASE_LABELS = {
   P0: '破冰', P1: '建世界', P2: '练习循环', P3: '专项训练', P4: '复盘',
 };

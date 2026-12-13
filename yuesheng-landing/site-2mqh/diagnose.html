@@ -584,7 +584,7 @@
 <script src="./js/config.js?v=561pkce2mqh"></script>
 <script src="./js/auth.js?v=559pkce"></script>
 <script src="./js/corpus.js?v=561pkce2mqh"></script>
-<script src="./js/engine.js?v=561pkce2mqh"></script>
+<script src="./js/engine.js?v=557j1iRP1213"></script>
 <script>
 (function () {
   'use strict';
@@ -1194,8 +1194,11 @@
             sendEvent('diagnosed', ev);
             var sug = d.suggested_phase;
             if (sug) {
-              sug = String(sug).trim().toUpperCase().replace('P2_PRACTICE_LOOP', 'P2');
-              sug = PHASE_ORDER.includes(sug) ? sug : null;
+              // AC4（2026-12-13 · A 类）：长枚举 ⇄ 短码归一收归 engine.js 单点定义。
+              // 此前此处只特判替了一个
+              //   `P2_PRACTICE_LOOP` ⇒ P3_TRAINING 被静默丢成 null。
+              // 页面只调用不重抄映射（第二份真源必然漂移）。
+              sug = normalizePhaseSuggestion(sug);
               var res = applyPhaseSuggestion(state.phase, sug);
               if (res.changed) { state.phase = res.phase; }
               if (res.note) addBubble('assistant', '（' + res.note + '）', 'think');
