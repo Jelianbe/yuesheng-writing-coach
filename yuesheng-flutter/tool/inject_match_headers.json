@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "description": "注入匹配面唯一真源：_fwd_llm.py 响应侧失败注入的请求识别头。observation 两类前缀命中；diagnosis / review / teaching_decision 三类必须不命中。脚本（scripts/tools/_fwd_llm.py）、Python 检查器（scripts/check_inject_match.py）与 Dart 测试（test/tool/inject_match_headers_test.dart）均读本文件，不得在三处各抄一份。",
+  "headers": [
+    {
+      "role": "observation",
+      "kind": "system_prefix",
+      "literal": "# SKILL: 编辑观察",
+      "expect_match": true,
+      "source_file": "lib/services/agent_skills.dart",
+      "source_constant": "kEditorObservationSkillContent"
+    },
+    {
+      "role": "observation",
+      "kind": "user_prefix",
+      "literal": "请对以下小说文本做编辑观察",
+      "expect_match": true,
+      "source_file": "lib/services/editor_service.dart",
+      "source_constant": "_buildEditorMessages 内 userPrompt"
+    },
+    {
+      "role": "diagnosis",
+      "kind": "system_prefix",
+      "literal": "# SKILL: 铁三角（核心子集）",
+      "expect_match": false,
+      "source_file": "lib/services/skills_l1_core_p2.dart",
+      "source_constant": "_coreIronTriangle.content"
+    },
+    {
+      "role": "review",
+      "kind": "system_prefix",
+      "literal": "你是网文编辑的复核助手",
+      "expect_match": false,
+      "source_file": "lib/services/cross_piece_review.dart",
+      "source_constant": "kCrossPieceReviewSystem"
+    },
+    {
+      "role": "teaching_decision",
+      "kind": "system_prefix",
+      "literal": "# SKILL: 教学决策",
+      "expect_match": false,
+      "source_file": "lib/services/agent_skills.dart",
+      "source_constant": "kTeacherSkillContent"
+    }
+  ]
+}
