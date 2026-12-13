@@ -9,7 +9,8 @@
 #   - 门禁 2：只跑**本次改动推导出的测试文件**（gate.sh 跑全量 3435 例）
 #   - 门禁 2：**不加 `--coverage`**（避免用窄范围 lcov 覆盖 coverage/lcov.info）
 #   - 门禁 6：**不执行**（其输入 lcov 依赖门禁 2 全量产出，快道必然没有）
-#   其余 0/1/3/4/5/7/8/9/10/11 十道与 gate.sh **完全相同**。
+#   其余 0/1/3/4/5/7/8/9/10/11/13 十一道与 gate.sh **完全相同**；
+#   门禁 20 为快道专属护栏（注入匹配面），准出 gate.sh 不挂。
 #
 # 为什么不加 --coverage 反而必须强调：
 #   仓库里的 coverage/lcov.info 是**收尾门禁 6 的唯一输入**。若快道用窄范围测试
@@ -20,7 +21,7 @@
 #   bash scripts/gate-fast.sh                 # 自动推导受影响的测试文件
 #   bash scripts/gate-fast.sh --all           # 门禁 2 也跑全量（仍不含 --coverage / 门禁 6）
 #   bash scripts/gate-fast.sh test/a_test.dart test/b/   # 显式指定要跑的测试
-#   bash scripts/gate-fast.sh --no-test       # 完全跳过门禁 2（只跑十道静态门禁，约 20s）
+#   bash scripts/gate-fast.sh --no-test       # 完全跳过门禁 2（只跑静态检查，约 20s）
 #   bash scripts/gate-fast.sh --dry-run       # 只打印将执行什么，不真跑
 #
 # 日志: outputs/gate-fast/  报告: outputs/gate-fast/gate-report.md
@@ -30,7 +31,7 @@
 #         但在报告顶部显著标注，防止被误读为「全绿」。
 #
 # ★ 计数口径（2026-09-17 修）：通过 / 失败 / SKIP（未真正执行）/ 未执行（门禁 2）
-#   **各占一个数**，四者之和 = 11；再加「门禁 6 恒不执行」= 12 项齐。
+#   **各占一个数**，四者之和 = 13（12 静态 + 门禁 2 测试）；再加「门禁 6 恒不执行」= 14 项齐。
 #   修因：此前门禁 2 的 NOTRUN 既不走 log_result 也不单独计数，11 项只跑了 10 项，
 #   汇总行却打印「10 通过 / 0 失败 / 0 未执行」—— 差额被藏起来，读起来像全绿。
 #   ⇒ **任何「未执行」都必须自己占一个数**，否则它只能藏在差额里。
@@ -94,6 +95,7 @@ INTERACTION_LOG="$OUT_DIR/interaction.txt"
 SPLIT_LOG="$OUT_DIR/split_shape.txt"
 A_CLASS_LOG="$OUT_DIR/a_class_exemption.txt"
 EXT_SHAPE_LOG="$OUT_DIR/extension_shape.txt"
+INJECT_MATCH_LOG="$OUT_DIR/inject_match.txt"
 COVERAGE_LOG="$OUT_DIR/coverage.txt"
 
 pass=0
@@ -310,6 +312,7 @@ if [ "$DRY_RUN" = "1" ]; then
   echo "门禁 10: python scripts/check_split_shape.py --baseline tool/split_shape_baseline.json --expect-rule-count 3"
   echo "门禁 11: python scripts/check_a_class_exemption.py --baseline tool/a_class_exemption_baseline.json --expect-rule-count 4"
   echo "门禁 13: python scripts/check_extension_shape.py (全量卡口，无 --baseline)"
+  echo "门禁 20: python scripts/check_inject_match.py (注入匹配面护栏 · 快道专属)"
   exit 0
 fi
 
@@ -410,6 +413,13 @@ echo "--> 快道 门禁 13: extension 单块行数（全量卡口；ADR-0004 R-2
 check_extension_shape
 log_result "extension 单块行数" "$RC_EXTENSION_SHAPE"
 
+# ---------- 门禁 20: 注入匹配面护栏（快道专属 · 2026-12-13 第七批口径变更）----------
+# 判据实现体 check_inject_match() 单源在 scripts/lib/gate_checks.sh；准出 gate.sh
+# 不挂本道（理由 / 回滚位置见本批施工报告「口径变更说明」）。
+echo "--> 快道 门禁 20: 注入匹配面护栏（5 条匹配头与 lib 源 / 代理逻辑一致）"
+check_inject_match
+log_result "注入匹配面护栏" "$RC_INJECT_MATCH"
+
 # ---------- 汇总报告 ----------
 verdict() {
   case "$1" in
@@ -476,6 +486,7 @@ ${DEGRADED_BANNER}${LIB_NOMATCH_BANNER}- 时间: $(date '+%Y-%m-%d %H:%M:%S')
 | 10 伪拆分形态 | $(verdict "${RC_SPLIT:-SKIP}") |
 | 11 A 类豁免准入 | $(verdict "${RC_ACLASS:-SKIP}") |
 | 13 extension 单块行数 | $(verdict "${RC_EXTENSION_SHAPE:-SKIP}") |
+| 20 注入匹配面护栏 | $(verdict "${RC_INJECT_MATCH:-SKIP}") |
 
 汇总: ${pass} 通过 / ${fail} 失败 / ${degraded} SKIP（未真正执行） / ${notrun} 未执行（门禁 2） / 门禁 6 按设计未跑
 
@@ -493,6 +504,7 @@ ${DEGRADED_BANNER}${LIB_NOMATCH_BANNER}- 时间: $(date '+%Y-%m-%d %H:%M:%S')
 - 伪拆分形态: outputs/gate-fast/split_shape.txt
 - A 类豁免准入: outputs/gate-fast/a_class_exemption.txt
 - extension 单块行数: outputs/gate-fast/extension_shape.txt
+- 注入匹配面护栏: outputs/gate-fast/inject_match.txt
 EOF
 
 echo "=================================================="

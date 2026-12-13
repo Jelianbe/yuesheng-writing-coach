@@ -31,7 +31,7 @@
 #   ③ `UPDATE_TEST_BASELINE=1` **只在 full 下生效**；fast/quick 遇到该变量直接拒跑（exit 2）。
 #   ④ full 仍为强制：改判据 / 改 prompt·协议·schema / 发布前 / 销卡前最后一轮。
 #   ⑤ 本文件仍**不含任何判据**：它只选路、透传、记流水、自报漏跑。判据真源在
-#      gate.sh（20 道）与 gate-fast.sh（12 道静态+测试），本批**不新增第三份**。
+#      gate.sh（20 道）与 gate-fast.sh（13 道静态+测试），本批**不新增第三份**。
 #
 # 约定:
 #   · 参数里出现 full / fast / quick / hits 视为**选路**；其余一律视为**快道的透传参数**
