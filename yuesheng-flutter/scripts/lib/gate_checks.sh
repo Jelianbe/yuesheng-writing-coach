@@ -220,16 +220,19 @@ check_extension_shape() {
 # ---------- 快道专属: 注入匹配面护栏（5 条匹配头与 lib 源 / 代理逻辑一致）----------
 # ★ 2026-12-13 第七批口径变更：本道**只接入 fast**，准出 gate.sh 不调本函数。
 #   判据实现体仍在本库单源；RC 变量 RC_INJECT_MATCH，日志 INJECT_MATCH_LOG。
-#   观察连续两批无假阳后，再议是否升准出（须主理人复核 / 单批裁定）。
+#   观察窗口记法（第八批口径）：连续 2 批 fast 全绿且 SKIP=0 记一档；满两档再议升准出
+#   （须主理人复核 / 单批裁定；升准出前本道必须已是 fail-closed —— 第八批已改）。
 check_inject_match() {
+  # ★ fail-closed（2026-12-13 第八批）：环境不可判定（python 不可用 / 真源缺失）
+  #   一律记 FAIL（RC=1），不再记 SKIP 放行。空扫 = 没检查，不能判绿。
   if [ -z "$PY_BIN" ]; then
-    echo "  [WARN] 未找到 python3 / python，跳过注入匹配面护栏"
-    echo "SKIP: (NOT EXECUTED) python not available" > "$INJECT_MATCH_LOG"
-    RC_INJECT_MATCH=SKIP
+    echo "  [FAIL] 注入匹配面护栏：未找到可用的 python3 / python，无法执行（fail-closed，不放行）"
+    echo "FAIL: (NOT EXECUTED) python3/python not available — fail-closed" > "$INJECT_MATCH_LOG"
+    RC_INJECT_MATCH=1
   elif [ ! -f "$ROOT/tool/inject_match_headers.json" ]; then
-    echo "  [WARN] 匹配头真源缺失（tool/inject_match_headers.json），跳过"
-    echo "SKIP: (NOT EXECUTED) headers json missing" > "$INJECT_MATCH_LOG"
-    RC_INJECT_MATCH=SKIP
+    echo "  [FAIL] 注入匹配面护栏：匹配头真源缺失 tool/inject_match_headers.json（fail-closed，不放行）"
+    echo "FAIL: headers json missing: tool/inject_match_headers.json — fail-closed" > "$INJECT_MATCH_LOG"
+    RC_INJECT_MATCH=1
   else
     if "$PY_BIN" scripts/check_inject_match.py > "$INJECT_MATCH_LOG" 2>&1; then
       RC_INJECT_MATCH=0
