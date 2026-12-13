@@ -197,7 +197,7 @@ class _GrowthOverviewQuery {
       'AS resolved, '
       "COALESCE(SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END), 0) "
       'AS active '
-      'FROM active_problem',
+      'FROM active_problem WHERE removed_at IS NULL',
     )).getSingleOrNull();
   }
 
@@ -450,7 +450,8 @@ extension GrowthAbilityExtension on GrowthService {
     final rows = await (_db.customSelect(
       'SELECT syndrome_name, COUNT(*) AS total, '
       "SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved "
-      "FROM active_problem WHERE syndrome_name != '' GROUP BY syndrome_name",
+      "FROM active_problem WHERE syndrome_name != '' AND removed_at IS NULL "
+      "GROUP BY syndrome_name",
     )).get();
 
     // 新用户无诊断记录时返回空数组，触发 UI 空态引导文案
@@ -491,7 +492,7 @@ extension GrowthAbilityExtension on GrowthService {
     final detected = await (_db.customSelect(
       'SELECT syndrome_id, syndrome_name, severity, created_at AS ts, '
       'session_id FROM active_problem '
-      'WHERE created_at >= ? ORDER BY created_at DESC',
+      'WHERE created_at >= ? AND removed_at IS NULL ORDER BY created_at DESC',
       variables: [Variable.withInt(cutoff)],
     )).get();
 

@@ -78,6 +78,7 @@ Future<List<SyndromeRecurrence>> querySyndromeRecurrences(
   final rows = await (db.customSelect(
     'SELECT syndrome_id, syndrome_name, severity, status, created_at '
     "FROM active_problem WHERE confirmation_status != 'rejected' "
+    "AND removed_at IS NULL "
     '$scopeFilter'
     'ORDER BY syndrome_id ASC, created_at ASC',
     variables: sessionIds == null

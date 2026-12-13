@@ -468,7 +468,7 @@ class DiagnosisRepository {
     if (ids.isEmpty) return counts;
     final rows = await (_db.select(
       _db.activeProblems,
-    )..where((t) => t.syndromeId.isIn(ids))).get();
+    )..where((t) => t.syndromeId.isIn(ids) & t.removedAt.isNull())).get();
     for (final r in rows) {
       counts[r.syndromeId] = (counts[r.syndromeId] ?? 0) + 1;
     }
@@ -503,6 +503,7 @@ class DiagnosisRepository {
               (t) =>
                   t.sessionId.equals(sessionId) &
                   t.status.equals('active') &
+                  t.removedAt.isNull() &
                   (t.evidenceConfidence.isNull() |
                       t.evidenceConfidence.isBiggerOrEqualValue(
                         kWeakEvidenceConfidence,
@@ -542,6 +543,7 @@ class DiagnosisRepository {
               (t) =>
                   t.sessionId.equals(sessionId) &
                   t.status.equals('active') &
+                  t.removedAt.isNull() &
                   t.confirmationStatus.equals('rejected'),
             ))
             .get();
@@ -573,7 +575,7 @@ class DiagnosisRepository {
   Future<List<ActiveProblemView>> listAllActiveProblems() async {
     final rows =
         await (_db.select(_db.activeProblems)
-              ..where((t) => t.status.equals('active'))
+              ..where((t) => t.status.equals('active') & t.removedAt.isNull())
               ..orderBy([
                 (t) => OrderingTerm(
                   expression: t.createdAt,
@@ -666,7 +668,12 @@ class DiagnosisRepository {
     if (ids.isEmpty) return const [];
     final rows =
         await (_db.select(_db.activeProblems)
-              ..where((t) => t.status.equals('active') & t.sessionId.isIn(ids))
+              ..where(
+                (t) =>
+                    t.status.equals('active') &
+                    t.removedAt.isNull() &
+                    t.sessionId.isIn(ids),
+              )
               ..orderBy([
                 (t) => OrderingTerm(
                   expression: t.createdAt,
@@ -689,19 +696,20 @@ class DiagnosisRepository {
     return querySyndromeRecurrences(_db, sessionIds: ids);
   }
 
-  /// 批次75：移除单个活跃问题条目（物理删除行）。
+  /// 批次75：移除单个活跃问题条目（ADR-0021 · v53 起软移除）。
   ///
-  /// 「移除」与「完成」语义不同：完成走 resolveProblem 置 resolved（保留历史
-  /// 供成长曲线/毕业制使用）；移除 = 学员主观不想再追踪该条目，直接删行并
-  /// 重算 diagnosis_summary。下次诊断命中时按新证据重新插入。
+  /// 移除 ≠ 完成（resolveProblem 置 resolved 留历史）：移除 = 打 `removed_at` 标记，
+  /// 行保留、`status` 仍 active、不写 `resolved_at`，读侧按 `removed_at IS NULL` 过滤。
+  /// UPSERT 复活判定：UPDATE 分支不清空 `removed_at`，行仍被过滤排除；是否重置
+  /// `removed_at` 属待复核项（ADR-0021 §五.A），本批不改。
   Future<void> removeProblem(String sessionId, String syndromeId) =>
       guardRepoWrite('diagnosis', 'removeProblem', () async {
-        await (_db.delete(_db.activeProblems)..where(
+        await (_db.update(_db.activeProblems)..where(
               (t) =>
                   t.sessionId.equals(sessionId) &
                   t.syndromeId.equals(syndromeId),
             ))
-            .go();
+            .write(ActiveProblemsCompanion(removedAt: Value(nowSec())));
         await _updateDiagnosisSummary(sessionId);
       });
 
@@ -831,7 +839,8 @@ class DiagnosisRepository {
               (t) =>
                   t.sessionId.equals(sessionId) &
                   t.syndromeId.equals(syndromeId) &
-                  t.status.equals('active'),
+                  t.status.equals('active') &
+                  t.removedAt.isNull(),
             ))
             .get();
     if (rows.isEmpty) return null;
@@ -865,9 +874,11 @@ class DiagnosisRepository {
   /// 复刻原项目 commitDiagnosis 内的 summary 更新逻辑
   Future<void> _updateDiagnosisSummary(String sessionId) =>
       guardRepoWrite('diagnosis', '_updateDiagnosisSummary', () async {
-        final problems = await (_db.select(
-          _db.activeProblems,
-        )..where((t) => t.sessionId.equals(sessionId))).get();
+        final problems =
+            await (_db.select(_db.activeProblems)..where(
+                  (t) => t.sessionId.equals(sessionId) & t.removedAt.isNull(),
+                ))
+                .get();
 
         final total = problems.length;
         final resolved = problems.where((p) => p.status == 'resolved').length;

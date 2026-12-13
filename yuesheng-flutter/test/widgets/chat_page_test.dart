@@ -1661,7 +1661,7 @@ void main() {
       expect(find.byType(TaskPanel), findsNothing);
     });
 
-    testWidgets('#B18-4 批次75 点击移除 → 确认弹窗 → 物理删行 + 面板刷新为空态', (tester) async {
+    testWidgets('#B18-4 批次75 点击移除 → 确认弹窗 → 软移除打标 + 面板刷新为空态', (tester) async {
       final sessionId = await seedP2Session();
       await insertActiveProblem(sessionId, 'P002', '视角跳跃症', 'L2');
       await pumpChat(tester);
@@ -1678,20 +1678,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('移除问题'), findsOneWidget);
 
-      // 取消 → 不删
+      // 取消 → 不打标
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       var rows = await db.select(db.activeProblems).get();
       expect(rows, hasLength(1));
+      expect(rows.single.removedAt, isNull);
 
-      // 再次移除 → 确认 → 物理删行（弹窗确认按钮是 FilledButton，列表按钮是描边容器）
+      // 再次移除 → 确认 → 软移除（行保留、status 仍 active、removed_at 非空）
       await tester.tap(find.text('移除'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, '移除'));
       await tester.pumpAndSettle();
 
       rows = await db.select(db.activeProblems).get();
-      expect(rows, isEmpty);
+      expect(rows, hasLength(1));
+      expect(rows.single.status, 'active');
+      expect(rows.single.resolvedAt, isNull);
+      expect(rows.single.removedAt, isNotNull);
       // 面板刷新 → 空态
       expect(find.text('暂无活跃问题'), findsOneWidget);
       expect(find.text('收起任务'), findsOneWidget);

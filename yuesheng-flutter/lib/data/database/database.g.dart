@@ -4888,6 +4888,17 @@ class $ActiveProblemsTable extends ActiveProblems
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _removedAtMeta = const VerificationMeta(
+    'removedAt',
+  );
+  @override
+  late final GeneratedColumn<int> removedAt = GeneratedColumn<int>(
+    'removed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -4905,6 +4916,7 @@ class $ActiveProblemsTable extends ActiveProblems
     createdAt,
     resolvedAt,
     updatedAt,
+    removedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -5032,6 +5044,12 @@ class $ActiveProblemsTable extends ActiveProblems
         updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
       );
     }
+    if (data.containsKey('removed_at')) {
+      context.handle(
+        _removedAtMeta,
+        removedAt.isAcceptableOrUnknown(data['removed_at']!, _removedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -5105,6 +5123,10 @@ class $ActiveProblemsTable extends ActiveProblems
         DriftSqlType.int,
         data['${effectivePrefix}updated_at'],
       ),
+      removedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}removed_at'],
+      ),
     );
   }
 
@@ -5143,6 +5165,14 @@ class ActiveProblem extends DataClass implements Insertable<ActiveProblem> {
   final int createdAt;
   final int? resolvedAt;
   final int? updatedAt;
+
+  /// v53（ADR-0021 · 软移除）：用户「移除条目」的惰性时间戳（unix 秒，可空）。
+  ///
+  /// 语义：移除 = 打 `removed_at` 标记（行保留、`status` 仍 `active`、不写
+  /// `resolved_at`），不再物理删行。读侧过滤 `removed_at IS NULL`；已移除行
+  /// 不进活跃集合 / 复发序列 / 成长与进度聚合。
+  /// nullable 无默认 ⇒ 存量行恒 NULL；旧版本安全忽略本列（惰性列，见 ADR-0021 §七）。
+  final int? removedAt;
   const ActiveProblem({
     required this.id,
     required this.sessionId,
@@ -5159,6 +5189,7 @@ class ActiveProblem extends DataClass implements Insertable<ActiveProblem> {
     required this.createdAt,
     this.resolvedAt,
     this.updatedAt,
+    this.removedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -5191,6 +5222,9 @@ class ActiveProblem extends DataClass implements Insertable<ActiveProblem> {
     }
     if (!nullToAbsent || updatedAt != null) {
       map['updated_at'] = Variable<int>(updatedAt);
+    }
+    if (!nullToAbsent || removedAt != null) {
+      map['removed_at'] = Variable<int>(removedAt);
     }
     return map;
   }
@@ -5226,6 +5260,9 @@ class ActiveProblem extends DataClass implements Insertable<ActiveProblem> {
       updatedAt: updatedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(updatedAt),
+      removedAt: removedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(removedAt),
     );
   }
 
@@ -5254,6 +5291,7 @@ class ActiveProblem extends DataClass implements Insertable<ActiveProblem> {
       createdAt: serializer.fromJson<int>(json['createdAt']),
       resolvedAt: serializer.fromJson<int?>(json['resolvedAt']),
       updatedAt: serializer.fromJson<int?>(json['updatedAt']),
+      removedAt: serializer.fromJson<int?>(json['removedAt']),
     );
   }
   @override
@@ -5275,6 +5313,7 @@ class ActiveProblem extends DataClass implements Insertable<ActiveProblem> {
       'createdAt': serializer.toJson<int>(createdAt),
       'resolvedAt': serializer.toJson<int?>(resolvedAt),
       'updatedAt': serializer.toJson<int?>(updatedAt),
+      'removedAt': serializer.toJson<int?>(removedAt),
     };
   }
 
@@ -5294,6 +5333,7 @@ class ActiveProblem extends DataClass implements Insertable<ActiveProblem> {
     int? createdAt,
     Value<int?> resolvedAt = const Value.absent(),
     Value<int?> updatedAt = const Value.absent(),
+    Value<int?> removedAt = const Value.absent(),
   }) => ActiveProblem(
     id: id ?? this.id,
     sessionId: sessionId ?? this.sessionId,
@@ -5318,6 +5358,7 @@ class ActiveProblem extends DataClass implements Insertable<ActiveProblem> {
     createdAt: createdAt ?? this.createdAt,
     resolvedAt: resolvedAt.present ? resolvedAt.value : this.resolvedAt,
     updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
+    removedAt: removedAt.present ? removedAt.value : this.removedAt,
   );
   ActiveProblem copyWithCompanion(ActiveProblemsCompanion data) {
     return ActiveProblem(
@@ -5354,6 +5395,7 @@ class ActiveProblem extends DataClass implements Insertable<ActiveProblem> {
           ? data.resolvedAt.value
           : this.resolvedAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      removedAt: data.removedAt.present ? data.removedAt.value : this.removedAt,
     );
   }
 
@@ -5374,7 +5416,8 @@ class ActiveProblem extends DataClass implements Insertable<ActiveProblem> {
           ..write('evidenceConfidence: $evidenceConfidence, ')
           ..write('createdAt: $createdAt, ')
           ..write('resolvedAt: $resolvedAt, ')
-          ..write('updatedAt: $updatedAt')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('removedAt: $removedAt')
           ..write(')'))
         .toString();
   }
@@ -5396,6 +5439,7 @@ class ActiveProblem extends DataClass implements Insertable<ActiveProblem> {
     createdAt,
     resolvedAt,
     updatedAt,
+    removedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -5415,7 +5459,8 @@ class ActiveProblem extends DataClass implements Insertable<ActiveProblem> {
           other.evidenceConfidence == this.evidenceConfidence &&
           other.createdAt == this.createdAt &&
           other.resolvedAt == this.resolvedAt &&
-          other.updatedAt == this.updatedAt);
+          other.updatedAt == this.updatedAt &&
+          other.removedAt == this.removedAt);
 }
 
 class ActiveProblemsCompanion extends UpdateCompanion<ActiveProblem> {
@@ -5434,6 +5479,7 @@ class ActiveProblemsCompanion extends UpdateCompanion<ActiveProblem> {
   final Value<int> createdAt;
   final Value<int?> resolvedAt;
   final Value<int?> updatedAt;
+  final Value<int?> removedAt;
   final Value<int> rowid;
   const ActiveProblemsCompanion({
     this.id = const Value.absent(),
@@ -5451,6 +5497,7 @@ class ActiveProblemsCompanion extends UpdateCompanion<ActiveProblem> {
     this.createdAt = const Value.absent(),
     this.resolvedAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.removedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ActiveProblemsCompanion.insert({
@@ -5469,6 +5516,7 @@ class ActiveProblemsCompanion extends UpdateCompanion<ActiveProblem> {
     this.createdAt = const Value.absent(),
     this.resolvedAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.removedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        sessionId = Value(sessionId),
@@ -5489,6 +5537,7 @@ class ActiveProblemsCompanion extends UpdateCompanion<ActiveProblem> {
     Expression<int>? createdAt,
     Expression<int>? resolvedAt,
     Expression<int>? updatedAt,
+    Expression<int>? removedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -5507,6 +5556,7 @@ class ActiveProblemsCompanion extends UpdateCompanion<ActiveProblem> {
       if (createdAt != null) 'created_at': createdAt,
       if (resolvedAt != null) 'resolved_at': resolvedAt,
       if (updatedAt != null) 'updated_at': updatedAt,
+      if (removedAt != null) 'removed_at': removedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -5527,6 +5577,7 @@ class ActiveProblemsCompanion extends UpdateCompanion<ActiveProblem> {
     Value<int>? createdAt,
     Value<int?>? resolvedAt,
     Value<int?>? updatedAt,
+    Value<int?>? removedAt,
     Value<int>? rowid,
   }) {
     return ActiveProblemsCompanion(
@@ -5545,6 +5596,7 @@ class ActiveProblemsCompanion extends UpdateCompanion<ActiveProblem> {
       createdAt: createdAt ?? this.createdAt,
       resolvedAt: resolvedAt ?? this.resolvedAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      removedAt: removedAt ?? this.removedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -5597,6 +5649,9 @@ class ActiveProblemsCompanion extends UpdateCompanion<ActiveProblem> {
     if (updatedAt.present) {
       map['updated_at'] = Variable<int>(updatedAt.value);
     }
+    if (removedAt.present) {
+      map['removed_at'] = Variable<int>(removedAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -5621,6 +5676,7 @@ class ActiveProblemsCompanion extends UpdateCompanion<ActiveProblem> {
           ..write('createdAt: $createdAt, ')
           ..write('resolvedAt: $resolvedAt, ')
           ..write('updatedAt: $updatedAt, ')
+          ..write('removedAt: $removedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -26438,6 +26494,7 @@ typedef $$ActiveProblemsTableCreateCompanionBuilder =
       Value<int> createdAt,
       Value<int?> resolvedAt,
       Value<int?> updatedAt,
+      Value<int?> removedAt,
       Value<int> rowid,
     });
 typedef $$ActiveProblemsTableUpdateCompanionBuilder =
@@ -26457,6 +26514,7 @@ typedef $$ActiveProblemsTableUpdateCompanionBuilder =
       Value<int> createdAt,
       Value<int?> resolvedAt,
       Value<int?> updatedAt,
+      Value<int?> removedAt,
       Value<int> rowid,
     });
 
@@ -26567,6 +26625,11 @@ class $$ActiveProblemsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get removedAt => $composableBuilder(
+    column: $table.removedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$SessionsTableFilterComposer get sessionId {
     final $$SessionsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -26670,6 +26733,11 @@ class $$ActiveProblemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get removedAt => $composableBuilder(
+    column: $table.removedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$SessionsTableOrderingComposer get sessionId {
     final $$SessionsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -26763,6 +26831,9 @@ class $$ActiveProblemsTableAnnotationComposer
   GeneratedColumn<int> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
+  GeneratedColumn<int> get removedAt =>
+      $composableBuilder(column: $table.removedAt, builder: (column) => column);
+
   $$SessionsTableAnnotationComposer get sessionId {
     final $$SessionsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -26832,6 +26903,7 @@ class $$ActiveProblemsTableTableManager
                 Value<int> createdAt = const Value.absent(),
                 Value<int?> resolvedAt = const Value.absent(),
                 Value<int?> updatedAt = const Value.absent(),
+                Value<int?> removedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ActiveProblemsCompanion(
                 id: id,
@@ -26849,6 +26921,7 @@ class $$ActiveProblemsTableTableManager
                 createdAt: createdAt,
                 resolvedAt: resolvedAt,
                 updatedAt: updatedAt,
+                removedAt: removedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -26868,6 +26941,7 @@ class $$ActiveProblemsTableTableManager
                 Value<int> createdAt = const Value.absent(),
                 Value<int?> resolvedAt = const Value.absent(),
                 Value<int?> updatedAt = const Value.absent(),
+                Value<int?> removedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ActiveProblemsCompanion.insert(
                 id: id,
@@ -26885,6 +26959,7 @@ class $$ActiveProblemsTableTableManager
                 createdAt: createdAt,
                 resolvedAt: resolvedAt,
                 updatedAt: updatedAt,
+                removedAt: removedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

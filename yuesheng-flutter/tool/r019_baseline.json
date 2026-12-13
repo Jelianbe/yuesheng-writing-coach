@@ -2,7 +2,7 @@
   "dir": "lib",
   "limit": 50,
   "fileLimit": 500,
-  "fileCount": 617,
+  "fileCount": 667,
   "violations": [],
   "fileViolations": [
     {
@@ -15,11 +15,7 @@
     },
     {
       "file": "lib/data/database/database.dart",
-      "lines": 1414
-    },
-    {
-      "file": "lib/data/database/tables.dart",
-      "lines": 1224
+      "lines": 1431
     },
     {
       "file": "lib/data/repositories/app_state_repository.dart",
@@ -31,7 +27,7 @@
     },
     {
       "file": "lib/data/repositories/diagnosis_repository.dart",
-      "lines": 1024
+      "lines": 1045
     },
     {
       "file": "lib/data/repositories/reference_repository.dart",
@@ -47,7 +43,7 @@
     },
     {
       "file": "lib/features/app_settings/coach_selector_card.dart",
-      "lines": 1352
+      "lines": 506
     },
     {
       "file": "lib/features/app_settings/editor_settings_sheet.dart",
@@ -127,11 +123,11 @@
     },
     {
       "file": "lib/services/chat_context_builder.dart",
-      "lines": 774
+      "lines": 776
     },
     {
       "file": "lib/services/chat_service.dart",
-      "lines": 1101
+      "lines": 1104
     },
     {
       "file": "lib/services/diagnosis_committer.dart",
@@ -139,11 +135,11 @@
     },
     {
       "file": "lib/services/diagnosis_flow_handler.dart",
-      "lines": 1853
+      "lines": 1871
     },
     {
       "file": "lib/services/diagnosis_injection_service.dart",
-      "lines": 643
+      "lines": 605
     },
     {
       "file": "lib/services/diagnosis_integration_service.dart",
@@ -159,19 +155,19 @@
     },
     {
       "file": "lib/services/editor_validator.dart",
-      "lines": 599
+      "lines": 604
     },
     {
       "file": "lib/services/evaluation_service.dart",
-      "lines": 603
+      "lines": 604
     },
     {
       "file": "lib/services/growth_service.dart",
-      "lines": 561
+      "lines": 562
     },
     {
       "file": "lib/services/llm_client.dart",
-      "lines": 1269
+      "lines": 1195
     },
     {
       "file": "lib/services/message_assembly_service.dart",
@@ -179,11 +175,11 @@
     },
     {
       "file": "lib/services/message_card_service.dart",
-      "lines": 974
+      "lines": 952
     },
     {
       "file": "lib/services/message_injector.dart",
-      "lines": 2530
+      "lines": 532
     },
     {
       "file": "lib/services/progressive_diagnosis.dart",
@@ -227,7 +223,7 @@
     },
     {
       "file": "lib/widgets/diagnosis_card.dart",
-      "lines": 2377
+      "lines": 802
     },
     {
       "file": "lib/widgets/gen_ui_card.dart",
@@ -359,16 +355,8 @@
   },
   "longFilesOver1200": [
     {
-      "file": "lib/services/message_injector.dart",
-      "lines": 2530
-    },
-    {
-      "file": "lib/widgets/diagnosis_card.dart",
-      "lines": 2377
-    },
-    {
       "file": "lib/services/diagnosis_flow_handler.dart",
-      "lines": 1853
+      "lines": 1871
     },
     {
       "file": "lib/services/progressive_diagnosis.dart",
@@ -376,32 +364,20 @@
     },
     {
       "file": "lib/data/database/database.dart",
-      "lines": 1414
-    },
-    {
-      "file": "lib/features/app_settings/coach_selector_card.dart",
-      "lines": 1352
+      "lines": 1431
     },
     {
       "file": "lib/services/diagnosis_committer.dart",
       "lines": 1349
     },
     {
-      "file": "lib/services/llm_client.dart",
-      "lines": 1269
-    },
-    {
       "file": "lib/features/app_settings/settings_page.dart",
       "lines": 1253
-    },
-    {
-      "file": "lib/data/database/tables.dart",
-      "lines": 1224
     }
   ],
   "scanFace": {
-    "dartTotalOnDisk": 618,
+    "dartTotalOnDisk": 668,
     "generatedExcluded": 1,
-    "scannedNonGen": 617
+    "scannedNonGen": 667
   }
 }

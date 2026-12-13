@@ -232,7 +232,7 @@ void main() {
   });
 
   group('批次75 removeProblem（移除条目）', () {
-    test('#1 移除单个活跃条目 → 行物理删除 + 列表为空', () async {
+    test('#1 移除单个活跃条目 → 软移除打标 + 列表只剩未移除项', () async {
       final sid = await sessionRepo.createBlankSession();
       await repo.commitDiagnosis(
         DiagnosisInput(
@@ -252,13 +252,18 @@ void main() {
       final problems = await repo.listActiveProblems(sid);
       expect(problems, hasLength(1));
       expect(problems.first.syndromeId, 'S002');
-      // DB 行物理删除（区别于 resolveProblem 的置 resolved）
+      // 软移除（ADR-0021）：行保留、status 仍 active、removed_at 非空，不再物理删行
       final rows = await db.select(db.activeProblems).get();
-      expect(rows, hasLength(1));
-      expect(rows.first.syndromeId, 'S002');
+      expect(rows, hasLength(2));
+      final removed = rows.firstWhere((r) => r.syndromeId == 'S001');
+      expect(removed.status, 'active');
+      expect(removed.resolvedAt, matcher.isNull);
+      expect(removed.removedAt, matcher.isNotNull);
+      final kept = rows.firstWhere((r) => r.syndromeId == 'S002');
+      expect(kept.removedAt, matcher.isNull);
     });
 
-    test('#2 移除全部 → 空列表 + summary 重算', () async {
+    test('#2 移除全部 → 活跃列表为空 + summary 重算', () async {
       final sid = await sessionRepo.createBlankSession();
       await repo.commitDiagnosis(
         DiagnosisInput(
@@ -275,9 +280,10 @@ void main() {
       await repo.removeProblem(sid, 'S001');
 
       expect(await repo.listActiveProblems(sid), isEmpty);
-      // diagnosis_summary 同步重算（残留死数据不应存在）
+      // 行仍在库（软移除标记），diagnosis_summary 已按未移除行重算
       final rows = await db.select(db.activeProblems).get();
-      expect(rows, isEmpty);
+      expect(rows, hasLength(1));
+      expect(rows.first.removedAt, matcher.isNotNull);
     });
 
     test('#3 移除不存在条目 → 幂等不抛错', () async {

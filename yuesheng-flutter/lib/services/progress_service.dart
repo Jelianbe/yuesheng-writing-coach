@@ -138,9 +138,11 @@ class ProgressService {
     final teaching = await stateRepo.getTeachingState(sessionId);
     final history = await diagRepo.listDiagnosisHistory(sessionId);
     // active_problem 全量（含已解决），对齐 RN SQL 直查
-    final problems = await (_db.select(
-      _db.activeProblems,
-    )..where((t) => t.sessionId.equals(sessionId))).get();
+    final problems =
+        await (_db.select(_db.activeProblems)..where(
+              (t) => t.sessionId.equals(sessionId) & t.removedAt.isNull(),
+            ))
+            .get();
 
     final timestamps = [for (final h in history) h.timestamp];
 
@@ -194,7 +196,9 @@ class ProgressService {
   Future<List<ProblemStat>> getProblemStats(String sessionId) async {
     final rows =
         await (_db.select(_db.activeProblems)
-              ..where((t) => t.sessionId.equals(sessionId))
+              ..where(
+                (t) => t.sessionId.equals(sessionId) & t.removedAt.isNull(),
+              )
               ..orderBy([
                 (t) => OrderingTerm(
                   expression: t.createdAt,

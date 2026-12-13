@@ -171,6 +171,14 @@ class ActiveProblems extends Table {
   IntColumn get resolvedAt => integer().nullable()();
   IntColumn get updatedAt => integer().nullable()(); // v20 批次5（5.3）最后更新时间
 
+  /// v53（ADR-0021 · 软移除）：用户「移除条目」的惰性时间戳（unix 秒，可空）。
+  ///
+  /// 语义：移除 = 打 `removed_at` 标记（行保留、`status` 仍 `active`、不写
+  /// `resolved_at`），不再物理删行。读侧过滤 `removed_at IS NULL`；已移除行
+  /// 不进活跃集合 / 复发序列 / 成长与进度聚合。
+  /// nullable 无默认 ⇒ 存量行恒 NULL；旧版本安全忽略本列（惰性列，见 ADR-0021 §七）。
+  IntColumn get removedAt => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 

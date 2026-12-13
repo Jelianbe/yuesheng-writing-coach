@@ -14,6 +14,7 @@ import 'package:path/path.dart' as p;
 import 'backup_retention.dart';
 import 'diagnosis_retry_archive_table.dart';
 import 'migration_v52.dart';
+import 'migration_v53.dart';
 import 'schema_indexes.dart';
 import 'schema_self_heal.dart';
 import 'tables.dart';
@@ -81,7 +82,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(QueryExecutor e) : super(e);
 
   @override
-  int get schemaVersion => 52;
+  int get schemaVersion => 53;
 
   /// 表是否存在（C78 批次 1 加；批次 2a 提为公开）
   ///
@@ -207,7 +208,8 @@ class AppDatabase extends _$AppDatabase {
       // 幂等 ALTER 加 diagnosis_results.excluded_json 列）。
       // T-20261210-03（12-10）：守卫 50 → 51（v51 建 diagnosis_retry_archives 表，幂等）。
       // T-20261211 队列4（v52）：守卫 51 → 52（v52 块对 from=51 存量库可达，六列幂等 ALTER）。
-      if (from >= 52) return;
+      // ADR-0021（v53）：守卫 52 → 53（v53 块对 from=52 存量库可达，单列幂等 ALTER 加 removed_at）。
+      if (from >= 53) return;
 
       // v29 起：迁移前自动备份（pre_migrate，三件套文件快照）。
       // 备份失败仅留痕，绝不阻断迁移（数据安全尽力而为）。
@@ -1322,6 +1324,7 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(diagnosisRetryArchives);
       }
       if (from < 52) await applySchemaV52(this); // 六列，见 migration_v52.dart
+      if (from < 53) await applySchemaV53(this);
     },
 
     beforeOpen: (details) async {

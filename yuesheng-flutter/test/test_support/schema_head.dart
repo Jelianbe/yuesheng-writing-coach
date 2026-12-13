@@ -33,7 +33,9 @@
 //   51 → 52（T-20261211 队列4：diagnosis_results 加归因键六列
 //            chapter_hash / prompt_version / rule_version / model_id /
 //            temperature_tier / raw_syndrome_ids，全 nullable 无默认；守卫 51 → 52）
+//   52 → 53（ADR-0021：active_problem 加 removed_at 软移除列，nullable 无默认；
+//            守卫 52 → 53）
 // ─────────────────────────────────────────────────────────────
 
 /// 当前 drift `schemaVersion`（= `AppDatabase.schemaVersion`）的测试侧镜像。
-const int kSchemaHead = 52;
+const int kSchemaHead = 53;
