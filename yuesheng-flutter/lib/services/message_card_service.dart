@@ -21,7 +21,9 @@ import 'package:writingcoach/services/genui_parser.dart';
 import 'package:writingcoach/services/syndrome_registry.dart'
     show syndromeNameOf;
 import 'package:writingcoach/types/teaching_types.dart';
+import 'harvest_diff.dart';
 import 'teacher_suggestion_payload.dart';
+export 'harvest_diff.dart';
 export 'teacher_suggestion_payload.dart';
 
 /// 诊断结果卡片 Payload
@@ -896,30 +898,6 @@ class SessionHarvestPayload {
     if (completion != null) 'completion': completion!.toJson(),
     if (nextFocusName != null && nextFocusName!.isNotEmpty)
       'next_focus_name': nextFocusName,
-  };
-}
-
-/// 症候集对比（与同章上一次诊断）——只计数不评价。
-class HarvestDiff {
-  final int added;
-  final int removed;
-  final int recurring;
-  const HarvestDiff({
-    required this.added,
-    required this.removed,
-    required this.recurring,
-  });
-
-  factory HarvestDiff.fromJson(Map<String, dynamic> json) => HarvestDiff(
-    added: (json['added'] as num?)?.toInt() ?? 0,
-    removed: (json['removed'] as num?)?.toInt() ?? 0,
-    recurring: (json['recurring'] as num?)?.toInt() ?? 0,
-  );
-
-  Map<String, dynamic> toJson() => {
-    'added': added,
-    'removed': removed,
-    'recurring': recurring,
   };
 }
 

@@ -304,6 +304,14 @@ class DiagnosisRepository {
         .getSingleOrNull();
   }
 
+  /// G-17 旁路：最新有效诊断的症候原始条目（口径同 [_parseSyndromes]；无行 ⇒ 空表）。
+  Future<List<Map<String, dynamic>>> latestSyndromeMaps(
+    String sessionId,
+  ) async {
+    final row = await getLatestDiagnosis(sessionId);
+    return row == null ? const [] : _parseSyndromes(row.syndromes);
+  }
+
   /// 列出**当前有效**诊断历史（按 timestamp DESC；status=='replaced' 的行
   /// 不进本列表）。
   ///
@@ -696,6 +704,17 @@ class DiagnosisRepository {
             .go();
         await _updateDiagnosisSummary(sessionId);
       });
+
+  /// AC2②（2026-12-13 · A 类）：本会话内**已显式解除**的症候 id 集。
+  /// 口径只用既有症候行字段 `status == 'resolved'`（唯一写入口 [resolveSyndromesBatch]）；
+  /// 不新增模型字段、不改提示词，只读。
+  Future<Set<String>> resolvedSyndromeIds(String sessionId) async {
+    final q = _db.select(_db.activeProblems)
+      ..where(
+        (t) => t.sessionId.equals(sessionId) & t.status.equals('resolved'),
+      );
+    return (await q.get()).map((r) => r.syndromeId).toSet();
+  }
 
   /// M6 修复：跨 session 聚合已解决的症候（迁移环节源数据）
   /// 查 status='resolved' 的记录，按 syndrome_id 去重取最新

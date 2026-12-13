@@ -14,6 +14,7 @@
 
 import '../config/shared_constants.dart';
 import '../types/teaching_types.dart';
+import 'evidence_in_chapter.dart' show sliceCompare;
 import 'syndrome_knowledge_base.dart' show getSyndromeContent;
 import 'technique_knowledge_base.dart' show getTechniquesBySyndrome;
 
@@ -45,12 +46,15 @@ enum FocusSource {
 class SyndromeEvidence {
   final List<String> evidence;
   final String explanation;
+
+  /// 诊断时间戳。**全仓当前无任何读点**（`grep diagnosedAt` 只命中声明与构造），
+  /// 本批旁路回读不再为此多取一列，缺省 0；接线前若要用须由回读侧传真值。
   final int diagnosedAt;
 
   const SyndromeEvidence({
     required this.evidence,
     required this.explanation,
-    required this.diagnosedAt,
+    this.diagnosedAt = 0,
   });
 }
 
@@ -107,12 +111,18 @@ String? buildSectionForProblem(
   bool hasActiveFocus,
   String? focusId,
   Map<String, SyndromeEvidence>? evidenceMap,
-  int usedBudget,
-) {
+  int usedBudget, {
+  String? chapterText,
+}) {
   final isFocus = focusEnabled && p.syndromeId == focusId;
 
   if (isFocus) {
-    return buildFocusSyndromeSection(p, confirmLabel, evidenceMap);
+    return buildFocusSyndromeSection(
+      p,
+      confirmLabel,
+      evidenceMap,
+      chapterText: chapterText,
+    );
   } else if (hasActiveFocus) {
     final remaining = nonFocusRemainingBudget(usedBudget);
     if (remaining >= 100) {
@@ -123,7 +133,12 @@ String? buildSectionForProblem(
       return null;
     }
   } else {
-    return buildLegacySyndromeSection(p, confirmLabel, evidenceMap);
+    return buildLegacySyndromeSection(
+      p,
+      confirmLabel,
+      evidenceMap,
+      chapterText: chapterText,
+    );
   }
 }
 
@@ -156,14 +171,38 @@ List<ActiveSyndromeView> sortProblemsForInjection(
   return sorted;
 }
 
+/// 证据过滤闸（G-17 · 2026-12-13 · A 类）：只留「逐字落在本章正文里」的引文。
+///
+/// 复用 A 版 [sliceCompare] 四态，只认 exact / sameWords（`SliceCompareResult.inSource`）；
+/// `altered`（像但不对）、`notFound`（编造）一律丢弃。
+///
+/// **无正文 ⇒ 返回空表（fail-closed）**：`untested` 是「未测」，不是「有据」——
+/// 放行等于把「没核」读成「已核」，与 F-04 同型（本项目反复吃过的亏）。
+/// 短引文（< 4 字）在 [sliceCompare] 侧即落 `skipped`，同样不进。
+List<String> backedQuotes(List<String> quotes, String? chapterText) {
+  if (chapterText == null || chapterText.trim().isEmpty) {
+    return const <String>[];
+  }
+  return quotes
+      .where((q) => sliceCompare(q, chapterText).inSource)
+      .toList(growable: false);
+}
+
 /// 证据文本：取前 2 条、单条 60 字截断（R-019 拆出）。
+///
+/// G-17（2026-12-13）：入参增 [chapterText]，经 [backedQuotes] 做过滤闸。
+/// **未核 / 编造 / 片段不足 ⇒ 返回空串**，不进装配文本。调用方不传正文（现网
+/// 即是如此）时行为与改动前逐字一致（两者都返回 `''`）。
 String buildEvidenceText(
   Map<String, SyndromeEvidence>? evidenceMap,
-  String syndromeId,
-) {
+  String syndromeId, {
+  String? chapterText,
+}) {
   final evidence = evidenceMap?[syndromeId];
   if (evidence == null || evidence.evidence.isEmpty) return '';
-  final truncated = evidence.evidence
+  final backed = backedQuotes(evidence.evidence, chapterText);
+  if (backed.isEmpty) return '';
+  final truncated = backed
       .take(2)
       .map((e) => e.length > 60 ? '${e.substring(0, 60)}...' : e)
       .join(' / ');
@@ -174,11 +213,16 @@ String buildEvidenceText(
 String buildFocusSyndromeSection(
   ActiveSyndromeView p,
   String confirmLabel,
-  Map<String, SyndromeEvidence>? evidenceMap,
-) {
+  Map<String, SyndromeEvidence>? evidenceMap, {
+  String? chapterText,
+}) {
   final syndromeContent = getSyndromeContent([p.syndromeId]);
   final techniqueSection = getTechniquesBySyndrome([p.syndromeId]);
-  final evidenceText = buildEvidenceText(evidenceMap, p.syndromeId);
+  final evidenceText = buildEvidenceText(
+    evidenceMap,
+    p.syndromeId,
+    chapterText: chapterText,
+  );
   return '### ★ 当前教学焦点 ${p.syndromeId} ${p.syndromeName} [${p.severity.value}] [$confirmLabel]\n$evidenceText\n$syndromeContent$techniqueSection';
 }
 
@@ -208,11 +252,16 @@ String buildMinimalSyndromeLine(ActiveSyndromeView p, String confirmLabel) {
 String buildLegacySyndromeSection(
   ActiveSyndromeView p,
   String confirmLabel,
-  Map<String, SyndromeEvidence>? evidenceMap,
-) {
+  Map<String, SyndromeEvidence>? evidenceMap, {
+  String? chapterText,
+}) {
   final syndromeContent = getSyndromeContent([p.syndromeId]);
   final techniqueSection = getTechniquesBySyndrome([p.syndromeId]);
-  final evidenceText = buildEvidenceText(evidenceMap, p.syndromeId);
+  final evidenceText = buildEvidenceText(
+    evidenceMap,
+    p.syndromeId,
+    chapterText: chapterText,
+  );
   return '### ${p.syndromeId} ${p.syndromeName} [${p.severity.value}] [$confirmLabel]\n$evidenceText\n$syndromeContent$techniqueSection';
 }
 
@@ -242,6 +291,18 @@ String buildPriorDiagnosisMetaNote(List<ActiveSyndromeView> problems) {
       '下方标注 [待确认] 的条目是上一轮模型自身输出，未经用户确认，'
       '不得单独作为「成立」依据；[已确认] 等条目为用户已裁决的诊断，'
       '不受此标注约束。';
+}
+
+/// 头部 + prior_diagnosis 来源标注合成（R-019 拆出，原在 chat_context_builder）。
+///
+/// H6 动作1（2026-10-14 舰长批准）：prior_diagnosis 元信息标注 —— 批1 H6 三路证实
+/// 既有结论无溯源、run4/6 实拍 24 样本 suspected 全部落库待注入，须在头部标注来源。
+String composeHeaderWithPriorMeta(
+  String header,
+  List<ActiveSyndromeView> problems,
+) {
+  final metaNote = buildPriorDiagnosisMetaNote(problems);
+  return metaNote.isEmpty ? header : '$header\n\n$metaNote';
 }
 
 /// 症候段头部说明（R-019 拆出）。
@@ -282,8 +343,9 @@ String buildSyndromeHeader(
   bool focusEnabled,
   bool hasActiveFocus,
   String? focusId,
-  Map<String, SyndromeEvidence>? evidenceMap,
-) {
+  Map<String, SyndromeEvidence>? evidenceMap, {
+  String? chapterText,
+}) {
   var usedBudget = 0;
   final sections = <String>[];
   final skippedIds = <String>[];
@@ -298,6 +360,7 @@ String buildSyndromeHeader(
       focusId,
       evidenceMap,
       usedBudget,
+      chapterText: chapterText,
     );
     if (section == null) {
       skippedIds.add(p.syndromeId);

@@ -101,7 +101,7 @@ class SessionHarvestAssembler {
       l1Count: counts.$1,
       l2Count: counts.$2,
       l3Count: counts.$3,
-      diff: _buildDiff(history, currentSyndromes),
+      diff: await _buildDiff(history, currentSyndromes),
       training: _buildTraining(training),
       completion: _buildCompletion(completion),
       nextFocusName: nextFocusId == null ? null : syndromeNameOf(nextFocusId),
@@ -127,16 +127,27 @@ class SessionHarvestAssembler {
   }
 
   /// 对比节：与上一次诊断（history[1]——history[0] 是本次）；无历史 = null。
-  HarvestDiff? _buildDiff(
+  ///
+  /// AC2②（2026-12-13 · A 类）：消失的症候按「症候行是否已 resolved」拆两键——
+  /// [HarvestDiff.confirmedRemoved]（显式解除）/ [HarvestDiff.notRepeated]（未复报）。
+  /// 判定只用既有症候行字段（status），不新增模型字段、不改提示词。
+  /// 无历史 ⇒ 不查 resolved（省一次读库，且对比节本就不渲染）。
+  Future<HarvestDiff?> _buildDiff(
     List<DiagnosisRow> history,
     List<({String id, String severity})> currentSyndromes,
-  ) {
+  ) async {
     if (history.length < 2) return null;
     final prev = _parseSyndromeIds(history[1].syndromes);
     final cur = currentSyndromes.map((s) => s.id).toSet();
+    final gone = prev.difference(cur);
+    final resolvedIds = gone.isEmpty
+        ? const <String>{}
+        : await diagRepo.resolvedSyndromeIds(history[1].sessionId);
+    final confirmed = gone.where(resolvedIds.contains).length;
     return HarvestDiff(
       added: cur.difference(prev).length,
-      removed: prev.difference(cur).length,
+      confirmedRemoved: confirmed,
+      notRepeated: gone.length - confirmed,
       recurring: cur.intersection(prev).length,
     );
   }

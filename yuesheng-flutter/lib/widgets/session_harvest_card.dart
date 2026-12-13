@@ -143,7 +143,7 @@ class SessionHarvestCard extends StatelessWidget {
   Widget _buildDiffLine(BuildContext context) {
     final d = payload.diff!;
     return Text(
-      '$kDiffPrefix$kDiffAdded ${d.added} · $kDiffRemoved ${d.removed} · '
+      '$kDiffPrefix$kDiffAdded ${d.added} · $kDiffRemoved ${d.confirmedRemoved} · '
       '$kDiffRecurring ${d.recurring}',
       style: context.text.subBody,
     );

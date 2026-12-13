@@ -84,6 +84,14 @@ void main() {
     );
   }
 
+  /// 取收口卡 payload（会话内唯一一条 session_harvest 消息）。
+  SessionHarvestPayload _payloadOf(List<Message> msgs) {
+    final card = msgs.where((m) => m.messageType == 'session_harvest').single;
+    return SessionHarvestPayload.fromJson(
+      jsonDecode(card.content) as Map<String, dynamic>,
+    );
+  }
+
   const kSynA =
       '{"syndrome_id":"P001","name":"情绪标签化","severity":"L1",'
       '"evidence":["x"],"explanation":"y"}';
@@ -126,7 +134,77 @@ void main() {
     expect(payload.diff, isNotNull, reason: '有历史 ⇒ 对比节在场');
     expect(payload.diff!.added, 1);
     expect(payload.diff!.recurring, 1);
-    expect(payload.diff!.removed, 0);
+    expect(payload.diff!.confirmedRemoved, 0);
+    expect(payload.diff!.notRepeated, 0);
+  });
+
+  // ── AC2②（2026-12-13）：消失拆两键（口径变更，**待主理人复核**）──
+  // 口径：显式解除 = 症候行 status=='resolved'（唯一写入口 resolveSyndromesBatch）；
+  //       未复报 = 上一轮报过、本轮没报，但症候行仍 active。
+  test('AC2②样本一：真解除 ⇒ confirmedRemoved=1 / notRepeated=0', () async {
+    final sid = await sessionRepo.getOrCreateSessionForChapter(msId, chId);
+    await commitDiag(sid, '[$kSynA]', ts: 1);
+    await diagRepo.resolveSyndromesBatch(sid, ['P001']);
+    await commitDiag(sid, '[$kSynB]', ts: 2);
+    await assembler.assembleAndInsert(
+      sessionId: sid,
+      currentSyndromes: const [(id: 'P002', severity: 'L2')],
+    );
+    final payload = _payloadOf(await sessionRepo.listMessages(sid));
+    expect(payload.diff!.confirmedRemoved, 1);
+    expect(payload.diff!.notRepeated, 0);
+    expect(payload.diff!.added, 1);
+  });
+
+  test('AC2②样本二：仅未重复 ⇒ confirmedRemoved=0 / notRepeated=1', () async {
+    final sid = await sessionRepo.getOrCreateSessionForChapter(msId, chId);
+    await commitDiag(sid, '[$kSynA]', ts: 1);
+    // 不 resolve：症候行仍 active，只是本轮没复报
+    await commitDiag(sid, '[$kSynB]', ts: 2);
+    await assembler.assembleAndInsert(
+      sessionId: sid,
+      currentSyndromes: const [(id: 'P002', severity: 'L2')],
+    );
+    final payload = _payloadOf(await sessionRepo.listMessages(sid));
+    expect(payload.diff!.confirmedRemoved, 0);
+    expect(payload.diff!.notRepeated, 1);
+  });
+
+  test('AC2②样本三：混合 ⇒ confirmedRemoved=1 / notRepeated=1', () async {
+    final sid = await sessionRepo.getOrCreateSessionForChapter(msId, chId);
+    await commitDiag(sid, '[$kSynA,$kSynB]', ts: 1);
+    await diagRepo.resolveSyndromesBatch(sid, ['P001']);
+    await commitDiag(
+      sid,
+      '[{"syndrome_id":"P003","name":"节奏拖沓","severity":"L3",'
+      '"evidence":["x"],"explanation":"y"}]',
+      ts: 2,
+    );
+    await assembler.assembleAndInsert(
+      sessionId: sid,
+      currentSyndromes: const [(id: 'P003', severity: 'L3')],
+    );
+    final payload = _payloadOf(await sessionRepo.listMessages(sid));
+    expect(payload.diff!.confirmedRemoved, 1, reason: 'P001 已 resolved');
+    expect(payload.diff!.notRepeated, 1, reason: 'P002 仍 active，只是未复报');
+  });
+
+  test('AC2②旧卡兼容：只有 removed 的历史 payload ⇒ 计入 confirmedRemoved', () {
+    final old = HarvestDiff.fromJson(const {
+      'added': 1,
+      'removed': 2,
+      'recurring': 3,
+    });
+    expect(old.confirmedRemoved, 2, reason: '拆键前的老卡面数字不得回写成 0');
+    expect(old.notRepeated, 0);
+    // 新键优先（同一 payload 里两键并存时以 confirmed_removed 为准）
+    final both = HarvestDiff.fromJson(const {
+      'added': 0,
+      'confirmed_removed': 1,
+      'removed': 9,
+      'recurring': 0,
+    });
+    expect(both.confirmedRemoved, 1);
   });
 
   test('触发③：仅有训练记录（首次诊断）⇒ 出卡且含训练节', () async {

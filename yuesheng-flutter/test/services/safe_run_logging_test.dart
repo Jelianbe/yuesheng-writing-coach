@@ -220,6 +220,11 @@ void main() {
       //   `_injectStoryStructureProfile` 的降级点（异常不阻断主流程，
       //   经 _logSafeRun 留痕）⇒ 总数 39 → 40。新降级点与 F07 因果观察
       //   同款守卫形态（契约 3 已验 catch 带栈传入 helper）。
+      // ★ 2026-12-13 G-17 批：message_injector_diagnosis 新增证据回读旁路
+      //   `_loadDiagnosisEvidenceMap` 的降级点（回读失败静默、不阻断主注入链，
+      //   经 _logSafeRun 留痕）⇒ 总数 40 → 41（dg：4 → 5）。**口径未放宽**：
+      //   仍是「每个降级点都必须经 _logSafeRun」，只是清点多了一处；该点默认
+      //   不参与装配（kEnableDiagnosisEvidenceInjection=false）。
       final dis = File(
         'lib/services/diagnosis_injection_service.dart',
       ).readAsStringSync();
@@ -237,7 +242,7 @@ void main() {
             csCalls +
             dfCalls +
             disCalls,
-        40,
+        41,
         reason:
             'CR-53 应覆盖全部降级点'
             '（实际 mi=$miCalls pr=$prCalls st=$stCalls wd=$wdCalls '

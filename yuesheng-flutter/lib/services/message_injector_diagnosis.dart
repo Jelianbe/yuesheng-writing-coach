@@ -21,6 +21,7 @@ import 'package:writingcoach/services/chat_context_builder.dart'
         ActiveFocusContext,
         ActiveSyndromeView,
         FocusSource,
+        SyndromeEvidence,
         buildStructuredSyndromeContext;
 import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/services/focus_resolver.dart' as focus;
@@ -41,6 +42,16 @@ void _logSafeRun(String stage, Object e, StackTrace s) {
     stack: s.toString(),
   );
 }
+
+/// G-17 证据回读注入开关（2026-12-13 · 甲档 A 类 · **默认关闭**）。
+///
+/// `false` = 不注入证据：`evidenceMap` 恒 `null` ⇒ `buildEvidenceText` 恒返回 `''`，
+/// 与改动前逐字一致（这也是本批夹具要证明的「开关关＝行为不变」）。
+///
+/// **打开它是另一件事，不在本批**：会改模型输入，可能扰动刚修好的 8 跑稳定性，
+/// 须单独真机读数 + 另批裁定。届时还要同时把章正文喂到装配层（`chapterText`），
+/// 否则过滤闸 fail-closed 仍会把 evidenceText 挡成空串。
+const bool kEnableDiagnosisEvidenceInjection = false;
 
 /// 诊断锁焦点解析结果（focus-resolver → 主流程）
 class DiagnosisFocusResult {
@@ -227,19 +238,10 @@ class DiagnosisLockInjectionSupport {
   }) async {
     // P0-3：从 teaching_history 读最近质疑理由，带给 LLM（避免系统按同样依据再报同一条）。
     final disputeReasons = await _loadRecentDisputeReasons(sessionId);
-    final activeSyndromeViews = activeProblems
-        .map(
-          (p) => ActiveSyndromeView(
-            syndromeId: p.syndromeId,
-            syndromeName: p.syndromeName,
-            severity: Severity.fromString(p.severity) ?? Severity.l2,
-            confirmationStatus:
-                ConfirmationStatus.fromString(p.confirmationStatus) ??
-                ConfirmationStatus.suspected,
-            disputeReason: disputeReasons[p.syndromeId],
-          ),
-        )
-        .toList();
+    final activeSyndromeViews = _toSyndromeViews(
+      activeProblems,
+      disputeReasons,
+    );
     // 文笔画像旁路路由（fire-and-forget try/catch——失败不阻断主流程）
     String? styleTechniqueSection;
     try {
@@ -263,6 +265,10 @@ class DiagnosisLockInjectionSupport {
         reason: focusResult.reason,
       ),
       styleTechniqueSection: styleTechniqueSection,
+      // G-17 旁路：开关关闭时恒 null ⇒ 与改动前逐字一致。
+      evidenceMap: kEnableDiagnosisEvidenceInjection
+          ? await _loadDiagnosisEvidenceMap(sessionId)
+          : null,
     );
     markStage(BudgetStageNames.l3Structure);
     messages.add(ChatMessage(role: 'system', content: structuredContext));
@@ -291,6 +297,63 @@ class DiagnosisLockInjectionSupport {
       return result;
     } catch (_) {
       return <String, String>{};
+    }
+  }
+
+  /// activeProblems（仓储视图）→ ActiveSyndromeView（上下文视图），
+  /// 并把 P0-3 的质疑理由挂回对应症候（R-019 拆出，纯映射无副作用）。
+  List<ActiveSyndromeView> _toSyndromeViews(
+    List<ActiveProblemView> activeProblems,
+    Map<String, String> disputeReasons,
+  ) {
+    return activeProblems
+        .map(
+          (p) => ActiveSyndromeView(
+            syndromeId: p.syndromeId,
+            syndromeName: p.syndromeName,
+            severity: Severity.fromString(p.severity) ?? Severity.l2,
+            confirmationStatus:
+                ConfirmationStatus.fromString(p.confirmationStatus) ??
+                ConfirmationStatus.suspected,
+            disputeReason: disputeReasons[p.syndromeId],
+          ),
+        )
+        .toList();
+  }
+
+  /// G-17 旁路：从 `diagnosis_results.syndromes` 回读证据，构 `evidenceMap`。
+  ///
+  /// **只在 [kEnableDiagnosisEvidenceInjection] 打开时被调用**；失败静默降级为
+  /// `null`（回读是增强，不阻断主注入链 —— 与文笔画像旁路同一纪律）。
+  ///
+  /// 取数口径：`syndrome_id` 为键，`evidence` 兼容 List / 单个 String（与
+  /// `DiagnosisRepository._evidenceConfidenceFor` 同一读法），空证据条目跳过。
+  Future<Map<String, SyndromeEvidence>?> _loadDiagnosisEvidenceMap(
+    String sessionId,
+  ) async {
+    try {
+      final latest = await _diagnosisRepo.latestSyndromeMaps(sessionId);
+      if (latest.isEmpty) return null;
+      final map = <String, SyndromeEvidence>{};
+      for (final s in latest) {
+        final id = s['syndrome_id'] as String?;
+        if (id == null || id.isEmpty) continue;
+        final raw = s['evidence'];
+        final evidence = raw is List
+            ? raw.map((e) => e is String ? e : e.toString()).toList()
+            : (raw is String && raw.trim().isNotEmpty
+                  ? <String>[raw]
+                  : const <String>[]);
+        if (evidence.isEmpty) continue;
+        map[id] = SyndromeEvidence(
+          evidence: evidence,
+          explanation: (s['explanation'] as String?) ?? '',
+        );
+      }
+      return map.isEmpty ? null : map;
+    } catch (e, st) {
+      _logSafeRun('G-17 证据回读失败不阻断主流程', e, st);
+      return null;
     }
   }
 

@@ -94,6 +94,7 @@ String buildStructuredSyndromeContext(
   Map<String, SyndromeEvidence>? evidenceMap,
   ActiveFocusContext? activeFocus,
   String? styleTechniqueSection,
+  String? chapterText,
 }) {
   // 判定是否启用分级注入
   final hasActiveFocus = activeFocus != null;
@@ -106,21 +107,16 @@ String buildStructuredSyndromeContext(
     hasActiveFocus,
     focusId,
     evidenceMap,
+    chapterText: chapterText,
   );
 
   if (built.skippedIds.isNotEmpty) {
     built.sections.add(buildTruncationNotice(built.skippedIds));
   }
-  final header = buildSyndromeHeader(
-    focusEnabled,
-    hasActiveFocus,
-    activeFocus,
-    focusId,
+  final headerWithMeta = composeHeaderWithPriorMeta(
+    buildSyndromeHeader(focusEnabled, hasActiveFocus, activeFocus, focusId),
+    sortedProblems,
   );
-  // H6 动作1（2026-10-14 舰长批准）：prior_diagnosis 元信息标注（批1 H6
-  // 三路证实既有结论无溯源、run4/6 实拍 24 样本 suspected 全部落库待注入）。
-  final metaNote = buildPriorDiagnosisMetaNote(sortedProblems);
-  final headerWithMeta = metaNote.isEmpty ? header : '$header\n\n$metaNote';
   final body =
       '$headerWithMeta\n\n---\n\n${built.sections.join('\n\n---\n\n')}';
 
