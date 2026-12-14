@@ -81,6 +81,35 @@ class SkillLoadContext {
   final int? chapterOrder;
   final int? totalChapters;
 
+  // ── T-20261214-02 第一步（2026-12-14 舰长批「可以」）──────────────────
+  // **本轮输入信号入参管道**。三个字段全部默认 null，**第一步零消费**：
+  // `resolveL2Mode` 与 `buildSystemPromptV2` 一个分支都不读它们 ⇒ 不传时
+  // 与改造前**逐字节等价**（同 [chapterOrder]/[totalChapters] 的 W-45 先例）。
+  // 判定表（卡面 §三 S2）属**第二步、另批**，本步只把管道铺通。
+  // 夹具：`test/services/t20261214_02_load_context_inputs_test.dart`
+  //（第二步打开判定表时该夹具必红——那是设计意图，须同批改写判据）。
+
+  /// 本轮是否带本章正文。**已接线**：调用侧
+  /// `PromptAssemblyService.buildSystemPrompt` 从 `SendMessageOptions.chapterFullText`
+  /// 提取**存在性**（`.trim().isNotEmpty`）。
+  /// ⚠️ 只做存在性提取，**不含** `L=200 字 / P=2 段` 阈值 —— 阈值属第二步判定表。
+  /// **未接线时恒 null**（null = 不知道，`false` = 明确没有正文，两态不许压成一态）。
+  final bool? hasChapterText;
+
+  /// 本轮自述档位（复用 `novice_mode_guide.dart` 的 `_kProficiencyCascade` 后的**原始档名**，
+  /// 如 `beginner / elementary / intermediate / advanced`）。
+  ///
+  /// **只作本轮信号、永不写库**：写 `teaching_state.beginner_level` 会污染冷启动
+  /// 入门自评的采集语义（`diagnosis_tier_bridge.dart` 头注已有同款禁令）。
+  /// 用 `String` 而非枚举：把 `ProficiencyLevel` 转成本层枚举属**判定**，且会新增
+  /// 一张 A→B 静态映射表（AGENTS.md §4 第 3 条禁止）⇒ 留给第二步。
+  /// **第一步未接线**：取值点未定，恒 null（见卡面 §九 未核前提）。
+  final String? selfReportedLevel;
+
+  /// 本会话是否已有诊断历史（已诊过 ⇒ 不再回落 `N0_ENGAGE`）。
+  /// **第一步未接线**：需会话级查询，落点待第二步。
+  final bool? hasPriorDiagnosis;
+
   const SkillLoadContext({
     required this.phase,
     required this.attitude,
@@ -93,6 +122,9 @@ class SkillLoadContext {
     this.forceDiagnosisSceneFirst = false,
     this.chapterOrder,
     this.totalChapters,
+    this.hasChapterText,
+    this.selfReportedLevel,
+    this.hasPriorDiagnosis,
   });
 }
 

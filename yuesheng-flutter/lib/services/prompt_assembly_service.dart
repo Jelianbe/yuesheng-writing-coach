@@ -67,6 +67,18 @@ class PromptAssemblyService {
   /// [activeProblemsEmpty] = 本轮活跃症候是否为空（W-17 首轮判据装配的
   /// 「首轮」判据，由调用方从 `loaded.activeProblems.isEmpty` 传入）。
   /// 缺省 true：判据在场是诊断公平性的安全方向（漏注入 = 回到 W-31 盲区）。
+  ///
+  /// ⚠️ T-20261214-02 第一步（2026-12-14 舰长批「可以」，见
+  /// `.ai/tasks/active/T-20261214-08.md` B1）：`SkillLoadContext` 已增三个
+  /// 本轮信号字段（`hasChapterText` / `selfReportedLevel` / `hasPriorDiagnosis`，
+  /// **默认 null**），本函数**尚未接线**，三点都按默认 null 传 —— 这是
+  /// **第一步的既定边界（零消费）**，不是漏传。
+  /// `hasChapterText` 的取数源已核出 = `SendMessageOptions.chapterFullText`
+  ///（`chat_message_types.dart` 批次98 字段注释），存在性提取零阈值
+  ///（`200 字 / 2 段` 阈值属第二步判定表）。
+  /// **接线被 R-019 挡住**：本函数改前恰好 50 行（硬上限 50，
+  /// `tool/check_r019.py --baseline` 实测），加 1 行即 51 翻红 ⇒ 接线须与
+  /// 「**真分解本函数**」同批（另立卡 + ADR），不许在此硬塞或在函数体里省注释腾行。
   List<ChatMessage> buildSystemPrompt(
     TeachingPhase phase,
     AttitudeLevel attitude,
