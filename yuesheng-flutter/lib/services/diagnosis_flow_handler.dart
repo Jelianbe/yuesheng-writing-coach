@@ -1556,10 +1556,15 @@ class DiagnosisFlowHandler {
         outlineMaterial: outlineMaterial,
       );
       final chapterTitle = await _resolveChapterTitle(sessionId);
-      final reviewed = await resolveCards(messageId, diagnosis, chapterText);
+      // 第 14 处读点同链（2026-12-14）：用户已移除的症候不上摘要卡。
+      // 与收口卡 `_buildDiff`、注册表读侧 13 处同口径（`removed_at IS NULL`）；
+      // 只影响上屏，不改变落库的模型原话（ADR-C67 口径不动）。
+      final removedIds = await _diagnosisRepo.removedSyndromeIds(sessionId);
+      final diagEff = dropRemovedSyndromes(diagnosis, removedIds);
+      final reviewed = await resolveCards(messageId, diagEff, chapterText);
       final payload = _summaryPayloadBuilder.build(
         diagnosisId: messageId,
-        diagnosis: diagnosis,
+        diagnosis: diagEff,
         snapshot: snapshot,
         chapterTitle: chapterTitle,
         reviewed: reviewed,
@@ -1846,26 +1851,39 @@ class DiagnosisFlowHandler {
 ParseResult filterExcludedSyndromes(ParseResult r, Set<String> excluded) {
   final d = r.diagnosis;
   if (excluded.isEmpty || d == null) return r;
+  final kept = dropRemovedSyndromes(d, excluded);
+  if (identical(kept, d)) return r;
+  return ParseResult(displayContent: r.displayContent, diagnosis: kept);
+}
+
+/// 纯函数：把指定 id 的症候从诊断里剥掉（无可剥 ⇒ 原对象返回，便于 `identical` 判等）。
+///
+/// 两处消费方共用同一份字段搬运：① [filterExcludedSyndromes]（硬排除集：
+/// 单章不可判 / 前提层不可诊）；② 摘要卡上屏前的 `removed_at` 剔除
+/// （2026-12-14 第 14 处读点同链）。字段列表在这里只写一遍，新增 `ParsedDiagnosis`
+/// 字段时漏抄会让两处同时红（夹具对拍），不会只错一处。
+ParsedDiagnosis dropRemovedSyndromes(
+  ParsedDiagnosis d,
+  Set<String> removedIds,
+) {
+  if (removedIds.isEmpty) return d;
   final kept = d.syndromes
-      .where((s) => !excluded.contains(s.syndromeId))
+      .where((s) => !removedIds.contains(s.syndromeId))
       .toList();
-  if (kept.length == d.syndromes.length) return r;
-  return ParseResult(
-    displayContent: r.displayContent,
-    diagnosis: ParsedDiagnosis(
-      syndromes: kept,
-      suggestedActions: d.suggestedActions,
-      confidence: d.confidence,
-      rootCauseAnalysis: d.rootCauseAnalysis,
-      nextFocus: d.nextFocus,
-      feedbackSummary: d.feedbackSummary,
-      suggestedPhase: d.suggestedPhase,
-      suggestedBeginnerLevel: d.suggestedBeginnerLevel,
-      teachingMode: d.teachingMode,
-      currentTeachingFocusId: d.currentTeachingFocusId,
-      focusReason: d.focusReason,
-      styleProfile: d.styleProfile,
-      overall: d.overall,
-    ),
+  if (kept.length == d.syndromes.length) return d;
+  return ParsedDiagnosis(
+    syndromes: kept,
+    suggestedActions: d.suggestedActions,
+    confidence: d.confidence,
+    rootCauseAnalysis: d.rootCauseAnalysis,
+    nextFocus: d.nextFocus,
+    feedbackSummary: d.feedbackSummary,
+    suggestedPhase: d.suggestedPhase,
+    suggestedBeginnerLevel: d.suggestedBeginnerLevel,
+    teachingMode: d.teachingMode,
+    currentTeachingFocusId: d.currentTeachingFocusId,
+    focusReason: d.focusReason,
+    styleProfile: d.styleProfile,
+    overall: d.overall,
   );
 }

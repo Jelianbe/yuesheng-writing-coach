@@ -137,18 +137,31 @@ class SessionHarvestAssembler {
     List<({String id, String severity})> currentSyndromes,
   ) async {
     if (history.length < 2) return null;
+    final sessionId = history[1].sessionId;
     final prev = _parseSyndromeIds(history[1].syndromes);
     final cur = currentSyndromes.map((s) => s.id).toSet();
-    final gone = prev.difference(cur);
+
+    // 第 14 处读点（2026-12-14 · 舰长批）：用户已移除的症候（`removed_at` 非空）
+    // 一律**不参与**对比节——两侧都剔除，得到「有效集合」。
+    //
+    // 语义（舰长裁定）：「已移除但本轮被模型复报」**不计 `confirmed_removed`**——
+    // 它没有「消失」事实，只是没被采纳；剔除后该 id 既不进 `recurring`、
+    // 也不进 `confirmedRemoved`、也不进 `added`。移除本身也不该被记成
+    // `notRepeated`（那是「本轮没再报」的陈述，不是「用户不要了」）。
+    final removedIds = await diagRepo.removedSyndromeIds(sessionId);
+    final prevEff = removedIds.isEmpty ? prev : prev.difference(removedIds);
+    final curEff = removedIds.isEmpty ? cur : cur.difference(removedIds);
+
+    final gone = prevEff.difference(curEff);
     final resolvedIds = gone.isEmpty
         ? const <String>{}
-        : await diagRepo.resolvedSyndromeIds(history[1].sessionId);
+        : await diagRepo.resolvedSyndromeIds(sessionId);
     final confirmed = gone.where(resolvedIds.contains).length;
     return HarvestDiff(
-      added: cur.difference(prev).length,
+      added: curEff.difference(prevEff).length,
       confirmedRemoved: confirmed,
       notRepeated: gone.length - confirmed,
-      recurring: cur.intersection(prev).length,
+      recurring: curEff.intersection(prevEff).length,
     );
   }
 

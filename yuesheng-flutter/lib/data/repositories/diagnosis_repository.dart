@@ -713,16 +713,24 @@ class DiagnosisRepository {
         await _updateDiagnosisSummary(sessionId);
       });
 
-  /// AC2②（2026-12-13 · A 类）：本会话内**已显式解除**的症候 id 集。
-  /// 口径只用既有症候行字段 `status == 'resolved'`（唯一写入口 [resolveSyndromesBatch]）；
-  /// 不新增模型字段、不改提示词，只读。
-  Future<Set<String>> resolvedSyndromeIds(String sessionId) async {
+  /// 本会话内 `status='resolved'` 的症候 id 集（收口卡 gone 判据）。
+  /// 本会话内 `status='resolved'` 的症候 id 集（收口卡 gone 判据）。
+  Future<Set<String>> resolvedSyndromeIds(String sessionId) =>
+      _syndromeIds(sessionId, false);
+
+  /// v53 / ADR-0021：本会话内**已被移除**的症候 id 集（`removed_at` 非空，唯一写入口
+  /// [removeProblem]）。`removed_at` 一经写入，诊断路径不得清除；恢复走 `T-20261214-01`。
+  Future<Set<String>> removedSyndromeIds(String sessionId) =>
+      _syndromeIds(sessionId, true);
+
+  Future<Set<String>> _syndromeIds(String sessionId, bool removedOnly) async {
     final q = _db.select(_db.activeProblems)
-      ..where(
-        (t) => t.sessionId.equals(sessionId) & t.status.equals('resolved'),
-      );
+      ..where((t) => t.sessionId.equals(sessionId) & _pick(t, removedOnly));
     return (await q.get()).map((r) => r.syndromeId).toSet();
   }
+
+  Expression<bool> _pick($ActiveProblemsTable t, bool removedOnly) =>
+      removedOnly ? t.removedAt.isNotNull() : t.status.equals('resolved');
 
   /// M6 修复：跨 session 聚合已解决的症候（迁移环节源数据）
   /// 查 status='resolved' 的记录，按 syndrome_id 去重取最新
