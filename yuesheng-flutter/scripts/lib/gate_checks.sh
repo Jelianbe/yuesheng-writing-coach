@@ -57,12 +57,17 @@ check_format() {
   else
     prefix="$(git rev-parse --show-prefix 2>/dev/null || true)"
 
-    # ③ 上次准出 head：runs.jsonl 最后一条 rc=0 行的 head 字段。
+    # ③ 上次准出 head：runs.jsonl 最后一条 rc=0 行的 head 字段（零 fork：内建正则 + BASH_REMATCH，循环体内不出现任何外部命令）。
     if [ -f "$runs_log" ]; then
       while IFS= read -r line; do
         [ -z "$line" ] && continue
-        rc_json="$(printf '%s' "$line" | sed -n 's/.*"rc": *\([0-9]*\).*/\1/p')"
-        head_json="$(printf '%s' "$line" | sed -n 's/.*"head": *"\([^"]*\)".*/\1/p')"
+        rc_json=""; head_json=""
+        if [[ $line =~ \"rc\":[[:space:]]*([0-9]+) ]]; then
+          rc_json="${BASH_REMATCH[1]}"
+        fi
+        if [[ $line =~ \"head\":[[:space:]]*\"([^\"]*)\" ]]; then
+          head_json="${BASH_REMATCH[1]}"
+        fi
         if [ "$rc_json" = "0" ] && [ -n "$head_json" ]; then
           base_head="$head_json"
         fi
