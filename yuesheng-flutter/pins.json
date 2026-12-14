@@ -3,23 +3,25 @@
  "meta": {
   "generator": "tool/pins_derive.py",
   "mode": "write",
-  "derive_wall_s": 28.9,
+  "derive_wall_s": 9.8,
   "threshold_s": 60.0,
   "source": "6 个 test/services/*_anchor_test.dart 写模式（乙案：从 lib 当次重算）",
   "non_equality_keys": 9,
   "check_face": 256,
   "last_write": {
-   "ts": "2026-12-11T22:10:11+0800",
-   "keys_changed": 1,
+   "ts": "2026-12-14T12:57:59+0800",
+   "keys_changed": 12,
    "derived_changed": 0,
    "non_equality_changed": 0,
    "changed_groups": {
-    "prompt_const": 1
+    "l3_entry": 1,
+    "message_sequence": 6,
+    "skill_prompt": 5
    },
-   "manifest": "outputs/pins_write/pinwrite-20261211-221011.jsonl",
-   "manifest_sha256": "969b9d971eaedfeff29a3695f22f625c6281918f3bc6ba3a4f398b9db2623a8a"
+   "manifest": "outputs/pins_write/pinwrite-20261214-125759.jsonl",
+   "manifest_sha256": "4c2d36278e4af11726a3d4605e47dc187c92557658c08339981c62183c4f6bf3"
   },
-  "pins_fnv": "6c9afa72df542b9e"
+  "pins_fnv": "f2f487d3b63e6b13"
  },
  "pins": {
   "chunk_message.paragraphs_3x1199.user[0]": {
@@ -235,8 +237,8 @@
    "fnv": "7f2550f69fcbad2a"
   },
   "l3_entry.syndrome.P019": {
-   "len": 1500,
-   "fnv": "5d62d9ea7b49bddc"
+   "len": 1662,
+   "fnv": "617aad23c03f24d9"
   },
   "l3_entry.syndrome.P020": {
    "len": 1969,
@@ -635,8 +637,8 @@
    "fnv": "aec24484a9871bd"
   },
   "message_sequence.p1_yuesheng_diagnosis[0]": {
-   "len": 56837,
-   "fnv": "7f38bad60d1a0a05"
+   "len": 56868,
+   "fnv": "1fe41a78bf097f1d"
   },
   "message_sequence.p1_yuesheng_diagnosis[1]": {
    "len": 12921,
@@ -655,8 +657,8 @@
    "fnv": "aec24484a9871bd"
   },
   "message_sequence.p2_yuesheng_diagnosis[0]": {
-   "len": 58620,
-   "fnv": "10d97fd329993a6e"
+   "len": 58651,
+   "fnv": "586a4f4e52ed0876"
   },
   "message_sequence.p2_yuesheng_diagnosis[1]": {
    "len": 12921,
@@ -675,8 +677,8 @@
    "fnv": "aec24484a9871bd"
   },
   "message_sequence.p2_yuesheng_diagnosis_attachment[0]": {
-   "len": 58620,
-   "fnv": "10d97fd329993a6e"
+   "len": 58651,
+   "fnv": "586a4f4e52ed0876"
   },
   "message_sequence.p2_yuesheng_diagnosis_attachment[1]": {
    "len": 12921,
@@ -699,8 +701,8 @@
    "fnv": "aec24484a9871bd"
   },
   "message_sequence.p2_yuesheng_diagnosis_fulltext[0]": {
-   "len": 58620,
-   "fnv": "10d97fd329993a6e"
+   "len": 58651,
+   "fnv": "586a4f4e52ed0876"
   },
   "message_sequence.p2_yuesheng_diagnosis_fulltext[1]": {
    "len": 12921,
@@ -719,8 +721,8 @@
    "fnv": "aec24484a9871bd"
   },
   "message_sequence.p2_yuesheng_diagnosis_nofulltext[0]": {
-   "len": 58620,
-   "fnv": "10d97fd329993a6e"
+   "len": 58651,
+   "fnv": "586a4f4e52ed0876"
   },
   "message_sequence.p2_yuesheng_diagnosis_nofulltext[1]": {
    "len": 12921,
@@ -739,8 +741,8 @@
    "fnv": "aec24484a9871bd"
   },
   "message_sequence.p2_yuesheng_training[0]": {
-   "len": 70002,
-   "fnv": "2745765578546f86"
+   "len": 70016,
+   "fnv": "5aac3881d7a1a1a1"
   },
   "message_sequence.p2_yuesheng_training[1]": {
    "len": 148,
@@ -903,12 +905,12 @@
    "fnv": "657b4e3830d3fd16"
   },
   "skill_prompt.prompt.diagnosis_p1_yuesheng": {
-   "len": 56837,
-   "fnv": "7f38bad60d1a0a05"
+   "len": 56868,
+   "fnv": "1fe41a78bf097f1d"
   },
   "skill_prompt.prompt.diagnosis_yuesheng": {
-   "len": 58620,
-   "fnv": "10d97fd329993a6e"
+   "len": 58651,
+   "fnv": "586a4f4e52ed0876"
   },
   "skill_prompt.prompt.none_p0_yuesheng": {
    "len": 30014,
@@ -919,8 +921,8 @@
    "fnv": "125b2838c82514de"
   },
   "skill_prompt.prompt.training_yuesheng": {
-   "len": 70002,
-   "fnv": "2745765578546f86"
+   "len": 70016,
+   "fnv": "5aac3881d7a1a1a1"
   },
   "skill_prompt.skillContent.advanced-phases": {
    "len": 5543,
@@ -1015,8 +1017,8 @@
    "fnv": "5dd77290de30218f"
   },
   "skill_prompt.skillContent.syndrome-diagnosis-index": {
-   "len": 6343,
-   "fnv": "2dfa7ae022ce5c74"
+   "len": 6374,
+   "fnv": "3c6dd7d47c4f3c2a"
   },
   "skill_prompt.skillContent.teaching-mode-direct": {
    "len": 233,
@@ -1055,8 +1057,8 @@
    "fnv": "4b97a6572151e651"
   },
   "skill_prompt.skillContent.training-templates-index": {
-   "len": 2705,
-   "fnv": "18fa3d6d5b4fbbf2"
+   "len": 2719,
+   "fnv": "380ed492640d5b47"
   },
   "skill_prompt.skillContent.validation-rules": {
    "len": 2049,

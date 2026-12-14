@@ -146,9 +146,10 @@ const List<SyndromeRecord> _syndromeRegistryP2 = [
     name: '章节钩子缺失',
     shortName: '章节钩子缺失',
     keyword: '章节钩子缺失',
-    oneLine: '章末无悬念/反转/冲击无翻页动力；或钩子不兑现/提前剧透，读者期待落空',
-    typeLine: '章末悬念设计缺失，承诺管理失衡',
-    trainingLine: '章末无悬念/反转/冲击，无翻页动力；章末钩子不兑现、提前剧透等期待管理失衡',
+    oneLine:
+        '章末钩子分揭示型（揭破前置线索、兑现信息）与悬置型（留悬念未解、危机悬停）；两型缺失则无翻页动力；钩子不兑现或提前剧透，读者期待落空',
+    typeLine: '章末揭示型/悬置型钩子设计缺失，承诺管理失衡',
+    trainingLine: '章末揭示型未揭破前置线索、悬置型未留未解问题/危机悬停，无翻页动力；钩子不兑现、提前剧透等期待管理失衡',
     type: SyndromeType.commercialAppeal,
     level: SkillLevel.l4,
     group: MaxAttemptsGroup.structure,

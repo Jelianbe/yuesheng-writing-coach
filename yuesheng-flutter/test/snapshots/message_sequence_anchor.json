@@ -4,7 +4,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "6c9afa72df542b9e"
+      "pins_keys_fnv": "f2f487d3b63e6b13"
     }
   },
   "p0_yuesheng_none": [
@@ -54,8 +54,8 @@
   "p1_yuesheng_diagnosis": [
     {
       "role": "system",
-      "len": 56837,
-      "fnv": "7f38bad60d1a0a05"
+      "len": 56868,
+      "fnv": "1fe41a78bf097f1d"
     },
     {
       "role": "system",
@@ -81,8 +81,8 @@
   "p2_yuesheng_diagnosis": [
     {
       "role": "system",
-      "len": 58620,
-      "fnv": "10d97fd329993a6e"
+      "len": 58651,
+      "fnv": "586a4f4e52ed0876"
     },
     {
       "role": "system",
@@ -108,8 +108,8 @@
   "p2_yuesheng_training": [
     {
       "role": "system",
-      "len": 70002,
-      "fnv": "2745765578546f86"
+      "len": 70016,
+      "fnv": "5aac3881d7a1a1a1"
     },
     {
       "role": "system",
@@ -130,8 +130,8 @@
   "p2_yuesheng_diagnosis_fulltext": [
     {
       "role": "system",
-      "len": 58620,
-      "fnv": "10d97fd329993a6e"
+      "len": 58651,
+      "fnv": "586a4f4e52ed0876"
     },
     {
       "role": "system",
@@ -157,8 +157,8 @@
   "p2_yuesheng_diagnosis_nofulltext": [
     {
       "role": "system",
-      "len": 58620,
-      "fnv": "10d97fd329993a6e"
+      "len": 58651,
+      "fnv": "586a4f4e52ed0876"
     },
     {
       "role": "system",
@@ -184,8 +184,8 @@
   "p2_yuesheng_diagnosis_attachment": [
     {
       "role": "system",
-      "len": 58620,
-      "fnv": "10d97fd329993a6e"
+      "len": 58651,
+      "fnv": "586a4f4e52ed0876"
     },
     {
       "role": "system",

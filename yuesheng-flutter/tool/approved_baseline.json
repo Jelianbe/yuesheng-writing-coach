@@ -7,14 +7,14 @@
   },
   "redline": {
     "diagnosis_yuesheng": {
-      "value": 58620,
-      "approved_at": "2026-12-05",
-      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+      "value": 58651,
+      "approved_at": "2026-12-14",
+      "basis": "T-20261210-02 卡 R-027：P019 章末钩子拆揭示型/悬置型两型表述（oneLine +31），等值钉随批改，非新增功能"
     },
     "diagnosis_p1_yuesheng": {
-      "value": 56837,
-      "approved_at": "2026-12-05",
-      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+      "value": 56868,
+      "approved_at": "2026-12-14",
+      "basis": "T-20261210-02 卡 R-027：P019 章末钩子拆揭示型/悬置型两型表述（oneLine +31），等值钉随批改，非新增功能"
     },
     "beginner_p3_yuesheng_forceSceneFirst": {
       "value": 66290,
