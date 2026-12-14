@@ -30,93 +30,100 @@ gate_detect_python() {
   fi
 }
 
+# ---------- 公共：本轮改动 .dart 清单（check_format / derive_tests 单源）----------
+# T-20261214-17：改动集只算一次，两处复用。此前 check_format 有「上次准出 head...HEAD」
+# 第三路，而 gate-fast.sh 的 derive_tests 只看 `git status --porcelain`，改动一旦 commit
+# 工作区即干净 ⇒ 测试选取为空、门禁 2 静默 NOTRUN。现归并为下面这一份采集口径。
+#
+# 三路并集：① git diff --name-only HEAD（工作区 + 索引相对 HEAD）
+#          ② git ls-files --others --exclude-standard（未跟踪）
+#          ③ git diff --name-only <上次准出 head>...HEAD（head 取 outputs/gate/runs.jsonl
+#             最后一条 rc=0 行的 head 字段；不读 OUT_DIR，路径自行拼）
+# 归一化：剥工程前缀；只留 lib/ test/ integration_test/ tool/ 下存在的 .dart；去重。
+#
+# 输出全局（调用方只读）：
+#   G_CHANGED_DART      归一化后路径数组（相对工程目录，cwd 相对）
+#   G_CHANGED_BASE_OK   base_head 可否判定（1/0）；0 ⇒ 调用方 fail-closed，不得记空集
+#   G_CHANGED_BASE_HEAD 上次准出 head（不可判定为空）
+#   G_CHANGED_FILT_*    过滤计数（非 .dart / 不在四目录 / 已删除或不存在 / 重复）
+# 幂等：已收集过直接复用，不重复调 git（零 fork 约束）。
+gate_collect_changed_dart() {
+  if [ "${G_CHANGED_DART_DONE:-0}" = "1" ]; then return 0; fi
+  G_CHANGED_DART=()
+  G_CHANGED_BASE_OK=0
+  G_CHANGED_BASE_HEAD=""
+  G_CHANGED_FILT_NONDART=0 G_CHANGED_FILT_OUTSIDE=0 G_CHANGED_FILT_MISSING=0 G_CHANGED_FILT_DUP=0
+
+  local prefix base_head="" base_head_ok=0
+  local runs_log="$ROOT/outputs/gate/runs.jsonl"
+  local line f rc_json head_json
+  local -A seen=()
+
+  prefix="$(git rev-parse --show-prefix 2>/dev/null || true)"
+
+  if [ -f "$runs_log" ]; then
+    while IFS= read -r line; do
+      [ -z "$line" ] && continue
+      rc_json=""; head_json=""
+      if [[ $line =~ \"rc\":[[:space:]]*([0-9]+) ]]; then rc_json="${BASH_REMATCH[1]}"; fi
+      if [[ $line =~ \"head\":[[:space:]]*\"([^\"]*)\" ]]; then head_json="${BASH_REMATCH[1]}"; fi
+      if [ "$rc_json" = "0" ] && [ -n "$head_json" ]; then base_head="$head_json"; fi
+    done < "$runs_log"
+  fi
+  if [ -n "$base_head" ] && git rev-parse --verify -q "$base_head^{commit}" >/dev/null 2>&1; then
+    base_head_ok=1
+  else
+    base_head=""
+  fi
+  G_CHANGED_BASE_OK=$base_head_ok
+  G_CHANGED_BASE_HEAD=$base_head
+
+  _changed_push() {
+    local cand="$1"
+    [ -z "$cand" ] && return 0
+    case "$cand" in *" -> "*) cand="${cand##* -> }" ;; esac
+    cand="${cand#"$prefix"}"
+    [ -n "$cand" ] || return 0
+    case "$cand" in
+      lib/* | test/* | integration_test/* | tool/*) ;;
+      *) G_CHANGED_FILT_OUTSIDE=$((G_CHANGED_FILT_OUTSIDE+1)); return 0 ;;
+    esac
+    case "$cand" in *.dart) ;; *) G_CHANGED_FILT_NONDART=$((G_CHANGED_FILT_NONDART+1)); return 0 ;; esac
+    [ -f "$cand" ] || { G_CHANGED_FILT_MISSING=$((G_CHANGED_FILT_MISSING+1)); return 0; }
+    [ -n "${seen[$cand]:-}" ] && { G_CHANGED_FILT_DUP=$((G_CHANGED_FILT_DUP+1)); return 0; }
+    seen[$cand]=1
+    G_CHANGED_DART+=("$cand")
+  }
+
+  if [ "$base_head_ok" = "1" ]; then
+    while IFS= read -r f; do [ -z "$f" ] && continue; _changed_push "$f"; done < <(git -c core.quotepath=false diff --name-only "$base_head...HEAD" 2>/dev/null)
+  fi
+  while IFS= read -r f; do [ -z "$f" ] && continue; _changed_push "$f"; done < <(git -c core.quotepath=false diff --name-only HEAD 2>/dev/null)
+  while IFS= read -r f; do [ -z "$f" ] && continue; _changed_push "$f"; done < <(git -c core.quotepath=false ls-files --others --exclude-standard 2>/dev/null)
+
+  G_CHANGED_DART_DONE=1
+}
+
 # ---------- 门禁 0: 代码格式 (dart format) ----------
 # ★ T-20261214-16：判据语义 / 命令 / 参数一字不改，只收窄「查哪些文件」。
-#   · 默认（GATE_FULL_FORMAT ≠ 1）只查本轮改动的 .dart，改动集 = 三路并集：
-#     ① git diff --name-only HEAD（工作区 + 索引相对 HEAD）
-#     ② git ls-files --others --exclude-standard（未跟踪）
-#     ③ git diff --name-only <上次准出 head>...HEAD（head 取 outputs/gate/runs.jsonl
-#        最后一条 rc=0 行的 head 字段；不读 OUT_DIR，路径自行拼）
-#   · 第 3 路 head 取不到（runs.jsonl 缺失 / 无 rc=0 行 / head 空 / verify 失败）
-#     ⇒ fail-closed 回落全量四目录，绝不许当空集放过。
+#   · 默认（GATE_FULL_FORMAT ≠ 1）只查本轮改动的 .dart，改动集由 gate_collect_changed_dart()
+#     单源采集（三路并集，口径见上方公共函数）；第三路 head 取不到 ⇒ fail-closed 回落全量四目录。
 #   · GATE_FULL_FORMAT=1 ⇒ 与旧行为完全一致：lib test integration_test tool。
 #   全量与增量复用同一条命令：目标先装进数组，最后只调用一次。
 check_format() {
-  local runs_log="$ROOT/outputs/gate/runs.jsonl"
-  local prefix="" base_head="" base_head_ok=0
   local mode="incremental"
-  local target=() src1=() src2=() src3=()
-  local line f rc_json head_json
-  local filt_nondart=0 filt_outside=0 filt_missing=0 filt_dup=0
+  local target=()
+  local base_head_ok=0 base_head=""
   local target_n fmt_n
-  local -A seen=()
 
   if [ "${GATE_FULL_FORMAT:-0}" = "1" ]; then
     mode="full（GATE_FULL_FORMAT=1，全量四目录）"
     target=(lib test integration_test tool)
   else
-    prefix="$(git rev-parse --show-prefix 2>/dev/null || true)"
-
-    # ③ 上次准出 head：runs.jsonl 最后一条 rc=0 行的 head 字段（零 fork：内建正则 + BASH_REMATCH，循环体内不出现任何外部命令）。
-    if [ -f "$runs_log" ]; then
-      while IFS= read -r line; do
-        [ -z "$line" ] && continue
-        rc_json=""; head_json=""
-        if [[ $line =~ \"rc\":[[:space:]]*([0-9]+) ]]; then
-          rc_json="${BASH_REMATCH[1]}"
-        fi
-        if [[ $line =~ \"head\":[[:space:]]*\"([^\"]*)\" ]]; then
-          head_json="${BASH_REMATCH[1]}"
-        fi
-        if [ "$rc_json" = "0" ] && [ -n "$head_json" ]; then
-          base_head="$head_json"
-        fi
-      done < "$runs_log"
-    fi
-    if [ -n "$base_head" ] && git rev-parse --verify -q "$base_head^{commit}" >/dev/null 2>&1; then
-      base_head_ok=1
-    else
-      base_head=""
-    fi
-
-    # 候选归一化：剥工程前缀；只留 lib/ test/ integration_test/ tool/ 下存在的 .dart；去重。
-    # 过滤分类计数（补丁②）：非 .dart / 不在四目录 / 已删除或不存在 / 重复去重，日志可见。
-    _format_push_candidate() {
-      local cand="$1" src="$2"
-      [ -z "$cand" ] && return 0
-      case "$cand" in *" -> "*) cand="${cand##* -> }" ;; esac
-      cand="${cand#"$prefix"}"
-      [ -n "$cand" ] || return 0
-      case "$cand" in
-        lib/* | test/* | integration_test/* | tool/*) ;;
-        *) filt_outside=$((filt_outside+1)); return 0 ;;
-      esac
-      case "$cand" in *.dart) ;; *) filt_nondart=$((filt_nondart+1)); return 0 ;; esac
-      [ -f "$cand" ] || { filt_missing=$((filt_missing+1)); return 0; }
-      [ -n "${seen[$cand]:-}" ] && { filt_dup=$((filt_dup+1)); return 0; }
-      seen[$cand]=1
-      target+=("$cand")
-      case "$src" in
-        1) src1+=("$cand") ;;
-        2) src2+=("$cand") ;;
-        3) src3+=("$cand") ;;
-      esac
-    }
-
-    if [ "$base_head_ok" = "1" ]; then
-      while IFS= read -r f; do
-        [ -z "$f" ] && continue
-        _format_push_candidate "$f" 3
-      done < <(git -c core.quotepath=false diff --name-only "$base_head...HEAD" 2>/dev/null)
-    fi
-    while IFS= read -r f; do
-      [ -z "$f" ] && continue
-      _format_push_candidate "$f" 1
-    done < <(git -c core.quotepath=false diff --name-only HEAD 2>/dev/null)
-    while IFS= read -r f; do
-      [ -z "$f" ] && continue
-      _format_push_candidate "$f" 2
-    done < <(git -c core.quotepath=false ls-files --others --exclude-standard 2>/dev/null)
+    gate_collect_changed_dart
+    base_head_ok=$G_CHANGED_BASE_OK
+    base_head=$G_CHANGED_BASE_HEAD
+    target=("${G_CHANGED_DART[@]}")
 
     # fail-closed：第 3 路不可判定 ⇒ 回落全量四目录，不放空集。
     if [ "$base_head_ok" != "1" ]; then
@@ -131,11 +138,9 @@ check_format() {
     if [ "${GATE_FULL_FORMAT:-0}" = "1" ] || [ "$base_head_ok" != "1" ]; then
       echo "[format] 目标：全量四目录 lib test integration_test tool"
     else
-      echo "[format] 来源① git diff --name-only HEAD（工作区+索引相对 HEAD）：${src1[*]:-（无）}"
-      echo "[format] 来源② git ls-files --others --exclude-standard（未跟踪）：${src2[*]:-（无）}"
-      echo "[format] 来源③ git diff --name-only ${base_head}...HEAD（上次准出 head=$base_head）：${src3[*]:-（无）}"
-      echo "[format] 本轮改动 .dart 清单（三路并集去重后）：${target[*]:-（无）}"
-      echo "[format] 过滤：入目标 ${#target[@]} 个；滤掉 $((filt_nondart+filt_outside+filt_missing)) 个（非 .dart: ${filt_nondart} / 不在四目录: ${filt_outside} / 已删除或不存在: ${filt_missing}；重复去重: ${filt_dup}）"
+      echo "[format] 改动集：三路并集（工作区/未跟踪/上次准出 head=${base_head}...HEAD），单源 gate_collect_changed_dart"
+      echo "[format] 本轮改动 .dart 清单：${target[*]:-（无）}"
+      echo "[format] 过滤：入目标 ${#target[@]} 个；滤掉 $((G_CHANGED_FILT_NONDART+G_CHANGED_FILT_OUTSIDE+G_CHANGED_FILT_MISSING)) 个（非 .dart: ${G_CHANGED_FILT_NONDART} / 不在四目录: ${G_CHANGED_FILT_OUTSIDE} / 已删除或不存在: ${G_CHANGED_FILT_MISSING}；重复去重: ${G_CHANGED_FILT_DUP}）"
       if [ ${#target[@]} -eq 0 ]; then
         echo "无改动文件，跳过（GATE_FULL_FORMAT=0）"
       fi

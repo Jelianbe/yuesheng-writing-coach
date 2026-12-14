@@ -207,34 +207,25 @@ gate_detect_python
 NOMATCH_FILE="$OUT_DIR/_lib_nomatch.txt"
 : > "$NOMATCH_FILE"
 
-# ★★ 2026-09-17 修：`git status --porcelain` 的路径**恒相对仓库根**（与人读格式
-#    不同，后者相对 cwd），而本脚本 cd 在 `yuesheng-flutter/`（Flutter 项目是公仓的
-#    子目录）。原写法 `case "$f" in lib/*.dart)` 直接匹配 ⇒ **永远不匹配** ⇒
-#    默认 auto 模式一个测试都推不出来，门禁 2 每次都静默记 NOTRUN。
-#    （讽刺的是：脚本自己的注释早就写明「静默少跑测试 = 快道最危险的失效形态」。）
-#    ⇒ 用 `git rev-parse --show-prefix` 取前缀（本仓 = `yuesheng-flutter/`；
-#    若 ROOT 恰为仓库根则为空串），**匹配时带上、取用时剥掉**。
-PREFIX="$(git rev-parse --show-prefix 2>/dev/null)"
-
+# ★★ 2026-12-14 T-20261214-17：改动集与 check_format 单源（gate_collect_changed_dart）。
+#    此前 derive_tests 只看 `git status --porcelain`，改动一旦 commit 工作区即干净 ⇒
+#    测试选取为空、门禁 2 静默 NOTRUN。现改读公共函数算出的 G_CHANGED_DART；
+#    工程前缀由公共函数统一剥除（2026-09-17 的前缀问题不再在此处处理）。
 derive_tests() {
-  local changed f rel base hits
-  changed="$(git -c core.quotepath=false status --porcelain -uall 2>/dev/null \
-    | awk '{ $1=""; sub(/^ /,""); print }')"
-  # ★ `sort -u` 必须罩住**两个循环**：原写法 `done | sort -u` 只绑在第二个循环上，
-  #   同一个测试文件若同时被 a) 自身改动、b) lib 同名推导 命中，就会被计两次
-  #   ⇒ TEST_COUNT 虚高（实测 1 个文件报成「2 个测试文件」）。
+  gate_collect_changed_dart
+  # base_head 不可判定 ⇒ fail-closed 全量，不许记 NOTRUN 放过。
+  if [ "$G_CHANGED_BASE_OK" != "1" ]; then
+    echo "__ALL__"
+    return 0
+  fi
+  local rel base hits
+  # ★ `sort -u` 罩住两段：同一测试若同时被 a) 自身改动、b) lib 同名推导命中，只计一次。
   {
-    for f in $changed; do
-      case "$f" in
-        "${PREFIX}test/"*_test.dart)
-          rel="${f#"$PREFIX"}"
+    for rel in "${G_CHANGED_DART[@]}"; do
+      case "$rel" in
+        test/*_test.dart)
           [ -f "$rel" ] && printf '%s\n' "$rel" ;;
-      esac
-    done
-    for f in $changed; do
-      case "$f" in
-        "${PREFIX}lib/"*.dart)
-          rel="${f#"$PREFIX"}"
+        lib/*.dart)
           base="$(basename "$rel" .dart)"
           hits="$(find test -type f -name "${base}_test.dart" 2>/dev/null)"
           if [ -n "$hits" ]; then
