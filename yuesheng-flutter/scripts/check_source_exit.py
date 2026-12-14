@@ -83,6 +83,17 @@ SURFACE_DIRS = ["lib/features", "lib/widgets"]
 # ── prompt 装配面（用于判「prompt 出口」是否真实存在）──
 PROMPT_DIRS = ["lib/services", "lib/providers"]
 
+# prompt 装配面的**文件名主干白名单**（前缀族匹配：`message_injector*` 含全部兄弟分支）
+# ★ 2026-12-14 订正见 has_prompt_exit 文档串（原为精确文件名，被重构拆档打穿）。
+PROMPT_EXIT_STEMS = (
+    "prompt_assembly_service",
+    "skill_dispatcher",
+    "chat_service",
+    "message_injector",
+    "chat_context_builder",
+    "progressive_diagnosis",
+)
+
 RE_PART_OF = re.compile(r"part\s+['\"]([\w.]+\.dart)['\"]")
 RE_IMPORT_OF = re.compile(r"import\s+['\"][^'\"]*?([\w/]+\.dart)['\"]")
 RE_STRIP_LINE_COMMENT = re.compile(r"//.*$")
@@ -167,16 +178,26 @@ def public_exports(holder: Path, src: Path) -> list[str]:
 
 
 def has_prompt_exit(exports: list[str]) -> tuple[bool, str]:
-    """判「prompt 出口」：导出的符号是否被 prompt 装配面调用。"""
+    """判「prompt 出口」：导出的符号是否被 prompt 装配面调用。
+
+    ★ 2026-12-14 订正（T-20261214-11，原为 6 个精确文件名白名单）：
+      白名单按**文件名精确匹配**，而装配面在重构中会被拆成兄弟文件 ——
+      `message_injector.dart` 把训练编排支下沉到 `message_injector_training.dart`
+      后，`getTrainingContent` / `getTrainingFewShot` 的真实注入点
+      （`message_injector_training.dart:350-357` 的 `messages.add(ChatMessage(
+      role:'system', ...))`）落在白名单外 ⇒ 6 个训练真源被**误判为孤儿**（S4-2 假红）。
+      这正是本文件局限②（判据集合自身静默腐化）的又一实例。
+      改为**文件名前缀族匹配**：`message_injector*.dart` 等兄弟文件一并计入装配面。
+      语义不放松 —— 这些文件本身就是 system 消息注入面；被它们调用即真的进 prompt。
+    """
     corpus = []
     for d in PROMPT_DIRS:
         dd = REPO / d
         if not dd.exists():
             continue
         for p in dd.rglob("*.dart"):
-            if p.name in ("prompt_assembly_service.dart", "skill_dispatcher.dart",
-                          "chat_service.dart", "message_injector.dart",
-                          "chat_context_builder.dart", "progressive_diagnosis.dart"):
+            if p.stem in PROMPT_EXIT_STEMS or any(
+                    p.stem.startswith(s + "_") for s in PROMPT_EXIT_STEMS):
                 corpus.append(strip_line_comments(
                     p.read_text(encoding="utf-8", errors="ignore")))
     blob = "\n".join(corpus)
@@ -337,13 +358,14 @@ def main() -> int:
             else:
                 print("WARN（S4-2，豁免中）：%s 无出口；责任卡=%s 剩余 %s 天" % (
                     rel, e.get("owner_card", "<无>"), days))
-        if len(still_dead) == len(dead):
-            # 全部孤儿都被有效豁免覆盖 ⇒ 只有 S4-2 这条被豁免，其它问题仍报红
-            if not unregistered and not rotted:
-                print("")
-                print("PASS（S4）：全部孤儿真源均登记有效豁免，其余判据通过。")
-                return 0
+        if not still_dead and not unregistered and not rotted:
+            # 2026-12-14 订正（T-20261214-11）：原判据写作 `len(still_dead) == len(dead)`，
+            # 该条件在「一条都没豁免」时也成立（6 == 6）⇒ 孤儿真源单独出现时**静默 PASS**。
+            # 正解是「没有任何未被有效豁免的孤儿」（still_dead 空）。
             print("")
+            print("PASS（S4）：全部孤儿真源均登记有效豁免，其余判据通过。")
+            return 0
+        print("")
 
     if rc == 0:
         print("PASS（S4）：%d 个真源全部登记在册，出口关系自洽。" % len(srcs))

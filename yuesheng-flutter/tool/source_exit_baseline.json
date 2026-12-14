@@ -78,10 +78,10 @@
   },
   "lib/services/training_few_shot_library.dart": {
    "kind": "few-shot 好/坏写作对比示例库",
-   "holder": "lib/services/message_injector.dart",
+   "holder": "lib/services/message_injector_training.dart",
    "prompt_exit": ["getTrainingFewShot", "kTrainingFewShotLibrary"],
    "surface_exit": [],
-   "note": "★ 出口符号定义在真源自身而非 holder ⇒ guard 必须同时扫 holder 与真源自身，否则出口错报为 holder 的 parseSyndromeOrdinalList。产品面「问题版/改善版/few_shot」命中 0。★ 受众判定（T-20261021-07 · 2026-10-22 登记）：model-side——头注明证「让 LLM 在组织教学语言时有可参考的真实片段」，注入 role:'system' ⇒ 产品面不露是设计正确、非缺口；owner_card=T-20261021-07；due=2027-01-22（受众判定定期复核点，非待办豁免）"
+   "note": "★ 出口符号定义在真源自身而非 holder ⇒ guard 必须同时扫 holder 与真源自身，否则出口错报为 holder 的 parseSyndromeOrdinalList。产品面「问题版/改善版/few_shot」命中 0。★ 受众判定（T-20261021-07 · 2026-10-22 登记）：model-side——头注明证「让 LLM 在组织教学语言时有可参考的真实片段」，注入 role:'system' ⇒ 产品面不露是设计正确、非缺口；owner_card=T-20261021-07；due=2027-01-22（受众判定定期复核点，非待办豁免）。★ 2026-12-14 holder 订正（T-20261214-11）：注入点随重构下沉到 `message_injector_training.dart:350-357`（`import` 而非 `part`），原登记的 `message_injector.dart` 已不再引用本真源 ⇒ S4-3 报「holder 不再 part」，实为登记未跟随重构。"
   }
  },
  "exemptions": []
