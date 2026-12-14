@@ -317,7 +317,7 @@ if [ "$DRY_RUN" = "1" ]; then
 fi
 
 # ---------- 门禁 0: 格式 ----------
-echo "--> 快道 门禁 0: 格式校验 (dart format lib test integration_test tool)"
+echo "--> 快道 门禁 0: 格式校验 (增量：仅本轮改动 .dart；GATE_FULL_FORMAT=1 全量四目录)"
 check_format
 log_result "格式校验 (dart format)" "$RC_FORMAT"
 

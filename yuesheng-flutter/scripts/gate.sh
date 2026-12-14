@@ -328,7 +328,7 @@ echo "=================================================="
 gate_detect_python
 
 # ---------- 门禁 0: 格式（宪法 §二.2）----------
-echo "--> 门禁 0/20: 格式校验 (dart format lib test integration_test tool)"
+echo "--> 门禁 0/20: 格式校验 (增量：仅本轮改动 .dart；GATE_FULL_FORMAT=1 全量四目录)"
 check_format
 log_result "格式校验 (dart format)" "$RC_FORMAT"
 

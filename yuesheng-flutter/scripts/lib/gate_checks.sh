@@ -31,11 +31,140 @@ gate_detect_python() {
 }
 
 # ---------- 门禁 0: 代码格式 (dart format) ----------
+# ★ T-20261214-16：判据语义 / 命令 / 参数一字不改，只收窄「查哪些文件」。
+#   · 默认（GATE_FULL_FORMAT ≠ 1）只查本轮改动的 .dart，改动集 = 三路并集：
+#     ① git diff --name-only HEAD（工作区 + 索引相对 HEAD）
+#     ② git ls-files --others --exclude-standard（未跟踪）
+#     ③ git diff --name-only <上次准出 head>...HEAD（head 取 outputs/gate/runs.jsonl
+#        最后一条 rc=0 行的 head 字段；不读 OUT_DIR，路径自行拼）
+#   · 第 3 路 head 取不到（runs.jsonl 缺失 / 无 rc=0 行 / head 空 / verify 失败）
+#     ⇒ fail-closed 回落全量四目录，绝不许当空集放过。
+#   · GATE_FULL_FORMAT=1 ⇒ 与旧行为完全一致：lib test integration_test tool。
+#   全量与增量复用同一条命令：目标先装进数组，最后只调用一次。
 check_format() {
-  if dart format --set-exit-if-changed -o none lib test integration_test tool > "$FORMAT_LOG" 2>&1; then
+  local runs_log="$ROOT/outputs/gate/runs.jsonl"
+  local prefix="" base_head="" base_head_ok=0
+  local mode="incremental"
+  local target=() src1=() src2=() src3=()
+  local line f rc_json head_json
+  local filt_nondart=0 filt_outside=0 filt_missing=0 filt_dup=0
+  local target_n fmt_n
+  local -A seen=()
+
+  if [ "${GATE_FULL_FORMAT:-0}" = "1" ]; then
+    mode="full（GATE_FULL_FORMAT=1，全量四目录）"
+    target=(lib test integration_test tool)
+  else
+    prefix="$(git rev-parse --show-prefix 2>/dev/null || true)"
+
+    # ③ 上次准出 head：runs.jsonl 最后一条 rc=0 行的 head 字段。
+    if [ -f "$runs_log" ]; then
+      while IFS= read -r line; do
+        [ -z "$line" ] && continue
+        rc_json="$(printf '%s' "$line" | sed -n 's/.*"rc": *\([0-9]*\).*/\1/p')"
+        head_json="$(printf '%s' "$line" | sed -n 's/.*"head": *"\([^"]*\)".*/\1/p')"
+        if [ "$rc_json" = "0" ] && [ -n "$head_json" ]; then
+          base_head="$head_json"
+        fi
+      done < "$runs_log"
+    fi
+    if [ -n "$base_head" ] && git rev-parse --verify -q "$base_head^{commit}" >/dev/null 2>&1; then
+      base_head_ok=1
+    else
+      base_head=""
+    fi
+
+    # 候选归一化：剥工程前缀；只留 lib/ test/ integration_test/ tool/ 下存在的 .dart；去重。
+    # 过滤分类计数（补丁②）：非 .dart / 不在四目录 / 已删除或不存在 / 重复去重，日志可见。
+    _format_push_candidate() {
+      local cand="$1" src="$2"
+      [ -z "$cand" ] && return 0
+      case "$cand" in *" -> "*) cand="${cand##* -> }" ;; esac
+      cand="${cand#"$prefix"}"
+      [ -n "$cand" ] || return 0
+      case "$cand" in
+        lib/* | test/* | integration_test/* | tool/*) ;;
+        *) filt_outside=$((filt_outside+1)); return 0 ;;
+      esac
+      case "$cand" in *.dart) ;; *) filt_nondart=$((filt_nondart+1)); return 0 ;; esac
+      [ -f "$cand" ] || { filt_missing=$((filt_missing+1)); return 0; }
+      [ -n "${seen[$cand]:-}" ] && { filt_dup=$((filt_dup+1)); return 0; }
+      seen[$cand]=1
+      target+=("$cand")
+      case "$src" in
+        1) src1+=("$cand") ;;
+        2) src2+=("$cand") ;;
+        3) src3+=("$cand") ;;
+      esac
+    }
+
+    if [ "$base_head_ok" = "1" ]; then
+      while IFS= read -r f; do
+        [ -z "$f" ] && continue
+        _format_push_candidate "$f" 3
+      done < <(git -c core.quotepath=false diff --name-only "$base_head...HEAD" 2>/dev/null)
+    fi
+    while IFS= read -r f; do
+      [ -z "$f" ] && continue
+      _format_push_candidate "$f" 1
+    done < <(git -c core.quotepath=false diff --name-only HEAD 2>/dev/null)
+    while IFS= read -r f; do
+      [ -z "$f" ] && continue
+      _format_push_candidate "$f" 2
+    done < <(git -c core.quotepath=false ls-files --others --exclude-standard 2>/dev/null)
+
+    # fail-closed：第 3 路不可判定 ⇒ 回落全量四目录，不放空集。
+    if [ "$base_head_ok" != "1" ]; then
+      mode="fail-closed fallback full（上次准出 head 不可判定：runs.jsonl 缺失/无 rc=0/head 空/verify 失败）"
+      target=(lib test integration_test tool)
+    fi
+  fi
+
+  # 结果日志：(a) 本次模式；(b) 三来源清单 + 过滤结果；(c) 空集跳过行。
+  {
+    echo "[format] 模式：$mode"
+    if [ "${GATE_FULL_FORMAT:-0}" = "1" ] || [ "$base_head_ok" != "1" ]; then
+      echo "[format] 目标：全量四目录 lib test integration_test tool"
+    else
+      echo "[format] 来源① git diff --name-only HEAD（工作区+索引相对 HEAD）：${src1[*]:-（无）}"
+      echo "[format] 来源② git ls-files --others --exclude-standard（未跟踪）：${src2[*]:-（无）}"
+      echo "[format] 来源③ git diff --name-only ${base_head}...HEAD（上次准出 head=$base_head）：${src3[*]:-（无）}"
+      echo "[format] 本轮改动 .dart 清单（三路并集去重后）：${target[*]:-（无）}"
+      echo "[format] 过滤：入目标 ${#target[@]} 个；滤掉 $((filt_nondart+filt_outside+filt_missing)) 个（非 .dart: ${filt_nondart} / 不在四目录: ${filt_outside} / 已删除或不存在: ${filt_missing}；重复去重: ${filt_dup}）"
+      if [ ${#target[@]} -eq 0 ]; then
+        echo "无改动文件，跳过（GATE_FULL_FORMAT=0）"
+      fi
+    fi
+  } > "$FORMAT_LOG"
+
+  # 增量且改动集为空 ⇒ 记 PASS，不调判据。
+  if [ "${GATE_FULL_FORMAT:-0}" != "1" ] && [ "$base_head_ok" = "1" ] && [ ${#target[@]} -eq 0 ]; then
+    RC_FORMAT=0
+    return 0
+  fi
+
+  target_n="${#target[@]}"
+  if dart format --set-exit-if-changed -o none "${target[@]}" >> "$FORMAT_LOG" 2>&1; then
     RC_FORMAT=0
   else
     RC_FORMAT=1
+  fi
+
+  # 补丁① 扫描数守卫（增量文件目标）：dart 实际格式化文件数必须等于传入目标数。
+  # 防「前缀/路径处理错 ⇒ 一个文件都没查 ⇒ rc=0 假绿」；Formatted no files / 解析不到
+  # 同样判失败。全量目录目标不适用本条（目标是目录而非文件）。
+  if [ "${GATE_FULL_FORMAT:-0}" != "1" ] && [ "$base_head_ok" = "1" ] && [ "$target_n" -gt 0 ]; then
+    fmt_n="$(sed -n 's/.*Formatted \([0-9][0-9]*\) file\(s\)\?.*/\1/p' "$FORMAT_LOG" | tail -n 1)"
+    if [ -z "$fmt_n" ]; then
+      RC_FORMAT=1
+      echo "扫描数不匹配：目标 ${target_n} 个 / 实际格式化 N 个（解析不到 Formatted <N> files；含 Formatted no files）" >> "$FORMAT_LOG"
+    elif [ "$fmt_n" -ne "$target_n" ]; then
+      RC_FORMAT=1
+      echo "扫描数不匹配：目标 ${target_n} 个 / 实际格式化 ${fmt_n} 个" >> "$FORMAT_LOG"
+    fi
+  fi
+
+  if [ "$RC_FORMAT" = "1" ]; then
     tail -n 40 "$FORMAT_LOG"
   fi
 }
