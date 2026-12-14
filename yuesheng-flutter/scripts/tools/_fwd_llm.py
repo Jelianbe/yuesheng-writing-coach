@@ -355,6 +355,11 @@ class Handler(BaseHTTPRequestHandler):
                             'model': js.get('model'),
                             'prompt': u.get('prompt_tokens'),
                             'completion': u.get('completion_tokens'),
+                            # T-20261214-04 第一步（2026-12-14 第十二批）：缓存命中记账。
+                            # 只增不改：既有字段语义一字不动；端点不返回该键 ⇒ null
+                            # （不写 0 —— 0 会被读成「明确全未命中」，那是另一种断言）。
+                            'cache_hit': u.get('prompt_cache_hit_tokens'),
+                            'cache_miss': u.get('prompt_cache_miss_tokens'),
                             'finish': (js.get('choices') or [{}])[0].get('finish_reason'),
                             'max_tokens': req.get('max_tokens'),
                             'thinking': req.get('thinking'),
@@ -402,6 +407,9 @@ class Handler(BaseHTTPRequestHandler):
             _log_usage({'kind': 'stream', 'stream': True, 'model': st['model'],
                         'prompt': u.get('prompt_tokens'),
                         'completion': u.get('completion_tokens'),
+                        # T-20261214-04 第一步：同上，只增不改（缺键 ⇒ null）。
+                        'cache_hit': u.get('prompt_cache_hit_tokens'),
+                        'cache_miss': u.get('prompt_cache_miss_tokens'),
                         'finish': st['finish'],
                         'max_tokens': req.get('max_tokens'),
                         'thinking': req.get('thinking'),
