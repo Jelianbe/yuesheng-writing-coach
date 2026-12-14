@@ -1,8 +1,17 @@
 // ─────────────────────────────────────────────────────────────
 // diagnosis_tier_bridge — 「写作阶段」偏好 → 学员技能层级的桥
 //
-// ★ B6-N（2026-10-06）：把原本零消费的 `DiagnosisPrefs.tier` 接进**已有的**
-//   分级诊断库链路，使 UI 上的三个选项真正生效。
+// ★ B6-N（2026-10-06）：把 `DiagnosisPrefs.tier`（成长页/设置页「你写到哪了？」
+//   三档）接进**已有的**分级诊断库链路，使 UI 上的三个选项真正生效。
+//
+// ★ 2026-12-14 订正（T-20261214-09 E3）：旧头注写「tier 此前零消费、只驱动那行
+//   后缀词」，与现状冲突，且已实证误导过一次真实决策（`-14-03` §五 的判据
+//   被 §七 核码推翻）。现状：tier 经 `kTierToBeginnerLevel` 桥到 `BeginnerLevel`，
+//   是 `chat_service._prepareTeachingState`（`chat_service.dart:961-964`）的
+//   **唯一**生效通路，`lib/` 内无第二处消费。
+//   口径：**tier 与 beginner_level 同语义（都是「你写到哪了」），只来源不同**
+//   ——tier 是用户当下的显式选择，beginner_level 是一次性的入门自评；
+//   **tier 显式优先**。两者都不写库、不互相覆盖（见下方「优先级规则」）。
 //
 // ── 为什么不是「新增一套分级」 ──
 //   实测（`syndrome_skill_levels.dart`）：**分级诊断库已存在且完整**——
@@ -12,10 +21,11 @@
 //     · 已接两处生效点：`message_injector_diagnosis.injectStudentSkillLevelGuidance`
 //       （注入「优先给当前层级+1 以内的问题做重点反馈」）
 //       + `focus_resolver._preferLevelAppropriate`（focus fallback 排序降级）
-//   但它的真源是 `teaching_state.beginner_level`（冷启动「写作水平」采集），
-//   而 UI 上让用户选的是**另一套** `DiagnosisPrefs.tier`（写作阶段）——
-//   ⇒ 影子开关：tier 此前**零消费**，只驱动那行后缀词。
-//   本文件只做**桥接**（tier → SkillLevel），不新增注入块、不改正文prompt。
+//   它的默认真源是 `teaching_state.beginner_level`（冷启动「写作水平」采集），
+//   而 UI 上让用户选的是 `DiagnosisPrefs.tier`（成长页「你写到哪了？」）——
+//   两者**同语义、不同来源**；旧注「影子开关 / tier 零消费」已于 2026-12-14
+//   订正（见上），现状是 tier 显式优先、经本文件桥接后全链生效。
+//   本文件只做**桥接**（tier → `BeginnerLevel`），不新增注入块、不改正文 prompt。
 //
 // ── ★ 与 2026-09-26「方案 A」决策的关系（必须说清，否则等于翻案）──
 //   `DiagnosisPrefs` 类注释记着：旧版 ADR §三曾把 tier/genre **硬映射成禁用维度**

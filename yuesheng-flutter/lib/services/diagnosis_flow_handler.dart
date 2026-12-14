@@ -858,11 +858,11 @@ class DiagnosisFlowHandler {
       targetRefType: refType,
       targetRefId: refId,
       isTeachingRound: isTeachingRound,
+      chapterText: chapterText, // T-20261214-09 E1：只过内存，不落库/不加列/不进 prompt
       // ADR-0012（v50）：轮次级排除记录透传落库（ParsedDiagnosis.excluded 抄进 DiagnosisInput）。
       excluded: diagnosis.excluded,
       // v52（同指纹归组）：归因键。章哈希取**本轮实际送入的章正文**
-      // （materialText）—— 归组要比的是「同一次测量」，输入变了就不是同一组；
-      // G10：model / temperature 现从配置与 app_state 读实值（读不到 ⇒ null 不写假值）。
+      // （materialText）—— 归组要比的是「同一次测量」，输入变了就不是同一组。
       fingerprint: buildDiagnosisFingerprint(
         chapterText: chapterText,
         modelId: await _attributionKeyReader.modelId(),

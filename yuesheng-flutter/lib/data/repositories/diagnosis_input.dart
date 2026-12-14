@@ -42,6 +42,15 @@ class DiagnosisInput {
   /// 拿不到 modelId / temperatureTier 就留 null，不写假值（纪律债 4）。
   final DiagnosisFingerprint? fingerprint;
 
+  /// 本轮送诊的章正文（可选；T-20261214-09 E1）。
+  ///
+  /// **只在内存链上过**：不落库、不加 schema 列、不进 prompt。用途是让
+  /// `commitDiagnosis` 作用域拿得到正文，供后续条目级回比（`-14-05`）、
+  /// evidenceText 注入前置（G-17）、引文重锚（`-12-13-14`）消费。
+  /// 装配侧 `SendMessageOptions.chapterFullText` 有值即透传；缺省 null，
+  /// **不伪造空串**（`''` 与 null 必须可区分，见 [hasChapterText]）。
+  final String? chapterText;
+
   DiagnosisInput({
     required this.sessionId,
     required this.messageId,
@@ -60,5 +69,13 @@ class DiagnosisInput {
     this.isTeachingRound = false,
     this.excluded = const [],
     this.fingerprint,
+    this.chapterText,
   });
+
+  /// 是否**真有**可用的章正文：null 与空串 / 纯空白都不算有正文。
+  ///
+  /// 下游核验（条目级回比 / 引文重锚）必须经本闸判断，不得把 `''` 当
+  /// 「有正文」放行——空串会让逐字比对把全部引文判成 not_found。
+  bool get hasChapterText =>
+      chapterText != null && chapterText!.trim().isNotEmpty;
 }
