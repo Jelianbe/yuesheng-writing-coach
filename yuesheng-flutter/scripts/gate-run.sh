@@ -217,9 +217,71 @@ HITS_ADDED=$((HITS_AFTER - HITS_BEFORE))
 
 HEAD="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 
-printf '{"ts":"%s","profile":"%s","rc":%d,"dur_s":%d,"head":"%s","hits_added":%d,"dirty_count":%d,"script_sha256_lf":%s,"gate_sha256_lf":%s,"runner_sha256_lf":%s}\n' \
+# ---- G0 失败现场留存：从本轮新增 hits 行派生失败道名单与归档目录（报批稿 §1.3）----
+# 数据唯一来源 = HITS_BEFORE 之后的新增行；不读第二份清单、不读 fails/ 目录列举。
+# 「读不到」（0 条新增 / 解析失败 / python 不可用）一律写 null，不写 [] 冒充「无失败」。
+_FAILED_GATES_JSON="null"
+_DEGRADED_GATES_JSON="null"
+_FAIL_ARCHIVE_JSON="null"
+if [ -n "$_PY_SHA" ] && [ "$HITS_ADDED" -gt 0 ]; then
+  _g0_derive="$(
+    "$_PY_SHA" - "$HITS_LOG" "$HITS_BEFORE" "$ROOT" 2>/dev/null <<'PYG0RUN' || true
+import json, os, sys
+hits, before, root = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+failed, degraded, run = [], [], None
+rows = []
+try:
+    with open(hits, encoding="utf-8") as fh:
+        lines = fh.readlines()
+    for line in lines[before:]:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rows.append(json.loads(line))
+        except Exception:
+            continue
+except Exception:
+    rows = []
+rows.sort(key=lambda r: r.get("seq", 0))
+for r in rows:
+    k = r.get("key")
+    if not k:
+        continue
+    res = r.get("result")
+    od = bool(r.get("ondemand", False))
+    if res == "FAIL":
+        failed.append(k)
+    elif res == "SKIP" and not od:
+        degraded.append(k)
+    if run is None and r.get("run"):
+        run = r.get("run")
+if not rows:
+    print("null"); print("null"); print("null"); sys.exit(0)
+archive = None
+if run:
+    rel = "outputs/gate/fails/" + run
+    if os.path.isdir(os.path.join(root, rel)):
+        archive = rel
+print(json.dumps(failed, ensure_ascii=False))
+print(json.dumps(degraded, ensure_ascii=False))
+print(json.dumps(archive, ensure_ascii=False))
+PYG0RUN
+  )"
+  if [ -n "$_g0_derive" ]; then
+    mapfile -t _g0_lines <<< "$_g0_derive"
+    # Windows 下 python 经管道输出 \r\n，命令替换只剥尾 LF；逐条去尾 \r，防 CR 混进 JSONL。
+    for _g0_i in "${!_g0_lines[@]}"; do _g0_lines[$_g0_i]=${_g0_lines[$_g0_i]%$'\r'}; done
+    [ "${#_g0_lines[@]}" -ge 1 ] && _FAILED_GATES_JSON="${_g0_lines[0]}"
+    [ "${#_g0_lines[@]}" -ge 2 ] && _DEGRADED_GATES_JSON="${_g0_lines[1]}"
+    [ "${#_g0_lines[@]}" -ge 3 ] && _FAIL_ARCHIVE_JSON="${_g0_lines[2]}"
+  fi
+fi
+
+printf '{"ts":"%s","profile":"%s","rc":%d,"dur_s":%d,"head":"%s","hits_added":%d,"dirty_count":%d,"script_sha256_lf":%s,"gate_sha256_lf":%s,"runner_sha256_lf":%s,"failed_gates":%s,"degraded_gates":%s,"fail_archive":%s}\n' \
   "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$PROFILE" "$RC" "$DUR" "$HEAD" "$HITS_ADDED" "$DIRTY_COUNT" \
   "$SCRIPT_SHA_LF_JSON" "$GATE_SHA_LF_JSON" "$RUNNER_SHA_LF_JSON" \
+  "$_FAILED_GATES_JSON" "$_DEGRADED_GATES_JSON" "$_FAIL_ARCHIVE_JSON" \
   >> "$RUNS_LOG" 2>/dev/null || true
 
 echo "--------------------------------------------------"

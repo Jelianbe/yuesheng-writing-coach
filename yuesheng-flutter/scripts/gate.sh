@@ -269,6 +269,9 @@ done <<< "$PRUNE_OLD_LOGS"
 
 record_hit() {
   local name="$1"; local ok="$2"
+  # G0 失败现场留存（报批稿 §1.4）：key = 该道 ASCII slug，调用点就地声明；
+  # ondemand=1 仅用于按需跳过（不计 degraded），真跑过的门（含环境缺失 SKIP）为 0。
+  local key="${3:-}"; local ondemand="${4:-0}"
   local now; now=$(date +%s)
   local dur=$((now - GATE_T_LAST)); GATE_T_LAST=$now
   local result
@@ -280,6 +283,13 @@ record_hit() {
   GATE_SEQ=$((GATE_SEQ + 1))
   # 门禁名实测只含中文/空格/括号/加号/斜杠，均无需转义；仅防御双引号与反斜杠。
   local esc=${name//\\/\\\\}; esc=${esc//\"/\\\"}
+  local key_json="null"
+  if [ -n "$key" ]; then
+    local key_esc=${key//\\/\\\\}; key_esc=${key_esc//\"/\\\"}
+    key_json="\"$key_esc\""
+  fi
+  local ond_json="false"
+  [ "$ondemand" = "1" ] && ond_json="true"
   # P4b：记录**本轮 wrapper 实际生效的 COV_FLAG**，不是 gate.sh 导出的环境变量。
   #   取值来源 = wrapper 写的 cov_flag.txt（`_ev_p4b_read` 用内建 read，零 fork；
   #   本函数每轮要跑 20 次，用 `$(…)` 会白送 20 个进程）。
@@ -295,9 +305,9 @@ record_hit() {
     cov="$EV_P4B_VALUE"
   fi
   cov="${cov//\\/\\\\}"; cov=${cov//\"/\\\"}
-  printf '{"ts":"%s","run":"%s","profile":"%s","seq":%d,"name":"%s","result":"%s","dur_s":%d,"head":"%s","cov_flag":"%s"}\n' \
+  printf '{"ts":"%s","run":"%s","profile":"%s","seq":%d,"name":"%s","result":"%s","dur_s":%d,"head":"%s","cov_flag":"%s","key":%s,"ondemand":%s}\n' \
     "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$GATE_RUN_ID" "$GATE_PROFILE" "$GATE_SEQ" \
-    "$esc" "$result" "$dur" "$GATE_HEAD" "$cov" >> "$HITS_LOG" 2>/dev/null || true
+    "$esc" "$result" "$dur" "$GATE_HEAD" "$cov" "$key_json" "$ond_json" >> "$HITS_LOG" 2>/dev/null || true
 }
 
 emit() { printf '%s\n' "$1"; }
@@ -307,6 +317,7 @@ emit() { printf '%s\n' "$1"; }
 #   其他    → FAIL
 log_result() {
   local name="$1"; local ok="$2"
+  local key="${3:-}"; local ondemand="${4:-0}"
   if [ "$ok" = "0" ]; then
     emit "[PASS] $name"
     pass=$((pass + 1))
@@ -317,7 +328,7 @@ log_result() {
     emit "[FAIL] $name"
     fail=$((fail + 1))
   fi
-  record_hit "$name" "$ok"
+  record_hit "$name" "$ok" "$key" "$ondemand"
 }
 
 echo "=================================================="
@@ -330,12 +341,12 @@ gate_detect_python
 # ---------- 门禁 0: 格式（宪法 §二.2）----------
 echo "--> 门禁 0/20: 格式校验 (增量：仅本轮改动 .dart；GATE_FULL_FORMAT=1 全量四目录)"
 check_format
-log_result "格式校验 (dart format)" "$RC_FORMAT"
+log_result "格式校验 (dart format)" "$RC_FORMAT" "format" 0
 
 # ---------- 门禁 1: 静态分析 ----------
 echo "--> 门禁 1/20: 静态分析 (dart analyze lib integration_test tool test)"
 check_analyze
-log_result "静态分析 (analyze lib+integration_test+tool+test)" "$RC_ANALYZE"
+log_result "静态分析 (analyze lib+integration_test+tool+test)" "$RC_ANALYZE" "analyze" 0
 
 # ---------- 门禁 2: 测试 ----------
 echo "--> 门禁 2/20: 单元测试 (flutter test)"
@@ -426,7 +437,7 @@ if [ "$RC_TEST" = "0" ]; then
     echo "         （归因看 [FAIL] P 前缀，不要靠 tail -n 40 猜）"
   fi
 fi
-log_result "单元测试 (flutter test)" "$RC_TEST"
+log_result "单元测试 (flutter test)" "$RC_TEST" "test" 0
 
 # ---------- 门禁 3: 循环依赖（调用独立脚本 scripts/check_circular.py）----------
 #
@@ -450,12 +461,12 @@ log_result "单元测试 (flutter test)" "$RC_TEST"
 echo "--> 门禁 3/20: 循环依赖扫描 (lib import 图，全量卡口)"
 check_circular
 # 统一在分支外记录：真正执行过记其退出码，跳过则记 SKIP（fail-closed，非 PASS）
-log_result "循环依赖扫描" "$RC_CIRCULAR"
+log_result "循环依赖扫描" "$RC_CIRCULAR" "circular" 0
 
 # ---------- 门禁 4: 安全 / 密钥（调用独立脚本 scripts/check_secrets.sh）----------
 echo "--> 门禁 4/20: 安全/密钥扫描"
 check_secrets
-log_result "安全/密钥扫描" "$RC_SECRETS"
+log_result "安全/密钥扫描" "$RC_SECRETS" "secrets" 0
 
 # ---------- 门禁 5: R-019 函数行数（止血模式：存量豁免，只卡新增）----------
 #
@@ -466,7 +477,7 @@ log_result "安全/密钥扫描" "$RC_SECRETS"
 echo "--> 门禁 5/20: R-019 函数行数（基线豁免，只卡新增）"
 check_r019
 # 统一在分支外记录：跳过记 SKIP（fail-closed，非 PASS）
-log_result "R-019 函数行数" "$RC_R019"
+log_result "R-019 函数行数" "$RC_R019" "r019" 0
 
 # ---------- 门禁 6: 覆盖率（调用独立脚本 scripts/check_coverage.py）----------
 #
@@ -587,10 +598,10 @@ else
     cat "$COVERAGE_LOG"
   fi
 fi
-  log_result "覆盖率检查" "$RC_COVERAGE"
+  log_result "覆盖率检查" "$RC_COVERAGE" "coverage" 0
 else
   RC_COVERAGE="SKIP-按需"
-  record_hit "覆盖率检查" "SKIP"
+  record_hit "覆盖率检查" "SKIP" "coverage" 1
 fi
 
 # ---------- 门禁 7: Prompt 反模式（调用 scripts/check_prompt_antipattern.py）----------
@@ -617,7 +628,7 @@ fi
 #    1 = 有新增命中 / 规则数不符护栏。
 echo "--> 门禁 7/20: Prompt 反模式（diff-baseline，只卡新增）"
 check_prompt_antipattern
-log_result "Prompt 反模式" "$RC_PROMPT"
+log_result "Prompt 反模式" "$RC_PROMPT" "prompt_antipattern" 0
 
 # ---------- 门禁 8: 内容元数据（调用 scripts/check_content_metadata.py）----------
 #
@@ -628,7 +639,7 @@ log_result "Prompt 反模式" "$RC_PROMPT"
 #    接为门禁会恒绿、零价值。--strict 才有「有 finding → 1」的阻断语义。
 echo "--> 门禁 8/20: 内容元数据（--strict，只卡新增缺失）"
 check_content_metadata
-log_result "内容元数据" "$RC_META"
+log_result "内容元数据" "$RC_META" "content_metadata" 0
 
 # ---------- 门禁 9: 交互回归（调用 scripts/check_interaction_regression.py）----------
 #
@@ -640,7 +651,7 @@ log_result "内容元数据" "$RC_META"
 #    先判 lib 下有 .dart，否则记 SKIP（fail-closed，绝不记 PASS）。
 echo "--> 门禁 9/20: 交互回归（仅 P0 阻断，P1 报告）"
 check_interaction_regression
-log_result "交互回归" "$RC_INTERACTION"
+log_result "交互回归" "$RC_INTERACTION" "interaction" 0
 
 # ---------- 门禁 10: 伪拆分形态（调用 scripts/check_split_shape.py）----------
 #
@@ -668,7 +679,7 @@ log_result "交互回归" "$RC_INTERACTION"
 #    2 = 环境错误（lib 缺失 / 0 个 dart / --json 与 --baseline 同传）。
 echo "--> 门禁 10/20: 伪拆分形态（基线豁免，只卡新增）"
 check_split_shape
-log_result "伪拆分形态" "$RC_SPLIT"
+log_result "伪拆分形态" "$RC_SPLIT" "split_shape" 0
 
 # ---------- 门禁 11: A 类豁免准入守卫（调用 scripts/check_a_class_exemption.py）----------
 #
@@ -700,7 +711,7 @@ log_result "伪拆分形态" "$RC_SPLIT"
 #    基线结构非法 / --json 与 --baseline 同传）。
 echo "--> 门禁 11/20: A 类豁免准入守卫（基线豁免，只卡新增）"
 check_a_class_exemption
-log_result "A 类豁免准入" "$RC_ACLASS"
+log_result "A 类豁免准入" "$RC_ACLASS" "a_class_exemption" 0
 
 # ---------- 门禁 12: Skill 公共库链接（ADR-C115）----------
 echo "--> 门禁 12/20: Skill 公共库链接校验 (scripts/check_skills_links.py)"
@@ -708,10 +719,10 @@ echo "--> 门禁 12/20: Skill 公共库链接校验 (scripts/check_skills_links.
 if gate_ondemand_run "Skill 公共库链接" "未改动 **/SKILL.md、.agents/**、lib/services/skills_*、skill_registry.dart 或 *kb_content*" \
   pred_skills_links; then
   check_skills_links
-  log_result "Skill 公共库链接" "$RC_SKILLS_LINKS"
+  log_result "Skill 公共库链接" "$RC_SKILLS_LINKS" "skills_links" 0
 else
   RC_SKILLS_LINKS="SKIP-按需"
-  record_hit "Skill 公共库链接" "SKIP"
+  record_hit "Skill 公共库链接" "SKIP" "skills_links" 1
 fi
 
 # ---------- 门禁 13: extension 单块行数（ADR-0004 §2 R-2）----------
@@ -731,7 +742,7 @@ fi
 #   ⚠️ rc=2 一律判 FAIL 不当 SKIP —— 空扫等于没检查（守卫内建 G1）。
 echo "--> 门禁 13/20: extension 单块行数（基线豁免，只卡新增；ADR-0004 R-2）"
 check_extension_shape
-log_result "extension 单块行数" "$RC_EXTENSION_SHAPE"
+log_result "extension 单块行数" "$RC_EXTENSION_SHAPE" "extension_shape" 0
 
 # ---------- 门禁 14: flag 契约同步（scripts/check_flag_contract.py）----------
 # 背景（2026-10-07 P0 事故 7d245a75）：该提交把 kBlockEditorEnabled 由 false 翻为
@@ -746,10 +757,10 @@ echo "--> 门禁 14/20: flag 变更须同步测试契约（ADR-0002 事故 7d245
 if gate_ondemand_run "flag 契约同步" "未改动 lib/**.dart（flag 声明）、test/**.dart（契约测试）或 tool/flag_contract_baseline.json" \
   pred_flag_contract; then
   check_flag_contract
-  log_result "flag 契约同步" "$RC_FLAG_CONTRACT"
+  log_result "flag 契约同步" "$RC_FLAG_CONTRACT" "flag_contract" 0
 else
   RC_FLAG_CONTRACT="SKIP-按需"
-  record_hit "flag 契约同步" "SKIP"
+  record_hit "flag 契约同步" "SKIP" "flag_contract" 1
 fi
 
 # ---------- 门禁 15: ADR 悬空引用 ----------
@@ -765,10 +776,10 @@ echo "--> 门禁 15/20: ADR 悬空引用（编号↔实体必须有实文件）"
 if gate_ondemand_run "ADR 悬空引用" "未改动任何 **/*.md（ADR 引用与登记只存在于台账/文档 Markdown）" \
   pred_adr; then
   check_adr_dangling
-  log_result "ADR 悬空引用" "$RC_ADR_DANGLING"
+  log_result "ADR 悬空引用" "$RC_ADR_DANGLING" "adr_dangling" 0
 else
   RC_ADR_DANGLING="SKIP-按需"
-  record_hit "ADR 悬空引用" "SKIP"
+  record_hit "ADR 悬空引用" "SKIP" "adr_dangling" 1
 fi
 
 # ---------- 门禁 16: git hook 副本同步 ----------
@@ -783,10 +794,10 @@ echo "--> 门禁 16/20: hook 副本↔源文件同步（防改了不生效）"
 if gate_ondemand_run "hook 副本同步" "未改动 scripts/git-hooks/**、install-git-hooks.ps1 或 check_hook_sync.py" \
   pred_hook_sync; then
   check_hook_sync
-  log_result "hook 副本同步" "$RC_HOOK_SYNC"
+  log_result "hook 副本同步" "$RC_HOOK_SYNC" "hook_sync" 0
 else
   RC_HOOK_SYNC="SKIP-按需"
-  record_hit "hook 副本同步" "SKIP"
+  record_hit "hook 副本同步" "SKIP" "hook_sync" 1
 fi
 
 # ---------- 门禁 17: 台账新鲜度（防「复述即漂移」） ----------
@@ -804,10 +815,10 @@ echo "--> 门禁 17/20: 台账新鲜度（防复述即漂移）"
 if gate_ondemand_run "台账新鲜度" "未改动 .ai/**（台账登记）、lib/**.dart（新文件登记义务）或 scripts/gate*.sh（道次标签）" \
   pred_ledger; then
   check_ledger_freshness
-  log_result "台账新鲜度" "$RC_LEDGER_FRESH"
+  log_result "台账新鲜度" "$RC_LEDGER_FRESH" "ledger_fresh" 0
 else
   RC_LEDGER_FRESH="SKIP-按需"
-  record_hit "台账新鲜度" "SKIP"
+  record_hit "台账新鲜度" "SKIP" "ledger_fresh" 1
 fi
 
 # ---------- 门禁 18: prompt 体积红线（tool/check_prompt_volume.py）----------
@@ -826,10 +837,10 @@ echo "--> 门禁 18/20: prompt 体积红线（ADR-0003 判据 9；D1 实证此�
 if gate_ondemand_run "prompt 体积红线" "未改动 lib/services/skills_*、*kb_content*、skill_registry.dart、test/snapshots/** 或 tool/pins*" \
   pred_prompt_volume; then
   check_prompt_volume
-  log_result "prompt 体积红线" "$RC_PROMPT_VOLUME"
+  log_result "prompt 体积红线" "$RC_PROMPT_VOLUME" "prompt_volume" 0
 else
   RC_PROMPT_VOLUME="SKIP-按需"
-  record_hit "prompt 体积红线" "SKIP"
+  record_hit "prompt 体积红线" "SKIP" "prompt_volume" 1
 fi
 
 # ---------- 门禁 19: L0-b 判据条款分片外依赖静态审计（tool/check_l0b.py）----------
@@ -847,10 +858,10 @@ echo "--> 门禁 19/20: L0-b 分片外依赖静态审计（C 册 §4.E4 底表�
 if gate_ondemand_run "L0-b 分片外依赖静态审计" "未改动 syndrome_kb_content_manual_*.dart / syndrome_kb_content.dart 或 .ai/** 内 C 册底表 Markdown" \
   pred_l0b; then
   check_l0b
-  log_result "L0-b 分片外依赖静态审计" "$RC_L0B"
+  log_result "L0-b 分片外依赖静态审计" "$RC_L0B" "l0b" 0
 else
   RC_L0B="SKIP-按需"
-  record_hit "L0-b 分片外依赖静态审计" "SKIP"
+  record_hit "L0-b 分片外依赖静态审计" "SKIP" "l0b" 1
 fi
 
 # ---------- 约定层守卫（WARN 级 · 不计道数 · 不阻断）: DB 列活性 ----------
@@ -1240,6 +1251,136 @@ ${DEGRADED_BANNER}- 时间: $(date '+%Y-%m-%d %H:%M:%S')
 - 约定层守卫·S4 真源→出口对账（WARN 级，不计道数）: outputs/gate/source_exit.txt — 结果: ${SOURCE_EXIT_VERDICT}
 - 约定层守卫·证据链判据自测（WARN 级，不计道数）: outputs/gate/selftest_gate_evidence.txt — 结果: ${SELFTEST_EVID_VERDICT}
 EOF
+
+# ---------- G0 失败现场留存（归档段 · 记录装置，永不参与判定）----------
+# 口径（报批稿 §1.1–§1.5）：fail>0 或 degraded>0 才归档；rc=0 一律不建目录。
+# 本段任何失败只打 [WARN] / || true：不改 pass/fail/degraded 计数，不改末尾退出码表达式。
+PRUNE_FAIL_KEEP=20
+G0_FAIL_DIR=""
+G0_FILES_TSV=""
+G0_FILES_BODY=""
+
+if [ "$fail" -gt 0 ] || [ "$degraded" -gt 0 ]; then
+  G0_FAIL_DIR="$OUT_DIR/fails/$GATE_RUN_ID"
+  G0_FILES_TSV="$G0_FAIL_DIR/.g0_files.tsv"
+  mkdir -p "$G0_FAIL_DIR" 2>/dev/null || { echo "  [WARN] 归档目录创建失败（不影响门禁结论）: $G0_FAIL_DIR"; G0_FAIL_DIR=""; G0_FILES_TSV=""; }
+fi
+
+g0_archive_one() {
+  local src="$1"
+  [ -n "$G0_FAIL_DIR" ] || return 0
+  [ -f "$src" ] || return 0
+  local name bytes lines truncated dest
+  name="$(basename "$src")"
+  bytes=$(wc -c < "$src" 2>/dev/null || echo 0)
+  [ -n "$bytes" ] || bytes=0
+  dest="$G0_FAIL_DIR/$name"
+  truncated=0
+  if [ "$bytes" -gt 4194304 ]; then
+    lines=$(wc -l < "$src" 2>/dev/null || echo 0)
+    { head -n 200 "$src"
+      printf '[G0] 截断：原件 %s 字节 / %s 行；本文件仅存首 200 行与末 3000 行\n' "$bytes" "$lines"
+      tail -n 3000 "$src"
+    } > "$dest" 2>/dev/null || { echo "  [WARN] 归档复制失败（不影响门禁结论）: $name"; rm -f "$dest" 2>/dev/null || true; return 0; }
+    truncated=1
+  else
+    cp "$src" "$dest" 2>/dev/null || { echo "  [WARN] 归档复制失败（不影响门禁结论）: $name"; rm -f "$dest" 2>/dev/null || true; return 0; }
+  fi
+  G0_FILES_BODY="${G0_FILES_BODY}${name}|${bytes}|${truncated}
+"
+}
+
+if [ -n "$G0_FAIL_DIR" ]; then
+  # 只归档本轮写过的日志，是防「陈旧日志被当本轮红因」：按需跳过的门本轮不写日志，
+  # 目录里那份同名旧文本不能混进 fails/<本轮>/。mtime 口径 = ≥ GATE_RUN_START_TS（秒级，
+  # 复用脚本已有起跑时刻，不再新起 date）；test-*.txt 再按 run id 双保险只留本轮那一个。
+  _g0=""
+  for _g0 in "$OUT_DIR"/*.txt; do
+    [ -f "$_g0" ] || continue
+    _g0_base="$(basename "$_g0")"
+    case "$_g0_base" in
+      test-*.txt) [ "$_g0_base" = "$(basename "$TEST_LOG")" ] || continue ;;
+    esac
+    _g0_mt=$(stat -c %Y "$_g0" 2>/dev/null || echo 0)
+    [ "$_g0_mt" -ge "$GATE_RUN_START_TS" ] || continue
+    g0_archive_one "$_g0"
+  done
+  g0_archive_one "$REPORT"
+  printf '%s' "$G0_FILES_BODY" > "$G0_FILES_TSV" 2>/dev/null || echo "  [WARN] 归档清单落盘失败（不影响门禁结论）"
+
+  G0_TS="$(date '+%Y-%m-%dT%H:%M:%S%z')"
+  G0_RC=1
+  [ "$fail" -eq 0 ] && [ "$degraded" -eq 0 ] && G0_RC=0
+  if [ -n "$PY_BIN" ]; then
+    "$PY_BIN" - "$HITS_LOG" "$GATE_RUN_ID" "$G0_FAIL_DIR" "$G0_FILES_TSV" \
+      "$pass" "$fail" "$degraded" "$G0_RC" "$GATE_PROFILE" "$GATE_HEAD" "$G0_TS" <<'PYG0' 2>/dev/null || echo "  [WARN] manifest.json 生成失败（不影响门禁结论）"
+import json, os, sys
+hits, run, adir, tsv = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+pass_n, fail_n, deg_n = int(sys.argv[5]), int(sys.argv[6]), int(sys.argv[7])
+rc, profile, head, ts = int(sys.argv[8]), sys.argv[9], sys.argv[10], sys.argv[11]
+failed, degraded, ondemand, rows = [], [], [], []
+try:
+    with open(hits, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                r = json.loads(line)
+            except Exception:
+                continue
+            if r.get("run") == run:
+                rows.append(r)
+except Exception:
+    rows = []
+rows.sort(key=lambda r: r.get("seq", 0))
+for r in rows:
+    k = r.get("key")
+    if not k:
+        continue
+    res = r.get("result")
+    od = bool(r.get("ondemand", False))
+    if res == "FAIL":
+        failed.append(k)
+    elif res == "SKIP" and not od:
+        degraded.append(k)
+    elif od:
+        ondemand.append(k)
+files = []
+try:
+    with open(tsv, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            n, b, t = line.split("|")
+            files.append({"name": n, "bytes": int(b), "truncated": t == "1"})
+except Exception:
+    files = []
+manifest = {"run": run, "ts": ts, "profile": profile, "head": head,
+            "pass": pass_n, "fail": fail_n, "degraded": deg_n, "rc": rc,
+            "failed_gates": failed, "degraded_gates": degraded,
+            "ondemand_skips": ondemand, "files": files}
+with open(os.path.join(adir, "manifest.json"), "w", encoding="utf-8") as fh:
+    json.dump(manifest, fh, ensure_ascii=False)
+PYG0
+  else
+    # python 不可用：最小手写 JSON（报批稿 §1.5 回退），门禁名单记 null，不冒充「无失败」。
+    printf '{"run":"%s","ts":"%s","profile":"%s","head":"%s","pass":%d,"fail":%d,"degraded":%d,"rc":%d,"failed_gates":null,"degraded_gates":null,"ondemand_skips":null,"files":[],"writer":"fallback"}\n' \
+      "$GATE_RUN_ID" "$G0_TS" "$GATE_PROFILE" "$GATE_HEAD" "$pass" "$fail" "$degraded" "$G0_RC" \
+      > "$G0_FAIL_DIR/manifest.json" 2>/dev/null || echo "  [WARN] manifest.json 手写回退失败（不影响门禁结论）"
+  fi
+  rm -f "$G0_FILES_TSV" 2>/dev/null || true
+
+  # 保留份数：磁盘终态含本轮共 PRUNE_FAIL_KEEP 份；只删目录，失败打 [WARN] 不空吞。
+  if [ -d "$OUT_DIR/fails" ]; then
+    _g0_old="$(ls -1t "$OUT_DIR/fails" 2>/dev/null | tail -n +$((PRUNE_FAIL_KEEP + 1)) || true)"
+    while IFS= read -r _g0_d; do
+      [ -n "$_g0_d" ] || continue
+      rm -rf -- "$OUT_DIR/fails/$_g0_d" 2>/dev/null || echo "  [WARN] 旧归档清理失败（不影响门禁结论）: $_g0_d"
+    done <<< "$_g0_old"
+  fi
+fi
 
 echo "=================================================="
 if [ "$degraded" -gt 0 ]; then
