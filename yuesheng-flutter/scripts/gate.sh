@@ -158,6 +158,11 @@ MEMORY_ADMISSION_LOG="$OUT_DIR/memory_admission.txt"
 #   ★ 存量行内容一改 ⇒ 指纹变 ⇒ 豁免失效 ⇒ 报红（fail-closed）。
 ANCHOR_VERIFY_LOG="$OUT_DIR/anchor_verify.txt"
 
+# 结构声明闸（T-20261215-03）的日志（WARN 级守卫，不计入二十道）。
+# check A 判据-消费闸 · check B 不可逆声明闸，两道共用一份基线 structure_declarations_baseline.json。
+STRUCT_CONSUMPTION_LOG="$OUT_DIR/structure_criterion_consumption.txt"
+STRUCT_IRREVERSIBLE_LOG="$OUT_DIR/structure_irreversible_fields.txt"
+
 # P4b 证据文件：由 scripts/_run_flutter_test.sh 在决定 COV_FLAG 之后写入（T-20261025-04）。
 # 放在 OUT_DIR（已被 .gitignore 忽略）⇒ 不污染 git status。
 # ⚠️ 起跑时**立刻删掉**上一轮留下的那一份，本轮的证据只能由本轮的 wrapper 产生。
@@ -1128,6 +1133,54 @@ else
   fi
 fi
 
+# ---------- 约定层守卫：结构声明闸（T-20261215-03 · 2026-12-15 起接，WARN 级）----------
+# 定性：**约定层守卫，非门禁**（与 check_wiring.py 同款）。
+#   两道各判一条缺陷产线、各自独立 verdict/日志：
+#     check A 判据-消费闸：判据模块的导出符号若在提交链零消费即报（源 A 判据与执行分离）。
+#     check B 不可逆声明闸：只写一次语义的列无 @reversible/@irreversible/@mutable 声明即报（源 B 单向状态机）。
+# ★ 基线只卡新增：两道默认运行 rc=1 是**存量缺陷**（4 模块零消费 / 18 列缺声明），
+#   带 --baseline 后存量登记、新增即红。不带基线接门禁会把存量红当新红——必须带。
+# ★ --baseline 路径按进程 cwd 解析，gate.sh 已 cd "$ROOT"（应用根），相对路径同 check_wiring。
+# ★ 判据自身失败（rc=2，基线腐烂/缺 reason）归 WARN 不当 SKIP —— 空扫等于没检查。
+# ★ 首版 WARN、禁升阻断：声明面近似判据（非调用图），wrapper 间接消费会假红；
+#   升阻断须单独立卡并附误报率实测 + 清单补全读数，见卡 T-20261215-03 §六/§七。
+STRUCT_CONSUMPTION_VERDICT="SKIP"
+STRUCT_IRREVERSIBLE_VERDICT="SKIP"
+if [ -z "$PY_BIN" ]; then
+  echo "  [WARN] 未找到 python3/ python，跳过结构声明闸两道守卫"
+  echo "SKIP: (NOT EXECUTED) python not available" > "$STRUCT_CONSUMPTION_LOG"
+  echo "SKIP: (NOT EXECUTED) python not available" > "$STRUCT_IRREVERSIBLE_LOG"
+elif [ ! -f "$ROOT/tool/check_criterion_consumption.py" ] || [ ! -f "$ROOT/tool/check_irreversible_fields.py" ]; then
+  # fail-closed：脚本缺失是接线漂移（本次实测过：路径写错成 scripts/ 时两道静默空转 WARN），
+  # 不能当「没跑」放过——显式报 WARN 且日志写明缺哪个，禁止空扫冒充通过。
+  echo "  [WARN] 结构声明闸判据脚本缺失（tool/check_criterion_consumption.py / check_irreversible_fields.py）——接线漂移，当场修"
+  echo "SKIP: (NOT EXECUTED) check script missing (wiring drift)" > "$STRUCT_CONSUMPTION_LOG"
+  echo "SKIP: (NOT EXECUTED) check script missing (wiring drift)" > "$STRUCT_IRREVERSIBLE_LOG"
+elif [ ! -f "$ROOT/tool/structure_declarations_baseline.json" ]; then
+  echo "  [WARN] 基线缺失（tool/structure_declarations_baseline.json），跳过结构声明闸"
+  echo "SKIP: (NOT EXECUTED) baseline missing" > "$STRUCT_CONSUMPTION_LOG"
+  echo "SKIP: (NOT EXECUTED) baseline missing" > "$STRUCT_IRREVERSIBLE_LOG"
+else
+  # check A · 判据-消费闸
+  if "$PY_BIN" tool/check_criterion_consumption.py --baseline tool/structure_declarations_baseline.json > "$STRUCT_CONSUMPTION_LOG" 2>&1; then
+    STRUCT_CONSUMPTION_VERDICT="PASS"
+    echo "  [PASS] 判据-消费闸（无新增零消费判据模块）"
+  else
+    STRUCT_CONSUMPTION_VERDICT="WARN"
+    echo "  [WARN] 判据-消费闸报红/判据异常——当场处置，详见 $STRUCT_CONSUMPTION_LOG"
+    tail -n 8 "$STRUCT_CONSUMPTION_LOG"
+  fi
+  # check B · 不可逆声明闸
+  if "$PY_BIN" tool/check_irreversible_fields.py --baseline tool/structure_declarations_baseline.json > "$STRUCT_IRREVERSIBLE_LOG" 2>&1; then
+    STRUCT_IRREVERSIBLE_VERDICT="PASS"
+    echo "  [PASS] 不可逆声明闸（无新增无声明列）"
+  else
+    STRUCT_IRREVERSIBLE_VERDICT="WARN"
+    echo "  [WARN] 不可逆声明闸报红/判据异常——当场处置，详见 $STRUCT_IRREVERSIBLE_LOG"
+    tail -n 8 "$STRUCT_IRREVERSIBLE_LOG"
+  fi
+fi
+
 # ---------- 汇总报告 ----------
 #
 # 判定一律以**退出码**为准（2026-09-03 实证）：旧版对循环依赖用
@@ -1211,8 +1264,10 @@ ${DEGRADED_BANNER}- 时间: $(date '+%Y-%m-%d %H:%M:%S')
 | S5 证据链判据自测 | ${SELFTEST_EVID_VERDICT} | outputs/gate/selftest_gate_evidence.txt |
 | S6 记忆准入（用户级记忆包） | ${MEMORY_ADMISSION_VERDICT} | outputs/gate/memory_admission.txt |
 | S7 锚点可核验（报批稿引文真伪） | ${ANCHOR_VERIFY_VERDICT} | outputs/gate/anchor_verify.txt |
+| 结构声明闸·判据-消费（WARN 级，不计道数） | ${STRUCT_CONSUMPTION_VERDICT} | outputs/gate/structure_criterion_consumption.txt |
+| 结构声明闸·不可逆声明（WARN 级，不计道数） | ${STRUCT_IRREVERSIBLE_VERDICT} | outputs/gate/structure_irreversible_fields.txt |
 
-> 这 6 项**不是**二十道之一，**不进**上方「汇总」的 pass/fail/SKIP 计数。
+> 这 8 项**不是**二十道之一，**不进**上方「汇总」的 pass/fail/SKIP 计数。
 > 「不进道数」不等于「不用看」：任一「WARN」都表示对应守卫当场要处置（补读侧 / 登记豁免 / 查判据是否退化）。
 > 「SKIP」表示**未真正执行**（缺 python 或基线），与门禁道数里的 SKIP 同义。
 >
@@ -1250,6 +1305,8 @@ ${DEGRADED_BANNER}- 时间: $(date '+%Y-%m-%d %H:%M:%S')
 - 约定层守卫·S1 诊断链字段三级贯通（WARN 级，不计道数）: outputs/gate/surface_visibility.txt — 结果: ${SURFACE_VERDICT}
 - 约定层守卫·S4 真源→出口对账（WARN 级，不计道数）: outputs/gate/source_exit.txt — 结果: ${SOURCE_EXIT_VERDICT}
 - 约定层守卫·证据链判据自测（WARN 级，不计道数）: outputs/gate/selftest_gate_evidence.txt — 结果: ${SELFTEST_EVID_VERDICT}
+- 约定层守卫·结构声明闸·判据-消费（WARN 级，不计道数）: outputs/gate/structure_criterion_consumption.txt — 结果: ${STRUCT_CONSUMPTION_VERDICT}
+- 约定层守卫·结构声明闸·不可逆声明（WARN 级，不计道数）: outputs/gate/structure_irreversible_fields.txt — 结果: ${STRUCT_IRREVERSIBLE_VERDICT}
 EOF
 
 # ---------- G0 失败现场留存（归档段 · 记录装置，永不参与判定）----------

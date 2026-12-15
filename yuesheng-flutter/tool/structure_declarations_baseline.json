@@ -1,0 +1,143 @@
+{
+  "schema": "structure-declarations-baseline/1",
+  "note": "结构声明闸存量基线（T-20261215-03 · 两道 check 共用一份，各写各自 key）。★ 基线是「存量缺陷登记表」，不是洁净证明：登记项全部仍是缺声明/零提交链消费的现状，只因本批 lib 冻结（零产品改动）无法就地补，才登记止血。两道 check 均只报新增：基线内转登记并打印理由+复核日，基线外新增即红。复核日 2027-01-14（登记日 2026-12-15 + 30 天）。",
+  "checks": {
+    "criterion_consumption": {
+      "modules": {
+        "quote_verifier": {
+          "verdict": "zero_chain_consumption",
+          "consumers": [
+            "lib/services/evidence_in_chapter.dart:12",
+            "lib/services/evidence_ref.dart:30"
+          ],
+          "reason": "存量登记（本源 A 典型样本）：引文核验判据只被另两个判据模块消费，四个提交链文件（flow_handler / diagnosis_service / diagnosis_repository / diagnosis_committer）零命中 ⇒ 判据产出进不了落库集合，这正是 G-18 治的时间差。本批门禁工程不改产品代码，补提交链消费归产品批；本闸首版只防新增判据模块再犯同类。",
+          "due": "2027-01-14"
+        },
+        "evidence_in_chapter": {
+          "verdict": "zero_chain_consumption",
+          "consumers": [
+            "lib/services/chat_context_builder.dart:18",
+            "lib/services/chat_context_syndrome_sections.dart:17",
+            "lib/services/conflict_detector.dart:19",
+            "lib/services/input_integrity.dart:22",
+            "lib/services/summary_observation_reader.dart:26",
+            "lib/services/support_verdict.dart:21",
+            "lib/services/syndrome_cards.dart:20"
+          ],
+          "reason": "存量登记：证据在章内命中率/切片比对判据的 7 个消费方全在装配与展示侧（读侧），提交链零命中。其台账自述（-13-14 §1.4）「落库集合被显式划为不动」，补消费属产品批，不在门禁批。",
+          "due": "2027-01-14"
+        },
+        "evidence_ref": {
+          "verdict": "zero_chain_consumption",
+          "consumers": [
+            "lib/services/summary_observation_reader.dart:27"
+          ],
+          "reason": "存量登记：证据定位与跨章归属判据的唯一消费方是 summary_observation_reader（读侧汇总），提交链零命中。跨章标记的落库形态尚在 -15-02 设计面，本批不动。",
+          "due": "2027-01-14"
+        },
+        "support_verdict": {
+          "verdict": "zero_chain_consumption",
+          "consumers": [
+            "lib/services/summary_observation_reader.dart:30"
+          ],
+          "reason": "存量登记：支撑判定（fact/claim 支撑率）判据的唯一消费方是 summary_observation_reader（读侧汇总），提交链零命中。属本源 A 同族，补消费归产品批。",
+          "due": "2027-01-14"
+        }
+      }
+    },
+    "irreversible_fields": {
+      "columns": {
+        "diagnosis_results.chapter_hash": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_diagnosis.dart:53 · 归因键（v52）：抽取当轮的章节指纹，语义上写后不变。兜底命中（_hash）。本批 lib 冻结不补标记，待声明批裁定 @irreversible/@mutable。",
+          "due": "2027-01-14"
+        },
+        "teaching_state.beginner_level": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_diagnosis.dart:93 · 学员档位（v12）。-14-02 已实证「一次写库终身」：有写入无覆盖。人工名单项。待声明批补 @irreversible，或补降级/重定档入口后改 @reversible。",
+          "due": "2027-01-14"
+        },
+        "active_problem.confirmed_at": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_diagnosis.dart:150 · 症候确认时点：确认态写入后不撤销。人工名单项。缺声明，待裁定逆操作入口有无。",
+          "due": "2027-01-14"
+        },
+        "active_problem.resolved_at": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_diagnosis.dart:171 · 回收时间（unix 秒），随 resolved 状态写入。兜底命中（_at）。复活/复核是否清空此列未裁，故先登记待声明批定性。",
+          "due": "2027-01-14"
+        },
+        "active_problem.removed_at": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_diagnosis.dart:180 · 软移除终态（ADR-0021，schema v53）：有移除无恢复，恢复须新建行、不复位本列。★ 本源 B 的一号样本（-14-01）。人工名单项，缺声明即本期要报出的红。",
+          "due": "2027-01-14"
+        },
+        "student_model.style_fingerprint": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_diagnosis.dart:208 · 写作风格定量指纹（v15，JSON）：快照语义、写后不应改写。兜底命中（_fingerprint）。待声明批裁定。",
+          "due": "2027-01-14"
+        },
+        "teacher_suggestion.resolved_at": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_diagnosis.dart:250 · 教学建议回收时间。兜底命中（_at）。与 adopted_at/dismissed_at 同族，三列的可逆性须一并裁定。",
+          "due": "2027-01-14"
+        },
+        "teacher_suggestion.adopted_at": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_diagnosis.dart:253 · 用户采纳时间（「开始练习」写入，null=未采纳）。兜底命中（_at）。与 dismissed_at 二选一，写后能否逆转未裁。",
+          "due": "2027-01-14"
+        },
+        "teacher_suggestion.dismissed_at": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_diagnosis.dart:256 · 用户跳过时间（「跳过此建议」写入，null=未跳过）。兜底命中（_at）。同上，三列须一并裁定。",
+          "due": "2027-01-14"
+        },
+        "character_fact.first_seen_chapter": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_facts.dart:20 · 首次出现章节序号：认出即定，后续章节变更不应回写。兜底命中（first_）。待声明批裁定。",
+          "due": "2027-01-14"
+        },
+        "character_fact.first_seen_at": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_facts.dart:21 · 首次出现时间（unix 秒）。兜底命中（first_/_at）。与 first_seen_chapter 同族，一并裁定。",
+          "due": "2027-01-14"
+        },
+        "event_fact.chapter_hash": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_facts.dart:75 · 抽取时章节指纹（C78 D-6）。兜底命中（_hash）。指纹随抽取轮变化 ⇒ 判 @reversible（重抽取即覆盖）抑或 @irreversible 须裁。",
+          "due": "2027-01-14"
+        },
+        "subplot_fact.resolved_at": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_facts.dart:112 · 支线回收时间（unix 秒）。兜底命中（_at）。待声明批裁定。",
+          "due": "2027-01-14"
+        },
+        "world_fact.first_seen_chapter": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_facts.dart:230 · 设定首次提出章节序号。兜底命中（first_）。同 character_fact 同族。",
+          "due": "2027-01-14"
+        },
+        "world_fact.first_seen_at": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_facts.dart:231 · 设定首次提出时间（unix 秒）。兜底命中（first_/_at）。同上。",
+          "due": "2027-01-14"
+        },
+        "sessions.diagnosis_summary": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_session.dart:25 · 会话诊断摘要（JSON，默认 '{}'）。人工名单项；check_wiring 已把它登记为 write_only（只写不读）。待声明批裁定是否 @mutable（每次诊断覆盖写）。",
+          "due": "2027-01-14"
+        },
+        "record_entry.decided_at": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_setting.dart:154 · 裁决时间（确认/拒绝时写，pending 期为 null）。兜底命中（_at）。裁决撤销是否复位本列未裁。",
+          "due": "2027-01-14"
+        },
+        "material_entry.original_text": {
+          "verdict": "missing_declaration",
+          "reason": "lib/data/database/tables_setting.dart:203 · 原文快照（默认存原文不提炼）。兜底命中（original_）。快照语义通常写后不变，须声明批确认。",
+          "due": "2027-01-14"
+        }
+      }
+    }
+  }
+}
