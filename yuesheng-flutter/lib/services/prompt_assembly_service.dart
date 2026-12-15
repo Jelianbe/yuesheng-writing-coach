@@ -96,19 +96,15 @@ class PromptAssemblyService {
     final forceSceneFirst =
         content != null &&
         isDiagnosisRequest(content, hasDiagnosisContext: false);
-    final skillCtx = SkillLoadContext(
+    final skillCtx = _buildSkillLoadContext(
       phase: phase,
       attitude: attitude,
-      teachingMode: options.teachingMode,
       subphase: subphase,
       isBeginner: isBeginner,
       isOutlineContext: isOutlineContext,
-      disabledSyndromeIds: _readDisabledSyndromeIds(),
+      options: options,
       activePersona: activePersona,
-      forceDiagnosisSceneFirst: forceSceneFirst,
-      // W-45 窄改①：真实位次透传（两者皆 null ⇒ 位置块逐字节不变）。
-      chapterOrder: options.chapterOrder,
-      totalChapters: options.totalChapters,
+      forceSceneFirst: forceSceneFirst,
     );
     final rawMode = _teaching.resolveL2Mode(skillCtx);
     final override = _routeHysteresis.overrideFor(sessionId, rawMode);
@@ -128,6 +124,41 @@ class PromptAssemblyService {
         disabledSyndromeIds: skillCtx.disabledSyndromeIds,
       ),
     ];
+  }
+
+  /// 构造装载上下文（R-019 拆出 · ADR-0022 乙轻形态）：从消息选项与相位装配
+  /// `SkillLoadContext`，单一构造点，11 个实际字段逐字段与拆前等价；
+  /// 三个本轮信号字段（`hasChapterText` / `selfReportedLevel` / `hasPriorDiagnosis`）
+  /// 仍不接线、走契约默认 null —— 接线属 `T-20261214-02` 第二步，另批。
+  ///
+  /// 形态说明：ADR-0022 写的是 `static`，但 `disabledSyndromeIds` 经实例字段
+  /// `_readDisabledSyndromeIds` **现取**（该集合可变），静态方法无法访问实例状态，
+  /// 故落为实例私有方法——与 ADR「由新方法内部调用 `_readDisabledSyndromeIds()`、
+  /// 保持读点位置与调用时机不变」的要求一致，不改变语义。
+  SkillLoadContext _buildSkillLoadContext({
+    required TeachingPhase phase,
+    required AttitudeLevel attitude,
+    required TeachingSubphase? subphase,
+    required bool isBeginner,
+    required bool isOutlineContext,
+    required SendMessageOptions options,
+    required CoachPersona? activePersona,
+    required bool forceSceneFirst,
+  }) {
+    return SkillLoadContext(
+      phase: phase,
+      attitude: attitude,
+      teachingMode: options.teachingMode,
+      subphase: subphase,
+      isBeginner: isBeginner,
+      isOutlineContext: isOutlineContext,
+      disabledSyndromeIds: _readDisabledSyndromeIds(),
+      activePersona: activePersona,
+      forceDiagnosisSceneFirst: forceSceneFirst,
+      // W-45 窄改①：真实位次透传（两者皆 null ⇒ 位置块逐字节不变）。
+      chapterOrder: options.chapterOrder,
+      totalChapters: options.totalChapters,
+    );
   }
 
   /// W-17 首轮判据消息（R-019 拆出，语义见设计批 §七）：diagnosis 模式（或
