@@ -27,6 +27,7 @@ import 'package:writingcoach/config/shared_constants.dart';
 import 'package:writingcoach/config/svc_copy.dart';
 import 'package:writingcoach/contracts/reference_capability.dart';
 import 'package:writingcoach/data/database/database.dart' show Message;
+import 'package:writingcoach/data/repositories/diagnosis_history_probe.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart'
     show ActiveProblemView, DiagnosisRepository;
 import 'package:writingcoach/data/repositories/session_repository.dart';
@@ -62,6 +63,7 @@ typedef LoadedContextResult = ({
   TeachingPhase effectivePhase,
   List<ActiveProblemView> activeProblems,
   bool isOutlineContext,
+  bool? hasPriorDiagnosis,
 });
 
 /// 上下文注入装配结果（对应原 `_AssembledContext`，逐字段对齐）。
@@ -353,6 +355,7 @@ class MessageAssemblyService {
     // 5. P2-8：大纲语境判定——会话引用含 outline 角色附属文件（用户 @ 大纲文件）
     final isOutlineContext = await hasOutlineReference(sessionId);
     debugPrint('[ChatService] 步骤5: 大纲语境=$isOutlineContext');
+    final hasPriorDiagnosis = await _diagnosisRepo.hasPriorDiagnosis(sessionId);
     return (
       history: history,
       userMessageId: userMessageId,
@@ -362,6 +365,7 @@ class MessageAssemblyService {
       effectivePhase: effectivePhase,
       activeProblems: activeProblems,
       isOutlineContext: isOutlineContext,
+      hasPriorDiagnosis: hasPriorDiagnosis,
     );
   }
 
@@ -431,6 +435,8 @@ class MessageAssemblyService {
   }
 
   /// 5-5.2. system prompt + 上下文注入装配（R-019 第二层编排 helper）。
+  /// W-17 首轮判据装配：「首轮」= 活跃症候为空（与 injectDiagnosisLock 的提前
+  /// return 同一判据源，同一 loaded 快照，无双读漂移）。
   Future<AssembledContextResult> assembleMessagesAndInject({
     required String sessionId,
     required String content,
@@ -449,8 +455,7 @@ class MessageAssemblyService {
       options: options,
       activePersona: activePersona,
       content: content,
-      // W-17 首轮判据装配：「首轮」= 活跃症候为空（与 injectDiagnosisLock
-      // 的提前 return 同一判据源，同一 loaded 快照，无双读漂移）。
+      hasPriorDiagnosis: loaded.hasPriorDiagnosis,
       activeProblemsEmpty: loaded.activeProblems.isEmpty,
     );
     // 可降级阶段 → 消息索引（运行时 token 预算闸门裁剪依据）

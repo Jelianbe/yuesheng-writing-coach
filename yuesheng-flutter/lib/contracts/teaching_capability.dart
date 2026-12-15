@@ -91,9 +91,9 @@ class SkillLoadContext {
 
   /// 本轮是否带本章正文。**已接线**：调用侧
   /// `PromptAssemblyService.buildSystemPrompt` 从 `SendMessageOptions.chapterFullText`
-  /// 提取**存在性**（`.trim().isNotEmpty`）。
+  /// 提取**存在性**（非 null 且 `trim().isNotEmpty`；null / 空串 / 纯空白 ⇒ false）。
   /// ⚠️ 只做存在性提取，**不含** `L=200 字 / P=2 段` 阈值 —— 阈值属第二步判定表。
-  /// **未接线时恒 null**（null = 不知道，`false` = 明确没有正文，两态不许压成一态）。
+  /// 未传入时契约默认 null（null = 不知道，`false` = 明确没有正文，两态不许压成一态）。
   final bool? hasChapterText;
 
   /// 本轮自述档位（复用 `novice_mode_guide.dart` 的 `_kProficiencyCascade` 后的**原始档名**，
@@ -103,11 +103,13 @@ class SkillLoadContext {
   /// 入门自评的采集语义（`diagnosis_tier_bridge.dart` 头注已有同款禁令）。
   /// 用 `String` 而非枚举：把 `ProficiencyLevel` 转成本层枚举属**判定**，且会新增
   /// 一张 A→B 静态映射表（AGENTS.md §4 第 3 条禁止）⇒ 留给第二步。
-  /// **第一步未接线**：取值点未定，恒 null（见卡面 §九 未核前提）。
+  /// **已接线**：取值点 = 本轮 content 经 `novice_mode_guide.matchProficiencyNameOrNull`
+  /// 解析（未命中返回 null，不兜底 beginner）。
   final String? selfReportedLevel;
 
   /// 本会话是否已有诊断历史（已诊过 ⇒ 不再回落 `N0_ENGAGE`）。
-  /// **第一步未接线**：需会话级查询，落点待第二步。
+  /// **已接线**：会话级查询 `DiagnosisRepository.getLatestDiagnosis`，查询异常 ⇒ null
+  ///（未知 ≠ false）；本步零消费，回落策略属第二步判定表。
   final bool? hasPriorDiagnosis;
 
   const SkillLoadContext({

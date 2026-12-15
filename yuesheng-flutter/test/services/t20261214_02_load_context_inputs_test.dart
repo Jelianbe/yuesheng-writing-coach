@@ -15,11 +15,13 @@
 //    它们必须与判定表同批改写为「信号 ⇒ 期望 L2Mode」的新判据。
 //    在那之前，任何让它们变红的实现都意味着「第一步偷偷做了判定」。
 //
-// 未覆盖（本批做不到，不许当成已验）：
-//   · `hasChapterText` 的**接线**（`PromptAssemblyService.buildSystemPrompt`
-//     从 `SendMessageOptions.chapterFullText` 取数）—— 该函数改前恰好 50 行
-//     （R-019 硬上限），加 1 行即翻红，接线须与「真分解该函数」同批。详见该函数
-//     文档注释与施工回执。
+// 接线状态（2026-12-15 接线批更新）：
+//   · 三个本轮信号字段**已接入装配管道**（取数与透传完成，仍零消费）：
+//     `hasChapterText` 从 `SendMessageOptions.chapterFullText` 提取存在性，
+//     `selfReportedLevel` 由 content 经 `matchProficiencyNameOrNull` 解析，
+//     `hasPriorDiagnosis` 由会话级查询透传。接线层的独立观测夹具见
+//     `t20261215_02_load_context_wiring_test.dart`；本夹具 K1/K2/K3/K4
+//     仍是「零消费」回归守门人（判定表未开、阈值未用），断言内容不改。
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter_test/flutter_test.dart';

@@ -177,6 +177,19 @@ ProficiencyLevel parseProficiency(String text) {
   return ProficiencyLevel.beginner;
 }
 
+/// 命中任一档位关键词时返回档名（`beginner / elementary / intermediate /
+/// advanced`）；未命中返回 null。
+///
+/// 与 [parseProficiency] 的区别：本函数**不做 beginner 兜底**——未命中 ≠
+/// beginner，null 表示「不知道」。供装配管道取本轮自述档位信号使用，
+/// 词表仍复用 [_kProficiencyCascade]，不自建第二份关键词表。
+String? matchProficiencyNameOrNull(String text) {
+  for (final (level, keys) in _kProficiencyCascade) {
+    if (_containsAny(text, keys)) return level.value;
+  }
+  return null;
+}
+
 /// 提升方向解析（多选；命中 kFocusAreaOptions 子集）
 List<String> parseFocusAreas(String text) {
   final t = text;

@@ -14,7 +14,8 @@
 //   C5  disabledSyndromeIds                    现取通道（每次调用重新读，不缓存）
 //   C6  activePersona                          原值透传
 //   C7  forceDiagnosisSceneFirst               ← isDiagnosisRequest(content)
-//   C8  hasChapterText / selfReportedLevel / hasPriorDiagnosis 保持契约默认 null
+//   C8  hasChapterText / selfReportedLevel / hasPriorDiagnosis（原判据=三字段恒 null；
+//       接线后 hasChapterText 恒已知 ⇒ 原判据到寿命终点，2026-12-15 接线批改写）
 //   C9  消息结构：主 system prompt 首位；override 透传到 teaching
 //
 // 负向对照（ADR §四⑤）：注掉任一字段取法 ⇒ 对应用例必红。实测记录见卡面。
@@ -256,7 +257,11 @@ void main() {
       );
     });
 
-    test('C8 三个本轮信号字段保持契约默认 null（第一步不接线）', () {
+    // 原判据=三字段恒 null；2026-12-15 接线批：hasChapterText 已接存在性提取，
+    // 恒为已知态（此用例 options 未传 chapterFullText ⇒ false）；selfReportedLevel
+    // 仍 null（'帮我诊断一下这段' 不含任何档位关键词）；hasPriorDiagnosis 仍 null
+    //（buildSystemPrompt 缺省 null）。原判据到寿命终点，本断言随接线批改写。
+    test('C8 三信号字段：hasChapterText 恒已知(false)、另两者保持 null（接线后）', () {
       final h = _Harness(() => <String>{});
       final ctx =
           _run(
@@ -272,8 +277,8 @@ void main() {
                 ),
               )[0]
               as SkillLoadContext;
-      // 故意把其它入参全给满，仍须为 null ⇒ 排除「被其它入参顺带接线」。
-      expect(ctx.hasChapterText, isNull);
+      // options 未传 chapterFullText ⇒ 存在性为 false（已知态，不再是 null）。
+      expect(ctx.hasChapterText, isFalse);
       expect(ctx.selfReportedLevel, isNull);
       expect(ctx.hasPriorDiagnosis, isNull);
     });

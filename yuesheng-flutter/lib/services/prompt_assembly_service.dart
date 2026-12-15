@@ -13,6 +13,8 @@ import 'package:writingcoach/data/database/database.dart' show Message;
 import 'package:writingcoach/data/repositories/app_state_repository.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart'
     show ActiveProblemView;
+import 'package:writingcoach/features/onboarding/novice_mode_guide.dart'
+    show matchProficiencyNameOrNull;
 import 'package:writingcoach/services/chat_message_types.dart';
 import 'package:writingcoach/services/chat_context_builder.dart'
     show ReferenceItem;
@@ -68,17 +70,13 @@ class PromptAssemblyService {
   /// 「首轮」判据，由调用方从 `loaded.activeProblems.isEmpty` 传入）。
   /// 缺省 true：判据在场是诊断公平性的安全方向（漏注入 = 回到 W-31 盲区）。
   ///
-  /// ⚠️ T-20261214-02 第一步（2026-12-14 舰长批「可以」，见
-  /// `.ai/tasks/active/T-20261214-08.md` B1）：`SkillLoadContext` 已增三个
-  /// 本轮信号字段（`hasChapterText` / `selfReportedLevel` / `hasPriorDiagnosis`，
-  /// **默认 null**），本函数**尚未接线**，三点都按默认 null 传 —— 这是
-  /// **第一步的既定边界（零消费）**，不是漏传。
-  /// `hasChapterText` 的取数源已核出 = `SendMessageOptions.chapterFullText`
-  ///（`chat_message_types.dart` 批次98 字段注释），存在性提取零阈值
-  ///（`200 字 / 2 段` 阈值属第二步判定表）。
-  /// **接线被 R-019 挡住**：本函数改前恰好 50 行（硬上限 50，
-  /// `tool/check_r019.py --baseline` 实测），加 1 行即 51 翻红 ⇒ 接线须与
-  /// 「**真分解本函数**」同批（另立卡 + ADR），不许在此硬塞或在函数体里省注释腾行。
+  /// ⚠️ T-20261214-02 第一步（2026-12-15 接线批）：`SkillLoadContext` 的三个
+  /// 本轮信号字段（`hasChapterText` / `selfReportedLevel` / `hasPriorDiagnosis`）
+  /// **已接入装配管道**：`hasChapterText` 从 `SendMessageOptions.chapterFullText`
+  /// 提取存在性（零阈值），`selfReportedLevel` 由本轮 content 经
+  /// [matchProficiencyNameOrNull] 解析，`hasPriorDiagnosis` 由调用方透传。
+  /// 本步**仍零消费**：判定表未开、`200 字 / 2 段` 阈值未用，`resolveL2Mode`
+  /// 与 prompt 组装一个分支都不读这三个字段（第二步判定表另批）。
   List<ChatMessage> buildSystemPrompt(
     TeachingPhase phase,
     AttitudeLevel attitude,
@@ -90,6 +88,7 @@ class PromptAssemblyService {
     CoachPersona? activePersona,
     String? content,
     bool activeProblemsEmpty = true,
+    bool? hasPriorDiagnosis,
   }) {
     // P1-4：当前消息措辞触发诊断协议但 l2Mode 非 diagnosis 阶段时，
     // 强制注入「先建现场」护栏（避免 P3 阶段裸奔诊断）。
@@ -105,6 +104,8 @@ class PromptAssemblyService {
       options: options,
       activePersona: activePersona,
       forceSceneFirst: forceSceneFirst,
+      content: content,
+      hasPriorDiagnosis: hasPriorDiagnosis,
     );
     final rawMode = _teaching.resolveL2Mode(skillCtx);
     final override = _routeHysteresis.overrideFor(sessionId, rawMode);
@@ -127,9 +128,9 @@ class PromptAssemblyService {
   }
 
   /// 构造装载上下文（R-019 拆出 · ADR-0022 乙轻形态）：从消息选项与相位装配
-  /// `SkillLoadContext`，单一构造点，11 个实际字段逐字段与拆前等价；
-  /// 三个本轮信号字段（`hasChapterText` / `selfReportedLevel` / `hasPriorDiagnosis`）
-  /// 仍不接线、走契约默认 null —— 接线属 `T-20261214-02` 第二步，另批。
+  /// `SkillLoadContext`，单一构造点。三个本轮信号字段（`hasChapterText` /
+  /// `selfReportedLevel` / `hasPriorDiagnosis`）已接入管道（2026-12-15 接线批），
+  /// 本步只做取数与透传、不做判定：阈值未用、判定表未开（第二步另批）。
   ///
   /// 形态说明：ADR-0022 写的是 `static`，但 `disabledSyndromeIds` 经实例字段
   /// `_readDisabledSyndromeIds` **现取**（该集合可变），静态方法无法访问实例状态，
@@ -144,6 +145,8 @@ class PromptAssemblyService {
     required SendMessageOptions options,
     required CoachPersona? activePersona,
     required bool forceSceneFirst,
+    String? content,
+    bool? hasPriorDiagnosis,
   }) {
     return SkillLoadContext(
       phase: phase,
@@ -158,6 +161,14 @@ class PromptAssemblyService {
       // W-45 窄改①：真实位次透传（两者皆 null ⇒ 位置块逐字节不变）。
       chapterOrder: options.chapterOrder,
       totalChapters: options.totalChapters,
+      // 本轮信号：存在性提取零阈值；自述档位不兜底；诊断历史由调用方透传。
+      hasChapterText:
+          options.chapterFullText != null &&
+          options.chapterFullText!.trim().isNotEmpty,
+      selfReportedLevel: content == null
+          ? null
+          : matchProficiencyNameOrNull(content),
+      hasPriorDiagnosis: hasPriorDiagnosis,
     );
   }
 
