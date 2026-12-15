@@ -1,49 +1,9 @@
 {
   "schema": "structure-declarations-baseline/1",
-  "note": "结构声明闸存量基线（T-20261215-03 · 两道 check 共用一份，各写各自 key）。★ 基线是「存量缺陷登记表」，不是洁净证明：登记项全部仍是缺声明/零提交链消费的现状，只因本批 lib 冻结（零产品改动）无法就地补，才登记止血。两道 check 均只报新增：基线内转登记并打印理由+复核日，基线外新增即红。复核日 2027-01-14（登记日 2026-12-15 + 30 天）。",
+  "note": "结构声明闸存量基线（T-20261215-03 · 两道 check 共用一份，各写各自 key）。★ 基线是「存量缺陷登记表」，不是洁净证明：登记项全部仍是缺声明/零提交链消费的现状，只因本批 lib 冻结（零产品改动）无法就地补，才登记止血。两道 check 均只报新增：基线内转登记并打印理由+复核日，基线外新增即红。复核日 2027-01-14（登记日 2026-12-15 + 30 天）。 2026-12-16 维护（T-20261215-06 U3 清偿后）：check A 四个判据模块已全部在提交链被消费（diagnosis_service.dart 私有快照 helper，产品仓 98191567）⇒ criterion_consumption.modules 清零；此后任一模块退回零消费即红。check B 登记原样未动。",
   "checks": {
     "criterion_consumption": {
-      "modules": {
-        "quote_verifier": {
-          "verdict": "zero_chain_consumption",
-          "consumers": [
-            "lib/services/evidence_in_chapter.dart:12",
-            "lib/services/evidence_ref.dart:30"
-          ],
-          "reason": "存量登记（本源 A 典型样本）：引文核验判据只被另两个判据模块消费，四个提交链文件（flow_handler / diagnosis_service / diagnosis_repository / diagnosis_committer）零命中 ⇒ 判据产出进不了落库集合，这正是 G-18 治的时间差。本批门禁工程不改产品代码，补提交链消费归产品批；本闸首版只防新增判据模块再犯同类。",
-          "due": "2027-01-14"
-        },
-        "evidence_in_chapter": {
-          "verdict": "zero_chain_consumption",
-          "consumers": [
-            "lib/services/chat_context_builder.dart:18",
-            "lib/services/chat_context_syndrome_sections.dart:17",
-            "lib/services/conflict_detector.dart:19",
-            "lib/services/input_integrity.dart:22",
-            "lib/services/summary_observation_reader.dart:26",
-            "lib/services/support_verdict.dart:21",
-            "lib/services/syndrome_cards.dart:20"
-          ],
-          "reason": "存量登记：证据在章内命中率/切片比对判据的 7 个消费方全在装配与展示侧（读侧），提交链零命中。其台账自述（-13-14 §1.4）「落库集合被显式划为不动」，补消费属产品批，不在门禁批。",
-          "due": "2027-01-14"
-        },
-        "evidence_ref": {
-          "verdict": "zero_chain_consumption",
-          "consumers": [
-            "lib/services/summary_observation_reader.dart:27"
-          ],
-          "reason": "存量登记：证据定位与跨章归属判据的唯一消费方是 summary_observation_reader（读侧汇总），提交链零命中。跨章标记的落库形态尚在 -15-02 设计面，本批不动。",
-          "due": "2027-01-14"
-        },
-        "support_verdict": {
-          "verdict": "zero_chain_consumption",
-          "consumers": [
-            "lib/services/summary_observation_reader.dart:30"
-          ],
-          "reason": "存量登记：支撑判定（fact/claim 支撑率）判据的唯一消费方是 summary_observation_reader（读侧汇总），提交链零命中。属本源 A 同族，补消费归产品批。",
-          "due": "2027-01-14"
-        }
-      }
+      "modules": {}
     },
     "irreversible_fields": {
       "columns": {
