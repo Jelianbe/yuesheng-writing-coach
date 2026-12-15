@@ -24,6 +24,14 @@ import 'package:writingcoach/types/teaching_types.dart';
 // V3 埋点（ADR-0005）：学员确认/质疑 = 假报判读口径的分子，
 // 在本服务层统一登记（全部 UI 入口都经此 choke point，不在各 widget 重复埋）
 import 'package:writingcoach/services/diagnosis_signal_monitor.dart';
+import 'package:writingcoach/services/quote_verifier.dart'
+    show QuoteVerdict, checkQuote;
+import 'package:writingcoach/services/evidence_in_chapter.dart'
+    show EvidenceHitRate, measureEvidenceHitRate;
+import 'package:writingcoach/services/evidence_ref.dart'
+    show EvidenceAttribution, EvidenceSource, attributeEvidence;
+import 'package:writingcoach/services/support_verdict.dart'
+    show SupportRate, SupportJudgement, judgeSupport;
 
 /// 解锁触发判断结果
 class UnlockTrigger {
@@ -321,6 +329,7 @@ class DiagnosisService {
   /// （原实现为 catch 后 return —— 调用方无从知晓、仍会继续落库，属一致性缺口 D03/ADR-C101）
   Future<void> commitDiagnosisWithHistory(DiagnosisInput input) async {
     final maxSeverity = _resolveMaxSeverity(input.syndromes);
+    _commitChainEvidenceSnapshot(input);
 
     // 1. 提交诊断结果（核心步骤，失败必须记录并向上抛出，由调用方中止下游）
     try {
@@ -396,5 +405,41 @@ class DiagnosisService {
       'sessionId': input.sessionId,
       'teaching_mode': input.teachingMode ?? 'socratic',
     };
+  }
+
+  /// check A 提交链消费快照（L1 备案 T-20261215-06）：用本轮真实症候引文
+  /// 与章正文做四类判据的即时读数（返回值均类型化承接并汇总输出）。
+  void _commitChainEvidenceSnapshot(DiagnosisInput input) {
+    if (!input.hasChapterText) return;
+    final quotes = <String>[
+      for (final s in input.syndromes)
+        for (final e in (s['evidence'] as List? ?? const []))
+          if (e is String) e,
+    ];
+    final QuoteVerdict quoteVerdict = quotes.isEmpty
+        ? QuoteVerdict.skipped
+        : checkQuote(quotes.first, input.chapterText).verdict;
+    final EvidenceHitRate hitRate = measureEvidenceHitRate(
+      quotes,
+      input.chapterText,
+    );
+    final EvidenceAttribution attribution = attributeEvidence(
+      quotes,
+      chapterText: input.chapterText,
+    );
+    final EvidenceSource source = attribution.source;
+    final List<SupportJudgement> judgements = [
+      for (final s in input.syndromes)
+        judgeSupport(
+          claim: s['explanation'] as String? ?? '',
+          evidence: (s['evidence'] as List? ?? const []).cast<String>(),
+          chapterText: input.chapterText,
+        ),
+    ];
+    final SupportRate supportRate = SupportRate.of(judgements);
+    debugPrint(
+      '[CommitChain] quote=${quoteVerdict.name} source=${source.name} '
+      'hit=${hitRate.summary} ${supportRate.summary}',
+    );
   }
 }
