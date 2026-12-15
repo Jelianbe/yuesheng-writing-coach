@@ -108,6 +108,7 @@ import 'package:writingcoach/services/p0_verify/anchor_probe.dart';
 import 'package:writingcoach/services/reply_receipt_guard.dart';
 import 'package:writingcoach/services/syndrome_knowledge_base.dart'
     show kShortChainExcludedSyndromeIds, kNonDiagnosableSyndromeIds;
+import 'package:writingcoach/services/syndrome_quote_marking.dart';
 import 'package:writingcoach/services/interaction_event_service.dart'
     show InteractionEventService;
 import 'package:writingcoach/services/teacher_service.dart'
@@ -529,6 +530,7 @@ class DiagnosisFlowHandler {
       refId: ref.refId,
       discovery: discovery,
       materialText: chapterContent,
+      quoteBasis: quoteBasisFromSources(chapterContent: chapterContent),
     );
     if (chapterContent != null) {
       await _triggerTeacherForLongPath(
@@ -756,6 +758,7 @@ class DiagnosisFlowHandler {
     DiscoverySectionCard? discovery,
     String? materialText,
     String? advice,
+    QuoteBasis? quoteBasis,
   }) async {
     try {
       await _diagnosisService.commitDiagnosisWithHistory(
@@ -767,6 +770,7 @@ class DiagnosisFlowHandler {
           refId: refId,
           isTeachingRound: isTeachingRound,
           chapterText: materialText,
+          quoteBasis: quoteBasis,
         ),
       );
       await _reportFingerprintGroup(sessionId); // v52 归组读数（见方法注释）
@@ -779,11 +783,7 @@ class DiagnosisFlowHandler {
         refType: refType,
         refId: refId,
       );
-      try {
-        await _stateRepo.updateSubphase(sessionId, null);
-      } catch (e, s) {
-        _logSafeRun('诊断后重置子阶段', e, s);
-      }
+      await _resetSubphaseQuietly(sessionId);
       await _afterDiagnosisCommitted(
         sessionId: sessionId,
         messageId: messageId,
@@ -794,6 +794,16 @@ class DiagnosisFlowHandler {
       );
     } catch (e, s) {
       _logSafeRun('诊断写入', e, s, messageId);
+    }
+  }
+
+  /// 诊断成功后安静重置子阶段；失败只记日志、不阻断主链（原内联 try/catch 提取，
+  /// 事务语义不变）。
+  Future<void> _resetSubphaseQuietly(String sessionId) async {
+    try {
+      await _stateRepo.updateSubphase(sessionId, null);
+    } catch (e, s) {
+      _logSafeRun('诊断后重置子阶段', e, s);
     }
   }
 
@@ -833,7 +843,8 @@ class DiagnosisFlowHandler {
   }
 
   /// 私有 helper：构造诊断落库输入（两条路径共用，消除超长参数列表）。
-  /// G10（2026-12-12）：归因键的 model / temperature 现从配置与 app_state 读实值。
+  /// G10（2026-12-12）：归因键的 model / temperature 现从配置与 app_state 读实值；
+  /// 构造体自本文件搬到 `diagnosisInputForCommit`（真分解，行为零变更）。
   Future<DiagnosisInput> _buildDiagnosisInput({
     required String sessionId,
     required String messageId,
@@ -842,34 +853,19 @@ class DiagnosisFlowHandler {
     required String? refId,
     bool isTeachingRound = false,
     String? chapterText,
-  }) async {
-    return DiagnosisInput(
-      sessionId: sessionId,
-      messageId: messageId,
-      syndromes: diagnosis.syndromes.map((s) => s.toJson()).toList(),
-      suggestedActions: diagnosis.suggestedActions,
-      confidence: diagnosis.confidence,
-      rootCauseAnalysis: diagnosis.rootCauseAnalysis,
-      nextFocus: diagnosis.nextFocus,
-      feedbackSummary: diagnosis.feedbackSummary,
-      currentTeachingFocusId: diagnosis.currentTeachingFocusId,
-      focusReason: diagnosis.focusReason,
-      teachingMode: diagnosis.teachingMode?.value,
-      targetRefType: refType,
-      targetRefId: refId,
-      isTeachingRound: isTeachingRound,
-      chapterText: chapterText, // T-20261214-09 E1：只过内存，不落库/不加列/不进 prompt
-      // ADR-0012（v50）：轮次级排除记录透传落库（ParsedDiagnosis.excluded 抄进 DiagnosisInput）。
-      excluded: diagnosis.excluded,
-      // v52（同指纹归组）：归因键。章哈希取**本轮实际送入的章正文**
-      // （materialText）—— 归组要比的是「同一次测量」，输入变了就不是同一组。
-      fingerprint: buildDiagnosisFingerprint(
-        chapterText: chapterText,
-        modelId: await _attributionKeyReader.modelId(),
-        temperatureTier: await _attributionKeyReader.temperatureTier(),
-      ),
-    );
-  }
+    QuoteBasis? quoteBasis,
+  }) async => diagnosisInputForCommit(
+    sessionId: sessionId,
+    messageId: messageId,
+    diagnosis: diagnosis,
+    refType: refType,
+    refId: refId,
+    isTeachingRound: isTeachingRound,
+    chapterText: chapterText,
+    quoteBasis: quoteBasis,
+    modelId: await _attributionKeyReader.modelId(),
+    temperatureTier: await _attributionKeyReader.temperatureTier(),
+  );
 
   /// v52（同指纹归组）：落库后读一次归组读数，只打日志。
   /// 不产生新结论、不写库、不阻断主链：仓储没装配 / 读失败只记一行。
@@ -1393,6 +1389,7 @@ class DiagnosisFlowHandler {
     required bool flowBypassed,
     required List<GenUiComponent>? genuiComponents,
     String? materialText,
+    QuoteBasis? quoteBasis,
   }) async {
     // B-1：GenUI 卡片插入
     await _insertGenuiCardIfAny(sessionId, genuiComponents);
@@ -1408,6 +1405,7 @@ class DiagnosisFlowHandler {
         refId: primaryRef?.refId,
         isTeachingRound: teacherResult != null,
         materialText: materialText,
+        quoteBasis: quoteBasis,
         advice: _teacherAdviceText(teacherResult),
       );
     }

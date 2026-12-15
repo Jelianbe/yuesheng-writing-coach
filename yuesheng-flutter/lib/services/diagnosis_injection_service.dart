@@ -41,6 +41,7 @@ import 'package:writingcoach/services/prompt_sanitizer.dart';
 import 'package:writingcoach/services/chat_message_types.dart';
 import 'package:writingcoach/services/chat_service_diagnosis_focus.dart';
 import 'package:writingcoach/services/diagnosis_flow_handler.dart';
+import 'package:writingcoach/services/syndrome_quote_marking.dart';
 import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/services/feedback_tier.dart';
 import 'package:writingcoach/services/intent_classifier.dart';
@@ -536,6 +537,11 @@ class DiagnosisInjectionService {
       materialText: (chapterContent != null && chapterContent.trim().isNotEmpty)
           ? chapterContent
           : (options.chapterFullText ?? content),
+      // 两源闸：只取本章正文/整章全文当基准，用户提示词 content 绝不入参。
+      quoteBasis: quoteBasisFromSources(
+        chapterContent: chapterContent,
+        chapterFullText: options.chapterFullText,
+      ),
     );
     // 批次 50 临时测量：回复长度观测（仅 debug 留痕不干预）
     _replyObserver.observeReplyLength(
