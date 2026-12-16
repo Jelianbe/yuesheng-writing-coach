@@ -36,10 +36,10 @@
       "basis": "舰长2026-12-05 甲案 + 报批稿T10"
     },
     "kDiagnosisProtocolSuffix": {
-      "value": 1141,
-      "fnv": "7c420b4f67e71c59",
-      "approved_at": "2026-12-05",
-      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+      "value": 1175,
+      "fnv": "7233805f69b72fc2",
+      "approved_at": "2026-12-16",
+      "basis": "T-20261216-02 卡 R-027（舰长批）：选段≥20字允许诊断，100字基线仅限整章（+34）"
     },
     "editor_skill_yuesheng": {
       "value": 2693,

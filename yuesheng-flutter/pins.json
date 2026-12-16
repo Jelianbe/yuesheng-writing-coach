@@ -837,8 +837,8 @@
    "fnv": "4832f2f7e473f5ad"
   },
   "prompt_const.kDiagnosisProtocolSuffix": {
-   "len": 1141,
-   "fnv": "7c420b4f67e71c59"
+   "len": 1175,
+   "fnv": "7233805f69b72fc2"
   },
   "skill_prompt.constSections.diagnosisSceneFirst": {
    "len": 454,
