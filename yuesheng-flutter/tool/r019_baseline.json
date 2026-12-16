@@ -2,7 +2,7 @@
   "dir": "lib",
   "limit": 50,
   "fileLimit": 500,
-  "fileCount": 667,
+  "fileCount": 676,
   "violations": [],
   "fileViolations": [
     {
@@ -27,7 +27,7 @@
     },
     {
       "file": "lib/data/repositories/diagnosis_repository.dart",
-      "lines": 1045
+      "lines": 869
     },
     {
       "file": "lib/data/repositories/reference_repository.dart",
@@ -135,11 +135,11 @@
     },
     {
       "file": "lib/services/diagnosis_flow_handler.dart",
-      "lines": 1871
+      "lines": 1643
     },
     {
       "file": "lib/services/diagnosis_injection_service.dart",
-      "lines": 605
+      "lines": 611
     },
     {
       "file": "lib/services/diagnosis_integration_service.dart",
@@ -168,10 +168,6 @@
     {
       "file": "lib/services/llm_client.dart",
       "lines": 1195
-    },
-    {
-      "file": "lib/services/message_assembly_service.dart",
-      "lines": 543
     },
     {
       "file": "lib/services/message_card_service.dart",
@@ -356,7 +352,7 @@
   "longFilesOver1200": [
     {
       "file": "lib/services/diagnosis_flow_handler.dart",
-      "lines": 1871
+      "lines": 1643
     },
     {
       "file": "lib/services/progressive_diagnosis.dart",
@@ -376,8 +372,8 @@
     }
   ],
   "scanFace": {
-    "dartTotalOnDisk": 668,
+    "dartTotalOnDisk": 677,
     "generatedExcluded": 1,
-    "scannedNonGen": 667
+    "scannedNonGen": 676
   }
 }
