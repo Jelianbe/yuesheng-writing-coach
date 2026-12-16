@@ -46,11 +46,18 @@
   .bar{height:10px;background:var(--na-soft);border-radius:6px;overflow:hidden}
   .bar > i{display:block;height:100%;background:var(--accent);border-radius:6px}
   .row .val{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
-  .day{display:flex;align-items:flex-end;gap:6px;height:120px;margin-top:4px}
-  .day .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
-  .day .col .b{width:100%;background:var(--accent);border-radius:4px 4px 0 0;min-height:2px}
-  .day .col .v{font-size:11px;color:var(--ink);margin-bottom:3px;font-variant-numeric:tabular-nums}
-  .day .col .d{font-size:10px;color:var(--muted);margin-top:5px;white-space:nowrap}
+  .day{overflow-x:auto;padding-bottom:4px}
+  .day .track{display:flex;align-items:flex-end;gap:3px;height:132px;min-width:657px;margin-top:4px}
+  .day .col{flex:0 0 17px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+  .day .col .b{width:100%;background:var(--accent);border-radius:3px 3px 0 0;min-height:2px}
+  .day .col .v{font-size:9px;color:var(--ink);margin-bottom:2px;font-variant-numeric:tabular-nums;line-height:1}
+  .day .col .d{font-size:9px;color:var(--muted);margin-top:4px;line-height:1;font-variant-numeric:tabular-nums}
+  .day .col .d.m{color:var(--ink);font-weight:700}
+  .wk{width:100%;border-collapse:collapse;font-size:12px;margin-top:14px}
+  .wk th,.wk td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+  .wk th:first-child,.wk td:first-child{text-align:left}
+  .wk th{color:var(--muted);font-weight:600}
+  .wk td.tot{font-weight:700}
   .note{font-size:12px;color:var(--muted);margin-top:10px}
   .state{display:flex;gap:10px;align-items:flex-start;border-radius:10px;padding:12px 14px;font-size:13px;margin-bottom:8px}
   .state .ic{flex:0 0 auto;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
@@ -75,63 +82,104 @@
     <div class="eyebrow">YUESHENG · USAGE SNAPSHOT</div>
     <h1>使用情况看板</h1>
     <div class="sub">月笙写作教练 · 云端匿名事件统计</div>
-    <div class="stamp">数据快照生成于 <b>2026-11-20 21:5x (+08)</b> · 非实时 · 读数取自管理面只读 SQL</div>
+    <div class="stamp">数据快照生成于 <b>2026-12-16 19:5x (+08)</b> · 非实时 · 读数取自管理面只读 SQL</div>
   </header>
 
   <div class="kpis">
-    <div class="kpi"><div class="n">93</div><div class="l">事件总量</div><div class="d">全表行数</div></div>
-    <div class="kpi"><div class="n">69</div><div class="l">诊断返回</div><div class="d">含探针 6 条</div></div>
-    <div class="kpi"><div class="n">63</div><div class="l">真实诊断</div><div class="d">排除探针后</div></div>
-    <div class="kpi"><div class="n">58</div><div class="l">返回非空症候</div><div class="d">真实诊断中</div></div>
+    <div class="kpi"><div class="n">244</div><div class="l">事件总量</div><div class="d">全表行数</div></div>
+    <div class="kpi"><div class="n">163</div><div class="l">诊断返回</div><div class="d">含探针 6 条</div></div>
+    <div class="kpi"><div class="n">157</div><div class="l">真实诊断</div><div class="d">排除探针后</div></div>
+    <div class="kpi"><div class="n">145</div><div class="l">返回非空症候</div><div class="d">真实诊断中</div></div>
   </div>
 
   <div class="card" style="margin-top:14px">
-    <h2>按端分布 <span class="tag">全表 93 行</span></h2>
+    <h2>按端分布 <span class="tag">全表 244 行</span></h2>
     <div class="split">
-      <div class="mini"><span class="l">Web 端</span><span class="n">74</span></div>
-      <div class="mini"><span class="l">App 端</span><span class="n">19</span></div>
+      <div class="mini"><span class="l">Web 端</span><span class="n">151</span></div>
+      <div class="mini"><span class="l">App 端</span><span class="n">93</span></div>
     </div>
-    <div class="note">两端字段完整可分端（source 无空值）。11-20 的 1 条为 11-16 以来首条 App 端诊断。</div>
+    <div class="note">source 列 244/244 非空、两端完全可分（app 93 / web 151）。diagnosed 去重会话：App 35 个 / Web 21 个。首条事件 11-12 20:17（web），末条事件 12-14 05:26（app）。</div>
   </div>
 
   <div class="card">
-    <h2>按自然日事件量</h2>
+    <h2>按自然日事件量 <span class="tag">11-12 → 12-14</span></h2>
     <div class="day">
-      <div class="col"><div class="v">10</div><div class="b" style="height:37%"></div><div class="d">11-12</div></div>
-      <div class="col"><div class="v">16</div><div class="b" style="height:59%"></div><div class="d">11-13</div></div>
-      <div class="col"><div class="v">8</div><div class="b" style="height:30%"></div><div class="d">11-14</div></div>
-      <div class="col"><div class="v">15</div><div class="b" style="height:56%"></div><div class="d">11-15</div></div>
-      <div class="col"><div class="v">1</div><div class="b" style="height:4%"></div><div class="d">11-16</div></div>
-      <div class="col"><div class="v">0</div><div class="b" style="height:1%"></div><div class="d">11-17</div></div>
-      <div class="col"><div class="v">15</div><div class="b" style="height:56%"></div><div class="d">11-18</div></div>
-      <div class="col"><div class="v">27</div><div class="b" style="height:100%"></div><div class="d">11-19</div></div>
-      <div class="col"><div class="v">1</div><div class="b" style="height:4%"></div><div class="d">11-20</div></div>
+      <div class="track">
+        <div class="col" title="2026-11-12：10 条（app 3 / web 7）"><div class="v">10</div><div class="b" style="height:26%"></div><div class="d">12</div></div>
+        <div class="col" title="2026-11-13：16 条（app 3 / web 13）"><div class="v">16</div><div class="b" style="height:41%"></div><div class="d">13</div></div>
+        <div class="col" title="2026-11-14：8 条（app 8）"><div class="v">8</div><div class="b" style="height:21%"></div><div class="d">14</div></div>
+        <div class="col" title="2026-11-15：15 条（app 4 / web 11）"><div class="v">15</div><div class="b" style="height:38%"></div><div class="d">15</div></div>
+        <div class="col" title="2026-11-16：1 条（web 1）"><div class="v">1</div><div class="b" style="height:3%"></div><div class="d">16</div></div>
+        <div class="col" title="2026-11-17：0 条"><div class="b" style="height:1%"></div><div class="d">17</div></div>
+        <div class="col" title="2026-11-18：15 条（web 15）"><div class="v">15</div><div class="b" style="height:38%"></div><div class="d">18</div></div>
+        <div class="col" title="2026-11-19：27 条（web 27）"><div class="v">27</div><div class="b" style="height:69%"></div><div class="d">19</div></div>
+        <div class="col" title="2026-11-20：1 条（app 1）"><div class="v">1</div><div class="b" style="height:3%"></div><div class="d">20</div></div>
+        <div class="col" title="2026-11-21：11 条（app 8 / web 3）"><div class="v">11</div><div class="b" style="height:28%"></div><div class="d">21</div></div>
+        <div class="col" title="2026-11-22：2 条（app 1 / web 1）"><div class="v">2</div><div class="b" style="height:5%"></div><div class="d">22</div></div>
+        <div class="col" title="2026-11-23：5 条（web 5）"><div class="v">5</div><div class="b" style="height:13%"></div><div class="d">23</div></div>
+        <div class="col" title="2026-11-24：21 条（app 2 / web 19）"><div class="v">21</div><div class="b" style="height:54%"></div><div class="d">24</div></div>
+        <div class="col" title="2026-11-25：39 条（app 6 / web 33）"><div class="v">39</div><div class="b" style="height:100%"></div><div class="d">25</div></div>
+        <div class="col" title="2026-11-26：12 条（app 3 / web 9）"><div class="v">12</div><div class="b" style="height:31%"></div><div class="d">26</div></div>
+        <div class="col" title="2026-11-27：4 条（app 4）"><div class="v">4</div><div class="b" style="height:10%"></div><div class="d">27</div></div>
+        <div class="col" title="2026-11-28：10 条（app 10）"><div class="v">10</div><div class="b" style="height:26%"></div><div class="d">28</div></div>
+        <div class="col" title="2026-11-29：4 条（app 4）"><div class="v">4</div><div class="b" style="height:10%"></div><div class="d">29</div></div>
+        <div class="col" title="2026-11-30：1 条（app 1）"><div class="v">1</div><div class="b" style="height:3%"></div><div class="d">30</div></div>
+        <div class="col" title="2026-12-01：1 条（app 1）"><div class="v">1</div><div class="b" style="height:3%"></div><div class="d m">01</div></div>
+        <div class="col" title="2026-12-02：6 条（app 1 / web 5）"><div class="v">6</div><div class="b" style="height:15%"></div><div class="d m">02</div></div>
+        <div class="col" title="2026-12-03：0 条"><div class="b" style="height:1%"></div><div class="d m">03</div></div>
+        <div class="col" title="2026-12-04：6 条（app 6）"><div class="v">6</div><div class="b" style="height:15%"></div><div class="d m">04</div></div>
+        <div class="col" title="2026-12-05：11 条（app 11）"><div class="v">11</div><div class="b" style="height:28%"></div><div class="d m">05</div></div>
+        <div class="col" title="2026-12-06：6 条（app 6）"><div class="v">6</div><div class="b" style="height:15%"></div><div class="d m">06</div></div>
+        <div class="col" title="2026-12-07：2 条（app 2）"><div class="v">2</div><div class="b" style="height:5%"></div><div class="d m">07</div></div>
+        <div class="col" title="2026-12-08：2 条（app 2）"><div class="v">2</div><div class="b" style="height:5%"></div><div class="d m">08</div></div>
+        <div class="col" title="2026-12-09：0 条"><div class="b" style="height:1%"></div><div class="d m">09</div></div>
+        <div class="col" title="2026-12-10：6 条（app 4 / web 2）"><div class="v">6</div><div class="b" style="height:15%"></div><div class="d m">10</div></div>
+        <div class="col" title="2026-12-11：0 条"><div class="b" style="height:1%"></div><div class="d m">11</div></div>
+        <div class="col" title="2026-12-12：0 条"><div class="b" style="height:1%"></div><div class="d m">12</div></div>
+        <div class="col" title="2026-12-13：0 条"><div class="b" style="height:1%"></div><div class="d m">13</div></div>
+        <div class="col" title="2026-12-14：2 条（app 2）"><div class="v">2</div><div class="b" style="height:5%"></div><div class="d m">14</div></div>
+      </div>
     </div>
-    <div class="note">按 created_at（Asia/Shanghai）分组。峰值 11-19 共 27 条，全部来自 Web 端。</div>
+    <div class="note">按 created_at（Asia/Shanghai）分组；横轴为 11-12 → 12-14 逐日（日号，12 月日号加粗；0 值日留空位不标数，可横向滑动看全）。峰值 11-25 共 39 条（Web 33 / App 6）；12 月起日量回落至个位数，末条事件 12-14 05:26。</div>
+    <table class="wk">
+      <thead><tr><th>自然周（周一起）</th><th>合计</th><th>App</th><th>Web</th></tr></thead>
+      <tbody>
+        <tr><td>11-09 ~ 11-15</td><td class="tot">49</td><td>18</td><td>31</td></tr>
+        <tr><td>11-16 ~ 11-22</td><td class="tot">57</td><td>10</td><td>47</td></tr>
+        <tr><td>11-23 ~ 11-29</td><td class="tot">95</td><td>29</td><td>66</td></tr>
+        <tr><td>11-30 ~ 12-06</td><td class="tot">31</td><td>26</td><td>5</td></tr>
+        <tr><td>12-07 ~ 12-13</td><td class="tot">10</td><td>8</td><td>2</td></tr>
+        <tr><td>12-14 ~ 12-20（进行中）</td><td class="tot">2</td><td>2</td><td>0</td></tr>
+      </tbody>
+    </table>
   </div>
 
   <div class="card">
-    <h2>症候 Top 10 <span class="tag">排除探针</span></h2>
+    <h2>症候 Top 12 <span class="tag">排除探针</span></h2>
     <div class="rows">
-      <div class="row"><span class="lab">P001</span><div class="bar"><i style="width:100%"></i></div><span class="val">38</span></div>
-      <div class="row"><span class="lab">P018</span><div class="bar"><i style="width:26%"></i></div><span class="val">10</span></div>
-      <div class="row"><span class="lab">P021</span><div class="bar"><i style="width:26%"></i></div><span class="val">10</span></div>
-      <div class="row"><span class="lab">P017</span><div class="bar"><i style="width:24%"></i></div><span class="val">9</span></div>
-      <div class="row"><span class="lab">P028</span><div class="bar"><i style="width:24%"></i></div><span class="val">9</span></div>
-      <div class="row"><span class="lab">P005</span><div class="bar"><i style="width:21%"></i></div><span class="val">8</span></div>
-      <div class="row"><span class="lab">P034</span><div class="bar"><i style="width:18%"></i></div><span class="val">7</span></div>
-      <div class="row"><span class="lab">P003</span><div class="bar"><i style="width:16%"></i></div><span class="val">6</span></div>
-      <div class="row"><span class="lab">P037</span><div class="bar"><i style="width:16%"></i></div><span class="val">6</span></div>
-      <div class="row"><span class="lab">P002</span><div class="bar"><i style="width:11%"></i></div><span class="val">4</span></div>
+      <div class="row"><span class="lab">P001</span><div class="bar"><i style="width:100%"></i></div><span class="val">52</span></div>
+      <div class="row"><span class="lab">P018</span><div class="bar"><i style="width:71%"></i></div><span class="val">37</span></div>
+      <div class="row"><span class="lab">P002</span><div class="bar"><i style="width:52%"></i></div><span class="val">27</span></div>
+      <div class="row"><span class="lab">P017</span><div class="bar"><i style="width:52%"></i></div><span class="val">27</span></div>
+      <div class="row"><span class="lab">P003</span><div class="bar"><i style="width:46%"></i></div><span class="val">24</span></div>
+      <div class="row"><span class="lab">P028</span><div class="bar"><i style="width:35%"></i></div><span class="val">18</span></div>
+      <div class="row"><span class="lab">P020</span><div class="bar"><i style="width:33%"></i></div><span class="val">17</span></div>
+      <div class="row"><span class="lab">P021</span><div class="bar"><i style="width:29%"></i></div><span class="val">15</span></div>
+      <div class="row"><span class="lab">P005</span><div class="bar"><i style="width:19%"></i></div><span class="val">10</span></div>
+      <div class="row"><span class="lab">P033</span><div class="bar"><i style="width:17%"></i></div><span class="val">9</span></div>
+      <div class="row"><span class="lab">P034</span><div class="bar"><i style="width:17%"></i></div><span class="val">9</span></div>
+      <div class="row"><span class="lab">P037</span><div class="bar"><i style="width:17%"></i></div><span class="val">9</span></div>
     </div>
-    <div class="note">按 diagnosed 事件 payload.syndromes 累计计数，已排除 6 条探针补登样本；同一会话可含多症候，故总和大于诊断次数。</div>
+    <div class="note">按 diagnosed 事件 payload.syndromes 累计计数，已排除 6 条探针样本；145 条非空真实诊断共 896 次症候提及、覆盖 33 个不同症候；同一会话可含多症候，故总和大于诊断次数。第 10 位并列 3 个（各 9 次）。</div>
   </div>
 
   <div class="card">
-    <h2>教学闭环 <span class="tag">缺口</span></h2>
-    <div class="state ok"><span class="ic">✓</span><div><b>诊断能跑通</b>：69 条 diagnosed 事件，58 条返回非空症候集（排除探针后），证明诊断真返回、非提交占位。</div></div>
-    <div class="state warn"><span class="ic">!</span><div><b>指认/排除极少</b>：anchor_ack=2、exclusion=2，均为旧事件，与本轮诊断无闭环衔接。</div></div>
-    <div class="state warn"><span class="ic">!</span><div><b>训练与复习为零</b>：training_completed=0、reflection_reviewed=0 —— 埋点就绪但没有真实触发。与"训练台零入口"判断一致。</div></div>
+    <h2>教学闭环 <span class="tag">部分打通</span></h2>
+    <div class="state ok"><span class="ic">✓</span><div><b>诊断能跑通</b>：163 条 diagnosed 事件，其中 145 条返回非空症候集（排除探针后），证明诊断真返回、非提交占位。</div></div>
+    <div class="state ok"><span class="ic">✓</span><div><b>训练完成出现真实事件</b>：training_completed=2 —— 均在 12-06（app，P001 / task_type=rewrite，同一会话两次）。</div></div>
+    <div class="state ok"><span class="ic">✓</span><div><b>复习回顾出现真实事件</b>：reflection_reviewed=1 —— 12-06（app，同一会话，review_count=1）。</div></div>
+    <div class="state warn"><span class="ic">!</span><div><b>指认 / 排除仍少</b>：anchor_ack=4（web 2 / app 2）、exclusion=4（全 web），全部集中在 11 月，与 12 月的训练事件无同会话闭环记录。</div></div>
+    <div class="state warn"><span class="ic">!</span><div><b>App 端 session_opened 为 0</b>：session_opened 共 70 条，全部来自 Web（含 1 条探针）—— App 端未见该事件上报。</div></div>
   </div>
 
   <div class="card">
@@ -143,12 +191,13 @@
   </div>
 
   <footer>
-    <b>口径与边界：</b>① 数据为生成那一刻的静态快照，不是实时直连；刷新需重新导出生成。<br>
-    ② 来源为云端 interaction_events 匿名事件表（93 行），只含事件类型、症候 ID、匿名会话标识，无稿件原文、无个人信息（R-029）。<br>
+    <b>口径与边界：</b>① 数据为 2026-12-16 19:5x (+08) 生成那一刻的静态快照，不是实时直连；刷新需重跑管理面只读 SQL 并重新导出生成。<br>
+    ② 来源为云端 interaction_events 匿名事件表（244 行；首条 2026-11-12 20:17 / 末条 2026-12-14 05:26，均为 +08），只含事件类型、症候 ID、匿名会话标识与时间，无稿件原文、无个人信息（R-029）。<br>
     ③ 该表写入侧 RLS 仅开放 INSERT、无 SELECT，读数走管理面而非网页直连；此看板是导出后的静态页，不含任何数据库凭证。<br>
-    ④ 全表含 6 条探针补登样本（probe=true），症候分布与"真实诊断"口径已排除；`id` 不等于行数（历史有空洞）。<br>
-    ⑤ 空症候集属合法输出（诊断可返回"无症候"），不计为失败，也不计为有诊断价值。<br>
-    <b>出具</b>：月笙交付团主理人 · 只读实测 E1 · 零建账号 / 零 RLS 改动 / 零报批。
+    ④ 全表 7 行标 probe=true（diagnosed 6 + session_opened 1）；症候分布、"真实诊断"与空症候口径均已排除探针 diagnosed；`id` 不等于行数（历史有空洞）。<br>
+    ⑤ 空症候集属合法输出（12 条：app 7 / web 5），不计为失败，也不计为有诊断价值。<br>
+    ⑥ 上报依赖带 dart-define 的构建（裸构建停用埋点）⇒ 事件量是匿名上报读数，不等于真实用户数或活跃数。<br>
+    <b>出具</b>：月笙交付团主理人 · 管理面只读 SQL 实测 E1 · 零建账号 / 零 RLS 改动 / 零报批。
   </footer>
 </div>
 </body>
