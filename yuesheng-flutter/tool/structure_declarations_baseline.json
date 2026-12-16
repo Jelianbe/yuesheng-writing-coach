@@ -1,9 +1,32 @@
 {
   "schema": "structure-declarations-baseline/1",
-  "note": "结构声明闸存量基线（T-20261215-03 · 两道 check 共用一份，各写各自 key）。★ 基线是「存量缺陷登记表」，不是洁净证明：登记项全部仍是缺声明/零提交链消费的现状，只因本批 lib 冻结（零产品改动）无法就地补，才登记止血。两道 check 均只报新增：基线内转登记并打印理由+复核日，基线外新增即红。复核日 2027-01-14（登记日 2026-12-15 + 30 天）。 2026-12-16 维护（T-20261215-06 U3 清偿后）：check A 四个判据模块已全部在提交链被消费（diagnosis_service.dart 私有快照 helper，产品仓 98191567）⇒ criterion_consumption.modules 清零；此后任一模块退回零消费即红。check B 登记原样未动。",
+  "note": "结构声明闸存量基线（T-20261215-03 · 两道 check 共用一份，各写各自 key）。★ 基线是「存量缺陷登记表」，不是洁净证明：登记项全部仍是缺声明/零提交链消费的现状，只因本批 lib 冻结（零产品改动）无法就地补，才登记止血。两道 check 均只报新增：基线内转登记并打印理由+复核日，基线外新增即红。复核日 2027-01-14（登记日 2026-12-15 + 30 天）。 2026-12-16 维护（T-20261215-06 U3 清偿后）：check A 四个判据模块已全部在提交链被消费（diagnosis_service.dart 私有快照 helper，产品仓 98191567）⇒ criterion_consumption.modules 清零；此后任一模块退回零消费即红。check B 登记原样未动。 2026-12-16 T-20261215-05 U2（舰长批 B′）：清单 4→7 纳入 cross_piece_review/mastery_evidence/memory_admission，新增 DISCOVERY_EXEMPT 7 条；新纳入 3 个按评审登记（1 条真零消费 + 2 条 wrapper 间接消费假红），复核日 2027-01-15。",
   "checks": {
     "criterion_consumption": {
-      "modules": {}
+      "modules": {
+        "cross_piece_review": {
+          "verdict": "zero_chain_consumption",
+          "consumers": [
+            "lib/services/cross_piece_review_gate.dart:22"
+          ],
+          "reason": "存量登记（T-20261215-05 U2 评审）：跨片复核判定静态面 4 个提交链文件零直接命中；实际经 cross_piece_review_gate 2 跳在 diagnosis_flow_handler.dart:1562 resolveCards 被调用（wrapper 间接消费，check A 已知局限① 假红）。补显式接入归产品批；复核日 2027-01-15。",
+          "due": "2027-01-15"
+        },
+        "mastery_evidence": {
+          "verdict": "zero_chain_consumption",
+          "consumers": [
+            "lib/services/mastery_gate.dart:5"
+          ],
+          "reason": "存量登记（T-20261215-05 U2 评审）：掌握证据判定 evaluateMasteryEvidence 静态面零直接命中；实际经 MasteryGate 在 diagnosis_flow_handler.dart:1744 canMaster → mastery_gate.dart:49 evaluateMasteryEvidence 消费（wrapper 间接假红，局限①）。补显式接入归产品批；复核日 2027-01-15。",
+          "due": "2027-01-15"
+        },
+        "memory_admission": {
+          "verdict": "zero_chain_consumption",
+          "consumers": [],
+          "reason": "存量登记（T-20261215-05 U2 评审）：记忆准入闸 AdmissionVerdict 真零消费——全 lib 无任何消费方；文件自述「一个没人调用的纯函数 + 它的单测，不接 UI/handler/repository」（memory_admission.dart:14-15）。补接线归产品批；复核日 2027-01-15。",
+          "due": "2027-01-15"
+        }
+      }
     },
     "irreversible_fields": {
       "columns": {

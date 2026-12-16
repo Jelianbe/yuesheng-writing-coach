@@ -53,6 +53,8 @@
     python tool/check_criterion_consumption.py --update-baseline <路径>  # 只重算自己的 key
     python tool/check_criterion_consumption.py --json           # 机器可读输出
     python tool/check_criterion_consumption.py --strict-discovery  # 清单外候选 rc=1
+    python tool/check_criterion_consumption.py --baseline tool/structure_declarations_baseline.json --strict-discovery
+        # ↑ --strict-discovery 须配合 --baseline 使用：基线登记的模块仍需 --baseline 才不报 FAIL
     python tool/check_criterion_consumption.py --selftest       # 内置夹具自测
 
 退出码
@@ -85,6 +87,10 @@ CRITERION_MODULES = [
     "lib/services/evidence_in_chapter.dart",
     "lib/services/evidence_ref.dart",
     "lib/services/support_verdict.dart",
+    # 2026-12-16 T-20261215-05 U2 评审纳清单（清单外候选 10 → 纳入本闸判据 3）
+    "lib/services/cross_piece_review.dart",
+    "lib/services/mastery_evidence.dart",
+    "lib/services/memory_admission.dart",
 ]
 
 # ── 提交链路径清单（首版 4 个，真正落库的那条链）──
@@ -110,6 +116,27 @@ DISCOVERY_PATTERNS = [
     r"\w*Attribution\w*",    # Attribution 允许中缀（DiagnosisAttributionKeyReader）
 ]
 DISCOVERY_RE = re.compile("|".join("(?:%s)" % p for p in DISCOVERY_PATTERNS))
+
+# ── 清单外候选分类豁免（2026-12-16 T-20261215-05 U2 评审，见
+#    .ai/reports/2026-12-16-T-20261215-05-U2清单评审与报批稿底稿.md §2.2）──
+# 只收「经逐条读码评审判定不属本闸判据类」的文件；每条必带分类理由。
+# 加新条目须同评审报告，不得为凑绿（strict rc=0）顺手豁免。
+DISCOVERY_EXEMPT = {
+    "lib/data/repositories/edit_diff_event_repository.dart":
+        "记录枚举（M2RecallVerdict）：R-009 只记不判，verdict 是教学交互结果如实记录（:27）",
+    "lib/services/diagnosis_attribution_key.dart":
+        "归因键读数器（DiagnosisAttributionKeyReader）：只读数不产判定；被 Attribution 中缀规则捞到（:10）",
+    "lib/services/setting_library_service.dart":
+        "用户裁决枚举（MergeVerdict keepA/keepB/keepBoth）：用户三选一，非代码判定（:21-22）",
+    "lib/services/revisit_guardrail.dart":
+        "留痕指标（RevisitGuardrailVerdict）：自述四硬隔离「只记不判」（:16-17）",
+    "lib/services/verification_gate.dart":
+        "旁路验证层（VerificationVerdict）：ADR-0014 旁路不写主判（:2）",
+    "lib/services/p0_verify/arm_parity.dart":
+        "P0 验证工具（ArmParityVerdict，I10 臂间对等闸）：不属产品诊断链",
+    "lib/services/p0_verify/assertion.dart":
+        "P0 验证工具（SentenceVerdict，M17b 断言粒度真源）：不属产品诊断链",
+}
 
 BASELINE_KEY = "criterion_consumption"
 BASELINE_DUE_DAYS = 30
@@ -301,6 +328,8 @@ def discovery_scan(corpus: dict, in_list_basenames: set) -> list:
     """清单外候选：lib 顶层声明命中词根、但不在判据清单内的文件。"""
     out = []
     for rel, entry in corpus.items():
+        if rel in DISCOVERY_EXEMPT:
+            continue
         base = os.path.splitext(os.path.basename(rel))[0]
         symbols = extract_symbols(entry["code"])
         matched = sorted(s for s in symbols if DISCOVERY_RE.match(s))
@@ -552,7 +581,7 @@ def _selftest_write_chain(root: str, body: str) -> None:
 
 
 def selftest() -> int:
-    """八臂自测；逐臂打印 case | 期望 | 实际 | PASS/FAIL，全绿 rc=0。"""
+    """九臂自测；逐臂打印 case | 期望 | 实际 | PASS/FAIL，全绿 rc=0。"""
     tmp = tempfile.mkdtemp(prefix="ys_cc_")
     rows = []
     fixture_modules = [
@@ -666,6 +695,24 @@ def selftest() -> int:
                    and all(m.get("reason", "").startswith("TODO:") and m.get("due")
                            for m in own8.values()))
         rows.append(("⑧update-baseline 主流程落盘", "rc=0", "rc=%d" % rc8, ok8))
+
+        # 臂 ⑨（分类豁免表）：词根命中的豁免文件不进 discovery 候选；豁免表外
+        # 的词根命中（newbie_verdict）仍照旧检出（负向臂，防豁免遮蔽全局）。
+        exempt_rel = "lib/services/exempt_verdict.dart"
+        with open(os.path.join(root, "lib", "services", "exempt_verdict.dart"),
+                  "w", encoding="utf-8") as fh:
+            fh.write("enum ExemptVerdict { demo }\n")
+        DISCOVERY_EXEMPT[exempt_rel] = "自测夹具：分类豁免示例"
+        try:
+            corpus9 = load_corpus(root)
+            in_list9 = {"probe_verifier"}
+            found9 = {d["file"] for d in discovery_scan(corpus9, in_list9)}
+            ok9 = (exempt_rel not in found9
+                   and "lib/services/newbie_verdict.dart" in found9)
+        finally:
+            DISCOVERY_EXEMPT.pop(exempt_rel, None)
+        rows.append(("⑨分类豁免不进候选且豁免外仍检出", "PASS",
+                     "PASS" if ok9 else "FAIL", ok9))
 
         print("── check A · --selftest 臂表 ──")
         all_ok = True
