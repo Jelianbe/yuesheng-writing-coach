@@ -8,7 +8,6 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import '../database/database.dart';
 import '../database/utils.dart';
-import '../../services/decode_guard.dart';
 import '../../services/diagnosis_run_store.dart';
 import '../../services/evidence_confidence.dart';
 import '../../services/manuscript_scope.dart';
@@ -19,58 +18,16 @@ import '../../services/teaching_state_cache.dart';
 // （normalizeFormFactCount / normalizeFormStructure）。
 import '../../types/teaching_types.dart';
 import 'diagnosis_input.dart';
+import 'diagnosis_row_support.dart';
+import 'diagnosis_row_views.dart';
 import 'repository_write_guard.dart';
 
 // 入参 2026-12-11 拆出（理由见 diagnosis_input.dart 头注释）；既有 import 点不改。
 export 'diagnosis_input.dart';
 
-/// 活跃问题视图（复刻 listActiveProblems 返回类型）
-class ActiveProblemView {
-  final String syndromeId;
-  final String syndromeName;
-  final String severity;
-  final String confirmationStatus;
-  final String? teachingState; // v19 教学状态机持久化
-  final int? confirmedAt;
-
-  /// Evidence confidence (Part B); weak + unconfirmed -> excluded from teaching injection/focus.
-  final double? evidenceConfidence;
-
-  /// ★ 治理续批第二批（2026-10-20 · R-027 批准）：形态要素 (a) —— 成段事实条数。
-  /// null = 无形态证据（存量行 / 非量形式症候）⇒ 资格闸 v2 按 v1 行为处理。
-  final int? formFactCount;
-
-  /// ★ 治理续批第二批（2026-10-20 · R-027 批准）：形态要素 (b) —— 结构标记。
-  final String? formStructure;
-
-  ActiveProblemView({
-    required this.syndromeId,
-    required this.syndromeName,
-    required this.severity,
-    required this.confirmationStatus,
-    this.teachingState,
-    this.confirmedAt,
-    this.evidenceConfidence,
-    this.formFactCount,
-    this.formStructure,
-  });
-}
-
-/// 症候扁平条目（复刻 SyndromeFlatEntry）
-class SyndromeFlatEntry {
-  final String syndromeId;
-  final String syndromeName;
-  final String severity;
-  final int timestamp;
-  final String sessionId;
-  SyndromeFlatEntry({
-    required this.syndromeId,
-    required this.syndromeName,
-    required this.severity,
-    required this.timestamp,
-    required this.sessionId,
-  });
-}
+// 行视图 DTO 与装配（T-20261215-04 批 2 拆出）；既有 import 点取
+// ActiveProblemView / SyndromeFlatEntry 不改（export 转出）。
+export 'diagnosis_row_views.dart';
 
 class DiagnosisRepository {
   final AppDatabase _db;
@@ -179,12 +136,15 @@ class DiagnosisRepository {
       // C126 §2.3：新正式诊断（confirmed）落库后，裁决同 session 旧 pending 行终态。
       // 教学轮（写 pending）不触发；pending 行互相不升级。
       if (targetStatus == 'confirmed') {
-        await _resolvePendingLifecycle(input.sessionId, input.syndromes);
+        await resolvePendingLifecycle(_db, input.sessionId, input.syndromes);
       }
 
       // 2. UPSERT active_problem（不复活已 resolved 的症候）
       // 2.0 evidence confidence (Part B): prior occurrence counts per syndrome
-      final occurrenceCount = await _countSyndromeOccurrences(input.syndromes);
+      final occurrenceCount = await countSyndromeOccurrences(
+        _db,
+        input.syndromes,
+      );
       for (final syndrome in input.syndromes) {
         final syndromeId = syndrome['syndrome_id'] as String? ?? '';
         final syndromeName = syndrome['name'] as String? ?? '';
@@ -304,12 +264,12 @@ class DiagnosisRepository {
         .getSingleOrNull();
   }
 
-  /// G-17 旁路：最新有效诊断的症候原始条目（口径同 [_parseSyndromes]；无行 ⇒ 空表）。
+  /// G-17 旁路：最新有效诊断的症候原始条目（口径同 [parseSyndromes]；无行 ⇒ 空表）。
   Future<List<Map<String, dynamic>>> latestSyndromeMaps(
     String sessionId,
   ) async {
     final row = await getLatestDiagnosis(sessionId);
-    return row == null ? const [] : _parseSyndromes(row.syndromes);
+    return row == null ? const [] : parseSyndromes(row.syndromes);
   }
 
   /// 列出**当前有效**诊断历史（按 timestamp DESC；status=='replaced' 的行
@@ -396,7 +356,7 @@ class DiagnosisRepository {
 
     final entries = <SyndromeFlatEntry>[];
     for (final row in rows) {
-      final syndromes = _parseSyndromes(row.syndromes);
+      final syndromes = parseSyndromes(row.syndromes);
       for (final s in syndromes) {
         entries.add(
           SyndromeFlatEntry(
@@ -434,7 +394,7 @@ class DiagnosisRepository {
             .get();
     final counts = <String, int>{};
     for (final row in rows) {
-      for (final s in _parseSyndromes(row.syndromes)) {
+      for (final s in parseSyndromes(row.syndromes)) {
         final sid = s['syndrome_id'] as String? ?? '';
         if (sid.isEmpty) continue;
         counts[sid] = (counts[sid] ?? 0) + 1;
@@ -451,29 +411,6 @@ class DiagnosisRepository {
   }
 
   // ════════════ 活跃问题 ════════════
-
-  /// 列出会话的活跃问题
-  /// 复刻 listActiveProblems(sessionId)
-  /// Count prior occurrences of each syndrome_id across sessions (Part B recurrence).
-  Future<Map<String, int>> _countSyndromeOccurrences(
-    List<Map<String, dynamic>> syndromes,
-  ) async {
-    final ids = syndromes
-        .map((s) => s['syndrome_id'] as String?)
-        .whereType<String>()
-        .where((id) => id.isNotEmpty)
-        .toSet()
-        .toList();
-    final counts = <String, int>{};
-    if (ids.isEmpty) return counts;
-    final rows = await (_db.select(
-      _db.activeProblems,
-    )..where((t) => t.syndromeId.isIn(ids) & t.removedAt.isNull())).get();
-    for (final r in rows) {
-      counts[r.syndromeId] = (counts[r.syndromeId] ?? 0) + 1;
-    }
-    return counts;
-  }
 
   /// Compute evidence confidence for a syndrome (Part B).
   /// Returns null when there is no evidence (unknown -> not gated), so legacy
@@ -497,6 +434,8 @@ class DiagnosisRepository {
     );
   }
 
+  /// 列出会话的活跃问题
+  /// 复刻 listActiveProblems(sessionId)
   Future<List<ActiveProblemView>> listActiveProblems(String sessionId) async {
     final rows =
         await (_db.select(_db.activeProblems)..where(
@@ -584,7 +523,7 @@ class DiagnosisRepository {
               ]))
             .get();
 
-    return _groupActiveProblems(rows);
+    return groupActiveProblems(rows);
   }
 
   /// 批量解决症候（resolved_at 的唯一写入入口）
@@ -660,7 +599,7 @@ class DiagnosisRepository {
   /// 跨会话聚合**本书**的活跃问题（group by syndrome_id，取最新严重度）。
   ///
   /// 语义与 [listAllActiveProblems] 一致，仅把范围收敛到本书；两方法共用
-  /// [_groupActiveProblems]，避免同语义双实现。
+  /// [groupActiveProblems]，避免同语义双实现。
   Future<List<ActiveProblemView>> listActiveProblemsForManuscript(
     String manuscriptId,
   ) async {
@@ -681,7 +620,7 @@ class DiagnosisRepository {
                 ),
               ]))
             .get();
-    return _groupActiveProblems(rows);
+    return groupActiveProblems(rows);
   }
 
   /// **本书**同类症候复发聚合（只读）。
@@ -891,7 +830,7 @@ class DiagnosisRepository {
         final total = problems.length;
         final resolved = problems.where((p) => p.status == 'resolved').length;
         final active = problems.where((p) => p.status == 'active').toList();
-        final topSyndromes = _buildTopSyndromes(active);
+        final topSyndromes = buildTopSyndromes(active);
 
         // 获取最新诊断的时间戳
         final latestDiag = await getLatestDiagnosis(sessionId);
@@ -923,131 +862,8 @@ class DiagnosisRepository {
         );
       });
 
-  /// 按 L3>L2>L1 排序 active 取前 3，转 JSON-friendly map。
-  /// 抽离自 _updateDiagnosisSummary（ADR-C73 §4：原 51 行超 R-019 硬上限）。
-  List<Map<String, dynamic>> _buildTopSyndromes(List<ActiveProblem> active) {
-    active.sort((a, b) {
-      const order = {'L3': 0, 'L2': 1, 'L1': 2};
-      return (order[a.severity] ?? 3).compareTo(order[b.severity] ?? 3);
-    });
-    return active.take(3).map((p) {
-      return {
-        'syndrome_id': p.syndromeId,
-        // D-W1：不信用库内 syndrome_name（v46 只归一 id 未动 name，
-        // 存量行 id/name 可能错配），统一由注册表按 id 反查。
-        'name': syndromeNameOf(p.syndromeId) ?? p.syndromeName,
-        'severity': p.severity,
-      };
-    }).toList();
-  }
-
-  /// 跨会话聚合 active_problem 行的公共收口：group by syndrome_id 取最新
-  /// （[rows] 须已按 created_at DESC），转视图并按 severity DESC（L3>L2>L1）排序。
-  ///
-  /// 批次 A：由 [listAllActiveProblems] 抽出，与书籍级版本
-  /// [listActiveProblemsForManuscript] 共用（R-019：原方法拆分）。
-  List<ActiveProblemView> _groupActiveProblems(List<ActiveProblem> rows) {
-    final grouped = <String, ActiveProblem>{};
-    for (final r in rows) {
-      // 先到者即最新（rows 已按 created_at DESC）
-      grouped.putIfAbsent(r.syndromeId, () => r);
-    }
-    const order = {'L3': 0, 'L2': 1, 'L1': 2};
-    return grouped.values.map(_toActiveProblemView).toList()..sort(
-      (a, b) => (order[a.severity] ?? 3).compareTo(order[b.severity] ?? 3),
-    );
-  }
-
-  /// active_problem 行 → 视图（批次 A：抽出以消除重复映射）。
-  /// D-W1：syndromeName 统一由注册表按 id 反查，不信用库内字段
-  /// （v46 只归一 id 未动 name，存量行 id/name 可能错配）。
-  ActiveProblemView _toActiveProblemView(ActiveProblem r) => ActiveProblemView(
-    syndromeId: r.syndromeId,
-    syndromeName: syndromeNameOf(r.syndromeId) ?? r.syndromeName,
-    severity: r.severity,
-    confirmationStatus: r.confirmationStatus,
-    teachingState: r.teachingState,
-    evidenceConfidence: r.evidenceConfidence,
-    confirmedAt: r.confirmedAt,
-    formFactCount: r.formFactCount,
-    formStructure: r.formStructure,
-  );
-
-  /// C126 §2.3：新 confirmed 行落库后，裁决同 session 旧 pending 行的终态。
-  ///
-  /// pending 行症候 id 集合 ⊆ 新 confirmed 行症候 id 集合 → 被正式诊断验证，升级
-  /// 'confirmed'；否则 → 被后续正式诊断覆盖，置 'replaced'（保留历史，不删）。
-  /// 仅在非教学轮（新写 confirmed 行）路径调用。
-  Future<void> _resolvePendingLifecycle(
-    String sessionId,
-    List<Map<String, dynamic>> confirmedSyndromes,
-  ) async {
-    final confirmedIds = confirmedSyndromes
-        .map((s) => s['syndrome_id'] as String?)
-        .whereType<String>()
-        .where((id) => id.isNotEmpty)
-        .toSet();
-
-    final pendingRows =
-        await (_db.select(_db.diagnosisResults)..where(
-              (t) => t.sessionId.equals(sessionId) & t.status.equals('pending'),
-            ))
-            .get();
-
-    for (final row in pendingRows) {
-      final pendingIds = _parseSyndromes(row.syndromes)
-          .map((s) => s['syndrome_id'] as String?)
-          .whereType<String>()
-          .where((id) => id.isNotEmpty)
-          .toSet();
-      final upgraded = pendingIds.every(confirmedIds.contains);
-      await (_db.update(
-        _db.diagnosisResults,
-      )..where((t) => t.id.equals(row.id))).write(
-        DiagnosisResultsCompanion(
-          status: Value(upgraded ? 'confirmed' : 'replaced'),
-        ),
-      );
-    }
-  }
-
-  /// 安全解析 syndromes JSON
-  /// 复刻 safeParseSyndromes
-  List<Map<String, dynamic>> _parseSyndromes(String raw) {
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is List) {
-        return decoded.whereType<Map<String, dynamic>>().toList();
-      }
-    } catch (e, st) {
-      logDecodeFailure(field: 'diagnosis.syndromes', error: e, stack: st);
-    }
-    return [];
-  }
-
-  /// ★ ADR-0012（v50）：把 diagnosis_results.excluded_json（JSON 文本）解码回
-  /// [ParsedExclusion] 列表。循 [_parseSyndromes] 先例（边界层 try/catch +
-  /// logDecodeFailure 留痕，R-028）：
-  ///   - null / 空串 ⇒ const []（存量行恒 NULL，读回空不崩）；
-  ///   - 畸形 JSON ⇒ 留痕后退化为 const []（静默降级必留痕）。
-  List<ParsedExclusion> _parseExcludedList(String? raw) {
-    if (raw == null || raw.isEmpty) return const [];
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is List) {
-        return decoded
-            .whereType<Map<String, dynamic>>()
-            .map(ParsedExclusion.fromJson)
-            .toList();
-      }
-    } catch (e, st) {
-      logDecodeFailure(field: 'diagnosis.excluded_json', error: e, stack: st);
-    }
-    return const [];
-  }
-
   /// ★ ADR-0012（v50）：一行级读取入口——L3 呈现层（T-20261030-02 折叠）
   /// 对历史 DiagnosisRow 取轮次级排除记录的唯一入口。纯函数、零新查询。
   List<ParsedExclusion> excludedOf(DiagnosisRow row) =>
-      _parseExcludedList(row.excludedJson);
+      parseExcludedList(row.excludedJson);
 }
