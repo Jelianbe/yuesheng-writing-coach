@@ -8,7 +8,15 @@
 //   E: observeAndResolveFlow / observeBridgeEntry / resolveFlowWindow
 //
 // 切口依据（实测调用图）：E 簇是 **B 簇的下层**（`assembleSendContext` 调
-// `observeAndResolveFlow`），不是并列簇 ⇒ 两簇同批搬出，E 作为本类的内部方法。
+// `observeAndResolveFlow`），不是并列簇 ⇒ 两簇同批搬出。
+//
+// ★ T-20261215-04 批 1（R-019 真分解）：E 簇已搬出为独立类
+//   `MessageFlowWindow`（`message_flow_window.dart`，构造注入）；历史副本过滤
+//   （白名单常量 / `excludeFromLlmHistory` / `shapeHistoryForLlm` /
+//   `collectPriorUserTextsFrom`）搬至 `message_history_filter.dart`（纯函数库，
+//   宿主 `export` 其中两个原公开符号保持既有 import 入口）。宿主保留原公开
+//   方法签名作薄委派，行为逐字节不变
+//   （矩阵：test/services/t20261216_04_message_assembly_matrix_test.dart）。
 //
 // ★ 注入 `PromptAssemblyService`（批 2 的产物）——不是循环依赖：
 //   C 簇（prompt 组装）**不读** B 簇任何数据（实测其只依赖 messageInjector
@@ -31,16 +39,18 @@ import 'package:writingcoach/data/repositories/diagnosis_history_probe.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart'
     show ActiveProblemView, DiagnosisRepository;
 import 'package:writingcoach/data/repositories/session_repository.dart';
-import 'package:writingcoach/features/onboarding/novice_mode_guide.dart'
-    show kNoviceMessageType;
 import 'package:writingcoach/services/chat_context_builder.dart'
     show ReferenceItem;
-import 'package:writingcoach/services/chat_gates.dart' show isInFlow;
 import 'package:writingcoach/services/chat_message_types.dart';
 import 'package:writingcoach/services/chat_service_diagnosis_focus.dart';
 import 'package:writingcoach/services/llm_client.dart' show ChatMessage;
+import 'package:writingcoach/services/message_flow_window.dart';
+import 'package:writingcoach/services/message_history_filter.dart';
 import 'package:writingcoach/services/prompt_assembly_service.dart';
 import 'package:writingcoach/types/teaching_types.dart';
+
+export 'package:writingcoach/services/message_history_filter.dart'
+    show kHistoryExcludedMessageTypes, excludeFromLlmHistory;
 
 /// 教学态准备结果（对应原 `_TeachingContext`，字段与**可空性**逐一对齐）。
 typedef TeachingContextResult = ({
@@ -93,37 +103,6 @@ typedef SendContextResult = ({
   Map<String, List<int>> stageIndexes,
 });
 
-/// 喂 LLM 的 history 副本需剔除的消息类型白名单（单一真源）。
-///
-/// - `novice_chat`（C123）：UI 层固定引导 / 学员三字段采集回答，
-///   不是学员真实写作文本，混入诊断上下文会污染后续真实诊断。
-/// - `diagnosis_result`（P1 · 外部反馈 2026-10-08）：payload JSON 内
-///   `syndromes[].evidence` 是**学员原文的逐字引用**，且落成 role='system'；
-///   `_appendHistory` 不看 messageType、原样全量追加（窗口 20–29 条）⇒ 旧证据句
-///   能存活 10 轮以上。学员改完文本回来二次诊断时，模型逐字复制旧证据句比在
-///   「## 待诊断全文」里重新定位便宜得多 ⇒「明明改了还照样指出来」。
-/// - `diagnosis_failed`（A1 后）：payload 是 `{"failureCount":n}` 机器态，喂模型只会让它模仿失败口吻。
-///
-/// ★ 三条都**只作用于喂 LLM 的副本**：不改 DB、不影响 UI 全量展示。
-/// ★ 剔掉 `diagnosis_result` 不损失教学连续性：结构化症候记忆走 DB 查询路
-///   （`injectDiagnosisLock(activeProblems:)` → `listActiveProblems`），不依赖 history。
-/// ★ messageType 为 TEXT 自由取值（无 CHECK 约束），新增过滤值零 schema 迁移。
-/// ⚠️ 不变量：剔除后**必须仍含本轮 user 消息** —— 现有 user 消息的
-///   messageType 是 `'chat'`（`tables.dart` 默认值），故 `'chat'` 绝不可入白名单。
-const Set<String> kHistoryExcludedMessageTypes = {
-  kNoviceMessageType,
-  'diagnosis_result',
-  'diagnosis_summary',
-  'diagnosis_failed',
-};
-
-/// 按 [kHistoryExcludedMessageTypes] 剔除消息类型（纯函数、无状态）。
-List<Message> excludeFromLlmHistory(List<Message> history) {
-  return history
-      .where((m) => !kHistoryExcludedMessageTypes.contains(m.messageType))
-      .toList();
-}
-
 /// 消息装配服务（构造依赖全部注入，无隐式全局）。
 class MessageAssemblyService {
   MessageAssemblyService({
@@ -156,70 +135,67 @@ class MessageAssemblyService {
   final int? Function(String sessionId) _readLastSendAt;
   final void Function(String sessionId, int nowAtSec) _writeLastSendAt;
 
-  // ── E 簇：流程窗口 ───────────────────────────────────────────────────
+  // ── E 簇：流程窗口（薄委派 → MessageFlowWindow） ─────────────────────
 
-  /// 桥接入口观测（仅训练阶段打一行；非practice 直接返回）。
+  /// E 簇独立类（T-20261215-04 批 1 搬出；依赖经构造期注入）。
+  late final MessageFlowWindow _flowWindow = MessageFlowWindow(
+    diagnosisFocus: _diagnosisFocus,
+    readLastSendAt: _readLastSendAt,
+    writeLastSendAt: _writeLastSendAt,
+  );
+
+  /// 桥接入口观测（→ [MessageFlowWindow.observeBridgeEntry]）。
   void observeBridgeEntry(
     String sessionId,
     TeachingSubphase? currentSubphase,
     TeachingPhase phase,
     List<ActiveProblemView> activeProblems,
   ) {
-    if (currentSubphase != TeachingSubphase.practice) return;
-    debugPrint(
-      '[Bridge] 训练阶段进入 | sessionId=$sessionId '
-      '| phase=${phase.value} | subphase=practice '
-      '| activeProblems=${activeProblems.length}',
+    _flowWindow.observeBridgeEntry(
+      sessionId,
+      currentSubphase,
+      phase,
+      activeProblems,
     );
   }
 
-  /// Teacher 升级阀 + 心流窗口判定（批次1 O1 / 批次59，R-019 拆出）。
+  /// Teacher 升级阀 + 心流窗口判定（→ [MessageFlowWindow.resolveFlowWindow]）。
   Future<FlowWindowResult> resolveFlowWindow(
     String sessionId,
     List<ActiveProblemView> activeProblems,
     int? lastEditorEditAtSec,
     int nowAtSec,
     String content,
-  ) async {
-    final flowBypassed = await _diagnosisFocus.shouldBypassFlowWindow(
+  ) {
+    return _flowWindow.resolveFlowWindow(
       sessionId,
       activeProblems,
+      lastEditorEditAtSec,
+      nowAtSec,
+      content,
     );
-    final rapidFire = isInFlow(
-      lastSendAtSec: _readLastSendAt(sessionId),
-      lastEditorEditAtSec: lastEditorEditAtSec,
-      nowAtSec: nowAtSec,
-      bypassFlowWindow: flowBypassed,
-      // 批次6（6.8 M4）：求助关键词（不会/怎么/卡住了/没思路）命中
-      // → 绕过心流抑制，主动求助及时反馈
-      helpSignal: content,
-    );
-    return (flowBypassed: flowBypassed, rapidFire: rapidFire);
   }
 
-  /// 桥接观测 + 升级阀/心流窗口判定 + 记录本轮发送时刻。
+  /// 桥接观测 + 升级阀/心流窗口判定 + 记录本轮发送时刻
+  /// （→ [MessageFlowWindow.observeAndResolveFlow]）。
   Future<FlowWindowResult> observeAndResolveFlow({
     required String sessionId,
     required String content,
     required SendMessageOptions options,
     required LoadedContextResult loaded,
     required int nowAtSec,
-  }) async {
-    observeBridgeEntry(
-      sessionId,
-      loaded.currentSubphase,
-      loaded.effectivePhase,
-      loaded.activeProblems,
+  }) {
+    return _flowWindow.observeAndResolveFlow(
+      sessionId: sessionId,
+      content: content,
+      options: options,
+      loaded: (
+        currentSubphase: loaded.currentSubphase,
+        effectivePhase: loaded.effectivePhase,
+        activeProblems: loaded.activeProblems,
+      ),
+      nowAtSec: nowAtSec,
     );
-    final flow = await resolveFlowWindow(
-      sessionId,
-      loaded.activeProblems,
-      options.lastEditorEditAtSec,
-      nowAtSec,
-      content,
-    );
-    _writeLastSendAt(sessionId, nowAtSec);
-    return flow;
   }
 
   // ── B 簇：消息装配 ───────────────────────────────────────────────────
@@ -331,11 +307,11 @@ class MessageAssemblyService {
 
     // 2. 获取历史消息（已含 user）+ 整形为「喂 LLM 的副本」（剔污染类型）。
     //
-    // C123（novice_chat）与 P1（diagnosis_result）两类剔除都在 [_shapeHistoryForLlm]
-    // 内完成（其文档注释含本步的抽出归因）；咽喉点不变：loaded.history 同时供
+    // C123（novice_chat）与 P1（diagnosis_result）两类剔除都在 [shapeHistoryForLlm]
+    // 内完成（其文档注释含本步的抽出归因；实现已搬至 message_history_filter.dart）；咽喉点不变：loaded.history 同时供
     // appendHistory 与 collectPriorUserTexts 消费，此处一处整形即切断两条泄漏。
     final rawHistory = await _sessionRepo.listMessages(sessionId);
-    final history = _shapeHistoryForLlm(rawHistory);
+    final history = shapeHistoryForLlm(rawHistory);
 
     // 3. 读取 teaching state（批次6 M2：DB currentPhase 优先于 options.phase）
     final teaching = await _prepareTeachingState(
@@ -410,30 +386,6 @@ class MessageAssemblyService {
   List<Message> excludeDiagnosisCardMessages(List<Message> history) =>
       excludeFromLlmHistory(history);
 
-  /// 喂 LLM 的 history 副本整形：按 [kHistoryExcludedMessageTypes] 剔除
-  /// 污染类型 + 按类型分组计数打日志。
-  ///
-  /// 抽出理由 = **职责独立**（喂 LLM 的副本整形），不是为凑 R-019 行数；
-  /// 内联时实测把 `loadSessionContext` 顶到 **52 行**、门禁 5 FAIL（基线无
-  /// 此条 ⇒ 按新增拦截）。内部复用 [excludeFromLlmHistory]，白名单仍是单一真源。
-  ///
-  /// ★ 为什么按类型分组计数（不用「两次减法凑数」）：白名单将来若加第三种
-  ///   类型（`teacher_suggestion` 待裁定），减法会算错；分组后计数自动跟着对。
-  List<Message> _shapeHistoryForLlm(List<Message> rawHistory) {
-    final kept = excludeFromLlmHistory(rawHistory);
-    final dropped = <String, int>{};
-    for (final m in rawHistory) {
-      if (!kHistoryExcludedMessageTypes.contains(m.messageType)) continue;
-      dropped[m.messageType] = (dropped[m.messageType] ?? 0) + 1;
-    }
-    final detail = dropped.entries.isEmpty
-        ? '（无剔除）'
-        : '（已剔除 '
-              '${dropped.entries.map((e) => '${e.key} ${e.value} 条').join(' + ')}）';
-    debugPrint('[ChatService] 步骤2: 历史消息 ${kept.length} 条$detail');
-    return kept;
-  }
-
   /// 5-5.2. system prompt + 上下文注入装配（R-019 第二层编排 helper）。
   /// W-17 首轮判据装配：「首轮」= 活跃症候为空（与 injectDiagnosisLock 的提前
   /// return 同一判据源，同一 loaded 快照，无双读漂移）。
@@ -487,25 +439,10 @@ class MessageAssemblyService {
     );
   }
 
-  /// ADR-C106 A7：热度所需历史 user 文本（时间正序，R-019 拆出）。
-  ///
-  /// loaded.history 在 writeUserMessage 之后取、已含本轮 user 消息，故倒序取
-  /// user 时跳过末条（本轮 content），避免 [content, ...priorUserTexts]
-  /// double-count。再反序回填为时间正序。
-  List<String> collectPriorUserTexts(LoadedContextResult loaded) {
-    final priorUserTexts = <String>[];
-    var skippedCurrent = false;
-    for (var i = loaded.history.length - 1; i >= 0; i--) {
-      final m = loaded.history[i];
-      if (m.role != 'user') continue;
-      if (!skippedCurrent) {
-        skippedCurrent = true;
-        continue;
-      }
-      priorUserTexts.add(m.content);
-    }
-    return priorUserTexts.reversed.toList();
-  }
+  /// ADR-C106 A7：热度所需历史 user 文本（时间正序）
+  /// → [collectPriorUserTextsFrom]（实现已搬至 message_history_filter.dart）。
+  List<String> collectPriorUserTexts(LoadedContextResult loaded) =>
+      collectPriorUserTextsFrom(loaded.history);
 
   /// P2 收尾：写用户消息（会话存在性校验 + 落库 + 快照）。R-019 拆出。
   ///
