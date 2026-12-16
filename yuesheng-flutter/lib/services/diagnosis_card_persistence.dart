@@ -1,0 +1,133 @@
+// ─────────────────────────────────────────────────────────────
+// DiagnosisCardPersistence — 落库后的卡片 / 画像 / 教师建议持久化协作者
+//
+// T-20261215-04 批 3：从 DiagnosisFlowHandler 真分解抽出（独立类 + 构造注入，
+// 行为逐字等价，不改任何逻辑/顺序/文案）。全部为薄副作用（try/catch 吞错 +
+// onSafeRun 留痕），不参与诊断决策。
+//
+// 依赖方向：本文件不 import diagnosis_flow_handler.dart（无环）。
+// ─────────────────────────────────────────────────────────────
+
+// ignore_for_file: prefer_initializing_formals
+
+import 'package:writingcoach/contracts/genui_capability.dart'
+    show GenUiComponent;
+import 'package:writingcoach/data/repositories/session_repository.dart';
+import 'package:writingcoach/data/repositories/student_model_repository.dart';
+import 'package:writingcoach/data/repositories/teacher_suggestion_repository.dart';
+import 'package:writingcoach/services/chat_gates.dart'
+    show persistTeacherSuggestion;
+import 'package:writingcoach/services/message_card_service.dart'
+    show
+        GenuiCardPayload,
+        buildSuggestionPayload,
+        insertGenuiCard,
+        insertTeacherSuggestionCard;
+import 'package:writingcoach/services/teacher_validator.dart'
+    show TeacherResult;
+import 'package:writingcoach/types/teaching_types.dart';
+
+/// 卡片 / 风格画像 / 教师建议落库协作者（T-20261215-04 批 3 抽出）。
+class DiagnosisCardPersistence {
+  final SessionRepository _sessionRepo;
+  final TeacherSuggestionRepository _teacherSuggestionRepo;
+  final StudentModelRepository _studentModelRepo;
+  final void Function(String stage, Object error, StackTrace stack) _onSafeRun;
+
+  DiagnosisCardPersistence({
+    required SessionRepository sessionRepo,
+    required TeacherSuggestionRepository teacherSuggestionRepo,
+    required StudentModelRepository studentModelRepo,
+    required void Function(String stage, Object error, StackTrace stack)
+    onSafeRun,
+  }) : _sessionRepo = sessionRepo,
+       _teacherSuggestionRepo = teacherSuggestionRepo,
+       _studentModelRepo = studentModelRepo,
+       _onSafeRun = onSafeRun;
+
+  /// 私有 helper：GenUI 卡片插入（失败不阻断）。
+  Future<void> insertGenuiCardIfAny(
+    String sessionId,
+    List<GenUiComponent>? genuiComponents,
+  ) async {
+    if (genuiComponents == null || genuiComponents.isEmpty) return;
+    try {
+      await insertGenuiCard(
+        _sessionRepo,
+        sessionId,
+        GenuiCardPayload(components: genuiComponents),
+      );
+    } catch (e, s) {
+      _onSafeRun('GenUI 卡片插入失败不阻断主流程', e, s);
+    }
+  }
+
+  /// 私有 helper：风格画像落库（失败不阻断）。
+  Future<void> persistStyleProfileIfAny(
+    String sessionId,
+    WritingStyleProfile? styleProfile,
+  ) async {
+    if (styleProfile == null) return;
+    try {
+      await _studentModelRepo.updateStyleProfile(sessionId, styleProfile);
+    } catch (e, s) {
+      _onSafeRun('风格画像落库失败不阻断主流程', e, s);
+    }
+  }
+
+  /// 私有 helper：Teacher suggestion 落库 + 卡片。
+  Future<void> persistTeacherSuggestionIfAny({
+    required String sessionId,
+    required TeacherResult teacherResult,
+    required String messageId,
+    required ParsedDiagnosis? diagnosis,
+    required bool rapidFire,
+    required bool flowBypassed,
+  }) async {
+    try {
+      final suggestionId = await persistTeacherSuggestion(
+        _teacherSuggestionRepo,
+        teacherResult,
+        sessionId,
+        messageId,
+        'diagnosis',
+        isRapidFire: rapidFire,
+      );
+      if (suggestionId != null && !flowBypassed) {
+        await _insertTeacherSuggestionCard(
+          sessionId: sessionId,
+          teacherResult: teacherResult,
+          suggestionId: suggestionId,
+          diagnosis: diagnosis,
+        );
+      }
+    } catch (e, s) {
+      _onSafeRun('Teacher suggestion 落库失败', e, s);
+    }
+  }
+
+  /// 教练建议文案：取 Teacher 二次流自然语言；空串 / null ⇒ null（建议段不渲染）。
+  String? teacherAdviceText(TeacherResult? teacherResult) {
+    final text = teacherResult?.naturalLanguage.trim();
+    return (text == null || text.isEmpty) ? null : text;
+  }
+
+  /// 私有 helper：插入 Teacher 建议卡片（保持 ≤ 50 行）。
+  Future<void> _insertTeacherSuggestionCard({
+    required String sessionId,
+    required TeacherResult teacherResult,
+    required String suggestionId,
+    required ParsedDiagnosis? diagnosis,
+  }) async {
+    final payload = buildSuggestionPayload(
+      suggestionId: suggestionId,
+      teacherResult: teacherResult,
+      diagnosis: diagnosis,
+    );
+    try {
+      await insertTeacherSuggestionCard(_sessionRepo, sessionId, payload);
+    } catch (e, s) {
+      _onSafeRun('建议卡片插入失败不阻断主流程', e, s);
+    }
+  }
+}

@@ -61,15 +61,17 @@ import 'package:writingcoach/services/chat_context_builder.dart'
     show ReferenceItem;
 import 'package:writingcoach/data/repositories/app_state_repository.dart';
 import 'package:writingcoach/services/chat_gates.dart'
-    show persistTeacherSuggestion, shouldTriggerTeacherForDiagnosis;
+    show shouldTriggerTeacherForDiagnosis;
 import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/services/chat_message_types.dart'
     show SendMessageCallbacks, SendMessageOptions;
 import 'package:writingcoach/services/chat_training_parser.dart'
     show parseTrainingProtocol, stripTrainingBlock;
+import 'package:writingcoach/services/diagnosis_card_persistence.dart';
 import 'package:writingcoach/services/diagnosis_committer.dart';
 import 'package:writingcoach/services/diagnosis_attribution_key.dart';
 import 'package:writingcoach/services/diagnosis_drop_log.dart';
+import 'package:writingcoach/services/diagnosis_training_feedback.dart';
 import 'package:writingcoach/services/diagnosis_entry_observation_service.dart';
 import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 import 'package:writingcoach/services/diagnosis_failure_tracker.dart';
@@ -89,12 +91,6 @@ import 'package:writingcoach/services/fact_parser.dart' show stripFactBlock;
 import 'package:writingcoach/services/genui_parser.dart' show stripGenuiBlock;
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/cross_piece_review_gate.dart';
-import 'package:writingcoach/services/message_card_service.dart'
-    show
-        GenuiCardPayload,
-        buildSuggestionPayload,
-        insertGenuiCard,
-        insertTeacherSuggestionCard;
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart'
     show insertDiagnosisSummaryCard;
 import 'package:writingcoach/services/summary_observation_reader.dart'
@@ -115,10 +111,6 @@ import 'package:writingcoach/services/teacher_service.dart'
     show TeacherDiagnosisInput, callTeacherStream;
 import 'package:writingcoach/services/teacher_validator.dart'
     show TeacherResult;
-import 'package:writingcoach/services/training_evaluator.dart'
-    show buildEvaluationSummary;
-import 'package:writingcoach/services/training_input_builder.dart'
-    show ActiveProblemMeta, buildTrainingInputForActiveSyndrome;
 import 'package:writingcoach/types/teaching_types.dart';
 
 /// K-9 parseAndPersist 聚合返回（record 具名化，字段访问方式不变）。
@@ -250,6 +242,29 @@ class DiagnosisFlowHandler {
   /// 摘要卡 DTO 装配协作者（2026-12-12 从本类纯位移抽出）。
   final DiagnosisSummaryPayloadBuilder _summaryPayloadBuilder =
       const DiagnosisSummaryPayloadBuilder();
+
+  /// T-20261215-04 批 3：训练轮反馈协作者（独立类 + 构造注入，行为逐字等价）。
+  late final DiagnosisTrainingFeedback _trainingFeedback =
+      DiagnosisTrainingFeedback(
+        diagnosis: _diagnosis,
+        stateRepo: _stateRepo,
+        studentModelRepo: _studentModelRepo,
+        diagnosisRepo: _diagnosisRepo,
+        messageInjector: _messageInjector,
+        teacherSuggestionRepo: _teacherSuggestionRepo,
+        trainingResultRepo: _trainingResultRepo,
+        masteryGate: _masteryGate,
+        onSafeRun: _logSafeRun,
+      );
+
+  /// T-20261215-04 批 3：卡片 / 画像 / 教师建议持久化协作者。
+  late final DiagnosisCardPersistence _cardPersistence =
+      DiagnosisCardPersistence(
+        sessionRepo: _sessionRepo,
+        teacherSuggestionRepo: _teacherSuggestionRepo,
+        studentModelRepo: _studentModelRepo,
+        onSafeRun: _logSafeRun,
+      );
 
   /// G10：归因键读数（模型 id / 温度档）；appState 未装配 ⇒ 温度档为 null。
   final AppStateRepository? _appStateRepo;
@@ -545,19 +560,22 @@ class DiagnosisFlowHandler {
   /// C103：长文（批处理）链路 GenUI 卡片补齐（短链路在 commit 前插入同一卡片）。
   ///
   /// 原长文链路 [commitDiagnosisFromContent] 完全未解析/插入 GenUI 组件，导致
-  /// 长文诊断不展示 GenUI 卡。复用短链路同一 [_insertGenuiCardIfAny]。
+  /// 长文诊断不展示 GenUI 卡。复用短链路同一 [_cardPersistence.insertGenuiCardIfAny]。
   Future<void> _insertGenuiCardFromContent(
     String sessionId,
     String fullContent,
   ) async {
-    await _insertGenuiCardIfAny(sessionId, _genUi.parseGenuiBlock(fullContent));
+    await _cardPersistence.insertGenuiCardIfAny(
+      sessionId,
+      _genUi.parseGenuiBlock(fullContent),
+    );
   }
 
   /// C103：长文（批处理）链路教师建议补齐（短链路经 [_triggerTeacherForDiagnosis]）。
   ///
   /// 长文为批处理提交、主回复流式已结束，故直调 [callTeacherStream] 并传
   /// no-op onStream（不触发流式 UI）。仅在 [shouldTriggerTeacherForDiagnosis]
-  /// 命中时触发，结果经 [_persistTeacherSuggestionIfAny] 落库为建议卡。
+  /// 命中时触发，结果经 [_cardPersistence.persistTeacherSuggestionIfAny] 落库为建议卡。
   ///
   /// C113（G1-b）：此处**有意不做 directExplain 短路**（即不判
   /// `directExplainThreshold` / `inDirectExplain`）。长链入口
@@ -583,7 +601,7 @@ class DiagnosisFlowHandler {
       (_) {},
     );
     if (teacherStream.teacher != null) {
-      await _persistTeacherSuggestionIfAny(
+      await _cardPersistence.persistTeacherSuggestionIfAny(
         sessionId: sessionId,
         teacherResult: teacherStream.teacher!,
         messageId: messageId,
@@ -832,7 +850,10 @@ class DiagnosisFlowHandler {
       sessionId: sessionId,
       diagnosis: diagnosis,
     );
-    await _persistStyleProfileIfAny(sessionId, diagnosis.styleProfile);
+    await _cardPersistence.persistStyleProfileIfAny(
+      sessionId,
+      diagnosis.styleProfile,
+    );
     // 批十六（§4-513 续）：落库序列全成功后恰 1 次；只传结构化标识（症候 ID），不传稿件原文。
     // §4-516 续：text_len 恒发；text_fp 仅 ≥200 字符且算得出时发（缺键 = 不可判）；失败不阻断。
     InteractionEventService.recordDiagnosed(
@@ -1392,7 +1413,7 @@ class DiagnosisFlowHandler {
     QuoteBasis? quoteBasis,
   }) async {
     // B-1：GenUI 卡片插入
-    await _insertGenuiCardIfAny(sessionId, genuiComponents);
+    await _cardPersistence.insertGenuiCardIfAny(sessionId, genuiComponents);
 
     // 11：诊断提交 + 阶段迁移 + 诊断结果卡 + 风格画像
     if (diagnosis != null) {
@@ -1406,13 +1427,13 @@ class DiagnosisFlowHandler {
         isTeachingRound: teacherResult != null,
         materialText: materialText,
         quoteBasis: quoteBasis,
-        advice: _teacherAdviceText(teacherResult),
+        advice: _cardPersistence.teacherAdviceText(teacherResult),
       );
     }
 
     // Teacher suggestion 写入（两路径复用）
     if (teacherResult != null) {
-      await _persistTeacherSuggestionIfAny(
+      await _cardPersistence.persistTeacherSuggestionIfAny(
         sessionId: sessionId,
         teacherResult: teacherResult,
         messageId: messageId,
@@ -1421,73 +1442,6 @@ class DiagnosisFlowHandler {
         flowBypassed: flowBypassed,
       );
     }
-  }
-
-  /// 私有 helper：GenUI 卡片插入（失败不阻断）。
-  Future<void> _insertGenuiCardIfAny(
-    String sessionId,
-    List<GenUiComponent>? genuiComponents,
-  ) async {
-    if (genuiComponents == null || genuiComponents.isEmpty) return;
-    try {
-      await insertGenuiCard(
-        _sessionRepo,
-        sessionId,
-        GenuiCardPayload(components: genuiComponents),
-      );
-    } catch (e, s) {
-      _logSafeRun('GenUI 卡片插入失败不阻断主流程', e, s);
-    }
-  }
-
-  /// 私有 helper：风格画像落库（失败不阻断）。
-  Future<void> _persistStyleProfileIfAny(
-    String sessionId,
-    WritingStyleProfile? styleProfile,
-  ) async {
-    if (styleProfile == null) return;
-    try {
-      await _studentModelRepo.updateStyleProfile(sessionId, styleProfile);
-    } catch (e, s) {
-      _logSafeRun('风格画像落库失败不阻断主流程', e, s);
-    }
-  }
-
-  /// 私有 helper：Teacher suggestion 落库 + 卡片。
-  Future<void> _persistTeacherSuggestionIfAny({
-    required String sessionId,
-    required TeacherResult teacherResult,
-    required String messageId,
-    required ParsedDiagnosis? diagnosis,
-    required bool rapidFire,
-    required bool flowBypassed,
-  }) async {
-    try {
-      final suggestionId = await persistTeacherSuggestion(
-        _teacherSuggestionRepo,
-        teacherResult,
-        sessionId,
-        messageId,
-        'diagnosis',
-        isRapidFire: rapidFire,
-      );
-      if (suggestionId != null && !flowBypassed) {
-        await _insertTeacherSuggestionCard(
-          sessionId: sessionId,
-          teacherResult: teacherResult,
-          suggestionId: suggestionId,
-          diagnosis: diagnosis,
-        );
-      }
-    } catch (e, s) {
-      _logSafeRun('Teacher suggestion 落库失败', e, s);
-    }
-  }
-
-  /// 教练建议文案：取 Teacher 二次流自然语言；空串 / null ⇒ null（建议段不渲染）。
-  String? _teacherAdviceText(TeacherResult? teacherResult) {
-    final text = teacherResult?.naturalLanguage.trim();
-    return (text == null || text.isEmpty) ? null : text;
   }
 
   /// T-20261207-11：诊断收尾入口自动轻观察。服务内部已短路（无仓储 / 无原文 /
@@ -1591,40 +1545,11 @@ class DiagnosisFlowHandler {
     }
   }
 
-  /// 私有 helper：插入 Teacher 建议卡片（保持 ≤ 50 行）。
-  Future<void> _insertTeacherSuggestionCard({
-    required String sessionId,
-    required TeacherResult teacherResult,
-    required String suggestionId,
-    required ParsedDiagnosis? diagnosis,
-  }) async {
-    final payload = buildSuggestionPayload(
-      suggestionId: suggestionId,
-      teacherResult: teacherResult,
-      diagnosis: diagnosis,
-    );
-    try {
-      await insertTeacherSuggestionCard(_sessionRepo, sessionId, payload);
-    } catch (e, s) {
-      _logSafeRun('建议卡片插入失败不阻断主流程', e, s);
-    }
-  }
-
   /// 步骤 11（FEEDBACK）：训练结果解析 + teaching_history 写入 +
   /// 训练后 FSM 重评估 + 达标卡插入 + training_results 持久化。
   ///
-  /// 【C130 G13 已知限制】回退判定的结构化字段在判定点不可得：`trainingResult`
-  /// 即本函数唯一的结构化源，= _resolveProtocolLayer 对 fullContent 跑的
-  /// parseTrainingProtocol(fullContent)?.result。其为 null ⇒ 上游对原始协议块的
-  /// 结构化解析已返回 null（无 [YS_TRAINING] 块 / 块存在但 result 非法），此刻
-  /// 不存在有效结构化判定；作用域内也无 diagnosis_results 行或原始块文本可借，
-  /// 故回退只能读 displayContent，属如实降级。
-  /// 粒度局限：displayContent 已剥协议块 ⇒ 回退 _diagnosis.parseTrainingResult
-  /// (displayContent) 的 Tier 1（协议块解析）必 null，实际只走 Tier 2 固定关键词
-  /// 表做粗粒度子串匹配，读不到模型结构化自述，粒度偏粗、可能与真实判定有偏差。
-  /// displayContent 此处仅用于粗粒度回退判定与展示 / 落库，不承载结构化语义。
-  /// （回传 fullContent 重解析无增益——上游已解析且同为 null；本批不扩参、
-  /// 不改上游协议解析结构。）
+  /// 实现已抽到 `diagnosis_training_feedback.dart`（T-20261215-04 批 3 真分解，
+  /// 逐字等价；G13 已知限制等完整文档见该文件同名方法）。
   Future<void> handleTrainingResult({
     required String sessionId,
     required TeachingSubphase? currentSubphase,
@@ -1638,186 +1563,17 @@ class DiagnosisFlowHandler {
     /// 非 null ⇒ 以模型判定为准；null ⇒ 回退关键词表（见下）。
     required TrainingResult? trainingResult,
     TrainingSelfAssessment? selfAssessment,
-  }) async {
-    if (currentSubphase != TeachingSubphase.feedback) return;
-
-    // ADR-C105 A1：协议优先；协议缺失/非法时回退关键词表。
-    // 【C130 G13】回退判定的结构化字段在本点不可得，读 displayContent 为如实降级；
-    // 数据可得性与粒度局限详见本函数 doc 注释「G13 已知限制」。
-    final resolvedResult =
-        trainingResult ?? _diagnosis.parseTrainingResult(displayContent);
-    // ★ T-20261202-06 / T-20261205-05：解析不出结果 ≠ 用户没练；原实现直接 return 会把 TH/TR 落库、
-    //   training_completed、onTrainingResult 一并静默丢弃，现改为带 reject 码留痕（TrainingDropTrace）。
-    if (resolvedResult == null) {
-      TrainingDropTrace.record(sessionId, displayContent);
-    } else {
-      await _recordTrainingFeedback(
-        sessionId: sessionId,
-        trainingSyndromeId: trainingSyndromeId,
-        activeProblems: activeProblems,
-        userContent: userContent,
-        displayContent: displayContent,
-        trainingResult: resolvedResult,
-        selfAssessment: selfAssessment,
-      );
-      callbacks.onTrainingResult?.call(resolvedResult);
-    }
-    // 防 feedback 残留
-    try {
-      await _stateRepo.updateSubphase(sessionId, null);
-    } catch (e, s) {
-      _logSafeRun('训练轮终结重置子阶段失败', e, s);
-    }
-  }
-
-  /// 训练反馈写入顺序：TH → TR（含本轮自评）→ FSM 重评估。
-  Future<void> _recordTrainingFeedback({
-    required String sessionId,
-    required String? trainingSyndromeId,
-    required List<ActiveProblemView> activeProblems,
-    required String userContent,
-    required String displayContent,
-    required TrainingResult trainingResult,
-    TrainingSelfAssessment? selfAssessment,
-  }) async {
-    try {
-      if (trainingSyndromeId != null) {
-        await _studentModelRepo.appendTeachingHistory(sessionId, {
-          'type': 'training',
-          'syndromeId': trainingSyndromeId,
-          'result': trainingResult.value,
-          'timestamp': DateTime.now().millisecondsSinceEpoch ~/ 1000,
-          'sessionId': sessionId,
-        });
-      }
-      // X-041c：training_results 落库
-      if (_trainingResultRepo != null && trainingSyndromeId != null) {
-        await _persistTrainingResult(
-          sessionId: sessionId,
-          trainingSyndromeId: trainingSyndromeId,
-          userContent: userContent,
-          displayContent: displayContent,
-          trainingResult: trainingResult,
-          selfAssessment: selfAssessment,
-        );
-      }
-      if (trainingSyndromeId != null) {
-        await _reevaluateTeachingState(
-          sessionId: sessionId,
-          trainingSyndromeId: trainingSyndromeId,
-          activeProblems: activeProblems,
-        );
-      }
-    } catch (e, s) {
-      _logSafeRun('训练记录写入失败', e, s);
-    }
-  }
-
-  /// FSM 重评估 + 达标分支插入阶段总结卡。
-  /// G14：activeProblems 是 send 快照；其中已无该症候时不重评估、不插卡。
-  Future<void> _reevaluateTeachingState({
-    required String sessionId,
-    required String trainingSyndromeId,
-    required List<ActiveProblemView> activeProblems,
-  }) async {
-    try {
-      final problem = activeProblems
-          .where((p) => p.syndromeId == trainingSyndromeId)
-          .firstOrNull;
-      if (problem == null) return;
-      final reEvalInput = await buildTrainingInputForActiveSyndrome(
-        _studentModelRepo,
-        sessionId,
-        trainingSyndromeId,
-        ActiveProblemMeta(
-          currentSeverity: Severity.fromString(problem.severity) ?? Severity.l2,
-        ),
-        diagnosisRepo: _diagnosisRepo,
-      );
-      if (reEvalInput == null) return;
-      final reEvalSummary = buildEvaluationSummary(
-        trainingSyndromeId,
-        reEvalInput,
-      );
-      if (reEvalSummary.teachingState == reEvalInput.teachingState ||
-          (reEvalSummary.teachingState == TeachingState.mastered &&
-              !await _masteryGate.canMaster(sessionId, trainingSyndromeId))) {
-        return;
-      }
-      await _diagnosisRepo.updateTeachingState(
-        sessionId,
-        trainingSyndromeId,
-        reEvalSummary.teachingState.value,
-      );
-      if (reEvalSummary.teachingState != TeachingState.mastered) return;
-      await _resolveAndSummarizeMastered(
-        sessionId: sessionId,
-        syndromeId: trainingSyndromeId,
-        syndromeName: problem.syndromeName,
-        totalCount: reEvalInput.passRateInput.totalCount,
-      );
-    } catch (e, s) {
-      _logSafeRun('重评估失败不阻断主流程', e, s);
-    }
-  }
-
-  Future<void> _resolveAndSummarizeMastered({
-    required String sessionId,
-    required String syndromeId,
-    required String syndromeName,
-    required int totalCount,
-  }) async {
-    try {
-      await _diagnosisRepo.resolveSyndromesBatch(sessionId, [syndromeId]);
-    } catch (e, s) {
-      _logSafeRun('重评估resolveSyndromesBatch', e, s);
-    }
-    await _messageInjector.insertPhaseSummaryOnMastered(
-      sessionId,
-      syndromeId,
-      syndromeName,
-      totalCount,
-    );
-  }
-
-  /// 私有 helper：training_results 持久化（带 suggestion 追溯）。
-  Future<void> _persistTrainingResult({
-    required String sessionId,
-    required String trainingSyndromeId,
-    required String userContent,
-    required String displayContent,
-    required TrainingResult trainingResult,
-    TrainingSelfAssessment? selfAssessment,
-  }) async {
-    String? tracedSuggestionId;
-    String tracedTaskType = 'rewrite';
-    try {
-      final latestSuggestion = await _teacherSuggestionRepo
-          .getLatestActiveBySyndrome(sessionId, trainingSyndromeId);
-      if (latestSuggestion != null) {
-        tracedSuggestionId = latestSuggestion.id;
-        tracedTaskType = latestSuggestion.taskType;
-      }
-    } catch (e, s) {
-      _logSafeRun('suggestion 追溯失败 fallback', e, s);
-    }
-    try {
-      await _trainingResultRepo!.insertTrainingResult(
-        InsertTrainingResultParams(
-          sessionId: sessionId,
-          syndromeId: trainingSyndromeId,
-          suggestionId: tracedSuggestionId,
-          taskType: tracedTaskType,
-          userContent: userContent,
-          result: trainingResult.value,
-          feedback: {'displayContent': displayContent},
-          selfAssessment: selfAssessment,
-        ),
-      );
-    } catch (e, s) {
-      _logSafeRun('training_results 持久化失败', e, s);
-    }
-  }
+  }) => _trainingFeedback.handleTrainingResult(
+    sessionId: sessionId,
+    currentSubphase: currentSubphase,
+    displayContent: displayContent,
+    userContent: userContent,
+    trainingSyndromeId: trainingSyndromeId,
+    activeProblems: activeProblems,
+    callbacks: callbacks,
+    trainingResult: trainingResult,
+    selfAssessment: selfAssessment,
+  );
 
   // K-9 公开 API 仅 commitDiagnosisFromContent 由 widget 端调用
   // （lib/widgets/chat_diagnosis_controller.dart）；ChatService 内部消费 parseAndPersist
