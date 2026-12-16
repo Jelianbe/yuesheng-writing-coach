@@ -3,24 +3,23 @@
  "meta": {
   "generator": "tool/pins_derive.py",
   "mode": "write",
-  "derive_wall_s": 18.7,
+  "derive_wall_s": 7.9,
   "threshold_s": 60.0,
   "source": "6 个 test/services/*_anchor_test.dart 写模式（乙案：从 lib 当次重算）",
   "non_equality_keys": 9,
   "check_face": 256,
   "last_write": {
-   "ts": "2026-12-16T21:26:36+0800",
-   "keys_changed": 6,
+   "ts": "2026-12-16T22:17:22+0800",
+   "keys_changed": 1,
    "derived_changed": 0,
    "non_equality_changed": 0,
    "changed_groups": {
-    "injection_segments": 3,
-    "message_sequence": 3
+    "l3_entry": 1
    },
-   "manifest": "outputs/pins_write/pinwrite-20261216-212636.jsonl",
-   "manifest_sha256": "a008678d719c37a47f7284227059ebe886eb3dbc4ef47b8126531eb59f481bb2"
+   "manifest": "outputs/pins_write/pinwrite-20261216-221722.jsonl",
+   "manifest_sha256": "f3e6657b221a0b1d4441014210a8a3efeb3e1b4238d7cd812e1b87bcda581c6c"
   },
-  "pins_fnv": "3bdfe790dcf7dcc8"
+  "pins_fnv": "36c668f719efd7d5"
  },
  "pins": {
   "chunk_message.paragraphs_3x1199.user[0]": {
@@ -520,8 +519,8 @@
    "fnv": "29edf4ef3d66be92"
   },
   "l3_entry.training.P019": {
-   "len": 749,
-   "fnv": "64532288973606dc"
+   "len": 932,
+   "fnv": "5fa8f49836657a67"
   },
   "l3_entry.training.P020": {
    "len": 1052,
