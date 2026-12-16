@@ -19,6 +19,11 @@
 #   bash scripts/gate-run.sh fast           # 迭代道 = 静态门禁 + 受影响测试 + 例数校验（目标 ≤180s）
 #   bash scripts/gate-run.sh fast --all     # 同上但强制全量测试（**不是准出凭证**，仍记 fast.jsonl）
 #   bash scripts/gate-run.sh quick          # = 快道 + 跳过测试（约 20s，只跑静态门禁）
+#   bash scripts/gate-run.sh commit         # 三层别名 → quick（commit 层手动入口；非准出）
+#   bash scripts/gate-run.sh pre-push       # 三层别名 → fast（pre-push 层；非准出）
+#   bash scripts/gate-run.sh nightly        # 三层别名 → full（nightly 层；唯一准出）
+#   （旧名 quick / fast / full 原样保留；别名只改入参路由，不改任何判据/阈值/测试选择，
+#     账本 profile 仍记 quick / fast / full。commit 层自动入口 = pre-commit 钩子，本文件不碰它。）
 #   bash scripts/gate-run.sh fast test/a_test.dart test/b/    # 透传给快道
 #   bash scripts/gate-run.sh hits           # 命中率报告（透传给 gate_hits_report.py）
 #   bash scripts/gate-run.sh hits --days 30
@@ -54,13 +59,26 @@ mkdir -p "$OUT_DIR"
 RUNS_LOG="$OUT_DIR/runs.jsonl"
 
 # ---- 选路 ----
+# 2026-12-16 T-20261214-15 S5 第一批：三层别名（只改入参路由，不改账本 profile 值）：
+#   commit → quick（commit 层手动入口；自动入口 = pre-commit 钩子）
+#   pre-push → fast（pre-push 层）
+#   nightly → full（nightly 层，唯一准出）
+# 旧名 full/fast/quick/hits 原样保留；未知首参仍按「快道透传」处理。
 PROFILE="full"
+ALIAS_FROM=""
 if [ "$#" -gt 0 ]; then
   case "$1" in
-    full|fast|quick|hits) PROFILE="$1"; shift ;;
+    full)     PROFILE="full";  shift ;;
+    nightly)  PROFILE="full";  ALIAS_FROM="nightly"; shift ;;
+    fast)     PROFILE="fast";  shift ;;
+    pre-push) PROFILE="fast";  ALIAS_FROM="pre-push"; shift ;;
+    quick)    PROFILE="quick"; shift ;;
+    commit)   PROFILE="quick"; ALIAS_FROM="commit"; shift ;;
+    hits)     PROFILE="hits";  shift ;;
     *) PROFILE="fast" ;;   # 裸路径/裸参数 ⇒ 意图是快道
   esac
 fi
+[ -n "$ALIAS_FROM" ] && echo "[gate-run] 三层别名 ${ALIAS_FROM} → ${PROFILE}（账本 profile 仍记 ${PROFILE}；非 full 档不作准出凭证）"
 
 case "$PROFILE" in
   full)
