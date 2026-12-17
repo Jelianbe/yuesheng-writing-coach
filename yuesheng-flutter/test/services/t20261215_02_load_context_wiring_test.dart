@@ -14,6 +14,7 @@
 //
 // 边界（本步仍零消费）：判定表未开、`200 字 / 2 段` 阈值未用；`resolveL2Mode`
 // 与 prompt 组装不读这三个字段（第二步判定表另批）。
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
@@ -122,8 +123,23 @@ SkillLoadContext _run(
 }
 
 void main() {
-  group('T-20261215-02 · hasChapterText 存在性提取（零阈值）', () {
-    test('W1 chapterFullText 有正文 ⇒ hasChapterText == true', () {
+  group('T-20261215-02 · hasChapterText 阈值（≥200 字 ∧ ≥2 非空段，T-20261214-02）', () {
+    test('W1 200 字 + 2 段 ⇒ hasChapterText == true', () {
+      final h = _Harness();
+      final text =
+          '${List.filled(120, '甲').join()}\n${List.filled(120, '乙').join()}';
+      final ctx = _run(
+        h,
+        options: SendMessageOptions(
+          phase: TeachingPhase.p2PracticeLoop,
+          attitude: AttitudeLevel.yuesheng,
+          chapterFullText: text,
+        ),
+      );
+      expect(ctx.hasChapterText, isTrue);
+    });
+
+    test('W1b 短句（<200 字）⇒ false', () {
       final h = _Harness();
       final ctx = _run(
         h,
@@ -133,7 +149,33 @@ void main() {
           chapterFullText: '窗外的雨一直下，她站在站牌底下等车。',
         ),
       );
-      expect(ctx.hasChapterText, isTrue);
+      expect(ctx.hasChapterText, isFalse);
+    });
+
+    test('W1c 200 字但仅 1 段（无换行）⇒ false', () {
+      final h = _Harness();
+      final ctx = _run(
+        h,
+        options: SendMessageOptions(
+          phase: TeachingPhase.p2PracticeLoop,
+          attitude: AttitudeLevel.yuesheng,
+          chapterFullText: List.filled(240, '甲').join(),
+        ),
+      );
+      expect(ctx.hasChapterText, isFalse);
+    });
+
+    test('W1d 2 段但不足 200 字 ⇒ false', () {
+      final h = _Harness();
+      final ctx = _run(
+        h,
+        options: const SendMessageOptions(
+          phase: TeachingPhase.p2PracticeLoop,
+          attitude: AttitudeLevel.yuesheng,
+          chapterFullText: '第一段有十几个字。\n第二段也有十几个字。',
+        ),
+      );
+      expect(ctx.hasChapterText, isFalse);
     });
 
     test('W2 空串 ⇒ hasChapterText == false', () {
@@ -240,5 +282,28 @@ void main() {
       expect(result, isFalse);
       await db.close();
     });
+
+    test(
+      'X3 只有 replaced 历史行 ⇒ hasPriorDiagnosis == true（T-20261214-02 口径）',
+      () async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        final diagnosisRepo = DiagnosisRepository(db);
+        final sid = await SessionRepository(db).createBlankSession();
+        await db
+            .into(db.diagnosisResults)
+            .insert(
+              DiagnosisResultsCompanion.insert(
+                id: 'diag-replaced-1',
+                sessionId: sid,
+                messageId: 'msg-1',
+                syndromes: const Value('[]'),
+                status: const Value('replaced'),
+              ),
+            );
+        expect(await diagnosisRepo.getLatestDiagnosis(sid), isNull);
+        expect(await diagnosisRepo.hasPriorDiagnosis(sid), isTrue);
+        await db.close();
+      },
+    );
   });
 }

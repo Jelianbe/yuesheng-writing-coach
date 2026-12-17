@@ -59,13 +59,24 @@ SkillLoadContext buildSkillLoadContext({
     // W-45 窄改①：真实位次透传（两者皆 null ⇒ 位置块逐字节不变）。
     chapterOrder: options.chapterOrder,
     totalChapters: options.totalChapters,
-    // 本轮信号：存在性提取零阈值；自述档位不兜底；诊断历史由调用方透传。
+    // 本轮信号：正文须同时满足「≥200 字 ∧ ≥2 个非空段」（舰长批 T-20261214-02）。
     hasChapterText:
         options.chapterFullText != null &&
-        options.chapterFullText!.trim().isNotEmpty,
+        _meetsChapterThreshold(options.chapterFullText!),
     selfReportedLevel: content == null
         ? null
         : matchProficiencyNameOrNull(content),
     hasPriorDiagnosis: hasPriorDiagnosis,
   );
+}
+
+/// 正文阈值：trim 后 ≥200 字且非空行 ≥2（L=200 / P=2，初值经舰长批）。
+bool _meetsChapterThreshold(String text) {
+  final trimmed = text.trim();
+  if (trimmed.length < 200) return false;
+  final paragraphs = trimmed
+      .split(RegExp(r'\r?\n'))
+      .where((line) => line.trim().isNotEmpty)
+      .length;
+  return paragraphs >= 2;
 }

@@ -98,7 +98,7 @@ void main() {
       });
     });
 
-    test('K3 L2Mode 在 phase × subphase × isBeginner 全矩阵上与全 null 逐格相同', () {
+    test('K3（第二步改写）有正文信号在 phase × subphase × isBeginner 全矩阵上按判定表压过 beginner', () {
       const impl = TeachingCapabilityImpl();
       var cells = 0;
       for (final phase in TeachingPhase.values) {
@@ -107,9 +107,6 @@ void main() {
           ...TeachingSubphase.values,
         ]) {
           for (final isBeginner in <bool>[true, false]) {
-            final dflt = impl.resolveL2Mode(
-              _ctx(phase: phase, subphase: subphase, isBeginner: isBeginner),
-            );
             final sig = impl.resolveL2Mode(
               _signalCtx(
                 phase: phase,
@@ -117,18 +114,20 @@ void main() {
                 isBeginner: isBeginner,
               ),
             );
+            final expected = impl.resolveL2Mode(
+              _ctx(phase: phase, subphase: subphase, isBeginner: false),
+            );
             expect(
               sig,
-              equals(dflt),
+              equals(expected),
               reason:
                   '${phase.name}/${subphase?.name ?? 'null'}/'
-                  'isBeginner=$isBeginner 的信号 ctx 不得改变 L2Mode（第一步零消费）',
+                  'isBeginner=$isBeginner：有正文 + beginner 自述但已有历史诊断 ⇒ 不得落 beginner',
             );
             cells++;
           }
         }
       }
-      // 矩阵非空断言：防止 TeachingPhase.values 被改空后本组静默变绿。
       expect(cells, greaterThan(0));
     });
 

@@ -180,10 +180,24 @@ List<SkillRef> getL2SkillIds(L2Mode mode) {
 ///   3. P2+ PRACTICE/FEEDBACK 子阶段 → training
 ///   4. P3/P4 进阶阶段 → advanced（如果非零基础）
 ///   5. 无法决议 → none（不加载 L2）
+/// T-20261214-02 第二步：本轮信号覆盖静态 `isBeginner`。
+/// R1 有正文 ⇒ 禁止 beginner；R2 本轮自述低档 ∧ 无历史诊断 ⇒ beginner；
+/// R3 本轮自述高档 ⇒ 禁止 beginner；其余沿用静态值。
+bool _effectiveBeginner(SkillLoadContext ctx) {
+  if (ctx.hasChapterText == true) return false;
+  final sr = ctx.selfReportedLevel;
+  if (sr == 'intermediate' || sr == 'advanced') return false;
+  if ((sr == 'beginner' || sr == 'elementary') &&
+      ctx.hasPriorDiagnosis == false) {
+    return true;
+  }
+  return ctx.isBeginner;
+}
+
 L2Mode resolveL2Mode(SkillLoadContext ctx) {
   final phase = ctx.phase;
   final subphase = ctx.subphase;
-  final isBeginner = ctx.isBeginner;
+  final isBeginner = _effectiveBeginner(ctx);
   final isOutlineContext = ctx.isOutlineContext;
 
   // 规则0：大纲语境优先（在任何阶段都可触发）

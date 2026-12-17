@@ -22,6 +22,7 @@ import '../../types/teaching_types.dart';
 import '../onboarding/api_config_nudge.dart';
 import 'chat_mention_resolver.dart';
 import 'chat_page_host.dart';
+import 'tier_correction_confirm.dart';
 import '../writing/writing_coach_panel_interactions.dart';
 
 /// 聊天页发送与训练动作
@@ -54,7 +55,7 @@ class ChatTeachingController {
     TrainingSelfAssessment? trainingSelfAssessment,
   }) async {
     if (text.isEmpty) return;
-    await _maybeShowApiNudge();
+    await _maybeShowApiNudge(text);
     final bootstrap = host.ref.read(sessionBootstrapProvider).valueOrNull;
     if (bootstrap == null) return;
     final mention = await _mentions.resolve(text, bootstrap.sessionId);
@@ -91,8 +92,17 @@ class ChatTeachingController {
   }
 
   /// C2 引导（R-019 自 [handleSend] 拆出）：首次真实请求且未配 API ⇒ 弹一次性引导。
-  Future<void> _maybeShowApiNudge() =>
-      maybeShowApiConfigNudge(host.context, host.ref.read(appDatabaseProvider));
+  Future<void> _maybeShowApiNudge(String text) async {
+    await maybeConfirmTierCorrection(
+      context: host.context,
+      ref: host.ref,
+      text: text,
+    );
+    return maybeShowApiConfigNudge(
+      host.context,
+      host.ref.read(appDatabaseProvider),
+    );
+  }
 
   /// 发送前的 UI 切换（R-019 自 [handleSend] 拆出）：置流式标志 + 清空输入栏。
   /// - `setStreaming(true, stageLabel:)`：输入栏进入发送中态并显示阶段标签。

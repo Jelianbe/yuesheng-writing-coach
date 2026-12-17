@@ -81,6 +81,7 @@ import 'syndrome_skill_levels.dart';
 ///   了本该放开的层级。若将来 tier 要四档，宁可加第四个选项，也不要在
 ///   映射表里做隐式插值。
 const Map<String, BeginnerLevel> kTierToBeginnerLevel = {
+  'zero': BeginnerLevel.n0Engage, // 刚开始写 ≈ N0（T-20261214-02 第四档）
   'beginner': BeginnerLevel.n1Elements, // 先写顺 ≈ L1 基础表达
   'story': BeginnerLevel.n3Diagnose, // 完整故事 ≈ L3 角色塑造
   'full': BeginnerLevel.n4Independent, // 想被挑刺 ≈ L4 情节结构
