@@ -1,25 +1,25 @@
 {
   "meta": {
     "schema": "approved-baseline/v1",
-    "approved_at": "2026-12-05",
-    "basis": "舰长2026-12-05 甲案 + 报批稿T10",
+    "approved_at": "2026-12-17",
+    "basis": "T-20261214-06 卡 R-027（舰长 2026-12-17 批方案甲）：诊断协议顶层新增 blocking_layer 枚举字段 + 场景首步补结构化层级输出指令，等值钉随批改",
     "note": "受控上限批准基线：人工批准后才可改，不随 pins_derive.py --write 重冻移动。pin 仍取 pins.json 对照；approved != pin 仅 WARN 不阻断。本文件必须入库、可 diff、受评审，不得放入 outputs/。"
   },
   "redline": {
     "diagnosis_yuesheng": {
-      "value": 58651,
-      "approved_at": "2026-12-14",
-      "basis": "T-20261210-02 卡 R-027：P019 章末钩子拆揭示型/悬置型两型表述（oneLine +31），等值钉随批改，非新增功能"
+      "value": 58788,
+      "approved_at": "2026-12-17",
+      "basis": "T-20261214-06 卡 R-027（舰长 2026-12-17 批方案甲）：诊断场景首步补 blocking_layer 结构化层级输出指令（sceneFirst +137），等值钉随批改，非新增功能"
     },
     "diagnosis_p1_yuesheng": {
-      "value": 56868,
-      "approved_at": "2026-12-14",
-      "basis": "T-20261210-02 卡 R-027：P019 章末钩子拆揭示型/悬置型两型表述（oneLine +31），等值钉随批改，非新增功能"
+      "value": 57005,
+      "approved_at": "2026-12-17",
+      "basis": "T-20261214-06 卡 R-027（舰长 2026-12-17 批方案甲）：诊断场景首步补 blocking_layer 结构化层级输出指令（sceneFirst +137），等值钉随批改，非新增功能"
     },
     "beginner_p3_yuesheng_forceSceneFirst": {
-      "value": 66290,
-      "approved_at": "2026-12-05",
-      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+      "value": 66427,
+      "approved_at": "2026-12-17",
+      "basis": "T-20261214-06 卡 R-027（舰长 2026-12-17 批方案甲）：forceSceneFirst 串入诊断场景首步层级指令（+137），等值钉随批改，非新增功能"
     }
   },
   "const": {
@@ -36,10 +36,10 @@
       "basis": "舰长2026-12-05 甲案 + 报批稿T10"
     },
     "kDiagnosisProtocolSuffix": {
-      "value": 1175,
-      "fnv": "7233805f69b72fc2",
-      "approved_at": "2026-12-16",
-      "basis": "T-20261216-02 卡 R-027（舰长批）：选段≥20字允许诊断，100字基线仅限整章（+34）"
+      "value": 1282,
+      "fnv": "6191aefca90e5ee4",
+      "approved_at": "2026-12-17",
+      "basis": "T-20261214-06 卡 R-027（舰长 2026-12-17 批方案甲）：协议 JSON 模板顶层新增 blocking_layer 必填枚举字段（+107），等值钉随批改"
     },
     "editor_skill_yuesheng": {
       "value": 2693,

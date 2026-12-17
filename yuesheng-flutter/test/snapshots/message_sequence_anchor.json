@@ -4,7 +4,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "36c668f719efd7d5"
+      "pins_keys_fnv": "da49a8b25f14722a"
     }
   },
   "p0_yuesheng_none": [
@@ -54,8 +54,8 @@
   "p1_yuesheng_diagnosis": [
     {
       "role": "system",
-      "len": 56868,
-      "fnv": "1fe41a78bf097f1d"
+      "len": 57005,
+      "fnv": "382a8aae12957e3a"
     },
     {
       "role": "system",
@@ -81,8 +81,8 @@
   "p2_yuesheng_diagnosis": [
     {
       "role": "system",
-      "len": 58651,
-      "fnv": "586a4f4e52ed0876"
+      "len": 58788,
+      "fnv": "49b60076bd952343"
     },
     {
       "role": "system",
@@ -130,8 +130,8 @@
   "p2_yuesheng_diagnosis_fulltext": [
     {
       "role": "system",
-      "len": 58651,
-      "fnv": "586a4f4e52ed0876"
+      "len": 58788,
+      "fnv": "49b60076bd952343"
     },
     {
       "role": "system",
@@ -145,8 +145,8 @@
     },
     {
       "role": "user",
-      "len": 1781,
-      "fnv": "18bc383eda783aea"
+      "len": 1888,
+      "fnv": "42f2ad930718e2ea"
     },
     {
       "role": "system",
@@ -157,8 +157,8 @@
   "p2_yuesheng_diagnosis_nofulltext": [
     {
       "role": "system",
-      "len": 58651,
-      "fnv": "586a4f4e52ed0876"
+      "len": 58788,
+      "fnv": "49b60076bd952343"
     },
     {
       "role": "system",
@@ -172,8 +172,8 @@
     },
     {
       "role": "user",
-      "len": 1719,
-      "fnv": "4ad97476bc07d91a"
+      "len": 1826,
+      "fnv": "16a9fc24680b4eba"
     },
     {
       "role": "system",
@@ -184,8 +184,8 @@
   "p2_yuesheng_diagnosis_attachment": [
     {
       "role": "system",
-      "len": 58651,
-      "fnv": "586a4f4e52ed0876"
+      "len": 58788,
+      "fnv": "49b60076bd952343"
     },
     {
       "role": "system",
@@ -199,10 +199,10 @@
     },
     {
       "role": "user",
-      "len": 1719,
-      "fnv": "4ad97476bc07d91a",
-      "blocksLen": 401758,
-      "blocksFnv": "b9c345170572835"
+      "len": 1826,
+      "fnv": "16a9fc24680b4eba",
+      "blocksLen": 401865,
+      "blocksFnv": "28e9b27d2482a2a7"
     },
     {
       "role": "system",

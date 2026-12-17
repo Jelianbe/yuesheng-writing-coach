@@ -4,7 +4,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "36c668f719efd7d5"
+      "pins_keys_fnv": "da49a8b25f14722a"
     }
   },
   "p2_yuesheng_diagnosis_fulltext": {
@@ -17,8 +17,8 @@
       "fnv": "f1d182190e275c1"
     },
     "protocolSuffix": {
-      "len": 1175,
-      "fnv": "7233805f69b72fc2"
+      "len": 1282,
+      "fnv": "6191aefca90e5ee4"
     },
     "directExplain": {
       "len": 349,
@@ -39,8 +39,8 @@
       "fnv": "4bf29ce484222325"
     },
     "protocolSuffix": {
-      "len": 1175,
-      "fnv": "7233805f69b72fc2"
+      "len": 1282,
+      "fnv": "6191aefca90e5ee4"
     },
     "directExplain": {
       "len": 349,
@@ -61,8 +61,8 @@
       "fnv": "4bf29ce484222325"
     },
     "protocolSuffix": {
-      "len": 1175,
-      "fnv": "7233805f69b72fc2"
+      "len": 1282,
+      "fnv": "6191aefca90e5ee4"
     },
     "directExplain": {
       "len": 349,

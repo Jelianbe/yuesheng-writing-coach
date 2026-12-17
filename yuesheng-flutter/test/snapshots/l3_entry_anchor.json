@@ -7,7 +7,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "36c668f719efd7d5"
+      "pins_keys_fnv": "da49a8b25f14722a"
     }
   },
   "syndrome": {

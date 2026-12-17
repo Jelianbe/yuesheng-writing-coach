@@ -2,7 +2,7 @@
   "dir": "lib",
   "limit": 50,
   "fileLimit": 500,
-  "fileCount": 676,
+  "fileCount": 686,
   "violations": [],
   "fileViolations": [
     {
@@ -27,7 +27,7 @@
     },
     {
       "file": "lib/data/repositories/diagnosis_repository.dart",
-      "lines": 869
+      "lines": 876
     },
     {
       "file": "lib/data/repositories/reference_repository.dart",
@@ -55,7 +55,7 @@
     },
     {
       "file": "lib/features/app_settings/settings_page.dart",
-      "lines": 1253
+      "lines": 1259
     },
     {
       "file": "lib/features/character/character_detail_page.dart",
@@ -75,7 +75,7 @@
     },
     {
       "file": "lib/features/chat/chat_page.dart",
-      "lines": 599
+      "lines": 602
     },
     {
       "file": "lib/features/chat/message_list.dart",
@@ -127,7 +127,7 @@
     },
     {
       "file": "lib/services/chat_service.dart",
-      "lines": 1104
+      "lines": 1105
     },
     {
       "file": "lib/services/diagnosis_committer.dart",
@@ -135,7 +135,7 @@
     },
     {
       "file": "lib/services/diagnosis_flow_handler.dart",
-      "lines": 1643
+      "lines": 1662
     },
     {
       "file": "lib/services/diagnosis_injection_service.dart",
@@ -147,11 +147,11 @@
     },
     {
       "file": "lib/services/diagnosis_parser.dart",
-      "lines": 745
+      "lines": 749
     },
     {
       "file": "lib/services/diagnosis_validator.dart",
-      "lines": 761
+      "lines": 768
     },
     {
       "file": "lib/services/editor_validator.dart",
@@ -171,7 +171,7 @@
     },
     {
       "file": "lib/services/message_card_service.dart",
-      "lines": 952
+      "lines": 961
     },
     {
       "file": "lib/services/message_injector.dart",
@@ -183,7 +183,7 @@
     },
     {
       "file": "lib/services/skill_dispatcher.dart",
-      "lines": 505
+      "lines": 506
     },
     {
       "file": "lib/services/student_profile.dart",
@@ -211,7 +211,7 @@
     },
     {
       "file": "lib/types/teaching_types.dart",
-      "lines": 965
+      "lines": 970
     },
     {
       "file": "lib/widgets/append_chapters_page.dart",
@@ -352,7 +352,7 @@
   "longFilesOver1200": [
     {
       "file": "lib/services/diagnosis_flow_handler.dart",
-      "lines": 1643
+      "lines": 1662
     },
     {
       "file": "lib/services/progressive_diagnosis.dart",
@@ -368,12 +368,12 @@
     },
     {
       "file": "lib/features/app_settings/settings_page.dart",
-      "lines": 1253
+      "lines": 1259
     }
   ],
   "scanFace": {
-    "dartTotalOnDisk": 677,
+    "dartTotalOnDisk": 687,
     "generatedExcluded": 1,
-    "scannedNonGen": 676
+    "scannedNonGen": 686
   }
 }
