@@ -14,18 +14,27 @@ import 'package:flutter/material.dart';
 import '../../config/app_theme.dart';
 import '../../theme/app_typography.dart';
 import '../../config/app_palette.dart';
+import 'quick_prompt_suggestions.dart';
 
 const String _welcomeTitle = '你好，我是月笙';
 const String _welcomeSubtitle = '你的专属写作教练，随时帮你诊断和提升写作';
 
 class ChatWelcome extends StatelessWidget {
-  const ChatWelcome({super.key, this.onStartWriting, this.onSelfPractice});
+  const ChatWelcome({
+    super.key,
+    this.onStartWriting,
+    this.onSelfPractice,
+    this.onQuickPrompt,
+  });
 
   /// 批次62：空态行动引导——「去书架写一写」回调（null 时不显示按钮）
   final VoidCallback? onStartWriting;
 
   /// P1-6：空态行动引导——「自主练习」回调（null 时不显示按钮）
   final VoidCallback? onSelfPractice;
+
+  /// T-20261213-07 D 方案：首屏建议卡发送回调（null 时不渲染建议区）。
+  final ValueChanged<String>? onQuickPrompt;
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +60,10 @@ class ChatWelcome extends StatelessWidget {
               style: context.text.body,
             ),
             _buildActions(context),
+            if (onQuickPrompt != null) ...[
+              const SizedBox(height: AppSpacing.lg),
+              QuickPromptSuggestions(onSend: onQuickPrompt!),
+            ],
           ],
         ),
       ),

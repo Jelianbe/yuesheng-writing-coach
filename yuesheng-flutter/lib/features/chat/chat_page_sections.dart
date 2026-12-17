@@ -16,6 +16,7 @@ import '../../data/repositories/diagnosis_repository.dart';
 import '../../providers/evaluation_providers.dart';
 import '../../providers/fact_batch_providers.dart';
 import '../../providers/practice_providers.dart';
+import '../../providers/quick_prompt_suggestions_enabled_provider.dart';
 import '../../router/app_routes.dart';
 import 'chat_input.dart';
 import 'chat_messages_controller.dart';
@@ -55,6 +56,9 @@ class ChatMessageSection extends ConsumerWidget {
   /// ADR-C122：纯新手模式注入后强制滚动到底（单帧消费）
   final bool forceScrollToBottom;
 
+  /// T-20261213-07：发送通道允许显示首屏建议区（普通模式 true / novice 通道 false）。
+  final bool quickPromptChannelEnabled;
+
   const ChatMessageSection({
     super.key,
     required this.chatState,
@@ -66,6 +70,7 @@ class ChatMessageSection extends ConsumerWidget {
     required this.messages,
     required this.activeProblems,
     this.forceScrollToBottom = false,
+    this.quickPromptChannelEnabled = true,
   });
 
   @override
@@ -113,11 +118,16 @@ class ChatMessageSection extends ConsumerWidget {
     );
   }
 
-  /// 空态欢迎（ADR-C122：卡片墙退役后，仅保留去书架 + 自主练习）。
+  /// 空态欢迎（ADR-C122：卡片墙退役后，仅保留去书架 + 自主练习；
+  /// T-20261213-07 D 方案：设置开关开且非 novice 通道时挂首屏建议卡）。
   Widget _buildEmptyWidget(BuildContext context, WidgetRef ref) {
+    final showQuickPrompts =
+        quickPromptChannelEnabled &&
+        ref.watch(quickPromptSuggestionsEnabledProvider);
     return Center(
       child: ChatWelcome(
         onStartWriting: () => context.go(AppRoutes.bookshelf),
+        onQuickPrompt: showQuickPrompts ? teaching.handleSend : null,
         // P1-6：自主练习入口（自选症候 × 类型 × 难度）——#5 起唯一实现在
         // chat_self_practice.dart（与活跃问题面板页脚共享，不双 copy）
         // ★ 2026-12-02（T-20261202-06）：空候选时不给回调。

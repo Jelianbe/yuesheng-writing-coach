@@ -128,6 +128,7 @@ class ChatPageBody extends ConsumerWidget {
             messages: messages,
             activeProblems: activeProblems,
             forceScrollToBottom: forceScrollToBottom,
+            quickPromptChannelEnabled: onSendOverride == null,
           ),
         ),
         if (chatState.error != null) buildChatErrorBar(ref, messages),

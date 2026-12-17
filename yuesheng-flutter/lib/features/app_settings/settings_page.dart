@@ -33,6 +33,7 @@ import '../../providers/app_providers.dart';
 import '../../providers/diagnosis_temperature_provider.dart';
 import '../../providers/reasoning_tier_provider.dart';
 import '../../providers/session_providers.dart';
+import '../../providers/quick_prompt_suggestions_enabled_provider.dart';
 import '../../theme/theme_controller.dart';
 import '../../theme/theme_registry.dart';
 import '../../router/app_routes.dart';
@@ -47,6 +48,7 @@ import '../../services/session_export_service.dart';
 import '../../widgets/privacy_notice_dialog.dart';
 import '../landing/landing_gate.dart';
 import '../../theme/app_typography.dart';
+import 'chat_experience_section.dart';
 import 'coach_settings_page.dart';
 import 'verification_config_section.dart';
 import 'widgets/settings_cards.dart';
@@ -114,6 +116,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     ref.read(reasoningTierProvider.notifier).hydrate();
     // 诊断温度档位（W-18）：同上，读 app_state 水合
     ref.read(diagnosisTemperatureProvider.notifier).hydrate();
+    // 首屏建议提示词开关（T-20261213-07 D 方案 v2）：同上，读 app_state 水合
+    ref.read(quickPromptSuggestionsEnabledProvider.notifier).hydrate();
   }
 
   /// `N7`：加载「本周调用统计」。
@@ -427,6 +431,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         const SizedBox(height: 12),
       ],
       _buildAppearanceSection(themeId),
+      const SizedBox(height: 12),
+      const ChatExperienceSection(),
       const SizedBox(height: 12),
       _buildModelBehaviorSection(reasoningTier),
       const SizedBox(height: 12),
