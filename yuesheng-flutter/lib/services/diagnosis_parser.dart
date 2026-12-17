@@ -13,6 +13,7 @@ import 'diagnosis_validator.dart';
 import 'syndrome_id_pattern.dart';
 import 'chat_training_parser.dart';
 import 'decode_guard.dart';
+import 'blocking_layer_gate.dart' show parseBlockingLayer;
 
 export 'package:writingcoach/contracts/diagnosis_capability.dart';
 
@@ -94,6 +95,7 @@ const List<String> kDiagnosisParseNotes = [
   'teaching_mode_dropped', // teaching_mode 白名单未命中
   'syndrome_id_format', // syndrome_id 不是 P0xx 格式（N5，只观测不拦截）
   'overall_coverage_missing', // ADR-0006 H-3：overall 缺 coverage → 块作废
+  'blocking_layer_dropped', // T-20261214-06：blocking_layer 出现但越界/非字符串 → 按 none
 ];
 
 /// `syndrome_id` 的严格格式（N5）。
@@ -416,12 +418,10 @@ _DiagnosisValidation _validateDiagnosis(dynamic raw) {
   final obj = raw;
   final notes = <String>[];
 
-  // syndromes 必填，数组
   final syndromes = <Syndrome>[];
   final syndromeErr = _validateSyndromes(obj['syndromes'], syndromes, notes);
   if (syndromeErr != null) return _DiagnosisValidation.reject(syndromeErr);
 
-  // suggested_actions 必填，string[]（R-019 拆出 _validateStringList）
   final suggestedActions = _validateStringList(obj['suggested_actions']);
   if (suggestedActions == null) {
     return const _DiagnosisValidation.reject('suggested_actions_invalid');
@@ -441,6 +441,7 @@ _DiagnosisValidation _validateDiagnosis(dynamic raw) {
   final overall = _parseOverall(obj, notes); // ADR-0006：H-3 判据在 helper 内落地
   // T-20261024-05 批2：轮次级排除列表（R-019 拆出 _parseExcludedList，同型三件套）
   final excluded = _parseExcludedList(obj);
+  final blockingLayer = parseBlockingLayer(obj['blocking_layer'], notes);
   final finalNextFocus = texts.nextFocus ?? plan.teachingPlanNextStep;
   notes.addAll(validateNextFocusWarnings(syndromes, texts.nextFocus));
   return _DiagnosisValidation.ok(
@@ -455,6 +456,7 @@ _DiagnosisValidation _validateDiagnosis(dynamic raw) {
       styleProfile,
       overall,
       excluded,
+      blockingLayer,
     ),
     notes,
   );
@@ -508,6 +510,7 @@ ParsedDiagnosis _buildParsedDiagnosis(
   WritingStyleProfile? styleProfile,
   OverallDiagnosis? overall,
   List<ParsedExclusion> excluded,
+  String blockingLayer,
 ) {
   return ParsedDiagnosis(
     syndromes: syndromes,
@@ -524,6 +527,7 @@ ParsedDiagnosis _buildParsedDiagnosis(
     styleProfile: styleProfile,
     overall: overall,
     excluded: excluded,
+    blockingLayer: blockingLayer,
   );
 }
 

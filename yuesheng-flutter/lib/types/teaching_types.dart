@@ -401,6 +401,10 @@ class ParsedDiagnosis {
   /// 空列表 = 本轮无排除项，渲染区不造空区（数据诚实）。
   final List<ParsedExclusion> excluded;
 
+  /// T-20261214-06：本轮最高优先级卡点层（默认 `'none'`；取值 cognitive / text /
+  /// structure / character / plot / none；认知层命中跳过落库转 teacher，不落 DB 列）。
+  final String blockingLayer;
+
   const ParsedDiagnosis({
     required this.syndromes,
     required this.suggestedActions,
@@ -416,6 +420,7 @@ class ParsedDiagnosis {
     this.styleProfile,
     this.overall,
     this.excluded = const [],
+    this.blockingLayer = 'none',
   });
 }
 

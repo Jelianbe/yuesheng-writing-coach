@@ -10,6 +10,7 @@
 
 import '../config/shared_constants.dart';
 import '../types/teaching_types.dart';
+import 'blocking_layer_gate.dart' show kBlockingLayers, normalizeBlockingLayer;
 import 'package:writingcoach/contracts/diagnosis_capability.dart';
 import 'decode_guard.dart';
 import 'diagnosis_ghost_guard.dart';
@@ -515,6 +516,7 @@ ParsedDiagnosis _mapToParsedDiagnosis(Map<String, dynamic> data) {
     // T-20261024-05 批2：轮次级排除列表安全读（生产链由本装配覆盖 parser 结果，
     // 故 excluded 必须在此同型读取；无键 ⇒ const []，零行为变更）。详 _parseExcluded doc。
     excluded: _parseExcluded(data),
+    blockingLayer: normalizeBlockingLayer(data['blocking_layer']),
   );
 }
 
@@ -635,6 +637,11 @@ List<String> _collectOptionalFieldDrifts(Map<String, dynamic> data) {
   check('suggested_phase');
   check('suggested_beginner_level');
   check('teaching_mode');
+  check('blocking_layer');
+  final blRaw = data['blocking_layer'];
+  if (blRaw is String && !kBlockingLayers.contains(blRaw)) {
+    drifts.add('可选字段 blocking_layer 取值漂移（$blRaw），已按 none 处理');
+  }
 
   final syndromeIdSet = _collectSyndromeDrifts(data, drifts);
   _collectTeachingPlanDrifts(data, drifts, syndromeIdSet);

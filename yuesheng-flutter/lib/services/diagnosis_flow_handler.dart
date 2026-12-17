@@ -60,8 +60,6 @@ import 'package:writingcoach/data/repositories/training_result_repository.dart';
 import 'package:writingcoach/services/chat_context_builder.dart'
     show ReferenceItem;
 import 'package:writingcoach/data/repositories/app_state_repository.dart';
-import 'package:writingcoach/services/chat_gates.dart'
-    show shouldTriggerTeacherForDiagnosis;
 import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/services/chat_message_types.dart'
     show SendMessageCallbacks, SendMessageOptions;
@@ -92,6 +90,8 @@ import 'package:writingcoach/services/fact_parser.dart' show stripFactBlock;
 import 'package:writingcoach/services/genui_parser.dart' show stripGenuiBlock;
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/cross_piece_review_gate.dart';
+import 'package:writingcoach/services/blocking_layer_gate.dart'
+    show bypassDirectExplain, commitOrObserveCognitive, teacherGatePasses;
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart'
     show insertDiagnosisSummaryCard;
 import 'package:writingcoach/services/summary_observation_reader.dart'
@@ -538,16 +538,18 @@ class DiagnosisFlowHandler {
     required DiscoverySectionCard? discovery,
   }) async {
     final ref = await _resolvePrimaryRef(sessionId);
-    await _runDiagnosisCommitSequence(
-      sessionId: sessionId,
-      messageId: messageId,
-      diagnosis: diagnosis,
-      refType: ref.refType,
-      refId: ref.refId,
-      discovery: discovery,
-      materialText: chapterContent,
-      quoteBasis: quoteBasisFromSources(chapterContent: chapterContent),
-    );
+    await commitOrObserveCognitive(diagnosis, sessionId, messageId, () async {
+      await _runDiagnosisCommitSequence(
+        sessionId: sessionId,
+        messageId: messageId,
+        diagnosis: diagnosis,
+        refType: ref.refType,
+        refId: ref.refId,
+        discovery: discovery,
+        materialText: chapterContent,
+        quoteBasis: quoteBasisFromSources(chapterContent: chapterContent),
+      );
+    });
     if (chapterContent != null) {
       await _triggerTeacherForLongPath(
         sessionId: sessionId,
@@ -575,7 +577,7 @@ class DiagnosisFlowHandler {
   /// C103：长文（批处理）链路教师建议补齐（短链路经 [_triggerTeacherForDiagnosis]）。
   ///
   /// 长文为批处理提交、主回复流式已结束，故直调 [callTeacherStream] 并传
-  /// no-op onStream（不触发流式 UI）。仅在 [shouldTriggerTeacherForDiagnosis]
+  /// no-op onStream（不触发流式 UI）。仅在 [teacherGatePasses]
   /// 命中时触发，结果经 [_cardPersistence.persistTeacherSuggestionIfAny] 落库为建议卡。
   ///
   /// C113（G1-b）：此处**有意不做 directExplain 短路**（即不判
@@ -592,7 +594,7 @@ class DiagnosisFlowHandler {
     required ParsedDiagnosis diagnosis,
     required String chapterContent,
   }) async {
-    if (!shouldTriggerTeacherForDiagnosis(diagnosis.syndromes)) return;
+    if (!teacherGatePasses(diagnosis)) return;
     final teacherStream = await callTeacherStream(
       _llmClient,
       TeacherDiagnosisInput(
@@ -1173,9 +1175,9 @@ class DiagnosisFlowHandler {
     final inDirectExplain =
         directExplainThreshold != null &&
         diagnosis.syndromes.length >= directExplainThreshold;
-    if (shouldTriggerTeacherForDiagnosis(diagnosis.syndromes) &&
+    if (teacherGatePasses(diagnosis) &&
         !diagnosisOnly &&
-        !inDirectExplain) {
+        (!inDirectExplain || bypassDirectExplain(diagnosis))) {
       // 批次 D-Stage：Teacher 阶段开始 → UI 切换到「正在生成教学建议…」，
       // 避免「回复显示完但界面仍在等待」被误判为卡住（两段式流透明化）。
       callbacks.onTeacherPhase?.call(true);
@@ -1418,18 +1420,20 @@ class DiagnosisFlowHandler {
 
     // 11：诊断提交 + 阶段迁移 + 诊断结果卡 + 风格画像
     if (diagnosis != null) {
-      // C126：teacherResult != null（Teacher 二次流）⇒ status='pending'（全量，不做 NO_OP），否则 confirmed。
-      await _runDiagnosisCommitSequence(
-        sessionId: sessionId,
-        diagnosis: diagnosis,
-        messageId: messageId,
-        refType: primaryRef?.refType,
-        refId: primaryRef?.refId,
-        isTeachingRound: teacherResult != null,
-        materialText: materialText,
-        quoteBasis: quoteBasis,
-        advice: _cardPersistence.teacherAdviceText(teacherResult),
-      );
+      await commitOrObserveCognitive(diagnosis, sessionId, messageId, () async {
+        // C126：teacherResult != null（Teacher 二次流）⇒ status='pending'（全量，不做 NO_OP），否则 confirmed。
+        await _runDiagnosisCommitSequence(
+          sessionId: sessionId,
+          diagnosis: diagnosis,
+          messageId: messageId,
+          refType: primaryRef?.refType,
+          refId: primaryRef?.refId,
+          isTeachingRound: teacherResult != null,
+          materialText: materialText,
+          quoteBasis: quoteBasis,
+          advice: _cardPersistence.teacherAdviceText(teacherResult),
+        );
+      });
     }
 
     // Teacher suggestion 写入（两路径复用）
