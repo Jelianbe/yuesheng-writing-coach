@@ -42,11 +42,11 @@ const _seedDemo = bool.fromEnvironment('SEED_DEMO');
 void main() {
   // 批次55：冷启动基线观测——main 到首帧耗时（仅 debug 留痕，建基线待真实设备采集）
   final coldStartWatch = Stopwatch()..start();
-  WidgetsFlutterBinding.ensureInitialized();
-  // 批次2（2.1）：错误钩子先行注册——早于 DB ready 的错误先入内存队列
-  ErrorHandler.instance.installErrorHandlers();
   runZonedGuarded(
     () {
+      WidgetsFlutterBinding.ensureInitialized(); // T-20261209-01：与 runApp 同 zone，防 Zone mismatch
+      // 批次2（2.1）：错误钩子先行注册——早于 DB ready 的错误先入内存队列
+      ErrorHandler.instance.installErrorHandlers();
       runApp(
         const ProviderScope(
           // 入档批次：ProviderObserver 全局拦截（provider 失败 → error_logs）
