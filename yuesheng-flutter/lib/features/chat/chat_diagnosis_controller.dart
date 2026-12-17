@@ -342,6 +342,7 @@ class ChatDiagnosisController {
       SnackBar(
         content: const Text('已移除'),
         duration: const Duration(seconds: 8),
+        persist: false,
         action: SnackBarAction(
           label: '撤销',
           onPressed: () => _undoRemove(originSessionId, syndromeId),
