@@ -109,8 +109,10 @@ case "$PROFILE" in
     ;;
   hits)
     PY_BIN=""
-    if command -v python3 >/dev/null 2>&1; then PY_BIN=python3
-    elif command -v python >/dev/null 2>&1; then PY_BIN=python
+    # 2026-12-17：不能只看 command -v —— Windows 的 WindowsApps/python3 是应用商店占位桩，
+    # command -v 能找到但执行退出 49（无输出）；必须实际执行探测，失败则回落 python。
+    if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then PY_BIN=python3
+    elif command -v python >/dev/null 2>&1 && python -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then PY_BIN=python
     fi
     if [ -z "$PY_BIN" ]; then
       echo "[FAIL] 需要 python3/python 才能出命中率报告" >&2
@@ -212,8 +214,10 @@ fi
 #   `gate-run.sh`（否则「记录装置自己变了」仍在盲区）。
 # 【不影响结论】写失败一律吞掉（与 dirty_count 同），记录装置永不让门禁变红或变绿。
 _PY_SHA=""
-if command -v python3 >/dev/null 2>&1; then _PY_SHA=python3
-elif command -v python >/dev/null 2>&1; then _PY_SHA=python
+# 2026-12-17：与上方 hits 分支同因 —— WindowsApps/python3 占位桩 command -v 命中但执行退出 49，
+# 旧写法会让指纹与 G0 六字段全落 null；先实际执行探测，失败回落 python（本机 python 可用）。
+if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then _PY_SHA=python3
+elif command -v python >/dev/null 2>&1 && python -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then _PY_SHA=python
 fi
 _sha256_lf_json() {
   if [ -z "$_PY_SHA" ] || [ ! -f "$1" ]; then printf 'null'; return; fi
