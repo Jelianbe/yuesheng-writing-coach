@@ -60,6 +60,12 @@ class SummaryObservationSnapshot {
   /// `none` 才是两处都没有。两者混成一个数会把「错位」当「编造」统计。
   final int outlineSourcedCount;
 
+  /// 本轮引文归属为 `crossChapter`（只落在本书别章正文里、不在本章）的观察条数。
+  ///
+  /// T-20261215-02：单列计数，不进 [unbackedCount] / [outlineSourcedCount] /
+  /// [shortSkippedCount]；跨章命中既不是本章证据，也不是设定证据。
+  final int crossChapterSourcedCount;
+
   /// 本轮「证据全是短引文（< 4 字）」的观察条数（2026-12-11 甲案·严格版）。
   ///
   /// 与 [unbackedCount] **分列**：短引文跳过是判据口径（防单字假阳性），
@@ -74,6 +80,7 @@ class SummaryObservationSnapshot {
     this.rejectedCount = 0,
     this.unbackedCount = 0,
     this.outlineSourcedCount = 0,
+    this.crossChapterSourcedCount = 0,
     this.shortSkippedCount = 0,
   });
 
@@ -114,6 +121,7 @@ class SummaryObservationReader {
     required String diagnosisMessageId,
     String? chapterText,
     String? outlineText,
+    List<String>? otherChaptersText,
   }) async {
     final repo = _observationRepo;
     if (repo == null) return SummaryObservationSnapshot.absent;
@@ -127,7 +135,12 @@ class SummaryObservationReader {
       return _snapshotFromAttempt(repo, sessionId, diagnosisMessageId);
     }
 
-    final dedup = _dedupByLatest(kept, chapterText, outlineText);
+    final dedup = _dedupByLatest(
+      kept,
+      chapterText,
+      outlineText,
+      otherChaptersText,
+    );
     final rejected = _countRejected(kept);
     return SummaryObservationSnapshot(
       hasData: true,
@@ -136,6 +149,7 @@ class SummaryObservationReader {
       rejectedCount: rejected,
       unbackedCount: dedup.unbacked,
       outlineSourcedCount: dedup.outlineSourced,
+      crossChapterSourcedCount: dedup.crossChapter,
       shortSkippedCount: dedup.shortSkipped,
     );
   }
@@ -195,25 +209,37 @@ class SummaryObservationReader {
     Map<String, DiagnosisObservationCard> items,
     int unbacked,
     int outlineSourced,
+    int crossChapter,
     int shortSkipped,
   })
   _dedupByLatest(
     List<EditorObservationRow> rows,
     String? chapterText,
     String? outlineText,
+    List<String>? otherChaptersText,
   ) {
     final dedup = <String, DiagnosisObservationCard>{};
     final hit = <String>[];
     final support = <SupportJudgement>[];
     final tally = _GateTally();
     for (final row in rows) {
-      _absorbRow(row, dedup, hit, support, chapterText, outlineText, tally);
+      _absorbRow(
+        row,
+        dedup,
+        hit,
+        support,
+        chapterText,
+        outlineText,
+        otherChaptersText,
+        tally,
+      );
     }
     _reportEvidenceRate(
       hit,
       chapterText,
       unbacked: tally.unbacked,
       outlineSourced: tally.outlineSourced,
+      crossChapter: tally.crossChapter,
       shortSkipped: tally.shortSkipped,
       support: SupportRate.of(support),
     );
@@ -221,6 +247,7 @@ class SummaryObservationReader {
       items: _applyKeepCap(dedup),
       unbacked: tally.unbacked,
       outlineSourced: tally.outlineSourced,
+      crossChapter: tally.crossChapter,
       shortSkipped: tally.shortSkipped,
     );
   }
@@ -233,17 +260,21 @@ class SummaryObservationReader {
     List<SupportJudgement> support,
     String? chapterText,
     String? outlineText,
+    List<String>? otherChaptersText,
     _GateTally tally,
   ) {
     final observations = deserializeObservations(row.observations) ?? const [];
     final strengths = deserializeStrengths(row.strengths) ?? const [];
     for (final o in observations) {
       hit.addAll(o.evidence);
-      switch (_gateOf(o, chapterText, outlineText)) {
+      switch (_gateOf(o, chapterText, outlineText, otherChaptersText)) {
         case _Gate.rejected:
           continue;
         case _Gate.outline:
           tally.outlineSourced++;
+          continue;
+        case _Gate.crossChapter:
+          tally.crossChapter++;
           continue;
         case _Gate.shortOnly:
           tally.shortSkipped++;
@@ -290,22 +321,32 @@ class SummaryObservationReader {
   /// 也不进表达层，单独计入 `rejectedCount`；
   /// [outline] 引文只在设定材料里 ⇒ **不进本章剧情层**、单列计数（语境错位不是
   /// 编造，混进 `unbacked` 就是把两类病算成一个数）；
+  /// [crossChapter] 引文只落在本书别章正文里 ⇒ 单列计数，不进本章剧情层，
+  /// 也不计入 unbacked / outline / shortSkipped（T-20261215-02）；
   /// [none] 两处都找不到 ⇒ 无据，计 `unbacked`；
   /// [shortOnly] 组内只有短引文（< 4 字）跳过、零长命中 ⇒ 「短引文不足以支撑」，
   /// 单列计数，**不计入 [unbacked]**（2026-12-11 甲案·严格版）；
   /// [chapter] 引文可在本章正文中逐字找到 ⇒ 可进剧情层。
   /// 未给章正文（[chapterText] 空）⇒ 来源面**未测**，不过滤（不拿「没测」当「没据」）。
-  _Gate _gateOf(EditorObservation o, String? chapterText, String? outlineText) {
+  _Gate _gateOf(
+    EditorObservation o,
+    String? chapterText,
+    String? outlineText,
+    List<String>? otherChaptersText,
+  ) {
     if (!hasCountableFact(o.phenomenon)) return _Gate.rejected;
     if (!(chapterText?.trim().isNotEmpty ?? false)) return _Gate.chapter;
     final attribution = attributeEvidence(
       o.evidence,
       chapterText: chapterText,
       outlineText: outlineText,
+      otherChaptersText: otherChaptersText,
     );
     switch (attribution.source) {
       case EvidenceSource.outline:
         return _Gate.outline;
+      case EvidenceSource.crossChapter:
+        return _Gate.crossChapter;
       case EvidenceSource.none:
         // 只有短引文、没有任何真 not_found ⇒ 短引文不足，不是编造。
         return attribution.unsupported == 0 && attribution.shortSkipped > 0
@@ -325,14 +366,15 @@ class SummaryObservationReader {
     String? chapterText, {
     required int unbacked,
     required int outlineSourced,
+    required int crossChapter,
     required int shortSkipped,
     required SupportRate support,
   }) {
     final rate = measureEvidenceHitRate(evidence, chapterText);
     debugPrint(
       '[EvidenceGate] ${rate.summary} items_unbacked=$unbacked '
-      'items_outline=$outlineSourced items_short=$shortSkipped | '
-      '${support.summary}',
+      'items_outline=$outlineSourced items_cross=$crossChapter '
+      'items_short=$shortSkipped | ${support.summary}',
     );
   }
 
@@ -408,11 +450,12 @@ class SummaryObservationReader {
 }
 
 /// 单条观察的准入分型（见 `_SummaryObservationReaderState._gateOf`）。
-enum _Gate { chapter, outline, none, shortOnly, rejected }
+enum _Gate { chapter, outline, crossChapter, none, shortOnly, rejected }
 
 /// 行循环里的三类「被挡」计数（R-019 拆出：_dedupByLatest 的计数状态）。
 class _GateTally {
   int unbacked = 0;
   int outlineSourced = 0;
+  int crossChapter = 0;
   int shortSkipped = 0;
 }

@@ -234,6 +234,12 @@ class DiagnosisSummaryCardPayload {
   /// G8（`outlineText` 接线）未接通前本链路该值恒为 0。
   final int outlineSourcedCount;
 
+  /// 本轮引文归属为 `crossChapter`（只落在本书别章正文、不在本章）的观察条数。
+  ///
+  /// T-20261215-02：单列，不进 [unbackedObservationCount] /
+  /// [outlineSourcedCount] / [shortSkippedCount]。审计面读数，本轮不渲染文案。
+  final int crossChapterSourcedCount;
+
   /// 跨片复核撤回后空态文案 / 地板提示文案（只读透传，不在此层造判断）。
   ///
   /// null / 空串 ⇒ 不渲染。取值顺序：撤回后空态优先，其次地板「可判项偏少」提示。
@@ -258,6 +264,7 @@ class DiagnosisSummaryCardPayload {
     this.rejectedObservationCount = 0,
     this.unbackedObservationCount = 0,
     this.outlineSourcedCount = 0,
+    this.crossChapterSourcedCount = 0,
     this.shortSkippedCount = 0,
     this.reviewNote,
     this.advice,
@@ -311,6 +318,10 @@ class DiagnosisSummaryCardPayload {
           (json['unbacked_observation_count'] as num?)?.toInt() ??
           0,
       outlineSourcedCount: (json['outlineSourcedCount'] as num?)?.toInt() ?? 0,
+      crossChapterSourcedCount:
+          (json['crossChapterSourcedCount'] as num?)?.toInt() ??
+          (json['cross_chapter_sourced_count'] as num?)?.toInt() ??
+          0,
       shortSkippedCount: (json['shortSkipped'] as num?)?.toInt() ?? 0,
       reviewNote: _firstNonEmpty(json['reviewNote'], null),
       advice: _firstNonEmpty(json['advice'], null),
@@ -360,6 +371,8 @@ class DiagnosisSummaryCardPayload {
       if (unbackedObservationCount > 0)
         'unbackedObservationCount': unbackedObservationCount,
       if (outlineSourcedCount > 0) 'outlineSourcedCount': outlineSourcedCount,
+      if (crossChapterSourcedCount > 0)
+        'crossChapterSourcedCount': crossChapterSourcedCount,
       if (shortSkippedCount > 0) 'shortSkipped': shortSkippedCount,
       if (trimmedReviewNote != null && trimmedReviewNote.isNotEmpty)
         'reviewNote': trimmedReviewNote,

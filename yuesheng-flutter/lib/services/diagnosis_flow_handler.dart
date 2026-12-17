@@ -77,6 +77,7 @@ import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 import 'package:writingcoach/services/diagnosis_failure_tracker.dart';
 import 'package:writingcoach/services/diagnosis_fingerprint.dart';
 import 'package:writingcoach/services/diagnosis_outline_material.dart';
+import 'package:writingcoach/services/diagnosis_read_prefetch.dart';
 import 'package:writingcoach/services/diagnosis_summary_payload_builder.dart';
 import 'package:writingcoach/services/diagnosis_run_store.dart';
 import 'package:writingcoach/services/diagnosis_save_gap.dart';
@@ -1478,6 +1479,7 @@ class DiagnosisFlowHandler {
     required String messageId,
     String? chapterText,
     String? outlineMaterial,
+    List<String>? otherChaptersText,
   }) async {
     return SummaryObservationReader(
       observationRepo: _editorObservationRepo,
@@ -1487,6 +1489,7 @@ class DiagnosisFlowHandler {
       diagnosisMessageId: messageId,
       chapterText: chapterText,
       outlineText: outlineMaterial,
+      otherChaptersText: otherChaptersText,
     );
   }
 
@@ -1501,19 +1504,31 @@ class DiagnosisFlowHandler {
   }) async {
     try {
       final outlineMaterial = await _outlineMaterialReader.read(sessionId);
+      // T-20261215-02：跨章别章正文 + 本轮落库标记（事务之外读；取不到 ⇒ null，行为同改前）。
+      final marks = await readRoundMarks(
+        sessionRepo: _sessionRepo,
+        chapterRepo: _chapterRepo,
+        referenceRepo: _referenceRepo,
+        diagnosisRepo: _diagnosisRepo,
+        sessionId: sessionId,
+      );
       final snapshot = await _summaryObservationSnapshot(
         sessionId: sessionId,
         messageId: messageId,
         chapterText: chapterText,
         outlineMaterial: outlineMaterial,
+        otherChaptersText: marks.otherChaptersText,
       );
       final chapterTitle = await _resolveChapterTitle(sessionId);
-      // 第 14 处读点同链（2026-12-14）：用户已移除的症候不上摘要卡。
-      // 与收口卡 `_buildDiff`、注册表读侧 13 处同口径（`removed_at IS NULL`）；
-      // 只影响上屏，不改变落库的模型原话（ADR-C67 口径不动）。
+      // 已移除症候不上摘要卡（removed_at IS NULL；上屏口径不动落库模型原话，ADR-C67）。
       final removedIds = await _diagnosisRepo.removedSyndromeIds(sessionId);
       final diagEff = dropRemovedSyndromes(diagnosis, removedIds);
-      final reviewed = await resolveCards(messageId, diagEff, chapterText);
+      final reviewed = await resolveCards(
+        messageId,
+        diagEff,
+        chapterText,
+        markedBySyndromeId: marks.marked,
+      );
       final payload = _summaryPayloadBuilder.build(
         diagnosisId: messageId,
         diagnosis: diagEff,

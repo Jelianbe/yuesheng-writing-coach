@@ -29,10 +29,14 @@
 
 import 'package:writingcoach/services/quote_verifier.dart';
 
-/// 证据来源（契约层的三值）。
+/// 证据来源（契约层的四值）。
 enum EvidenceSource {
   /// 本章正文（可进剧情层）。
   chapter,
+
+  /// 跨章正文：引文落在**本书别的章节**正文里（T-20261215-02 读侧归属）。
+  /// 跨章命中单列计数，不并入 none / unverified；既不是本章证据，也不是设定证据。
+  crossChapter,
 
   /// 设定 / 大纲材料（只能进设定一致性层）。
   outline,
@@ -45,6 +49,7 @@ enum EvidenceSource {
 extension EvidenceSourceCode on EvidenceSource {
   String get code => switch (this) {
     EvidenceSource.chapter => 'chapter',
+    EvidenceSource.crossChapter => 'cross_chapter',
     EvidenceSource.outline => 'outline',
     EvidenceSource.none => 'none',
   };
@@ -54,6 +59,7 @@ extension EvidenceSourceCode on EvidenceSource {
 EvidenceSource evidenceSourceFromCode(String? code) {
   return switch (code) {
     'chapter' => EvidenceSource.chapter,
+    'cross_chapter' => EvidenceSource.crossChapter,
     'outline' => EvidenceSource.outline,
     _ => EvidenceSource.none,
   };
@@ -108,25 +114,33 @@ class EvidenceRef {
 
 /// 判定**一条**引文的来源与偏移。
 ///
-/// 顺序是「本章 → 设定 → 无据」：本章优先，因为剧情层只认本章证据；
+/// 顺序是「本章 → 跨章 → 设定 → 无据」：本章优先，因为剧情层只认本章证据；
 /// 一条引文同时出现在两处时按本章算（否则设定里的常见套话会把正文证据
-/// 误判成设定证据 ⇒ 剧情层被自家设定挤空）。
+/// 误判成设定证据 ⇒ 剧情层被自家设定挤空）。跨章排在本章之后、设定之前：
+/// 跨章正文仍是正文，只是不在本章；先于设定材料，避免跨章命中被误读成
+/// 语境错位（context displacement）。
 ///
 /// [chapterText] / [outlineText] 为 null 或空白 = 该来源**未测**，不参与判定。
+/// [otherChaptersText] 为别章正文列表（读侧预取，单次 `listChapters`）；
+/// 不传 / 空 ⇒ 跨章判定与改前逐字行为一致。
 EvidenceRef locateEvidence(
   String text, {
   String? chapterText,
   String? outlineText,
+  List<String>? otherChaptersText,
 }) {
   final raw = text.trim();
   if (raw.isEmpty) {
     return const EvidenceRef(text: '', source: EvidenceSource.none);
   }
-  var skipped = false;
-  for (final entry in [
+  final sources = <(EvidenceSource, String?)>[
     (EvidenceSource.chapter, chapterText),
+    for (final other in otherChaptersText ?? const <String>[])
+      (EvidenceSource.crossChapter, other),
     (EvidenceSource.outline, outlineText),
-  ]) {
+  ];
+  var skipped = false;
+  for (final entry in sources) {
     final source = entry.$2;
     if (source == null || source.trim().isEmpty) continue;
     final check = checkQuote(raw, source);
@@ -142,10 +156,11 @@ EvidenceRef locateEvidence(
       verdict: check.verdict,
     );
   }
-  // 未命中：若两个来源都未测，verdict 留 null（未测 ≠ 编造）。
+  // 未命中：若所有来源都未测，verdict 留 null（未测 ≠ 编造）。
   final tested =
       (chapterText?.trim().isNotEmpty ?? false) ||
-      (outlineText?.trim().isNotEmpty ?? false);
+      (outlineText?.trim().isNotEmpty ?? false) ||
+      (otherChaptersText?.any((t) => t.trim().isNotEmpty) ?? false);
   return EvidenceRef(
     text: raw,
     source: EvidenceSource.none,
@@ -176,8 +191,10 @@ List<int>? _spanOf(String quote, String source, QuoteCheck check) {
 /// 3. 否则（全是短引文、零长命中）⇒ `none`，条数记在 [shortSkipped] ——
 ///    这是「短引文不足以支撑」，**不是「无据」**。
 ///
-/// 组内出现 `outline` 而其余为 `chapter` 时整组按 `outline` 处理（原口径不变）：
-/// 混源证据无法保证「本章剧情层里的每一句都出自本章」，宁可不上屏也不许混读。
+/// 组内出现 `outline` 而其余为 `chapter` 时整组按 `outline` 处理（原口径不变）；
+/// 出现 `crossChapter` 而其余为 `chapter`（仅跨章 / 本章+跨章混源）时整组按
+/// `crossChapter` 单列：混源证据无法保证「本章剧情层里的每一句都出自本章」，
+/// 宁可不上屏也不许混读。
 class EvidenceAttribution {
   const EvidenceAttribution({
     required this.source,
@@ -187,9 +204,10 @@ class EvidenceAttribution {
     required this.outlineBacked,
     required this.unsupported,
     this.shortSkipped = 0,
+    this.crossChapterBacked = 0,
   });
 
-  /// 整组归属（`chapter` / `outline` / `none`）。
+  /// 整组归属（`chapter` / `crossChapter` / `outline` / `none`）。
   final EvidenceSource source;
 
   final List<EvidenceRef> refs;
@@ -199,6 +217,9 @@ class EvidenceAttribution {
 
   final int chapterBacked;
   final int outlineBacked;
+
+  /// 跨章命中条数（T-20261215-02）：单列，不并入 chapter / outline / unsupported。
+  final int crossChapterBacked;
 
   /// 真判为 `not_found` 的条数（**编造 / 错引**）。
   final int unsupported;
@@ -216,6 +237,7 @@ class EvidenceAttribution {
 /// 组内各类引文计数（R-019 拆出：attributeEvidence 的计数段）。
 class _EvidenceTally {
   int chapter = 0;
+  int crossChapter = 0;
   int outline = 0;
   int unsupported = 0;
   int shortSkipped = 0;
@@ -224,6 +246,8 @@ class _EvidenceTally {
     switch (ref.source) {
       case EvidenceSource.chapter:
         chapter++;
+      case EvidenceSource.crossChapter:
+        crossChapter++;
       case EvidenceSource.outline:
         outline++;
       case EvidenceSource.none:
@@ -247,6 +271,9 @@ EvidenceSource _groupOf(
   if (refs.isEmpty || tally.unsupported > 0) return EvidenceSource.none;
   // 混源 / 纯设定：都不许进本章剧情层（设定层另走）。
   if (tally.outline > 0) return EvidenceSource.outline;
+  // 跨章命中（仅跨章 或 本章+跨章混源）：整组 crossChapter，不上本章剧情层。
+  // 与 outline 混源同纪律——混源证据无法保证每一句出自本章，宁可单列也不许混读。
+  if (tally.crossChapter > 0) return EvidenceSource.crossChapter;
   if (tally.chapter > 0) return EvidenceSource.chapter;
   // 全是短引文、零长命中：不足以支撑，按无据处理，但计数单列。
   return EvidenceSource.none;
@@ -257,14 +284,21 @@ EvidenceAttribution attributeEvidence(
   List<String> evidences, {
   String? chapterText,
   String? outlineText,
+  List<String>? otherChaptersText,
 }) {
   final refs = [
     for (final e in evidences)
-      locateEvidence(e, chapterText: chapterText, outlineText: outlineText),
+      locateEvidence(
+        e,
+        chapterText: chapterText,
+        outlineText: outlineText,
+        otherChaptersText: otherChaptersText,
+      ),
   ];
   final tested =
       (chapterText?.trim().isNotEmpty ?? false) ||
-      (outlineText?.trim().isNotEmpty ?? false);
+      (outlineText?.trim().isNotEmpty ?? false) ||
+      (otherChaptersText?.any((t) => t.trim().isNotEmpty) ?? false);
   final tally = _EvidenceTally();
   refs.forEach(tally.add);
   return EvidenceAttribution(
@@ -273,6 +307,7 @@ EvidenceAttribution attributeEvidence(
     measured: tested,
     chapterBacked: tally.chapter,
     outlineBacked: tally.outline,
+    crossChapterBacked: tally.crossChapter,
     unsupported: tally.unsupported,
     shortSkipped: tally.shortSkipped,
   );

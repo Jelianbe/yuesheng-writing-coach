@@ -43,6 +43,7 @@ class DiagnosisSummaryPayloadBuilder {
       rejectedObservationCount: snapshot.rejectedCount,
       unbackedObservationCount: snapshot.unbackedCount,
       outlineSourcedCount: snapshot.outlineSourcedCount,
+      crossChapterSourcedCount: snapshot.crossChapterSourcedCount,
       shortSkippedCount: snapshot.shortSkippedCount,
       advice: advice,
       chapterTitle: chapterTitle,

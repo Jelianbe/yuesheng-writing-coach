@@ -74,7 +74,11 @@ Widget _syndromeItem(BuildContext context, DiagnosisSyndromeCard syndrome) {
           ],
         ),
         if (syndrome.evidence.isNotEmpty)
-          evidenceColumn(context, syndrome.evidence),
+          evidenceColumn(
+            context,
+            syndrome.evidence,
+            syndrome.unverifiedEvidence,
+          ),
         if ((syndrome.readerImpact ?? '').isNotEmpty)
           Text(
             '$kReaderImpactLabel${syndrome.readerImpact}',
@@ -122,7 +126,11 @@ class _SeverityBadge extends StatelessWidget {
 ///
 /// 竖线用独立 2px `Container` 而非 `Border`：条目骨架测试按「2px 左边框」
 /// 识别引导条，引文若也用 Border 会污染骨架计数。
-Widget evidenceColumn(BuildContext context, List<String> evidence) {
+Widget evidenceColumn(
+  BuildContext context,
+  List<String> evidence,
+  List<String> unverified,
+) {
   return Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -136,10 +144,14 @@ Widget evidenceColumn(BuildContext context, List<String> evidence) {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (final quote in evidence)
+              // T-20261215-02 · B 方案：未核引文标灰（textTertiary）+ 标注「未在正文核实」；
+              // 未测 / 旧行 unverified 为空 ⇒ 显示同现状（textSecondary）。
               Text(
-                '“$quote”',
+                unverified.contains(quote) ? '“$quote” 未在正文核实' : '“$quote”',
                 style: context.text.caption.copyWith(
-                  color: context.palette.textSecondary,
+                  color: unverified.contains(quote)
+                      ? context.palette.textTertiary
+                      : context.palette.textSecondary,
                 ),
               ),
           ],

@@ -134,6 +134,13 @@ DTO_STRUCTURAL = {
     #   不走 L1↔L3 贯通链。
     # DiagnosisSyndromeCard
     "syndromeId", "name", "severity", "evidenceCount",
+    # ★ unverifiedEvidence（T-20261215-02 · G-18 第二步）：读侧派生字段 —— 由
+    #   `diagnosis_results.syndromes` 落库三键（evidence_verification /
+    #   unverified_quotes）经 helper 聚合出的「未在正文核实」引文表，不是
+    #   YS_DIAGNOSIS 模型输出 ⇒ 不进 SRC_PROMPTS（登记进去 = 教模型输出该字段，
+    #   语义错误）。S1-2 清单外对象的正确豁免位（同 discovery / ede898fd 先例）；
+    #   可见性由 T-20261215-02 读侧标记链夹具单独验收（标灰 + 「未在正文核实」）。
+    "unverifiedEvidence",
     # FocusCandidateCard（候选焦点区）
     "total", "rationale",
     # DiagnosisResultCardPayload（续）

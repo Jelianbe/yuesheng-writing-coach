@@ -262,6 +262,7 @@ class DiagnosisSyndromeCard {
   /// 批次 D-Evidence：由 Syndrome.evidence 透传，供诊断卡展开查看。
   final List<String> evidence;
 
+  final List<String> unverifiedEvidence; // 未核引文（B 方案）；未测/旧行 ⇒ 空表（同现状）
   /// 症候教学解释（诊断 payload `syndromes[].explanation`）：AI 侧定义为「问题描述 +
   /// 判断理由（合并写，自然语言）」——即**该症候为什么被判定存在**，是 N10 命题的正解字段。
   /// 批次 N10：该字段此前只落 `diagnosis_results.syndromes` JSON、**从未进入卡片 payload**，
@@ -306,6 +307,7 @@ class DiagnosisSyndromeCard {
     required this.severity,
     required this.evidenceCount,
     this.evidence = const [],
+    this.unverifiedEvidence = const [],
     this.explanation,
     this.interventionValue,
     this.pendingContext,
@@ -316,6 +318,8 @@ class DiagnosisSyndromeCard {
 
   factory DiagnosisSyndromeCard.fromJson(Map<String, dynamic> json) {
     final ex = json['explanation'];
+    final unverifiedRaw =
+        json['unverified_evidence'] ?? json['unverifiedEvidence'];
     return DiagnosisSyndromeCard(
       syndromeId:
           (json['syndrome_id'] as String?) ??
@@ -332,6 +336,9 @@ class DiagnosisSyndromeCard {
               ?.map((e) => e.toString())
               .toList() ??
           const [],
+      unverifiedEvidence: unverifiedRaw is List
+          ? unverifiedRaw.map((e) => e.toString()).toList()
+          : const [],
       explanation: (ex is String && ex.isNotEmpty) ? ex : null,
       interventionValue: normalizeInterventionValue(json['intervention_value']),
       // W-15-B：同 reader_impact 口径——安全读取，非 bool 按缺失处理。
@@ -356,6 +363,8 @@ class DiagnosisSyndromeCard {
     'severity': severity,
     'evidence_count': evidenceCount,
     'evidence': evidence,
+    if (unverifiedEvidence.isNotEmpty)
+      'unverified_evidence': unverifiedEvidence,
     // 空串与 null 同等对待：都不落 key（fromJson 亦把空串归一为 null，
     // 保证 toJson→fromJson 往返稳定）——与 focusReason 同一约定。
     if (explanation != null && explanation!.isNotEmpty)

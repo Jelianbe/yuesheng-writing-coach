@@ -22,6 +22,7 @@ import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.da
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/data/repositories/outline_repository.dart';
 import 'package:writingcoach/services/diagnosis_outline_material.dart';
+import 'package:writingcoach/services/diagnosis_read_prefetch.dart';
 import 'package:writingcoach/services/summary_observation_reader.dart';
 
 /// 重试结果（测试可断言口径）。
@@ -123,17 +124,11 @@ class DiagnosisObservationRetryService {
           forceRerun: true,
         );
 
-    final outlineText = await _outlineTextFor(sessionId);
-    final snapshot =
-        await SummaryObservationReader(
-          observationRepo: _deps.observationRepo,
-          diagnosisRepo: _deps.diagnosisRepo,
-        ).readRound(
-          sessionId: sessionId,
-          diagnosisMessageId: diagnosisMessageId,
-          chapterText: materialText,
-          outlineText: outlineText,
-        );
+    final snapshot = await _readSnapshot(
+      sessionId,
+      diagnosisMessageId,
+      materialText,
+    );
 
     // 本轮失败（outcome.issue != null）：旧观察行属于上一轮，不得冒充本轮——
     // 状态置 unavailable、条目清空、计数归零；成功才沿用本轮快照。
@@ -151,6 +146,31 @@ class DiagnosisObservationRetryService {
       refreshed: true,
       payload: refreshed,
       issue: outcome.issue,
+    );
+  }
+
+  /// 回读本轮快照（R-019 拆出：_retryRound 的读快照段）。
+  Future<SummaryObservationSnapshot> _readSnapshot(
+    String sessionId,
+    String diagnosisMessageId,
+    String materialText,
+  ) async {
+    final outlineText = await _outlineTextFor(sessionId);
+    final otherChaptersText = await otherChaptersTextFor(
+      sessionRepo: _deps.sessionRepo,
+      chapterRepo: _deps.chapterRepo,
+      referenceRepo: _deps.referenceRepo,
+      sessionId: sessionId,
+    );
+    return SummaryObservationReader(
+      observationRepo: _deps.observationRepo,
+      diagnosisRepo: _deps.diagnosisRepo,
+    ).readRound(
+      sessionId: sessionId,
+      diagnosisMessageId: diagnosisMessageId,
+      chapterText: materialText,
+      outlineText: outlineText,
+      otherChaptersText: otherChaptersText,
     );
   }
 
@@ -225,6 +245,9 @@ class DiagnosisObservationRetryService {
       rejectedObservationCount: forceUnavailable ? 0 : snapshot.rejectedCount,
       unbackedObservationCount: forceUnavailable ? 0 : snapshot.unbackedCount,
       outlineSourcedCount: forceUnavailable ? 0 : snapshot.outlineSourcedCount,
+      crossChapterSourcedCount: forceUnavailable
+          ? 0
+          : snapshot.crossChapterSourcedCount,
       shortSkippedCount: forceUnavailable ? 0 : snapshot.shortSkippedCount,
     );
   }

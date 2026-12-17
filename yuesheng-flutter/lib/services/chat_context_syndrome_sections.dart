@@ -47,6 +47,10 @@ class SyndromeEvidence {
   final List<String> evidence;
   final String explanation;
 
+  /// 未核引文原文串（T-20261215-02 · B 方案）：本轮已测、`verified=false` 的引文；
+  /// 上下文注入时剔除（不把未核引文带给 LLM）。未测 / 旧行 ⇒ 空表（回退现状）。
+  final List<String> unverifiedEvidence;
+
   /// 诊断时间戳。**全仓当前无任何读点**（`grep diagnosedAt` 只命中声明与构造），
   /// 本批旁路回读不再为此多取一列，缺省 0；接线前若要用须由回读侧传真值。
   final int diagnosedAt;
@@ -54,6 +58,7 @@ class SyndromeEvidence {
   const SyndromeEvidence({
     required this.evidence,
     required this.explanation,
+    this.unverifiedEvidence = const [],
     this.diagnosedAt = 0,
   });
 }
@@ -200,7 +205,13 @@ String buildEvidenceText(
 }) {
   final evidence = evidenceMap?[syndromeId];
   if (evidence == null || evidence.evidence.isEmpty) return '';
-  final backed = backedQuotes(evidence.evidence, chapterText);
+  // T-20261215-02 · B 方案：已测症候的未核引文先剔除，不注入上下文；
+  // 未测（未核表为空）回退现状闸。
+  final unverified = evidence.unverifiedEvidence;
+  final verifiedOnly = evidence.evidence
+      .where((q) => !unverified.contains(q))
+      .toList();
+  final backed = backedQuotes(verifiedOnly, chapterText);
   if (backed.isEmpty) return '';
   final truncated = backed
       .take(2)

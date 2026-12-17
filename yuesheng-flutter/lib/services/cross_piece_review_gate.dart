@@ -23,7 +23,10 @@ import 'package:writingcoach/services/cross_piece_review.dart';
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/message_card_service.dart'
     show DiagnosisSyndromeCard;
-import 'package:writingcoach/services/syndrome_cards.dart';
+import 'package:writingcoach/services/syndrome_cards.dart'
+    show MarkedSyndromeMap, backedEvidenceOnly, syndromeCardsForDisplay;
+import 'package:writingcoach/services/syndrome_quote_marking.dart'
+    show isVerified, unverifiedQuotesOf;
 import 'package:writingcoach/types/teaching_types.dart';
 
 /// 地板阈值：每章最后实际上屏条数低于此值只记录 + 提示，绝不自动填充。
@@ -117,18 +120,30 @@ class ReviewedCards {
 }
 
 /// 复核 + 展示映射一站式：已注册闸走复核（撤回项只剔展示集合）；未注册回退现状映射。
+///
+/// [markedBySyndromeId]：本轮已落库标记（按 `syndrome_id` 对齐，T-20261215-02）。
 Future<ReviewedCards> resolveCards(
   String messageId,
   ParsedDiagnosis diagnosis,
-  String? chapterText,
-) async {
+  String? chapterText, {
+  MarkedSyndromeMap? markedBySyndromeId,
+}) async {
   final gate = activeReviewGate;
   if (gate == null) {
     return ReviewedCards(
-      cards: syndromeCardsForDisplay(diagnosis, chapterText: chapterText),
+      cards: syndromeCardsForDisplay(
+        diagnosis,
+        chapterText: chapterText,
+        markedBySyndromeId: markedBySyndromeId,
+      ),
     );
   }
-  return gate.reviewedCards(messageId, diagnosis, chapterText);
+  return gate.reviewedCards(
+    messageId,
+    diagnosis,
+    chapterText,
+    markedBySyndromeId: markedBySyndromeId,
+  );
 }
 
 class CrossPieceReviewGate {
@@ -154,35 +169,62 @@ class CrossPieceReviewGate {
     required ParsedDiagnosis diagnosis,
     String? chapterTitle,
     String? chapterText,
+    MarkedSyndromeMap? markedBySyndromeId,
   }) async {
-    final syndromes = diagnosis.syndromes;
-    final items = <ReviewItem>[];
-    final idToSyndromeId = <String, String>{};
-    _buildItems(syndromes, items, idToSyndromeId, chapterText);
+    final review = _buildReviewItems(
+      diagnosis.syndromes,
+      chapterText,
+      markedBySyndromeId,
+    );
 
     final user = buildCrossPieceReviewUser(
       chapterTitle: chapterTitle ?? '',
       chapterText: chapterText ?? '',
-      items: items,
+      items: review.items,
     );
 
     // 无可复核项 / 正文为空 ⇒ 零调用（不发这一次请求）。
     if (user == null) {
-      return _skipResult(diagnosis: diagnosis, chapterText: chapterText);
+      return _skipResult(
+        diagnosis: diagnosis,
+        chapterText: chapterText,
+        markedBySyndromeId: markedBySyndromeId,
+      );
     }
 
-    final expectedIds = items.map((i) => i.id).toList();
+    final expectedIds = review.items.map((i) => i.id).toList();
     final outcome = await _reviewOnce(user: user, expectedIds: expectedIds);
+    return _finishReview(
+      sessionId: sessionId,
+      messageId: messageId,
+      diagnosis: diagnosis,
+      chapterText: chapterText,
+      outcome: outcome,
+      review: review,
+      markedBySyndromeId: markedBySyndromeId,
+    );
+  }
+
+  /// 复核完成后：撤回项对齐 → 持久化 KV → 装配结果（R-019 拆出）。
+  Future<CrossPieceReviewGateResult> _finishReview({
+    required String sessionId,
+    required String messageId,
+    required ParsedDiagnosis diagnosis,
+    required String? chapterText,
+    required CrossPieceReviewOutcome outcome,
+    required ({List<ReviewItem> items, Map<String, String> idToSyndromeId})
+    review,
+    MarkedSyndromeMap? markedBySyndromeId,
+  }) async {
     final withdrawnReviewIds = outcome.withdrawnIds;
-    final withdrawnSyndromeIds = withdrawnReviewIds
-        .map((id) => idToSyndromeId[id])
-        .whereType<String>()
-        .toSet()
-        .toList();
+    final withdrawnSyndromeIds = _syndromeIdsFor(
+      withdrawnReviewIds,
+      review.idToSyndromeId,
+    );
 
     await _persistKv(
       messageId: messageId,
-      total: syndromes.length,
+      total: diagnosis.syndromes.length,
       outcome: outcome,
       withdrawnReviewIds: withdrawnReviewIds,
     );
@@ -195,26 +237,59 @@ class CrossPieceReviewGate {
       outcome: outcome,
       withdrawnReviewIds: withdrawnReviewIds,
       withdrawnSyndromeIds: withdrawnSyndromeIds,
+      markedBySyndromeId: markedBySyndromeId,
     );
   }
+
+  /// 装配复核输入：ReviewItem 列表 + reviewId→syndromeId 映射（R-019 拆出）。
+  ({List<ReviewItem> items, Map<String, String> idToSyndromeId})
+  _buildReviewItems(
+    List<Syndrome> syndromes,
+    String? chapterText,
+    MarkedSyndromeMap? markedBySyndromeId,
+  ) {
+    final items = <ReviewItem>[];
+    final idToSyndromeId = <String, String>{};
+    _buildItems(
+      syndromes,
+      items,
+      idToSyndromeId,
+      chapterText,
+      markedBySyndromeId,
+    );
+    return (items: items, idToSyndromeId: idToSyndromeId);
+  }
+
+  /// reviewId → syndromeId（复核撤回项对齐展示集合；R-019 拆出）。
+  List<String> _syndromeIdsFor(
+    List<String> reviewIds,
+    Map<String, String> idToSyndromeId,
+  ) => reviewIds
+      .map((id) => idToSyndromeId[id])
+      .whereType<String>()
+      .toSet()
+      .toList();
 
   /// 复核 + 展示映射一站式：撤回项只从展示集合剔除，落库集合不变。
   Future<ReviewedCards> reviewedCards(
     String messageId,
     ParsedDiagnosis diagnosis,
-    String? chapterText,
-  ) async {
+    String? chapterText, {
+    MarkedSyndromeMap? markedBySyndromeId,
+  }) async {
     final result = await runOnce(
       sessionId: messageId,
       messageId: messageId,
       diagnosis: diagnosis,
       chapterTitle: null,
       chapterText: chapterText,
+      markedBySyndromeId: markedBySyndromeId,
     );
     final cards = syndromeCardsForDisplay(
       diagnosis,
       chapterText: chapterText,
       withdrawnIds: result.withdrawnSyndromeIds,
+      markedBySyndromeId: markedBySyndromeId,
     );
     final note = result.emptyStateCopy ?? result.floorCopy;
     return ReviewedCards(cards: cards, note: note);
@@ -229,27 +304,26 @@ class CrossPieceReviewGate {
     required CrossPieceReviewOutcome outcome,
     required List<String> withdrawnReviewIds,
     required List<String> withdrawnSyndromeIds,
+    MarkedSyndromeMap? markedBySyndromeId,
   }) async {
     final cards = syndromeCardsForDisplay(
       diagnosis,
       chapterText: chapterText,
       withdrawnIds: withdrawnSyndromeIds,
+      markedBySyndromeId: markedBySyndromeId,
     );
     final displayed = cards.length;
     final total = diagnosis.syndromes.length;
     final rejected = total - displayed - withdrawnSyndromeIds.length;
 
-    final floorBreached = total > 0 && displayed < kObservationFloor;
-    if (floorBreached) {
-      await _recordFloorBreach(
-        sessionId: sessionId,
-        messageId: messageId,
-        displayed: displayed,
-        total: total,
-        withdrawn: withdrawnSyndromeIds.length,
-        rejected: rejected,
-      );
-    }
+    final floorCopy = await _recordFloorBreachIfNeeded(
+      sessionId: sessionId,
+      messageId: messageId,
+      displayed: displayed,
+      total: total,
+      withdrawn: withdrawnSyndromeIds.length,
+      rejected: rejected,
+    );
 
     final emptyCopy = reviewWithdrawnEmptyCopy(
       displayed: displayed,
@@ -267,8 +341,30 @@ class CrossPieceReviewGate {
       summary: outcome.summary,
       withdrawnIds: withdrawnReviewIds,
       emptyStateCopy: emptyCopy,
-      floorCopy: floorBreached ? observationFloorCopy(displayed) : null,
+      floorCopy: floorCopy,
     );
+  }
+
+  /// 地板事件记录 + 地板文案（R-019 拆出；未破地板 ⇒ null）。
+  Future<String?> _recordFloorBreachIfNeeded({
+    required String sessionId,
+    required String messageId,
+    required int displayed,
+    required int total,
+    required int withdrawn,
+    required int rejected,
+  }) async {
+    final breached = total > 0 && displayed < kObservationFloor;
+    if (!breached) return null;
+    await _recordFloorBreach(
+      sessionId: sessionId,
+      messageId: messageId,
+      displayed: displayed,
+      total: total,
+      withdrawn: withdrawn,
+      rejected: rejected,
+    );
+    return observationFloorCopy(displayed);
   }
 
   void _buildItems(
@@ -276,16 +372,27 @@ class CrossPieceReviewGate {
     List<ReviewItem> items,
     Map<String, String> idToSyndromeId,
     String? chapterText,
+    MarkedSyndromeMap? markedBySyndromeId,
   ) {
     // G-08：装配复核输入前先滤未核引文（与展示侧 syndrome_cards 同口径）。
     // 条目不删，只把未逐字落在本章正文里的引文从 evidence 列表剔除。
+    // 已测症候改吃落库标记：复核输入只留已核引文（未核不进复核输入）；
+    // 未测 / 旧行回退现状实时本章正文闸。
     final gate = chapterText?.trim().isNotEmpty ?? false;
     for (var i = 0; i < syndromes.length; i++) {
       final s = syndromes[i];
       final itemId = '${s.syndromeId}#${i + 1}';
-      final backed = gate
-          ? backedEvidenceOnly(s.evidence, chapterText!)
-          : s.evidence;
+      final marked = markedBySyndromeId?[s.syndromeId];
+      final tested = marked != null && isVerified(marked) != null;
+      final List<String> backed;
+      if (tested) {
+        final unverified = unverifiedQuotesOf(marked);
+        backed = s.evidence.where((q) => !unverified.contains(q)).toList();
+      } else {
+        backed = gate
+            ? backedEvidenceOnly(s.evidence, chapterText!)
+            : s.evidence;
+      }
       items.add(
         ReviewItem(
           id: itemId,
@@ -321,8 +428,13 @@ class CrossPieceReviewGate {
   CrossPieceReviewGateResult _skipResult({
     required ParsedDiagnosis diagnosis,
     String? chapterText,
+    MarkedSyndromeMap? markedBySyndromeId,
   }) {
-    final cards = syndromeCardsForDisplay(diagnosis, chapterText: chapterText);
+    final cards = syndromeCardsForDisplay(
+      diagnosis,
+      chapterText: chapterText,
+      markedBySyndromeId: markedBySyndromeId,
+    );
     final total = diagnosis.syndromes.length;
     final floorBreached = total > 0 && cards.length < kObservationFloor;
     return CrossPieceReviewGateResult(

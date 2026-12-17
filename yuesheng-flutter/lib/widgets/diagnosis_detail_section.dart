@@ -344,6 +344,9 @@ class _SyndromeBlockState extends State<SyndromeBlock> {
           for (final e in evidence)
             _EvidenceQuote(
               text: e,
+              // T-20261215-02 · B 方案：未核引文标灰 + 标注「未在正文核实」；
+              // 未测 / 旧行 ⇒ 显示同现状。
+              unverified: widget.syndrome.unverifiedEvidence.contains(e),
               // ADR-C132 批3（anchor_ack）：确认指认 = 学员确认教练
               // 指认的片段位置（埋点；无诊断上下文时静默不可用）。
               acknowledged: widget.acknowledgedEvidence.contains(e),
@@ -406,11 +409,13 @@ class _SyndromeBlockState extends State<SyndromeBlock> {
 /// 指认的片段 → 埋点；已确认态显示勾选，不重复记录）。
 class _EvidenceQuote extends StatelessWidget {
   final String text;
+  final bool unverified;
   final bool acknowledged;
   final VoidCallback? onAcknowledge;
 
   const _EvidenceQuote({
     required this.text,
+    this.unverified = false,
     this.acknowledged = false,
     this.onAcknowledge,
   });
@@ -433,11 +438,13 @@ class _EvidenceQuote extends StatelessWidget {
           ),
           Expanded(
             child: Text(
-              text,
+              unverified ? '$text 未在正文核实' : text,
               style: TextStyle(
                 fontSize: 12,
                 height: 1.5,
-                color: context.palette.textDeep,
+                color: unverified
+                    ? context.palette.textTertiary
+                    : context.palette.textDeep,
                 fontStyle: FontStyle.italic,
               ),
             ),

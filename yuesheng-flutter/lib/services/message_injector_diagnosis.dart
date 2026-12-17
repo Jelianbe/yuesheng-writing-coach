@@ -27,6 +27,8 @@ import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/services/focus_resolver.dart' as focus;
 import 'package:writingcoach/services/llm_client.dart' show ChatMessage;
 import 'package:writingcoach/services/style_technique_router.dart';
+import 'package:writingcoach/services/syndrome_quote_marking.dart'
+    show unverifiedQuotesOf;
 import 'package:writingcoach/services/syndrome_skill_levels.dart';
 import 'package:writingcoach/services/syndrome_tracker.dart';
 import 'package:writingcoach/services/teaching_arbiter.dart';
@@ -348,6 +350,8 @@ class DiagnosisLockInjectionSupport {
         map[id] = SyndromeEvidence(
           evidence: evidence,
           explanation: (s['explanation'] as String?) ?? '',
+          // T-20261215-02：未核引文经 helper 取出，注入面先剔除；未测 ⇒ 空表回退现状。
+          unverifiedEvidence: unverifiedQuotesOf(s),
         );
       }
       return map.isEmpty ? null : map;
