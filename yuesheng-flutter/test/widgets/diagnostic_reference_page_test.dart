@@ -14,9 +14,13 @@
 // 2026-12-02 起守护「学员面不露编号」。
 // ─────────────────────────────────────────────────────────────
 
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:writingcoach/data/database/database.dart';
+import 'package:writingcoach/providers/app_providers.dart';
 import 'package:writingcoach/features/growth/action_reference_sheet.dart';
 import 'package:writingcoach/features/growth/diagnostic_reference_page.dart';
 import 'package:writingcoach/services/action_learner_notes.dart';
@@ -60,9 +64,15 @@ void main() {
   });
 
   testWidgets('列表页：渲染全条 + 首尾条目可见', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
     await tester.pumpWidget(
-      const MaterialApp(home: DiagnosticReferenceListPage()),
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: const MaterialApp(home: DiagnosticReferenceListPage()),
+      ),
     );
+    await tester.pumpAndSettle();
 
     // 头部标题
     expect(find.text('教学资料'), findsOneWidget);

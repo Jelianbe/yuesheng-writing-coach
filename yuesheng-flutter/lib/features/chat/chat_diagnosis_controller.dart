@@ -285,19 +285,27 @@ class ChatDiagnosisController {
     await loadActiveProblems(bootstrap.sessionId);
   }
 
-  /// 批次75：移除活跃问题条目（物理删行 + 重载）。与「完成」区分：完成保留
-  /// resolved 历史供成长曲线，移除 = 主观不再追踪。
+  /// 移除活跃问题条目（软移除 + 重载 + 8 秒撤销兜底，T-20261214-01）。
   Future<void> handleRemoveProblem(String syndromeId) async {
     final bootstrap = host.ref.read(sessionBootstrapProvider).valueOrNull;
     if (bootstrap == null) return;
-    final confirmed = await showDialog<bool>(
+    if (!await _confirmRemoveProblem()) return;
+    await DiagnosisRepository(
+      host.ref.read(appDatabaseProvider),
+    ).removeProblem(bootstrap.sessionId, syndromeId);
+    await loadActiveProblems(bootstrap.sessionId);
+    if (host.mounted) _showRemoveUndo(bootstrap.sessionId, syndromeId);
+  }
+
+  Future<bool> _confirmRemoveProblem() async {
+    final ok = await showDialog<bool>(
       context: host.context,
       barrierDismissible: true,
       barrierColor: host.context.palette.overlay,
       builder: (ctx) => AlertDialog(
         title: Text('移除问题', style: ctx.text.titleLg),
         content: Text(
-          '确定要从练习任务中移除这个问题吗？\n移除后需重新诊断才会再次出现。',
+          '确定要从练习任务中移除这个问题吗？\n移除后可在「教学资料」底部恢复，8 秒内也可撤销。',
           textAlign: TextAlign.center,
           style: ctx.text.body,
         ),
@@ -325,11 +333,35 @@ class ChatDiagnosisController {
         ],
       ),
     );
-    if (confirmed != true) return;
-    await DiagnosisRepository(
-      host.ref.read(appDatabaseProvider),
-    ).removeProblem(bootstrap.sessionId, syndromeId);
-    await loadActiveProblems(bootstrap.sessionId);
+    return ok == true;
+  }
+
+  /// 8 秒撤销 Snackbar：捕获移除时的 sessionId，不随后续切会话漂移。
+  void _showRemoveUndo(String originSessionId, String syndromeId) {
+    ScaffoldMessenger.of(host.context).showSnackBar(
+      SnackBar(
+        content: const Text('已移除'),
+        duration: const Duration(seconds: 8),
+        action: SnackBarAction(
+          label: '撤销',
+          onPressed: () => _undoRemove(originSessionId, syndromeId),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _undoRemove(String sessionId, String syndromeId) async {
+    try {
+      await DiagnosisRepository(
+        host.ref.read(appDatabaseProvider),
+      ).restoreProblem(sessionId, syndromeId);
+      final current = host.ref.read(sessionBootstrapProvider).valueOrNull;
+      if (host.mounted && current?.sessionId == sessionId) {
+        await loadActiveProblems(sessionId);
+      }
+    } catch (_) {
+      // 边界层失败不崩；超时后仍可走教学资料页长尾入口恢复
+    }
   }
 }
 

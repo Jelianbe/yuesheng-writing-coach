@@ -28,10 +28,18 @@ export 'diagnosis_input.dart';
 // 行视图 DTO 与装配（T-20261215-04 批 2 拆出）；既有 import 点取
 // ActiveProblemView / SyndromeFlatEntry 不改（export 转出）。
 export 'diagnosis_row_views.dart';
+export 'diagnosis_restore_ops.dart';
 
 class DiagnosisRepository {
   final AppDatabase _db;
   DiagnosisRepository(this._db);
+
+  /// T-20261214-01：供恢复扩展读取同一数据库实例。
+  AppDatabase get db => _db;
+
+  /// T-20261214-01：供恢复扩展重算会话摘要。
+  Future<void> refreshDiagnosisSummary(String sessionId) =>
+      _updateDiagnosisSummary(sessionId);
 
   // ════════════ 诊断结果 ════════════
 
@@ -652,7 +660,6 @@ class DiagnosisRepository {
         await _updateDiagnosisSummary(sessionId);
       });
 
-  /// 本会话内 `status='resolved'` 的症候 id 集（收口卡 gone 判据）。
   /// 本会话内 `status='resolved'` 的症候 id 集（收口卡 gone 判据）。
   Future<Set<String>> resolvedSyndromeIds(String sessionId) =>
       _syndromeIds(sessionId, false);

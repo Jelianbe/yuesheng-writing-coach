@@ -20,6 +20,7 @@ import '../../services/action_learner_notes.dart' show actionLearnerNoteOf;
 import '../../services/skill_registry.dart' show actionNameOf;
 import '../../services/syndrome_learner_notes.dart';
 import 'action_reference_sheet.dart';
+import 'removed_syndromes_ui.dart';
 
 /// 诊断资料区列表页
 class DiagnosticReferenceListPage extends StatelessWidget {
@@ -36,14 +37,21 @@ class DiagnosticReferenceListPage extends StatelessWidget {
         toolbarHeight: 48,
         elevation: 0,
       ),
-      body: ListView.separated(
-        padding: const EdgeInsets.all(16),
-        itemCount: kSyndromeLearnerNotes.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
-        itemBuilder: (context, index) {
-          final note = kSyndromeLearnerNotes[index];
-          return _SyndromeListTile(note: note);
-        },
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: kSyndromeLearnerNotes.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              itemBuilder: (context, index) {
+                final note = kSyndromeLearnerNotes[index];
+                return _SyndromeListTile(note: note);
+              },
+            ),
+          ),
+          const RemovedSyndromesEntryBar(),
+        ],
       ),
     );
   }

@@ -118,3 +118,18 @@ ActiveProblemView toActiveProblemView(ActiveProblem r) => ActiveProblemView(
   formFactCount: r.formFactCount,
   formStructure: r.formStructure,
 );
+
+/// T-20261214-01：已移除症候聚合视图（按 syndrome_id 去重，跨会话）。
+class RemovedSyndromeView {
+  final String syndromeId;
+  final String syndromeName;
+  final int removedAt;
+  final int sessionCount;
+
+  const RemovedSyndromeView({
+    required this.syndromeId,
+    required this.syndromeName,
+    required this.removedAt,
+    required this.sessionCount,
+  });
+}
