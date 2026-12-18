@@ -570,6 +570,9 @@ check_adr_dangling() {
 # 退出码契约（2026-12-18 统一）：0 一致 / 1 漂移 / 2 环境不可判定（副本未安装）
 #   / 3 源 hook 缺失。**rc=2 记 SKIP 而非 FAIL**（首次 clone 未装 hook 不是漂移），
 #   rc=1/3 记 FAIL（漂移 / 真源缺失都是真缺陷）。
+#   ★ 多 hook 聚合优先级 3 > 1 > 2 > 0（实现见 scripts/check_hook_sync.py
+#   aggregate_rc）：任一 1/3 即 FAIL，仅全 2 或 0+2 混合才 SKIP。
+#   旧实现 max() 会把「漂移(1)+未安装(2)」误聚合成 2 ⇒ 漂移被降级成 SKIP。
 check_hook_sync() {
   if [ -z "$PY_BIN" ]; then
     echo "  [WARN] 未找到 python3 / python，跳过 hook 同步扫描"

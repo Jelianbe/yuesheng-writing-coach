@@ -21,7 +21,9 @@
     return 2、wrapper 又一律记 FAIL —— 三处口径不一致。现统一为：**副本未安装 =
     rc 2 = 环境不可判定 = 网关记 SKIP（不冒充 PASS，仍计入 DEGRADED）**；
     源 hook 缺失 = rc 3 = 真缺陷 = FAIL。这样「首次 clone 没装 hook」不再被误报
-    成漂移，而「源文件没了」也不会被降级成 SKIP。"""
+    成漂移，而「源文件没了」也不会被降级成 SKIP。
+  ★ 多 hook 聚合优先级 **3 > 1 > 2 > 0**（[aggregate_rc]，2026-12-18 修复混合态）：
+    任一 1/3 即 FAIL；仅当全部为 2 或 0+2 混合才 SKIP；1 与 3 同现按 3。"""
 from __future__ import annotations
 
 import hashlib
@@ -158,23 +160,49 @@ def _check_one(name: str, quiet: bool) -> int:
     return 1
 
 
+def aggregate_rc(rcs: list[int]) -> int:
+    """多 hook 返回码聚合（优先级 3 > 1 > 2 > 0）。
+
+    ★ 2026-12-18 修复混合态降级：此前用 `max(rcs)`，而 rc=2（未安装）在数值上
+      大于 rc=1（漂移）⇒ `pre-commit 漂移(1) + post-commit 未安装(2)` 聚合成 2，
+      wrapper 记 SKIP，**真实漂移被静默降级**。返回码不是可排序的严重度，
+      必须按语义聚合：
+        · 任一 3（源缺失）⇒ 3（1 与 3 同时出现时按 3，源都没了优先暴露）；
+        · 否则任一 1（漂移）⇒ 1；
+        · 否则任一 2（未安装）⇒ 2（0+2 混合仍是 2：未安装不等于漂移）；
+        · 全 0 ⇒ 0（全部一致，唯一可记 PASS 的情形）。
+    """
+    if 3 in rcs:
+        return 3
+    if 1 in rcs:
+        return 1
+    if 2 in rcs:
+        return 2
+    return 0
+
+
 def main() -> int:
-    """逐个 hook 校验；任一不一致即 rc=1，源缺失即 rc=3，任一不可判定（未安装）即 rc=2。
+    """逐个 hook 校验后**按语义聚合**；任一不一致即 rc=1，源缺失即 rc=3，
+    仅当全部不可判定（未安装）时 rc=2。
 
     ★ 与 gate.sh / scripts/lib/gate_checks.sh 的统一契约（2026-12-18）：
-      rc=2（副本未安装 / 环境不可判定）由 wrapper 记 **SKIP**，不记 FAIL；
-      rc=3（源 hook 缺失）与 rc=1（漂移）记 FAIL。
+      聚合优先级 **3 > 1 > 2 > 0**（见 [aggregate_rc]）：
+      · 任一 rc=1（漂移）或 rc=3（源 hook 缺失）⇒ 整道 FAIL；
+      · 仅当所有 hook 都是 rc=2（副本未安装）或 0+2 混合 ⇒ 整道 SKIP；
+      · 全 0 ⇒ PASS。
+      `max()` 不能用于此聚合：2 在数值上大于 1，会把「漂移 + 未安装」误降级为
+      SKIP（2026-12-18 复核发现的混合态降级）。
       为什么「未安装」不记 PASS：PASS 意味着「已验证一致」，而副本根本不存在时
       没有任何东西被验证过 —— 那是 SKIP，不是 PASS。为什么也不记 FAIL：首次
       clone 没跑安装脚本是常见且非漂移状态，报红只会被当噪音绕过。
-      安装是**一次动作**，装两个 hook 才算完整 —— 所以任一副本缺失都记 SKIP。
     """
     quiet = "--quiet" in sys.argv
-    worst = 0
-    for name in HOOK_NAMES:
-        rc = _check_one(name, quiet)
-        worst = max(worst, rc)
-    return worst
+    rcs = [_check_one(name, quiet) for name in HOOK_NAMES]
+    rc = aggregate_rc(rcs)
+    if len(HOOK_NAMES) > 1:
+        pairs = " / ".join(f"{n}={r}" for n, r in zip(HOOK_NAMES, rcs))
+        print(f"[聚合] {pairs} ⇒ rc={rc}（优先级 3>1>2>0：任一 1/3 即 FAIL，仅全 2 或 0+2 才 SKIP）")
+    return rc
 
 
 if __name__ == "__main__":

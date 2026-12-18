@@ -809,6 +809,10 @@ fi
 #   wrapper（scripts/lib/gate_checks.sh）据此记 **rc=2 → SKIP**（首次 clone 未装
 #   hook 不是漂移，也不冒充 PASS；仍计入 DEGRADED）、**rc=1/3 → FAIL**。
 #   旧注释「副本未安装判 SKIP/0」中的「/0」即本次删除的错误口径。
+#   ★ 多 hook 聚合优先级 **3 > 1 > 2 > 0**：任一 1（漂移）/3（源缺失）即 FAIL，
+#     仅当全部为 2 或 0+2 混合才 SKIP；1 与 3 同现按 3。
+#     2026-12-18 修复：旧实现 `max()` 把「pre-commit 漂移(1) + post-commit 未安装(2)」
+#     聚合成 2 ⇒ 真实漂移被静默降级为 SKIP（见 scripts/_selftest_check_hook_sync.py）。
 echo "--> 门禁 16/22: hook 副本↔源文件同步（防改了不生效）"
 # ★ 按需触发：只有 hook 源副本 / 安装脚本 / 本判据自身改动才会造成副本漂移。
 if gate_ondemand_run "hook 副本同步" "未改动 scripts/git-hooks/**、install-git-hooks.ps1 或 check_hook_sync.py" \
