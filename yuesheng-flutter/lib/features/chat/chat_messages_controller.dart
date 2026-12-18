@@ -26,7 +26,7 @@ import '../../router/app_routes.dart';
 import 'chat_page_host.dart';
 import 'chat_teaching_controller.dart';
 import 'failure_round_scope.dart';
-import 'partial_agreement_card.dart';
+import '../../widgets/partial_agreement_card.dart';
 import '../writing/writing_coach_panel_interactions.dart';
 import '../../widgets/privacy_notice_dialog.dart';
 import '../landing/landing_gate.dart';

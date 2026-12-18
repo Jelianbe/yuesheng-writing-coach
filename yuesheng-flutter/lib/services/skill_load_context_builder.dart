@@ -7,10 +7,11 @@
 // 入参后即可脱离宿主（真分解 = 独立库 + 显式依赖）。
 //
 // 依赖方向：只 import contracts/teaching_capability.dart（SkillLoadContext）、
-// chat_message_types.dart（SendMessageOptions）、features/onboarding/
-// novice_mode_guide.dart（matchProficiencyNameOrNull）、types/coach_persona.dart
-// （CoachPersona）、types/teaching_types.dart（TeachingPhase / AttitudeLevel /
-// TeachingSubphase）；**不 import `prompt_assembly_service.dart`** ⇒ 无环。
+// chat_message_types.dart（SendMessageOptions）、services/proficiency_parser.dart
+// （matchProficiencyNameOrNull；边界复位批自 features/onboarding 下沉）、
+// types/coach_persona.dart（CoachPersona）、types/teaching_types.dart
+// （TeachingPhase / AttitudeLevel / TeachingSubphase）；
+// **不 import `prompt_assembly_service.dart`** ⇒ 无环。
 //
 // ⚠️ disabledSyndromeIds 必须**现取**：在函数体内调用 readDisabledSyndromeIds()，
 // 不提前求值、不缓存（t20261214_10 C5 钉住「第二次调用反映新集合且 identical
@@ -19,8 +20,9 @@
 // 等价值矩阵：test/services/t20261214_10_load_context_equivalence_test.dart
 // （10 例 C1–C9）+ test/services/t20261215_02_load_context_wiring_test.dart（三信号）。
 import 'package:writingcoach/contracts/teaching_capability.dart';
-import 'package:writingcoach/features/onboarding/novice_mode_guide.dart';
 import 'package:writingcoach/services/chat_message_types.dart';
+import 'package:writingcoach/services/proficiency_parser.dart'
+    show matchProficiencyNameOrNull;
 import 'package:writingcoach/types/coach_persona.dart';
 import 'package:writingcoach/types/teaching_types.dart';
 

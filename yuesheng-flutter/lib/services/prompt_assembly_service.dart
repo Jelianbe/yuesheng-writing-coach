@@ -13,8 +13,6 @@ import 'package:writingcoach/data/database/database.dart' show Message;
 import 'package:writingcoach/data/repositories/app_state_repository.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart'
     show ActiveProblemView;
-import 'package:writingcoach/features/onboarding/novice_mode_guide.dart'
-    show matchProficiencyNameOrNull;
 import 'package:writingcoach/services/chat_message_types.dart';
 import 'package:writingcoach/services/chat_context_builder.dart'
     show ReferenceItem;
@@ -22,6 +20,8 @@ import 'package:writingcoach/services/intent_classifier.dart';
 import 'package:writingcoach/services/l2_route_hysteresis.dart';
 import 'package:writingcoach/services/llm_client.dart' show ChatMessage;
 import 'package:writingcoach/services/message_injector.dart';
+import 'package:writingcoach/services/proficiency_parser.dart'
+    show matchProficiencyNameOrNull;
 import 'package:writingcoach/services/prompt_sanitizer.dart';
 import 'package:writingcoach/services/skill_load_context_builder.dart';
 import 'package:writingcoach/services/syndrome_knowledge_base.dart'

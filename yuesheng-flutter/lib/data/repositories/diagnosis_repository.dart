@@ -12,7 +12,7 @@ import '../../services/diagnosis_run_store.dart';
 import '../../services/evidence_confidence.dart';
 import '../../services/manuscript_scope.dart';
 import '../../services/syndrome_recurrence.dart';
-import '../../services/syndrome_registry.dart';
+import '../../types/syndrome_name_resolver.dart';
 import '../../services/teaching_state_cache.dart';
 // 治理续批第二批（2026-10-20 · R-027 批准）：形态两要素的归一化函数
 // （normalizeFormFactCount / normalizeFormStructure）。
@@ -462,8 +462,8 @@ class DiagnosisRepository {
         .map(
           (r) => ActiveProblemView(
             syndromeId: r.syndromeId,
-            // D-W1：注册表按 id 反查 name（v46 存量 id/name 可能错配）
-            syndromeName: syndromeNameOf(r.syndromeId) ?? r.syndromeName,
+            // D-W1：解析钩子按 id 反查 name（实现=注册表）（v46 存量 id/name 可能错配）
+            syndromeName: resolveSyndromeName(r.syndromeId) ?? r.syndromeName,
             severity: r.severity,
             confirmationStatus: r.confirmationStatus,
             teachingState: r.teachingState,
@@ -498,8 +498,8 @@ class DiagnosisRepository {
         .map(
           (r) => ActiveProblemView(
             syndromeId: r.syndromeId,
-            // D-W1：注册表按 id 反查 name（与 listActiveProblems 同一口径）
-            syndromeName: syndromeNameOf(r.syndromeId) ?? r.syndromeName,
+            // D-W1：解析钩子按 id 反查 name（实现=注册表）（与 listActiveProblems 同一口径）
+            syndromeName: resolveSyndromeName(r.syndromeId) ?? r.syndromeName,
             severity: r.severity,
             confirmationStatus: r.confirmationStatus,
             teachingState: r.teachingState,
@@ -700,8 +700,8 @@ class DiagnosisRepository {
         .map(
           (r) => ActiveProblemView(
             syndromeId: r.syndromeId,
-            // D-W1：注册表按 id 反查 name（v46 存量 id/name 可能错配）
-            syndromeName: syndromeNameOf(r.syndromeId) ?? r.syndromeName,
+            // D-W1：解析钩子按 id 反查 name（实现=注册表）（v46 存量 id/name 可能错配）
+            syndromeName: resolveSyndromeName(r.syndromeId) ?? r.syndromeName,
             severity: r.severity,
             confirmationStatus: r.confirmationStatus,
             teachingState: r.teachingState,

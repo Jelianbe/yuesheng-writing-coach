@@ -29,7 +29,7 @@ import 'package:writingcoach/services/diagnosis_save_gap.dart';
 import 'package:writingcoach/widgets/diagnosis_failed_card.dart';
 import 'package:writingcoach/widgets/message_bubble.dart';
 import 'package:writingcoach/features/chat/message_list.dart';
-import 'package:writingcoach/features/chat/partial_agreement_card.dart';
+import 'package:writingcoach/widgets/partial_agreement_card.dart';
 import 'package:writingcoach/widgets/phase_summary_card.dart';
 import 'package:writingcoach/widgets/phase_upgrade_card.dart';
 import 'package:writingcoach/widgets/reference_change_card.dart';
