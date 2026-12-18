@@ -1,0 +1,94 @@
+name: Gate Full (22 checks, yuesheng-flutter)
+
+# ---------------------------------------------------------------------------
+# 远端 full 门禁（T-20261219-02 · AC-1/AC-3/AC-4）
+#
+# 与 flutter_ci.yaml 的分工：
+#   · flutter_ci.yaml 只跑 6 道（0/1/2/3/4/6），push/PR 触发；
+#   · 本 workflow 跑 gate.sh 全量 22 道（0–21），nightly + 手动触发，
+#     是「判据能在本机之外复现」的远端完整口径。
+#
+# 判据真源：yuesheng-flutter/scripts/gate.sh（本文件不复制任何判据 / 阈值 / 基线）。
+# 道次清单：`bash scripts/gate.sh --list-checks`（只读声明，AC-3）。
+#
+# 【硬规矩】
+#   · 禁止 continue-on-error：任一步非 0 ⇒ job 红（不允许把失败静默放过）。
+#   · 未登记豁免的 SKIP 必须红：coverage checker 校验「清单全集 vs 本轮执行集合」，
+#     非按需 SKIP 未在 scripts/gate_ci_exemptions.json 登记 ⇒ rc=1。
+#   · 不把密钥 / `.yuesheng` / `.ai/` 台账仓带进 CI（本 workflow 不读密钥体系）。
+#   · 与 flutter build / 本机门禁轮错开：远端跑 full 期间本机勿并发撞缓存锁。
+# ---------------------------------------------------------------------------
+
+on:
+  workflow_dispatch:
+  schedule:
+    # nightly：UTC 21:30 ＝ 北京时间（UTC+8）次日 05:30。
+    # GitHub Actions 的 schedule 按 UTC 解释；如需改点，同时改这里的换算注释。
+    - cron: '30 21 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  gate-full:
+    name: 22-check full gate (ubuntu)
+    runs-on: ubuntu-latest
+    # 本地实测门禁 2（flutter test）单道约 300s 量级；30 分钟为安全上限，
+    # 非阈值放宽。超时被取消仍按失败计（AC-2：超时口径须写明实测耗时）。
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: yuesheng-flutter
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          # 与 flutter_ci.yaml:73 同值（本机 Flutter 3.44.8 / Dart 3.12.2）。
+          flutter-version: '3.44.8'
+          channel: 'stable'
+          cache: true
+
+      - name: Skip Flutter update check (avoid network hang)
+        run: echo "FLUTTER_SKIP_UPDATE_CHECK=true" >> "$GITHUB_ENV"
+
+      - name: Install system dependencies (lcov / python3)
+        # 显式安装：门禁 2 --coverage 产出 lcov.info；门禁 3/5/7/... 依赖 python3。
+        # 不许 `|| true` 吞安装失败：装不上应直接红，不允许带缺依赖往下跑。
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lcov python3
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Run full gate (22 checks)
+        # gate.sh 线性执行 0–21 道；任一 FAIL 或非按需 SKIP ⇒ 退出码非 0。
+        # DEGRADED 横幅：gate.sh 汇总段在 stdout 打
+        #   "⚠️ DEGRADED: N 门未真正执行（SKIP）——不计入通过"
+        # 并写入 outputs/gate/gate-report.md 顶部；本步日志与 artifact 均可见。
+        run: bash scripts/gate.sh full
+
+      - name: Verify gate coverage (manifest vs this run)
+        # if: always()：即使上一步红了，也要把差集 / SKIP 豁免校验结果落出来，
+        # 便于归因；本步自身非 0 同样使 job 红（无 continue-on-error）。
+        if: always()
+        run: |
+          mkdir -p outputs/gate
+          bash scripts/gate.sh --list-checks > outputs/gate/manifest.json
+          python3 scripts/check_gate_coverage.py \
+            --hits outputs/gate/hits.jsonl \
+            --manifest outputs/gate/manifest.json \
+            --exemptions scripts/gate_ci_exemptions.json
+
+      - name: Upload gate logs artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yuesheng-gate-full-${{ github.sha }}
+          path: yuesheng-flutter/outputs/gate
+          if-no-files-found: error
+          retention-days: 90

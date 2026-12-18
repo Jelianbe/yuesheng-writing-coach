@@ -101,6 +101,76 @@
 #   ⇒ 现在**任何** extension 块超 300 行都会阻断提交（收紧）。
 set -u
 
+# ============================================================================
+# 道次清单（只读声明 · T-20261219-02 AC-3）
+# ----------------------------------------------------------------------------
+# 【这是什么】22 道门禁的 id / key / name / blocking / ondemand 单一真源登记表。
+#   仅供 `bash scripts/gate.sh --list-checks` 渲染机器可读清单、以及 CI 差集比对
+#   （scripts/check_gate_coverage.py）使用。
+# 【不许做什么】本表**不改**任何 `log_result` 调用顺序 / 判据 / 阈值 / rc 语义；
+#   道次真执行体仍在下方各 check_* 与 log_result 调用点。新增第 23 道时：
+#   ① 先在本表登记一行；② 再在下方接判据与 log_result（R-027 面，须另批）。
+# 【key 口径】key 必须与下方各 `log_result` / `record_hit` 调用点第 3 参数实值
+#   逐字一致（用 `grep -n 'log_result \|record_hit ' scripts/gate.sh` 核对，不猜）。
+# 【字段】id=0..21 · key=ASCII slug · name=展示名（与 log_result 首参一致）·
+#   blocking=1 表示该道失败/未执行会使退出码非 0 · ondemand=1 表示按需触发，
+#   未命中改动面时记「SKIP-按需」（ondemand=true，不计 degraded）。
+# ============================================================================
+GATE_CHECK_DEFS=(
+  "0|format|格式校验 (dart format)|1|0"
+  "1|analyze|静态分析 (analyze lib+integration_test+tool+test)|1|0"
+  "2|test|单元测试 (flutter test)|1|0"
+  "3|circular|循环依赖扫描|1|0"
+  "4|secrets|安全/密钥扫描|1|0"
+  "5|r019|R-019 函数行数|1|0"
+  "6|coverage|覆盖率检查|1|1"
+  "7|prompt_antipattern|Prompt 反模式|1|0"
+  "8|content_metadata|内容元数据|1|0"
+  "9|interaction|交互回归|1|0"
+  "10|split_shape|伪拆分形态|1|0"
+  "11|a_class_exemption|A 类豁免准入|1|0"
+  "12|skills_links|Skill 公共库链接|1|1"
+  "13|extension_shape|extension 单块行数|1|0"
+  "14|flag_contract|flag 契约同步|1|1"
+  "15|adr_dangling|ADR 悬空引用|1|1"
+  "16|hook_sync|hook 副本同步|1|1"
+  "17|ledger_fresh|台账新鲜度|1|1"
+  "18|prompt_volume|prompt 体积红线|1|1"
+  "19|l0b|L0-b 分片外依赖静态审计|1|1"
+  "20|struct_consumption|结构声明闸·判据-消费（check A）|1|0"
+  "21|struct_irreversible|结构声明闸·不可逆声明（check B）|1|0"
+)
+
+# JSON 字符串转义（反斜杠 + 双引号；name 实测只含中文/空格/括号/加号/斜杠/·）。
+_list_checks_json_escape() {
+  local _s="$1"
+  _s=${_s//\\/\\\\}
+  _s=${_s//\"/\\\"}
+  printf '%s' "$_s"
+}
+
+# 渲染清单为 JSON 数组到 stdout；不触碰任何判据、不写盘。
+list_checks() {
+  local _def _id _key _name _blocking _ond _first=1
+  printf '['
+  for _def in "${GATE_CHECK_DEFS[@]}"; do
+    IFS='|' read -r _id _key _name _blocking _ond <<< "$_def"
+    [ "$_first" = "1" ] && _first=0 || printf ','
+    printf '{"id":%s,"key":"%s","name":"%s","blocking":%s,"ondemand":%s}' \
+      "$_id" \
+      "$(_list_checks_json_escape "$_key")" \
+      "$(_list_checks_json_escape "$_name")" \
+      "$([ "$_blocking" = "1" ] && printf true || printf false)" \
+      "$([ "$_ond" = "1" ] && printf true || printf false)"
+  done
+  printf ']\n'
+}
+
+# 只读清单分支：在真正执行任何门之前 exit 0（不得触发 format/analyze/test）。
+case "${1:-}" in
+  --list-checks | -l) list_checks; exit 0 ;;
+esac
+
 # ★ Python 子进程输出编码：Windows 中文 locale 下 python 的 stdout 是 GBK，打「✓」即崩 ⇒ 该道假红。
 #   同 gate-fast.sh（2026-09-21 实证：pre-commit 快道 5 道 FAIL，而收尾门禁经带 UTF-8 的桥跑 12/12）。
 #   已有显式设定则不覆盖。
