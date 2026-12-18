@@ -76,7 +76,9 @@ class _ObservationAuditCardState extends ConsumerState<ObservationAuditCard> {
 
   String get _collapsedSummary {
     if (_total != null) {
-      return '共 $_total 条';
+      // 口径（T-20261218-03 AC2）：历史原始记录条数，未按读取闸过滤，
+      // 不等于「读取面通过数」。
+      return '历史原始记录 $_total 条';
     }
     return 'Editor 对你写作的叙事层观察记录';
   }
@@ -219,10 +221,14 @@ class _ObservationAuditCardState extends ConsumerState<ObservationAuditCard> {
     ];
   }
 
-  /// 统计行：总数（教师触发数 / 触发率口径已随 T-20261207-16 撤除）
+  /// 统计行：历史原始观察记录数（教师触发数 / 触发率口径已随 T-20261207-16 撤除）。
+  /// 口径（T-20261218-03 AC2）：本数 = 落库原始记录条数，未按读取闸
+  /// （可数事实 / 引文有据）过滤，不等于「读取面通过数」。
   Widget _buildStatRow(BuildContext context) {
     return Row(
-      children: [_StatItem(value: '$_total', label: '总数')],
+      children: [
+        _StatItem(value: '$_total', label: '历史原始观察记录', subLabel: '未按读取闸过滤'),
+      ],
     );
   }
 
@@ -281,12 +287,13 @@ class _ObservationAuditCardState extends ConsumerState<ObservationAuditCard> {
   }
 }
 
-/// 统计项：数值 + 标签
+/// 统计项：数值 + 标签（可选副标签标注计数口径）
 class _StatItem extends StatelessWidget {
   final String value;
   final String label;
+  final String? subLabel;
 
-  const _StatItem({required this.value, required this.label});
+  const _StatItem({required this.value, required this.label, this.subLabel});
 
   @override
   Widget build(BuildContext context) {
@@ -315,6 +322,8 @@ class _StatItem extends StatelessWidget {
                 color: context.palette.textTertiary,
               ),
             ),
+            if (subLabel != null)
+              Text(subLabel!, style: context.text.microCaption),
           ],
         ),
       ),

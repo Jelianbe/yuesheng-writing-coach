@@ -132,8 +132,10 @@ void main() {
       await tester.tap(find.text('Editor 观察记录'));
       await tester.pumpAndSettle();
 
-      // 统计：只保留总数 2；教练触发 / 触发率口径已撤除
-      expect(find.text('总数'), findsOneWidget);
+      // 统计：历史原始观察记录 2（未按读取闸过滤）；教练触发 / 触发率口径已撤除
+      expect(find.text('历史原始观察记录'), findsOneWidget);
+      expect(find.text('未按读取闸过滤'), findsOneWidget);
+      expect(find.text('总数'), findsNothing, reason: '旧「总数」口径不再混用');
       expect(find.text('2'), findsWidgets);
       expect(find.text('教练触发'), findsNothing);
       expect(find.text('触发率'), findsNothing);
@@ -148,6 +150,26 @@ void main() {
 
       // 刷新按钮
       expect(find.text('刷新'), findsOneWidget);
+    });
+
+    testWidgets('#5 折叠态摘要口径：展开加载后收回，标题行只显「历史原始记录 N 条」', (tester) async {
+      await insertObservation(
+        sessionId: sessionId,
+        teacherTriggered: true,
+        pronouncedCount: 2,
+        againstCount: 1,
+      );
+      await tester.pumpWidget(buildCard(sid: sessionId));
+      await tester.pumpAndSettle();
+
+      // 展开触发加载，再收回折叠；条数仍按缓存的落库原始记录展示。
+      await tester.tap(find.text('Editor 观察记录'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Editor 观察记录'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('历史原始记录 1 条'), findsOneWidget);
+      expect(find.text('共 1 条'), findsNothing, reason: '旧混用口径不再出现');
     });
 
     testWidgets('#3 展开 + 无数据 → 空态提示', (tester) async {

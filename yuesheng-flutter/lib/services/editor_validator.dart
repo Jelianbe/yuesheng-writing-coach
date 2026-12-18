@@ -5,7 +5,9 @@
 // Schema 校验 + 硬限制（判决词检测，防止 Editor 变诊断器）。
 // ─────────────────────────────────────────────────────────────
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:writingcoach/config/shared_constants.dart';
+import '../config/dimension_labels.dart';
 
 // 剧情层可数事实判据（`T-20261210-08`）在 editor_countable_fact.dart，此处转出。
 export 'editor_countable_fact.dart' show hasCountableFact;
@@ -32,6 +34,36 @@ bool _isValidDimension(String s) => kEditorDimensions.contains(s);
 bool _isValidVisibility(String s) => kVisibilityLevels.contains(s);
 bool _isValidAlignment(String s) => kIntentAlignments.contains(s);
 bool _isValidConfidence(String s) => kIntentConfidences.contains(s);
+
+/// strengths 白名单归一（T-20261218-03 AC3，非致命）：九维 ID / canonical
+/// 中文名归一为英文 ID；非白名单项（含非 String）丢弃并留审计计数/日志，不进 errors。
+List<String> _filterStrengths(Object? raw) {
+  final kept = <String>[];
+  if (raw is! List) return kept;
+  var dropped = 0;
+  for (final item in raw) {
+    if (item is! String) {
+      dropped++;
+      continue;
+    }
+    final t = item.trim();
+    if (t.isEmpty) continue;
+    var id = kEditorDimensions.contains(t) ? t : null;
+    for (final e in kDimensionLabels.entries) {
+      if (e.value == t) {
+        id = e.key;
+        break;
+      }
+    }
+    if (id != null) {
+      kept.add(id);
+    } else {
+      dropped++;
+    }
+  }
+  if (dropped > 0) debugPrint('[EditorValidator] strengths 丢弃 $dropped 个非白名单项');
+  return kept;
+}
 
 // ─── 类型 ──────────────────────────────────────────────────────
 
@@ -300,33 +332,7 @@ _EditorRestFields _validateImpressionAndStrengths(
       ),
     );
   }
-
-  List<String>? strengths;
-  final st = raw['strengths'];
-  if (st is! List) {
-    errors.add(
-      const EditorValidationError(field: 'strengths', message: '必须是字符串数组'),
-    );
-  } else if (st.isEmpty) {
-    errors.add(
-      const EditorValidationError(field: 'strengths', message: '至少 1 条'),
-    );
-  } else {
-    final list = <String>[];
-    bool ok = true;
-    for (int i = 0; i < st.length; i++) {
-      final item = st[i];
-      if (item is String && item.isNotEmpty) {
-        list.add(item);
-      } else {
-        errors.add(
-          EditorValidationError(field: 'strengths[$i]', message: '必须是非空字符串'),
-        );
-        ok = false;
-      }
-    }
-    if (ok) strengths = list;
-  }
+  final strengths = _filterStrengths(raw['strengths']);
   return (overallImpression: overallImpression, strengths: strengths);
 }
 

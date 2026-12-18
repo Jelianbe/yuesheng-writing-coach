@@ -312,6 +312,97 @@ void main() {
     expect(snap.rejectedCount, 0, reason: '无条目时没有可挡的观察，条数为 0');
   });
 
+  test('AC4 行数/原始条数/通过数三分立：落库行数(3) ≠ 原始条数(4) ≠ 读取面通过数(2)', () async {
+    // T-20261218-03 AC2：3 个落库观察行、共 4 条原始 observation
+    // （2 条本章有据 + 1 条不可数 + 1 条 unbacked）。
+    // 口径钉住：countObservations = 落库行数；items.length = 读取面通过数；
+    // rejectedCount = 不可数条数；unbackedCount = 无据条数——三者互不混用。
+    const chapterText =
+        '雨夜，主角独自走在长街上，灯笼一盏盏灭了下去。'
+        '他在巷口停了很久，最后推门进了茶楼。';
+    await insertDiagnosis(messageId: 'd1', ts: 100);
+
+    // 行 o1：一条章节有据 + 一条章节有据（单行承载 2 条原始 observation）。
+    await insertObservation(
+      messageId: 'o1',
+      ts: 190,
+      phenomenon: '主角被动跟随，出现两处',
+      observationsJson: jsonEncode([
+        {
+          'dimension': 'pacing_control',
+          'dimension_name': '节奏控制',
+          'phenomenon': '主角被动跟随，出现两处',
+          'evidence': ['他在巷口停了很久'],
+          'reader_impact': '读者会觉得人物被推着走',
+          'observation_visibility': 'subtle',
+          'intent_alignment': 'aligned',
+        },
+        {
+          'dimension': 'dialogue_dynamics',
+          'dimension_name': '对话动态',
+          'phenomenon': '对话推进偏慢，出现一处',
+          'evidence': ['最后推门进了茶楼'],
+          'reader_impact': '辨识度偏低',
+          'observation_visibility': 'subtle',
+          'intent_alignment': 'aligned',
+        },
+      ]),
+    );
+    // 行 o2：不可数（无计数事实）⇒ rejectedCount +1。
+    await insertObservation(
+      messageId: 'o2',
+      ts: 180,
+      phenomenon: '对话多用并列句，辨识度低',
+      observationsJson: jsonEncode([
+        {
+          'dimension': 'character_depth',
+          'dimension_name': '角色立体度',
+          'phenomenon': '对话多用并列句，辨识度低',
+          'evidence': ['他在巷口停了很久'],
+          'reader_impact': '节奏拖沓',
+          'observation_visibility': 'subtle',
+          'intent_alignment': 'aligned',
+        },
+      ]),
+    );
+    // 行 o3：可数但引文两处都找不到 ⇒ unbackedCount +1。
+    await insertObservation(
+      messageId: 'o3',
+      ts: 170,
+      phenomenon: '主角情绪突兀，出现一处',
+      observationsJson: jsonEncode([
+        {
+          'dimension': 'character_agency',
+          'dimension_name': '角色主动性',
+          'phenomenon': '主角情绪突兀，出现一处',
+          'evidence': ['苏晚在祠堂前哭了整夜'],
+          'reader_impact': '读者出戏',
+          'observation_visibility': 'subtle',
+          'intent_alignment': 'aligned',
+        },
+      ]),
+    );
+
+    final reader = SummaryObservationReader(
+      observationRepo: obsRepo,
+      diagnosisRepo: diagRepo,
+    );
+    final snap = await reader.readRound(
+      sessionId: sessionId,
+      diagnosisMessageId: 'd1',
+      chapterText: chapterText,
+    );
+
+    expect(
+      await obsRepo.countObservations(sessionId),
+      3,
+      reason: 'countObservations 口径 = 落库行数（3），不是原始条数也不是通过数',
+    );
+    expect(snap.items.length, 2, reason: '读取面通过数（2）= 本章有据且可数的原始 observation');
+    expect(snap.rejectedCount, 1, reason: '1 条不可数计入 rejectedCount');
+    expect(snap.unbackedCount, 1, reason: '1 条无据计入 unbackedCount');
+  });
+
   test('必红 C · 可数事实硬拦：无计数的观察不进剧情层，只留带计数的并计条数', () async {
     // 同一轮里模型报两条：一条带可数事实（出现两处）、一条只有句子级特征。
     await insertObservation(
