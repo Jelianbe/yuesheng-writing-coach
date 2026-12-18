@@ -10,6 +10,10 @@ import 'package:matcher/matcher.dart' as matcher;
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
+import 'package:writingcoach/services/syndrome_registry.dart'
+    show syndromeNameOf;
+import 'package:writingcoach/types/syndrome_name_resolver.dart'
+    show installSyndromeNameResolver;
 
 void main() {
   late AppDatabase db;
@@ -17,6 +21,9 @@ void main() {
   late SessionRepository sessionRepo;
 
   setUp(() {
+    // 边界复位批后，数据层的症候名解析走注入点（实现由装配层提供；
+    // 生产 = main.dart）。D-W1 组断言「注册表按 id 反查」，故此处注入真实现。
+    installSyndromeNameResolver(syndromeNameOf);
     db = AppDatabase.forTesting(NativeDatabase.memory());
     repo = DiagnosisRepository(db);
     sessionRepo = SessionRepository(db);

@@ -15,8 +15,13 @@
   python scripts/check_hook_sync.py            # 校验，不一致则 exit 1
   python scripts/check_hook_sync.py --quiet    # 只在不一致时输出
 
-退出码：0 = 一致（或副本未安装，属可接受状态，见下）；1 = 不一致；2 = 环境不可判定。
-"""
+退出码：0 = 一致；1 = 不一致（漂移）；2 = 环境不可判定（非 git 仓库 / git 不可用 /
+  副本未安装）；3 = 源 hook 缺失（仓内真源缺失，属仓库缺陷，必须红）。
+  ★ 2026-12-18 契约统一：gate.sh 注释此前写「副本未安装判 SKIP/0」，而本脚本
+    return 2、wrapper 又一律记 FAIL —— 三处口径不一致。现统一为：**副本未安装 =
+    rc 2 = 环境不可判定 = 网关记 SKIP（不冒充 PASS，仍计入 DEGRADED）**；
+    源 hook 缺失 = rc 3 = 真缺陷 = FAIL。这样「首次 clone 没装 hook」不再被误报
+    成漂移，而「源文件没了」也不会被降级成 SKIP。"""
 from __future__ import annotations
 
 import hashlib
@@ -72,7 +77,7 @@ def _check_one(name: str, quiet: bool) -> int:
     src_md5 = _md5(src)
     if src_md5 is None:
         print(f"[FAIL] 源 hook 不存在或不可读：{src}")
-        return 2
+        return 3
 
     git_dir = _git("rev-parse", "--absolute-git-dir")
     if not git_dir:
@@ -154,10 +159,15 @@ def _check_one(name: str, quiet: bool) -> int:
 
 
 def main() -> int:
-    """逐个 hook 校验；任一不一致即 rc=1，任一不可判定（未安装）即 rc=2。
+    """逐个 hook 校验；任一不一致即 rc=1，源缺失即 rc=3，任一不可判定（未安装）即 rc=2。
 
-    ★ 为什么把「未安装」仍算 2 而不是 0：安装是**一次动作**，装了两个 hook 才算完整；
-      如果只装了 pre-commit，跳过留痕永远落不了盘 —— 那正是第 1 条要防的静默失效。
+    ★ 与 gate.sh / scripts/lib/gate_checks.sh 的统一契约（2026-12-18）：
+      rc=2（副本未安装 / 环境不可判定）由 wrapper 记 **SKIP**，不记 FAIL；
+      rc=3（源 hook 缺失）与 rc=1（漂移）记 FAIL。
+      为什么「未安装」不记 PASS：PASS 意味着「已验证一致」，而副本根本不存在时
+      没有任何东西被验证过 —— 那是 SKIP，不是 PASS。为什么也不记 FAIL：首次
+      clone 没跑安装脚本是常见且非漂移状态，报红只会被当噪音绕过。
+      安装是**一次动作**，装两个 hook 才算完整 —— 所以任一副本缺失都记 SKIP。
     """
     quiet = "--quiet" in sys.argv
     worst = 0

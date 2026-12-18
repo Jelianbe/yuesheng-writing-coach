@@ -11,15 +11,15 @@
 // 与宿主实例状态无关；独立后可单独单测（等价值矩阵见
 // test/services/t20261216_04_message_assembly_matrix_test.dart）。
 //
-// 依赖方向：只 import `database.dart`（Message）/ `novice_mode_guide.dart`
-// （kNoviceMessageType）/ `foundation.dart`（debugPrint）；**不 import 宿主** ⇒ 无环。
+// 依赖方向：只 import `database.dart`（Message）/ `types/message_types.dart`
+// （kNoviceMessageType；边界复位批自 features/onboarding 下沉）/
+// `foundation.dart`（debugPrint）；**不 import 宿主** ⇒ 无环。
 // 宿主 `export` 其中 `kHistoryExcludedMessageTypes` / `excludeFromLlmHistory`，
 // 以保持既有 `import 'package:writingcoach/services/message_assembly_service.dart'`
 // 的调用方（history_evidence_isolation_test.dart）零改动。
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:writingcoach/data/database/database.dart' show Message;
-import 'package:writingcoach/features/onboarding/novice_mode_guide.dart'
-    show kNoviceMessageType;
+import 'package:writingcoach/types/message_types.dart' show kNoviceMessageType;
 
 /// 喂 LLM 的 history 副本需剔除的消息类型白名单（单一真源）。
 ///

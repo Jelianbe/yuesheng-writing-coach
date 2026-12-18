@@ -87,6 +87,8 @@ TYPECHECK_LOG="$OUT_DIR/typecheck.txt"
 # ⚠️ TEST_LOG **不在这里定义**：它的文件名含 `$GATE_RUN_ID`（见下方「测试日志命名与保留策略」）。
 #   顺序不可反 —— 本文件 `set -u` 在生效，提前展开未定义变量会当场 abort。
 CIRCULAR_LOG="$OUT_DIR/circular.txt"
+# 门禁 3 子检查（不新开道次）：分层依赖方向判据（边界复位批 2026-12-18）
+LAYERING_LOG="$OUT_DIR/layering.txt"
 SECURITY_LOG="$OUT_DIR/security.txt"
 R019_LOG="$OUT_DIR/r019.txt"
 PROMPT_LINT_LOG="$OUT_DIR/prompt_lint.txt"

@@ -17,7 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_palette.dart';
 import '../config/app_theme.dart';
-import '../features/chat/practice_launcher.dart';
+import 'practice_launcher.dart';
 import '../providers/practice_providers.dart';
 
 /// 症候分组分隔条（逻辑/剧情/角色/描写）。

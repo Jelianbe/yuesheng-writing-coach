@@ -24,7 +24,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/database/database.dart';
-import '../features/chat/failure_round_scope.dart' show hydrateFailedUserIds;
+import '../services/failure_round_hydration.dart' show hydrateFailedUserIds;
 
 /// 聊天状态（不可变）
 class ChatState {
