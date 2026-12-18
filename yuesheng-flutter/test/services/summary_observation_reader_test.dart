@@ -6,6 +6,8 @@
 //     变异 `_roundStartSec` 返回 0 ⇒ 本用例必红（施工记录见回执）。
 //   - AC3 空态两分支：无数据（absent）/ 有记录无条目（present-empty）可区分。
 //   - readRound 三边界：① 无上一条诊断 ② 有上一条诊断 ③ 仓储未装配退化。
+//     T-20261218-01 起 ① 拆两态：本轮诊断行存在 ⇒ 锚本轮诊断 ts（AC1/AC2
+//     回归钉）；诊断行缺失（无锚点）⇒ 退化 since=0。
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:convert';
@@ -185,7 +187,10 @@ void main() {
     );
   });
 
-  test('边界① 无上一条诊断：会话内观察全部计入本轮（since=0）', () async {
+  test('边界①-退化 诊断行缺失（无锚点）：退化为 since=0，会话内观察计入本轮', () async {
+    // T-20261218-01：本用例未落本轮诊断行 ⇒ 无锚点可锚，走退化 since=0
+    // （与批 1 取数口径一致）；空历史首轮（本轮诊断行存在）的新口径见下方
+    // T-20261218-01 AC1 / AC2 两条回归钉。
     await insertObservation(messageId: 'o0', ts: 50, phenomenon: '首轮观察，出现两次');
 
     final reader = SummaryObservationReader(
@@ -200,6 +205,63 @@ void main() {
     expect(snap.hasData, isTrue);
     expect(snap.items.single.phenomenon, '首轮观察，出现两次');
     expect(snap.rejectedCount, 0, reason: '带计数事实的观察不被硬拦');
+  });
+
+  // ── T-20261218-01（A2 判红修复）：空历史首轮窗口锚点 ────────────────
+
+  test('T-20261218-01 AC1 空历史首轮：旧快速观察行不并入，本轮入口行（同秒）保留', () async {
+    // 本轮是会话首条诊断 d0(ts=200)；旧「快速观察」行挂非诊断 messageId，ts=50。
+    await insertDiagnosis(messageId: 'd0', ts: 200);
+    await insertObservation(
+      messageId: 'old-quick-1',
+      ts: 50,
+      phenomenon: '旧轮独有现象，出现两处',
+    );
+    // 本轮入口轻观察：与诊断同秒落库（>= 起点必须保留）。
+    await insertObservation(
+      messageId: 'd0',
+      ts: 200,
+      phenomenon: '本轮观察现象，出现一处',
+    );
+
+    final reader = SummaryObservationReader(
+      observationRepo: obsRepo,
+      diagnosisRepo: diagRepo,
+    );
+    final snap = await reader.readRound(
+      sessionId: sessionId,
+      diagnosisMessageId: 'd0',
+    );
+
+    expect(snap.hasData, isTrue);
+    expect(snap.items.map((o) => o.phenomenon).toList(), ['本轮观察现象，出现一处']);
+    expect(
+      snap.items.any((o) => o.phenomenon == '旧轮独有现象，出现两处'),
+      isFalse,
+      reason: '空历史首轮不得并入早于本轮诊断的旧观察行',
+    );
+  });
+
+  test('T-20261218-01 AC2 空历史首轮仅旧行（本轮无行）：不得被判 present', () async {
+    await insertDiagnosis(messageId: 'd0', ts: 200);
+    await insertObservation(
+      messageId: 'old-quick-1',
+      ts: 50,
+      phenomenon: '旧轮独有现象，出现两处',
+    );
+
+    final reader = SummaryObservationReader(
+      observationRepo: obsRepo,
+      diagnosisRepo: diagRepo,
+    );
+    final snap = await reader.readRound(
+      sessionId: sessionId,
+      diagnosisMessageId: 'd0',
+    );
+
+    expect(snap.hasData, isFalse, reason: '旧行不得冒充本轮窗口内数据');
+    expect(snap.status, kObservationStatusAbsent);
+    expect(snap.items, isEmpty);
   });
 
   test('边界③ 诊断仓储未装配：退化为不限起点（since=0）；观察仓未装配 ⇒ 无数据', () async {

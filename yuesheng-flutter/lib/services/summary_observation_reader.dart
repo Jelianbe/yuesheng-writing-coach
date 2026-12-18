@@ -8,9 +8,12 @@
 // 见施工回执 §对齐键）。
 //
 // 窗口口径：本轮起点 = 同 session 上一条诊断（排除本轮 messageId）的落库
-// 时间戳；无上一条诊断 ⇒ 起点 0（会话内全部观察计入本轮）。窗口内全部观察
-// 行合并取并集，按维度 + 现象去重（T-20261207-11 AC6）；上一轮入口自动行
-// 携带上一轮诊断 messageId，按归属排除，不跨轮串数据。
+// 时间戳；无上一条诊断（空历史首轮）⇒ 起点 = 本轮诊断自身落库时间戳
+// （T-20261218-01：不再兜底 0，早于本轮诊断的旧「快速观察」行不得并入；
+// 本轮入口观察与本轮诊断同秒落库，`>=` 保留）。历史里无本轮诊断行可锚
+// （退化）⇒ 0。窗口内全部观察行合并取并集，按维度 + 现象去重
+// （T-20261207-11 AC6）；上一轮入口自动行携带上一轮诊断 messageId，
+// 按归属排除，不跨轮串数据。
 //
 // 路线约束（AC4）：不新增 LLM 调用、不改 prompt、不改判定；本类只做取数
 // 与三档归类透传，不产剧情数据。
@@ -436,16 +439,23 @@ class SummaryObservationReader {
     return history.map((r) => r.messageId).toSet();
   }
 
-  /// 本轮窗口起点：上一条诊断（排除本轮 messageId）的落库时间戳；
-  /// 无上一条 ⇒ 0。诊断仓储未装配 ⇒ 0（退化为不限起点，与批 1 取数口径一致）。
+  /// 本轮窗口起点：上一条诊断（排除本轮 messageId）的落库时间戳。
+  ///
+  /// T-20261218-01：无上一条诊断（空历史首轮）不再兜底 0——0 会把会话内
+  /// 早于本轮诊断的旧「快速观察」行（非诊断 messageId）全放行进来。改取
+  /// **本轮诊断自身**的落库时间戳作锚点：本轮入口观察与诊断同秒写入
+  /// （`>=` 不丢），早于本轮诊断的旧行被挡在窗外。历史里找不到本轮诊断行
+  /// （如夹具未落诊断行）或仓储未装配 ⇒ 0（退化为不限起点，与批 1 一致）。
   Future<int> _roundStartSec(String sessionId, String currentMessageId) async {
     final diagRepo = _diagnosisRepo;
     if (diagRepo == null) return 0;
     final history = await diagRepo.listAllDiagnosisHistory(sessionId);
+    int? currentTs;
     for (final row in history) {
       if (row.messageId != currentMessageId) return row.timestamp;
+      currentTs ??= row.timestamp;
     }
-    return 0;
+    return currentTs ?? 0;
   }
 }
 
