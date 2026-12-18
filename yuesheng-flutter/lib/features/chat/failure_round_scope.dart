@@ -18,10 +18,18 @@
 //       行标失败；不满足即视为孤儿卡，**宁可少标，不可错标**。
 // ─────────────────────────────────────────────────────────────
 
+import 'package:writingcoach/types/message_types.dart'
+    show kDiagnosisFailedType;
 import '../../data/database/database.dart';
 
-/// 诊断失败卡片的消息类型（与 message_card_service 落库口径一致）。
-const String kDiagnosisFailedType = 'diagnosis_failed';
+// 边界复位批（2026-12-18）：`hydrateFailedUserIds` 的真源已下沉到
+// `services/failure_round_hydration.dart`（providers 需要它而不得依赖 features），
+// `kDiagnosisFailedType` 的真源在 `types/message_types.dart`。
+// 此处 `export` 仅为保持既有 `import '.../failure_round_scope.dart'` 的调用方零改动。
+export 'package:writingcoach/services/failure_round_hydration.dart'
+    show hydrateFailedUserIds;
+export 'package:writingcoach/types/message_types.dart'
+    show kDiagnosisFailedType;
 
 /// 一轮失败态需要随重试一并收口的行：失败卡 + 断流半截 assistant 行。
 bool _isFailureRoundBody(Message m) =>
@@ -53,21 +61,4 @@ List<String> failureRoundBodyIds(List<Message> messages, String anchorId) {
     if (_isFailureRoundBody(messages[i])) ids.add(messages[i].id);
   }
   return ids;
-}
-
-/// AC4 冷启动水合：由持久态失败卡反推失败 user 行 id 集合。
-///
-/// **严格相邻判据**：失败卡紧邻前一条消息必须是 user 行，才纳入该 user 行；
-/// 前一条是 assistant / system / 缺省 ⇒ 孤儿卡，不标任何 user 行（db8 形态：
-/// userA → assistant 成功 →（旧 user 行已删）→ 孤儿卡，不得把 userA 误标失败）。
-Set<String> hydrateFailedUserIds(List<Message> messages) {
-  final failed = <String>{};
-  for (var i = 0; i < messages.length; i++) {
-    final m = messages[i];
-    if (m.messageType != kDiagnosisFailedType) continue;
-    if (i == 0) continue; // 孤儿：无前置消息
-    final prev = messages[i - 1];
-    if (prev.role == 'user') failed.add(prev.id);
-  }
-  return failed;
 }

@@ -1,0 +1,295 @@
+{
+  "_doc": "分层判据基线（scripts/check_layering.py）。allowed_edges = 显式白名单，每条必须带 reason 与 expires（到期即红）；full_edges = 扫描全量边，供 `--json` 重生成与漂移审计，不参与判定。",
+  "allowed_edges": [
+    {
+      "rule": "services->widgets",
+      "from": "services/suggestion_adoption_service",
+      "to": "widgets/adopt_suggestion_sheet",
+      "reason": "采纳建议底部弹层：服务层直接弹 UI 的历史接线；待调用方上移到 features 后清偿",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/character_fact_repository",
+      "to": "services/fact_stale_service",
+      "reason": "事实失效标记的写路径副作用；待标记逻辑下沉数据层后清偿",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/app_state_repository",
+      "to": "services/decode_guard",
+      "reason": "行/JSON 解码防护纯函数（无状态、不碰知识库），属数据层基础设施",
+      "expires": "2027-06-30"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/app_state_repository",
+      "to": "services/error_handler",
+      "reason": "统一错误上报单例，数据层写失败时上报（基础设施）",
+      "expires": "2027-06-30"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/manuscript_repository",
+      "to": "services/decode_guard",
+      "reason": "行/JSON 解码防护纯函数（无状态、不碰知识库），属数据层基础设施",
+      "expires": "2027-06-30"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/session_repository",
+      "to": "services/error_handler",
+      "reason": "统一错误上报单例，数据层写失败时上报（基础设施）",
+      "expires": "2027-06-30"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/session_repository",
+      "to": "services/manuscript_scope",
+      "reason": "稿件范围判定纯函数",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/world_fact_repository",
+      "to": "services/fact_stale_service",
+      "reason": "事实失效标记的写路径副作用；待标记逻辑下沉数据层后清偿",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/volume_repository",
+      "to": "services/fact_stale_service",
+      "reason": "事实失效标记的写路径副作用；待标记逻辑下沉数据层后清偿",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/diagnosis_repository",
+      "to": "services/diagnosis_run_store",
+      "reason": "诊断运行态存储（无 UI/知识库依赖）",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/diagnosis_repository",
+      "to": "services/evidence_confidence",
+      "reason": "证据把握度计算纯函数",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/diagnosis_repository",
+      "to": "services/manuscript_scope",
+      "reason": "稿件范围判定纯函数",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/diagnosis_repository",
+      "to": "services/syndrome_recurrence",
+      "reason": "症候复发判定纯函数（按 ID/时间，不含症候知识库）",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/diagnosis_repository",
+      "to": "services/teaching_state_cache",
+      "reason": "教学状态机缓存读写",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/student_model_repository",
+      "to": "services/decode_guard",
+      "reason": "行/JSON 解码防护纯函数（无状态、不碰知识库），属数据层基础设施",
+      "expires": "2027-06-30"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/student_model_repository",
+      "to": "services/style_fingerprint",
+      "reason": "文风指纹纯函数",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/diagnosis_input",
+      "to": "services/diagnosis_fingerprint",
+      "reason": "诊断输入指纹纯函数",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/repository_write_guard",
+      "to": "services/error_handler",
+      "reason": "统一错误上报单例，数据层写失败时上报（基础设施）",
+      "expires": "2027-06-30"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/editor_observation_repository",
+      "to": "services/editor_validator",
+      "reason": "编辑观察校验纯函数",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/chapter_repository",
+      "to": "services/fact_stale_service",
+      "reason": "事实失效标记的写路径副作用；待标记逻辑下沉数据层后清偿",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/chapter_repository",
+      "to": "services/edit_diff",
+      "reason": "编辑差异计算纯函数",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/reflection_question_repository",
+      "to": "services/interaction_event_service",
+      "reason": "互动/埋点事件写入",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/training_result_repository",
+      "to": "services/interaction_event_service",
+      "reason": "互动/埋点事件写入",
+      "expires": "2027-03-31"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/diagnosis_row_support",
+      "to": "services/decode_guard",
+      "reason": "行/JSON 解码防护纯函数（无状态、不碰知识库），属数据层基础设施",
+      "expires": "2027-06-30"
+    }
+  ],
+  "full_edges": [
+    {
+      "rule": "services->widgets",
+      "from": "services/suggestion_adoption_service",
+      "to": "widgets/adopt_suggestion_sheet"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/character_fact_repository",
+      "to": "services/fact_stale_service"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/app_state_repository",
+      "to": "services/decode_guard"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/app_state_repository",
+      "to": "services/error_handler"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/manuscript_repository",
+      "to": "services/decode_guard"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/session_repository",
+      "to": "services/error_handler"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/session_repository",
+      "to": "services/manuscript_scope"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/world_fact_repository",
+      "to": "services/fact_stale_service"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/volume_repository",
+      "to": "services/fact_stale_service"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/diagnosis_repository",
+      "to": "services/diagnosis_run_store"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/diagnosis_repository",
+      "to": "services/evidence_confidence"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/diagnosis_repository",
+      "to": "services/manuscript_scope"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/diagnosis_repository",
+      "to": "services/syndrome_recurrence"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/diagnosis_repository",
+      "to": "services/teaching_state_cache"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/student_model_repository",
+      "to": "services/decode_guard"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/student_model_repository",
+      "to": "services/style_fingerprint"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/diagnosis_input",
+      "to": "services/diagnosis_fingerprint"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/repository_write_guard",
+      "to": "services/error_handler"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/editor_observation_repository",
+      "to": "services/editor_validator"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/chapter_repository",
+      "to": "services/fact_stale_service"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/chapter_repository",
+      "to": "services/edit_diff"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/reflection_question_repository",
+      "to": "services/interaction_event_service"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/training_result_repository",
+      "to": "services/interaction_event_service"
+    },
+    {
+      "rule": "data->services",
+      "from": "data/repositories/diagnosis_row_support",
+      "to": "services/decode_guard"
+    }
+  ]
+}

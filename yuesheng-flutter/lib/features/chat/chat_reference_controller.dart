@@ -37,7 +37,7 @@ import '../../types/teaching_types.dart';
 import 'abandon_practice_modal.dart';
 import 'chat_page_host.dart';
 import 'chat_session_controller.dart';
-import 'import_success_sheet.dart';
+import '../../widgets/import_success_sheet.dart';
 import 'reference_bar.dart';
 import 'reference_picker.dart';
 import 'save_to_file_sheet.dart';

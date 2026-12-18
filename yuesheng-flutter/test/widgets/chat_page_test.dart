@@ -23,6 +23,10 @@ import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/app_state_repository.dart';
 import 'package:writingcoach/data/repositories/chapter_repository.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
+import 'package:writingcoach/services/syndrome_registry.dart'
+    show syndromeNameOf;
+import 'package:writingcoach/types/syndrome_name_resolver.dart'
+    show installSyndromeNameResolver;
 import 'package:writingcoach/data/repositories/manuscript_repository.dart';
 import 'package:writingcoach/data/repositories/reference_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
@@ -46,7 +50,7 @@ import 'package:writingcoach/types/teaching_types.dart';
 import 'package:writingcoach/features/chat/chat_page.dart';
 import 'package:writingcoach/features/chat/encouragement_text.dart';
 import 'package:writingcoach/features/chat/message_list.dart';
-import 'package:writingcoach/features/chat/partial_agreement_card.dart';
+import 'package:writingcoach/widgets/partial_agreement_card.dart';
 import 'package:writingcoach/widgets/practice_task_card.dart';
 import 'package:writingcoach/features/chat/reference_bar.dart';
 import 'package:writingcoach/features/chat/reference_picker.dart';
@@ -66,6 +70,10 @@ void main() {
   late AppDatabase db;
 
   setUp(() async {
+    // 边界复位批（2026-12-18）：数据层症候名解析走注入点（实现在 services，
+    // 生产由 main.dart 注入）。本文件 #B18-1 断言 P002 显示注册表名
+    // 「信息倾泻」而非库内旧名，故按生产装配方式注入。
+    installSyndromeNameResolver(syndromeNameOf);
     db = AppDatabase.forTesting(NativeDatabase.memory());
     // T-20261204-15（舰长 2026-12-04 裁「甲案 + 删」）：引导改为**每次**触发，
     // `api_config_hint_seen` 不再是闸门；诊断入口另加了「无 key 且无通道 ⇒ 阻断」守卫。

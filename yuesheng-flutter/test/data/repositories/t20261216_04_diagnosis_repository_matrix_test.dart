@@ -45,6 +45,10 @@ import 'package:writingcoach/data/repositories/diagnosis_row_support.dart'
 import 'package:writingcoach/data/repositories/diagnosis_row_views.dart'
     as views;
 import 'package:writingcoach/data/repositories/session_repository.dart';
+import 'package:writingcoach/services/syndrome_registry.dart'
+    show syndromeNameOf;
+import 'package:writingcoach/types/syndrome_name_resolver.dart'
+    show installSyndromeNameResolver;
 
 void main() {
   late AppDatabase db;
@@ -52,6 +56,10 @@ void main() {
   late SessionRepository sessionRepo;
 
   setUp(() {
+    // 边界复位批（2026-12-18）：数据层症候名解析改为注入点（实现在 services，
+    // 生产由 main.dart 注入）。#C1/#D1/#G2 守的正是「注册表反查不信用库内 name」
+    // 这条行为，故夹具按生产装配方式注入真实现。
+    installSyndromeNameResolver(syndromeNameOf);
     db = AppDatabase.forTesting(NativeDatabase.memory());
     repo = DiagnosisRepository(db);
     sessionRepo = SessionRepository(db);

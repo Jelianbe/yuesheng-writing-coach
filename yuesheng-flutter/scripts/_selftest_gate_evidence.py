@@ -47,6 +47,7 @@ import contextlib
 import fnmatch
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -54,6 +55,14 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = os.path.join(HERE, "lib_gate_evidence.sh")
 ROOT = os.path.dirname(HERE)
+
+# ★ 2026-12-18 跨平台修复：探针 S2l 需要把子进程 PATH 指向空目录来「模拟缺少
+#   python」（保留 bash 内建，故 printf/echo 仍可用）。此前用 `subprocess.run(
+#   ["bash", ...], env={"PATH": <空目录>})` —— Python 用**传入 env 的 PATH**
+#   解析可执行文件，空目录下找不到 bash ⇒ Linux/POSIX 上直接 FileNotFoundError
+#   崩掉整个自测（Windows 上能否找到 bash 取决于垫片，同样不可靠）。
+#   修法：启动前把 bash 解析成**绝对路径**，子进程 PATH 仍按探针需要置空。
+BASH = shutil.which("bash") or "bash"
 
 VERBOSE = "-v" in sys.argv or "--verbose" in sys.argv
 
@@ -157,7 +166,7 @@ def run_ev(func, *args, env=None):
     cmd = ". %s; %s %s" % (shell_quote(LIB), func,
                            " ".join(shell_quote(str(a)) for a in args))
     p = subprocess.run(
-        ["bash", "-c", cmd],
+        [BASH, "-c", cmd],
         cwd=ROOT, capture_output=True, text=True,
         encoding="utf-8", errors="replace",
         env={**base_env, **(env or {})},
@@ -176,7 +185,7 @@ def run_shell(cmd):
     `EV_P4B_MISSING` 标志位 —— 而 gate.sh 的分支正是按那个标志位走的
     （「文件在但为空」判 FAIL，「文件缺失」判 WARN）。只测打印值会漏掉这条分叉。
     """
-    p = subprocess.run(["bash", "-c", cmd], cwd=ROOT, capture_output=True, text=True,
+    p = subprocess.run([BASH, "-c", cmd], cwd=ROOT, capture_output=True, text=True,
                        encoding="utf-8", errors="replace")
     return p.returncode, (p.stdout or "").strip()
 
