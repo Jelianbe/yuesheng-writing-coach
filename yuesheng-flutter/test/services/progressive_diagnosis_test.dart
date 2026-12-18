@@ -15,6 +15,9 @@
 //   #4 buildMergePrompt 注入 SYNDROME_DIAGNOSIS_SKILL 引用 + 跨片段合并规则
 //   #5 runProgressiveDiagnosis 短文本走 null（走单次链路）
 //   #8 ADR-C80 空内容分级降级（换参重试 / 仍空显式失败 / 合法零症候不误伤）
+//   #8-5/6 结构坏显式失败：非空非 JSON（chunk_json_invalid）/ 缺 notes 键
+//      （notes_missing），计入 failedChunks；#8-7 合法零症候 notes:[] 护栏
+//      （success=true，与 #8-3 端到端断言互备）
 //   #12 ADR-C155 乙形态：分块 prompt 注入判定要点（ID+关键词+一句话），
 //      不含 6 条退化判据（T-20261021-03 读数批裁定）
 //   #13 ADR-C155 丙为先：6 条退化判据在「跨章依赖判据」节点名留痕 +
@@ -714,6 +717,81 @@ void main() {
       expect(result!.failedChunks, result.chunkCount);
       // 异常路径只调用一次（无兜底重试——异常不是空 content）
       expect(fake.chatMaxTokens.length, result.chunkCount);
+    });
+
+    // 修复前：模型回了非空但格式坏的内容，整块被当成「零症候成功块」——
+    // success=true（红）、failedChunks 不增、merge 当零症候合并无痕；
+    // 修复后：success=false（绿）、记对应失败码、failedChunks +1。
+    test('#8-5 非空内容但解不出 JSON → chunk_json_invalid，计入失败块', () async {
+      // 直测单块结果（analyzeChunk 测试缝）：success=false + 失败码。
+      // 修复前：success=true（红）；修复后：false（绿）。
+      const badJson = '{"notes": [invalid,}';
+      final direct = await analyzeChunk(
+        _FakeLlmClient(chatResponse: badJson),
+        title: '坏格式测试',
+        chunk: '这是一段用于分块诊断的正文片段，足够触发解析路径。',
+        chunkIndex: 0,
+        chunkCount: 1,
+        onProgress: null,
+      );
+
+      expect(direct.success, isFalse);
+      expect(direct.failureReason, kChunkFailureJsonInvalid);
+      expect(direct.notes, isEmpty);
+
+      // 端到端：同一份坏格式走完分块链，失败块计数 +1（== chunkCount）。
+      final endToEnd = await runProgressiveDiagnosis(
+        content: makeLongContent(),
+        title: '坏格式测试',
+        llmClient: _FakeLlmClient(chatResponse: badJson),
+        onContent: (_) {},
+      );
+      expect(endToEnd, isNotNull);
+      expect(endToEnd!.failedChunks, endToEnd.chunkCount);
+    });
+
+    test('#8-6 合法 JSON 但无 notes 键 → notes_missing，计入失败块', () async {
+      // 修复前：success=true（红）；修复后：false（绿）。
+      const noNotes = '{"syndromeId":"P001","description":"缺 notes 外壳"}';
+      final direct = await analyzeChunk(
+        _FakeLlmClient(chatResponse: noNotes),
+        title: '缺字段测试',
+        chunk: '这是一段用于分块诊断的正文片段，足够触发解析路径。',
+        chunkIndex: 0,
+        chunkCount: 1,
+        onProgress: null,
+      );
+
+      expect(direct.success, isFalse);
+      expect(direct.failureReason, kChunkFailureNotesMissing);
+      expect(direct.notes, isEmpty);
+
+      // 端到端：结构坏块按失败块降级，计入 failedChunks（== chunkCount）。
+      final endToEnd = await runProgressiveDiagnosis(
+        content: makeLongContent(),
+        title: '缺字段测试',
+        llmClient: _FakeLlmClient(chatResponse: noNotes),
+        onContent: (_) {},
+      );
+      expect(endToEnd, isNotNull);
+      expect(endToEnd!.failedChunks, endToEnd.chunkCount);
+    });
+
+    test('#8-7 合法零症候 notes:[] 护栏 → 仍 success=true，不计失败块', () async {
+      // 修复前后两态均为 true：与 #8-3 端到端断言（failedChunks=0）互备；
+      // 这里直测单块结果，failureReason 必须为 null。
+      final direct = await analyzeChunk(
+        _FakeLlmClient(chatResponse: '{"notes":[]}'),
+        title: '零症候测试',
+        chunk: '这是一段用于分块诊断的正文片段。',
+        chunkIndex: 0,
+        chunkCount: 1,
+        onProgress: null,
+      );
+
+      expect(direct.success, isTrue);
+      expect(direct.failureReason, isNull);
+      expect(direct.notes, isEmpty);
     });
 
     test('#9 ADR-C87 取消令牌已取消 → 分块前抛，LLM 未被调用', () async {

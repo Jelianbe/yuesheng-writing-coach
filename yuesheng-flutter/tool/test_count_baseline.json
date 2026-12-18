@@ -1,1 +1,1 @@
-{"count": 6764, "head": "cfb55316", "generated_at": "2026-12-18T23:37:21+0800", "reason": "flutter test 全绿轮次的 +N（基线只卡下降，不卡等号）", "suite_size": 6758, "suite_fingerprint": "f287d4b3dfe57381"}
+{"count": 6771, "head": "9a8d6845", "generated_at": "2026-12-19T01:33:09+0800", "reason": "flutter test 全绿轮次的 +N（基线只卡下降，不卡等号）", "suite_size": 6765, "suite_fingerprint": "923909f19e7ffded"}

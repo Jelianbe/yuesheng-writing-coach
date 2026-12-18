@@ -127,9 +127,8 @@ class ChunkAnalysisResult {
   final List<ChunkNote> notes;
   final bool success;
 
-  /// 失败原因码（success=true 时恒为 null，ADR-C80）：
-  /// [kChunkFailureEmptyContent]（重试后 content 仍为空）/
-  /// [kChunkFailureException]（调用抛异常）。
+  /// 失败原因码（success=true 时恒为 null，ADR-C80）：[kChunkFailureEmptyContent] /
+  /// [kChunkFailureException] / [kChunkFailureJsonInvalid] / [kChunkFailureNotesMissing]。
   final String? failureReason;
 
   const ChunkAnalysisResult({
@@ -146,6 +145,12 @@ const String kChunkFailureEmptyContent = 'empty_content';
 
 /// 单块失败原因码：调用抛异常（网络 / 超时等）。
 const String kChunkFailureException = 'exception';
+
+/// 非空内容但解不出 JSON（自然语言 / 截断 / 非 JSON）；合法零症候 `notes: []` 是另一态。
+const String kChunkFailureJsonInvalid = 'chunk_json_invalid';
+
+/// 合法 JSON 缺 `notes` 键，或 `notes` 不是 List（结构不符契约）。
+const String kChunkFailureNotesMissing = 'notes_missing';
 
 /// runProgressiveDiagnosis 返回值
 class ProgressiveResult {
@@ -1105,7 +1110,7 @@ Future<ProgressiveResult?> runProgressiveDiagnosis({
   for (var i = 0; i < chunks.length; i++) {
     // ADR-C87 延伸：每块前检查，用户可在多轮调用中中途停止
     _throwIfCancelled(cancelToken);
-    final result = await _analyzeSingleChunk(
+    final result = await analyzeChunk(
       llmClient,
       title: title,
       chunk: chunks[i],
@@ -1303,58 +1308,31 @@ List<String> _parseExceptionQuotes(Object? raw) {
       .toList();
 }
 
-/// 解析单块分析返回的 JSON 为 ChunkNote 列表
-///
-/// [chunk] 为本块正文：`exception_quotes` 逐条断言「是本块原文子串」。
-List<ChunkNote> _parseChunkNotes(String jsonStr, String chunk) {
+/// 解析单块 JSON 为 ChunkNote 列表；三态：解不出 JSON / 缺 notes 键或非 List / 合法（含空 notes）。
+({List<ChunkNote> notes, String? failureReason}) _parseChunkNotes(
+  String jsonStr,
+  String chunk,
+) {
   try {
     final decoded = jsonDecode(jsonStr);
-    if (decoded is Map<String, dynamic> && decoded['notes'] is List) {
-      return (decoded['notes'] as List)
-          .whereType<Map<String, dynamic>>()
-          .map((n) {
-            // 例外引文逐条校验：必须是本块原文的逐字子串。不成立只丢该条引文
-            // 并在 description 留痕，**不丢整条 note**（与 severity 越界剔除同纪律）。
-            final rawQuotes = _parseExceptionQuotes(n['exception_quotes']);
-            final quotes = rawQuotes.where(chunk.contains).toList();
-            var description = n['description'] as String? ?? '';
-            if (quotes.length != rawQuotes.length) {
-              description =
-                  '$description（例外引文未在本片原文找到，已剔除 '
-                  '${rawQuotes.length - quotes.length} 条）';
-            }
-            // 撤销改道失配留痕（T-20261031-12）：只丢字段、不丢整条 note。
-            final excluded = _parseChunkExcludedList(n['excluded']);
-            if (excluded.traces.isNotEmpty) {
-              description =
-                  '$description（改道字段失配已剔除：${excluded.traces.join('；')}）';
-            }
-            return ChunkNote(
-              syndromeId: n['syndromeId'] as String? ?? '',
-              description: description,
-              evidence:
-                  (n['evidence'] as List?)?.map((e) => e.toString()).toList() ??
-                  const [],
-              severity: n['severity'] as String? ?? 'L1',
-              uncertain: _parseUncertainFlag(n['uncertain']),
-              excluded: excluded.items,
-              exceptionQuotes: quotes,
-            );
-          })
-          // L3 白名单：severity 越界（非 L1/L2/L3）→ 剔除该条并留痕。
-          // 中间产物诚实降级——不伪造严重度进入合并 prompt。
-          .where((n) {
-            final ok = normalizeSeverity(n.severity) != null;
-            if (!ok) {
-              debugPrint(
-                '[L3] 分块笔记 severity 越界剔除: '
-                '${n.syndromeId} ${n.severity}',
-              );
-            }
-            return ok;
-          })
-          .toList();
+    if (decoded is! Map<String, dynamic> || decoded['notes'] is! List) {
+      return (notes: const [], failureReason: kChunkFailureNotesMissing);
     }
+    final notes = (decoded['notes'] as List)
+        .whereType<Map<String, dynamic>>()
+        .map((n) => _normalizeChunkNote(n, chunk))
+        .where((n) {
+          final ok = normalizeSeverity(n.severity) != null;
+          if (!ok) {
+            debugPrint(
+              '[L3] 分块笔记 severity 越界剔除: '
+              '${n.syndromeId} ${n.severity}',
+            );
+          }
+          return ok;
+        })
+        .toList();
+    return (notes: notes, failureReason: null);
   } catch (e, st) {
     // LLM 返回结构不符预期 → 本块诊断结果降级为空（原行为保留）。
     // 此前静默吞掉，用户表现为「诊断结果少了/没有」且无从追溯。
@@ -1364,8 +1342,35 @@ List<ChunkNote> _parseChunkNotes(String jsonStr, String chunk) {
       stack: st,
       category: 'api',
     );
+    return (notes: const [], failureReason: kChunkFailureJsonInvalid);
   }
-  return const [];
+}
+
+/// 单条 note 归一化（字段清洗 + 失配留痕）；引文不成立只丢该条并留痕，不丢整条 note。
+ChunkNote _normalizeChunkNote(Map<String, dynamic> n, String chunk) {
+  final rawQuotes = _parseExceptionQuotes(n['exception_quotes']);
+  final quotes = rawQuotes.where(chunk.contains).toList();
+  var description = n['description'] as String? ?? '';
+  if (quotes.length != rawQuotes.length) {
+    description =
+        '$description（例外引文未在本片原文找到，已剔除 '
+        '${rawQuotes.length - quotes.length} 条）';
+  }
+  // 撤销改道失配留痕（T-20261031-12）：只丢字段、不丢整条 note。
+  final excluded = _parseChunkExcludedList(n['excluded']);
+  if (excluded.traces.isNotEmpty) {
+    description = '$description（改道字段失配已剔除：${excluded.traces.join('；')}）';
+  }
+  return ChunkNote(
+    syndromeId: n['syndromeId'] as String? ?? '',
+    description: description,
+    evidence:
+        (n['evidence'] as List?)?.map((e) => e.toString()).toList() ?? const [],
+    severity: n['severity'] as String? ?? 'L1',
+    uncertain: _parseUncertainFlag(n['uncertain']),
+    excluded: excluded.items,
+    exceptionQuotes: quotes,
+  );
 }
 
 // ── 单块分析：空内容分级降级（ADR-C80）──
@@ -1375,11 +1380,14 @@ List<ChunkNote> _parseChunkNotes(String jsonStr, String chunk) {
 /// 尝试 1 = 应用现参数（推理开启，质量优先，成功路径零变更）；content 为空
 /// → 尝试 2 = 兜底参数（8192 + thinking disabled，推理归零，实测见 ADR §1.2）；
 /// 仍空 → 返回 success=false + [kChunkFailureEmptyContent] 并留痕。
-/// 异常路径同样置 [kChunkFailureException] 并留痕（此前 catch 静默）。
+/// 异常路径同样置 [kChunkFailureException] 并留痕（此前 catch 静默）；非空结构坏
+/// （解不出 JSON / 缺 notes）置 [kChunkFailureJsonInvalid] / [kChunkFailureNotesMissing]，
+/// `notes: []` 合法零症候仍 success=true。
 ///
 /// 「空」判据是 `content.trim().isEmpty`：合法「零症候」是 notes 为空的
 /// 非空 JSON（模型说了「没有」），与本缺陷（模型一个字没说）是两回事。
-Future<ChunkAnalysisResult> _analyzeSingleChunk(
+@visibleForTesting
+Future<ChunkAnalysisResult> analyzeChunk(
   LlmClient llmClient, {
   required String title,
   required String chunk,
@@ -1424,11 +1432,16 @@ Future<ChunkAnalysisResult> _analyzeSingleChunk(
       );
     }
     final jsonStr = extractJson(content);
-    final notes = _parseChunkNotes(jsonStr, chunk);
+    final parsed = _parseChunkNotes(jsonStr, chunk);
+    final reason = parsed.failureReason;
+    if (reason != null) {
+      _logChunkFailure(chunkIndex, reason);
+    }
     return ChunkAnalysisResult(
       chunkIndex: chunkIndex,
-      notes: notes,
-      success: true,
+      notes: reason == null ? parsed.notes : const [],
+      success: reason == null,
+      failureReason: reason,
     );
   } catch (e, st) {
     _logChunkFailure(chunkIndex, kChunkFailureException, error: e, stack: st);

@@ -89,6 +89,9 @@ const List<List<String>> _kMutexSyndromePairs = [
 /// 整合层 A2 结构性假设消费此表——只引用、不复制定义，防两处漂移。
 const List<List<String>> kMutexSyndromePairs = _kMutexSyndromePairs;
 
+/// confidence 缺失观测级 warning 码（只观测不拦截、缺省 0.0；坏值仍按 error 拒）。
+const String kConfidenceMissingWarning = 'confidence_missing';
+
 /// 批次4（4.1 O6）：症候互斥代码层校验——互斥对同时命中时返回 warning 提示。
 /// warning 级起步（不阻断诊断落库），用于观察误伤率后再决定是否升级为拦截。
 List<String> validateSyndromeMutexWarnings(List<String> syndromeIds) {
@@ -283,9 +286,9 @@ DiagnosisValidationResult validateDiagnosisSchema(dynamic raw) {
     );
   }
 
-  // confidence: 0-1
   final conf = raw['confidence'];
-  if (conf is! num || conf < 0 || conf > 1) {
+  final confidenceMissing = conf == null;
+  if (!confidenceMissing && (conf is! num || conf < 0 || conf > 1)) {
     errors.add(
       const ValidationError(field: 'confidence', message: '必须为 0-1 之间的数字'),
     );
@@ -299,10 +302,13 @@ DiagnosisValidationResult validateDiagnosisSchema(dynamic raw) {
   // T-20261024-05 批2：excluded 三项观测级 note（同 warning 通道，不影响
   // valid/error 判定——与互斥 warning 同型，只观测不拦截）。
   final excludedWarnings = validateExcludedWarnings(raw, parsedSyndromeIds);
+  final confidenceWarnings = confidenceMissing
+      ? [kConfidenceMissingWarning]
+      : const <String>[];
   return DiagnosisValidationResult(
     valid: true,
     errors: const [],
-    warnings: [...mutexWarnings, ...excludedWarnings],
+    warnings: [...mutexWarnings, ...excludedWarnings, ...confidenceWarnings],
     data: raw,
   );
 }
@@ -489,11 +495,12 @@ ParsedDiagnosis _mapToParsedDiagnosis(Map<String, dynamic> data) {
   // validator 不校验）的老问题。越界置 null → 走 focus-resolver fallback，
   // 这是 prompt 自己声明的既有行为，不是新造路径。
   final focusId = _resolveFocusId(syndromes, raw.focusIdRaw);
-
+  // AC-1：confidence 已降级为可选，缺失按 0.0（坏值已在 schema 处拒）；不得裸 cast。
+  final conf = data['confidence'];
   return ParsedDiagnosis(
     syndromes: syndromes,
     suggestedActions: suggestedActions,
-    confidence: (data['confidence'] as num).toDouble(),
+    confidence: conf is num ? conf.toDouble() : 0.0,
     rootCauseAnalysis: raw.rootCauseRaw is String ? raw.rootCauseRaw : null,
     // 漂移时回退到 teachingPlan.next_step——与 next_focus 缺失时行为一致
     nextFocus: raw.nextFocusRaw is String

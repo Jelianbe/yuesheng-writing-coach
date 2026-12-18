@@ -17,6 +17,7 @@ import 'package:writingcoach/config/shared_constants.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/outline_repository.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart';
+import 'package:writingcoach/services/diagnosis_validator.dart';
 import 'package:writingcoach/services/outline_service.dart';
 import 'package:writingcoach/services/skill_dispatcher.dart';
 import 'package:writingcoach/services/skill_layers.dart';
@@ -142,6 +143,79 @@ void main() {
       }''';
       final result = parseDiagnosis(buildRaw(bad));
       expect(result.diagnosis, isNull);
+    });
+  });
+
+  group('confidence 可选口径一致性（T-20261219-01 AC-1）', () {
+    /// 同一份缺 `confidence` 的合法诊断 JSON（坏值用例再叠加 confidence 键）。
+    Map<String, dynamic> diagnosisJsonWithoutConfidence() => {
+      'syndromes': [
+        {
+          'syndrome_id': 'P005',
+          'name': '句式单一',
+          'severity': 'L2',
+          'evidence': ['他跑了', '她笑了'],
+          'explanation': '句式重复缺乏变化',
+        },
+      ],
+      'suggested_actions': ['A003'],
+      'root_cause_analysis': '结构层面缺乏变化',
+      'next_focus': 'P005',
+    };
+
+    test('marker 形态缺 confidence ⇒ 诊断保留、confidence=0.0、warning 留痕', () {
+      // ★ 修复前可红：改动前 marker 形态走第二层 validator，`conf is! num`
+      //   ⇒ 加 error ⇒ jsonValidation.valid=false ⇒ diagnosis=null，整块诊断被丢。
+      //   本夹具在修复前必红（diagnosis==null）；修复后缺失只产观测级 warning。
+      final result = validateDiagnosisOutput(
+        '自然语言说明',
+        diagnosisJsonWithoutConfidence(),
+      );
+      expect(result.diagnosis, isNotNull);
+      expect(result.diagnosis!.confidence, 0.0);
+      expect(result.jsonValidation.valid, isTrue);
+      expect(
+        result.jsonValidation.warnings,
+        contains(kConfidenceMissingWarning),
+      );
+    });
+
+    test('围栏形态缺 confidence ⇒ parser 诊断保留、confidence=0.0（与 marker 一致）', () {
+      // 围栏形态（```diagnosis ... ```，无 marker）不经第二层 validator，走
+      // parser 链；parser 侧 `_validateConfidence` 对缺失本就缺省 0.0——
+      // 本条修复前即非 null，**不是**「修复前可红」用例，勿误写。两形态结果
+      // 一致（都非 null、confidence=0.0）才是本卡判据。
+      final json = diagnosisJsonWithoutConfidence();
+      final fenced = '自然语言前缀\n```diagnosis\n${jsonEncode(json)}\n```\n后缀';
+      final result = parseDiagnosis(fenced);
+      expect(result.diagnosis, isNotNull);
+      expect(result.diagnosis!.confidence, 0.0);
+    });
+
+    test('坏值 confidence（1.5 / -0.1 / "0.8"）仍拒，且不出现缺失 warning', () {
+      for (final bad in [1.5, -0.1, '0.8']) {
+        final json = <String, dynamic>{
+          ...diagnosisJsonWithoutConfidence(),
+          'confidence': bad,
+        };
+        final result = validateDiagnosisOutput('自然语言说明', json);
+        expect(
+          result.jsonValidation.valid,
+          isFalse,
+          reason: '坏值 $bad 必须仍按 error 拒',
+        );
+        expect(
+          result.jsonValidation.warnings,
+          isNot(contains(kConfidenceMissingWarning)),
+        );
+      }
+    });
+
+    test('parser 层缺失 confidence ⇒ 缺省 0.0（marker 形态守卫）', () {
+      final raw = buildRaw(jsonEncode(diagnosisJsonWithoutConfidence()));
+      final result = parseDiagnosis(raw);
+      expect(result.diagnosis, isNotNull);
+      expect(result.diagnosis!.confidence, 0.0);
     });
   });
 
