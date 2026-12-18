@@ -452,4 +452,79 @@ void main() {
       expect(logs.last.context?['reason'], 'truncated_recovered');
     });
   });
+
+  // T-20261218-04：无 [YS_EDITOR] 标记但正文含可校验观察 JSON 时的解析层兜底。
+  // 成功：剥掉 JSON 块（含 fence），剩余正文保留；失败：分型仍 no_marker，
+  // displayContent 保持原文，不伪造观察。硬限制校验仍走 service 原路径。
+  group('解析兜底：无 [YS_EDITOR] 标记（T-20261218-04）', () {
+    test('#15 fence 合法 JSON → 抢救成功，剥掉 JSON 块保留前文', () async {
+      final raw = '这是给用户的观察反馈。\n```json\n$kValidEditorJson\n```';
+      final result = await callEditorStream(FakeLlmClient(raw), '测试文本', (_) {});
+
+      expect(result.observation, isNotNull);
+      expect(result.observation!.observations.length, 3);
+      expect(result.failureReason, isNull);
+      expect(result.truncated, isFalse);
+      expect(result.displayContent, contains('这是给用户的观察反馈'));
+      expect(result.displayContent, isNot(contains('possible_intent')));
+      expect(result.displayContent, isNot(contains('```')));
+    });
+
+    test('#16 裸合法 JSON 且无剩余正文 → displayContent 为空串', () async {
+      final result = await callEditorStream(
+        FakeLlmClient(kValidEditorJson),
+        '测试文本',
+        (_) {},
+      );
+
+      expect(result.observation, isNotNull);
+      expect(result.failureReason, isNull);
+      expect(result.displayContent, '');
+    });
+
+    test('#17 裸合法 JSON 带前后文 → 剥掉 JSON，保留前后文', () async {
+      final raw = '前置说明。\n$kValidEditorJson\n结尾补充。';
+      final result = await callEditorStream(FakeLlmClient(raw), '测试文本', (_) {});
+
+      expect(result.observation, isNotNull);
+      expect(result.failureReason, isNull);
+      expect(result.displayContent, contains('前置说明'));
+      expect(result.displayContent, contains('结尾补充'));
+      expect(result.displayContent, isNot(contains('possible_intent')));
+    });
+
+    test('#18 纯文本 → no_marker，displayContent 保持原文', () async {
+      const raw = '纯文本回复，没有任何标记或 JSON';
+      final result = await callEditorStream(FakeLlmClient(raw), '测试文本', (_) {});
+
+      expect(result.observation, isNull);
+      expect(result.failureReason, 'no_marker');
+      expect(result.displayContent, raw);
+    });
+
+    test('#19 畸形 JSON → no_marker，displayContent 保持原文', () async {
+      const raw = '先说几句。\n{"bad": json 畸形}\n说完了。';
+      final result = await callEditorStream(FakeLlmClient(raw), '测试文本', (_) {});
+
+      expect(result.observation, isNull);
+      expect(result.failureReason, 'no_marker');
+      expect(result.displayContent, raw);
+    });
+
+    test(
+      '#20 schema 不合（observations < 3）→ no_marker，displayContent 保持原文',
+      () async {
+        final raw = '观察记录。\n$kSchemaFailJson';
+        final result = await callEditorStream(
+          FakeLlmClient(raw),
+          '测试文本',
+          (_) {},
+        );
+
+        expect(result.observation, isNull);
+        expect(result.failureReason, 'no_marker');
+        expect(result.displayContent, raw);
+      },
+    );
+  });
 }

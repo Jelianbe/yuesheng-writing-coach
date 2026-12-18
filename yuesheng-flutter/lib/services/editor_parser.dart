@@ -38,11 +38,7 @@ class EditorParseResult {
 EditorParseResult parseEditorObservation(String rawText) {
   final startIndex = rawText.indexOf(kEditorStart);
   if (startIndex == -1) {
-    return EditorParseResult(
-      displayContent: rawText,
-      observation: null,
-      failureReason: 'no_marker',
-    );
+    return _fallbackWithoutMarker(rawText);
   }
 
   final displayContent = rawText.substring(0, startIndex).trimRight();
@@ -51,6 +47,100 @@ EditorParseResult parseEditorObservation(String rawText) {
     displayContent,
     startIndex + kEditorStart.length,
   );
+}
+
+/// 兜底候选：一段可解析 JSON 文本 + 其在原文中的块区间（含 fence）。
+typedef _FallbackCandidate = ({String jsonText, int blockStart, int blockEnd});
+
+/// 无 [YS_EDITOR] 起始标记时的只读兜底：从 ```json fence 或裸 `{...}`
+/// 抢救可通过 schema 校验的观察；任一环节失败仍归 `no_marker`，不伪造观察。
+EditorParseResult _fallbackWithoutMarker(String rawText) {
+  final candidate =
+      _extractFenceCandidate(rawText) ?? _extractBareCandidate(rawText);
+  if (candidate == null) {
+    return _noMarker(rawText);
+  }
+
+  Object? parsed;
+  try {
+    parsed = parseJsonLenient(candidate.jsonText);
+  } catch (_) {
+    return _noMarker(rawText);
+  }
+  final validation = validateEditorSchema(parsed);
+  if (!validation.valid || validation.data == null) {
+    return _noMarker(rawText);
+  }
+
+  final displayContent = rawText
+      .replaceRange(candidate.blockStart, candidate.blockEnd, '')
+      .trim();
+  return EditorParseResult(
+    displayContent: displayContent,
+    observation: validation.data,
+    truncated: false,
+  );
+}
+
+EditorParseResult _noMarker(String rawText) => EditorParseResult(
+  displayContent: rawText,
+  observation: null,
+  failureReason: 'no_marker',
+);
+
+/// 提取 ```json ... ``` 代码块（无围栏则返回 null）。
+_FallbackCandidate? _extractFenceCandidate(String rawText) {
+  final match = RegExp(
+    r'```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n?```',
+  ).firstMatch(rawText);
+  if (match == null) return null;
+  final jsonText = stripMarkdownFence(
+    rawText.substring(match.start, match.end),
+  );
+  if (jsonText.isEmpty) return null;
+  return (jsonText: jsonText, blockStart: match.start, blockEnd: match.end);
+}
+
+/// 提取首个裸 `{...}` 对象（花括号配对，感知字符串与转义）。
+_FallbackCandidate? _extractBareCandidate(String rawText) {
+  final open = rawText.indexOf('{');
+  if (open == -1) return null;
+  final close = _matchBraceClose(rawText, open);
+  if (close == -1) return null;
+  return (
+    jsonText: rawText.substring(open, close + 1),
+    blockStart: open,
+    blockEnd: close + 1,
+  );
+}
+
+/// 从 open 位置起做花括号配对，返回匹配的 `}` 下标；未闭合返回 -1。
+int _matchBraceClose(String s, int open) {
+  var depth = 0;
+  var inString = false;
+  var escaped = false;
+  for (var i = open; i < s.length; i++) {
+    final ch = s[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch == r'\') {
+        escaped = true;
+      } else if (ch == '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch == '"') {
+      inString = true;
+    } else if (ch == '{') {
+      depth++;
+    } else if (ch == '}') {
+      depth--;
+      if (depth == 0) return i;
+    }
+  }
+  return -1;
 }
 
 /// 解析 [YS_EDITOR] 块体（R-019 拆出：parseEditorObservation）。
