@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================
-# 月笙写作教练 Flutter 端 — 二十道门禁 (R-027 + 宪法 §二)
+# 月笙写作教练 Flutter 端 — 二十二道门禁 (R-027 + 宪法 §二)
 #
 # ★ 统一入口：`bash scripts/gate-run.sh`（默认即本脚本）。
 #   本文件仍是**判据真源**；gate-run.sh 只做选路 / 透传 / 记运行流水，**不含任何判据**。
@@ -21,8 +21,10 @@
 #   ⚠️ 【口径注 2026-10-14，T-20261014-05】上表 = **道 0–13 时期（14 道口径）的实测**；
 #      道 14–18 于后续批次新增（flag 契约 / ADR 悬空 / hook 副本 / 台账新鲜度 /
 #      prompt 体积），**无独立逐道耗时实测**，均为轻量脚本（估 ≤1s/道）。
-#      本表现行总道数 = **20 道（0–19）**，与下方 echo「门禁 X/20」一致
-#      （2026-11-09 接入 L0-b 静态审计为第 20 道；上表耗时实测仍是 14 道时期口径，未重测）。
+#      本表现行总道数 = **22 道（0–21）**，与下方 echo「门禁 X/22」一致。
+#      （2026-11-09 接入 L0-b 静态审计为第 20 道；2026-12-18 舰长批 R-027 将结构声明闸两守卫
+#      升为门禁 20/22、21/22（check A/check B）。
+#      上表耗时实测仍是 14 道时期口径，未重测）。
 #   ⇒ 14 道时期：13 道（除主力）合计 ≈12.6s（4.1%），故：
 #     · 「合并去重」若按「减少道数」做，**收益上限 4%** —— 不做
 #     · 「加并行提速」不是可选项（实测可用内存仅 5.8 GiB/ 32 核，内存优先）
@@ -32,13 +34,13 @@
 #      **绝不可据此跳过任何一道**（既有纪律：绝不用「减少检查项」换速度）。
 #
 #   ⚠️ **与 CI 的口径分叉（事实登记，非待办；2026-10-14 按 19 道口径订正，
-#      2026-11-09 第 20 道接入后同步为 20 道口径）**：
-#      本文件 **20 道全跑**；
+#      2026-11-09 第 20 道接入后同步为 20 道口径；2026-12-18 第 20/21 道结构声明闸升阻断后同步为 22 道口径）**：
+#      本文件 **22 道全跑**；
 #      仓库根 `.github/workflows/flutter_ci.yaml` **只跑其中 6 道**
 #      （0/1/2/3/4 + 6）+ CI 独有的依赖健康，
-#      **门禁 5/7/8/9/10/11/12/13/14/15/16/17/18/19 从不在 CI 出现**
-#      ⇒ **「本地全绿」才是收尾；「CI 全绿」≠ 二十道全绿**。
-#      分叉理由与成本实测见该文件同处注释（头部口径已随第 20 道接入同步）。
+#      **门禁 5/7/8/9/10/11/12/13/14/15/16/17/18/19/20/21 从不在 CI 出现**
+#      ⇒ **「本地全绿」才是收尾；「CI 全绿」≠ 二十二道全绿**。
+#      分叉理由与成本实测见该文件同处注释（头部口径已随第 22 道接入同步）。
 #
 # 门禁 0: 代码格式 (dart format --set-exit-if-changed lib test integration_test tool)
 #         ⚠️ 2026-09-17 扩范围：原为 `lib`，**test/ 从未被格式检查**——实测 325 个
@@ -142,14 +144,14 @@ WIRING_LOG="$OUT_DIR/wiring.txt"
 SURFACE_LOG="$OUT_DIR/surface_visibility.txt"
 SURFACE_SELFTEST_LOG="$OUT_DIR/surface_visibility_selftest.txt"
 SOURCE_EXIT_LOG="$OUT_DIR/source_exit.txt"
-# 证据链判据自测的日志（WARN 级守卫，不计入二十道）。输出的落点必须固定，
+# 证据链判据自测的日志（WARN 级守卫，不计入二十二道）。输出的落点必须固定，
 # 否则「自测跑过」与「自测没跑」在事后看只差一个没人读的 stdout。
 SELFTEST_EVID_LOG="$OUT_DIR/selftest_gate_evidence.txt"
 
-# 记忆准入守卫的日志（WARN 级守卫，不计入二十道）。T-20261127-02。
+# 记忆准入守卫的日志（WARN 级守卫，不计入二十二道）。T-20261127-02。
 MEMORY_ADMISSION_LOG="$OUT_DIR/memory_admission.txt"
 
-# 锚点可核验守卫的日志（WARN 级守卫，不计入二十道）。2026-12-04 舰长「先接闸」。
+# 锚点可核验守卫的日志（WARN 级守卫，不计入二十二道）。2026-12-04 舰长「先接闸」。
 # ★ 判据在台账仓：`.ai/tools/check_anchor_verifiable.py`（跨仓引用，与 S6 同款）。
 # ★ 判什么：凡报批稿/判定留痕表里写了「文件:行」锚点，该锚点必须是真的
 #   （文件可定位 + 行号在界 + 给了内容指纹则必须真在该行）。
@@ -158,7 +160,7 @@ MEMORY_ADMISSION_LOG="$OUT_DIR/memory_admission.txt"
 #   ★ 存量行内容一改 ⇒ 指纹变 ⇒ 豁免失效 ⇒ 报红（fail-closed）。
 ANCHOR_VERIFY_LOG="$OUT_DIR/anchor_verify.txt"
 
-# 结构声明闸（T-20261215-03）的日志（WARN 级守卫，不计入二十道）。
+# 结构声明闸（T-20261215-03；2026-12-18 R-027 升阻断为门禁 20/22、21/22）的日志。
 # check A 判据-消费闸 · check B 不可逆声明闸，两道共用一份基线 structure_declarations_baseline.json。
 STRUCT_CONSUMPTION_LOG="$OUT_DIR/structure_criterion_consumption.txt"
 STRUCT_IRREVERSIBLE_LOG="$OUT_DIR/structure_irreversible_fields.txt"
@@ -198,7 +200,7 @@ degraded=0   # 因环境缺失而**未真正执行**的门禁数（fail-closed�
 
 # ---------- 命中率流水（2026-10-20 新增 · 汇总见 scripts/gate_hits_report.py）----------
 #
-# 【要解决的问题】20 道门禁里，**没有任何一处记录「它上次真的失败是什么时候」**。
+# 【要解决的问题】22 道门禁里，**没有任何一处记录「它上次真的失败是什么时候」**。
 #   于是「这道门重要」全靠记忆与感觉，而「这道门从没拦住过任何东西」这个事实
 #   **完全不可见** —— 零命中与一直很稳，在现有输出里长得一模一样。
 #   ⇒ 每道结果追加一行 JSONL，让「命中率」变成可查事实，而不是印象。
@@ -214,7 +216,7 @@ degraded=0   # 因环境缺失而**未真正执行**的门禁数（fail-closed�
 #     `dur_s` = 与**上一次 log_result** 的间隔 ⇒ 免去在 19 处门禁体内各插一次计时，
 #     且天然就是「本道耗时」（首道除外，它含 python 探测等前置开销，报告中会标注）。
 #     `cov_flag` = 本轮 wrapper **实际生效**的 COV_FLAG（见下方 P4b）。
-#   · 本文件**不记** dirty：hits.jsonl 是**每道一行**，20 道各跑一次 `git status`
+#   · 本文件**不记** dirty：hits.jsonl 是**每道一行**，22 道各跑一次 `git status`
 #     （本机实测 111 ms）合计约 2 s，而同一轮内这 19 个值**完全相同** ⇒ 重复 19 份，
 #     零信息增量。这是「不值得在每道门禁上各测一次」，**不是**「脏度不值得记」。
 #     ⚠️ 2026-10-25 修正（T-20261025-04 P5）：原注释只论证了**布尔**脏度「几乎恒为 1、
@@ -337,24 +339,24 @@ log_result() {
 }
 
 echo "=================================================="
-echo "月笙 Flutter 二十道门禁 @ $(date '+%Y-%m-%d %H:%M:%S')"
+echo "月笙 Flutter 二十二道门禁 @ $(date '+%Y-%m-%d %H:%M:%S')"
 echo "=================================================="
 
 # ---------- 公共：定位 python（实现体在 lib/gate_checks.sh 单源）----------
 gate_detect_python
 
 # ---------- 门禁 0: 格式（宪法 §二.2）----------
-echo "--> 门禁 0/20: 格式校验 (增量：仅本轮改动 .dart；GATE_FULL_FORMAT=1 全量四目录)"
+echo "--> 门禁 0/22: 格式校验 (增量：仅本轮改动 .dart；GATE_FULL_FORMAT=1 全量四目录)"
 check_format
 log_result "格式校验 (dart format)" "$RC_FORMAT" "format" 0
 
 # ---------- 门禁 1: 静态分析 ----------
-echo "--> 门禁 1/20: 静态分析 (dart analyze lib integration_test tool test)"
+echo "--> 门禁 1/22: 静态分析 (dart analyze lib integration_test tool test)"
 check_analyze
 log_result "静态分析 (analyze lib+integration_test+tool+test)" "$RC_ANALYZE" "analyze" 0
 
 # ---------- 门禁 2: 测试 ----------
-echo "--> 门禁 2/20: 单元测试 (flutter test)"
+echo "--> 门禁 2/22: 单元测试 (flutter test)"
 # V4.18：会话注入的 HTTP_PROXY 会劫持 Dart VM ↔ flutter_tester 的
 # localhost WebSocket，导致全量测试加载失败（错误行同样带 [E]，
 # 看起来每个测试都失败）。门禁脚本必须主动清空代理环境变量，
@@ -463,13 +465,13 @@ log_result "单元测试 (flutter test)" "$RC_TEST" "test" 0
 #    否则门禁会一直停留在「只卡新增」的弱化状态。
 #    tool/circular_baseline.json 已重生成空数组并保留在库中，
 #    供将来确需临时豁免时按同一格式使用（届时必须同时登记清偿计划）。
-echo "--> 门禁 3/20: 循环依赖扫描 (lib import 图，全量卡口)"
+echo "--> 门禁 3/22: 循环依赖扫描 (lib import 图，全量卡口)"
 check_circular
 # 统一在分支外记录：真正执行过记其退出码，跳过则记 SKIP（fail-closed，非 PASS）
 log_result "循环依赖扫描" "$RC_CIRCULAR" "circular" 0
 
 # ---------- 门禁 4: 安全 / 密钥（调用独立脚本 scripts/check_secrets.sh）----------
-echo "--> 门禁 4/20: 安全/密钥扫描"
+echo "--> 门禁 4/22: 安全/密钥扫描"
 check_secrets
 log_result "安全/密钥扫描" "$RC_SECRETS" "secrets" 0
 
@@ -479,7 +481,7 @@ log_result "安全/密钥扫描" "$RC_SECRETS" "secrets" 0
 # 债务已累积到 264 个（手写 237 个）却无人察觉。本门禁不追溯存量——
 # 以 tool/r019_baseline.json 为基线，只阻止**新增**超限，避免一次性阻塞所有提交。
 # 待债务按期清偿后，可去掉 --baseline 改为全量卡口。
-echo "--> 门禁 5/20: R-019 函数行数（基线豁免，只卡新增）"
+echo "--> 门禁 5/22: R-019 函数行数（基线豁免，只卡新增）"
 check_r019
 # 统一在分支外记录：跳过记 SKIP（fail-closed，非 PASS）
 log_result "R-019 函数行数" "$RC_R019" "r019" 0
@@ -518,7 +520,7 @@ log_result "R-019 函数行数" "$RC_R019" "r019" 0
 # 退出码语义（check_coverage.py）：0 = T1 PASS/WARN 且 T2 全过；
 #    1 = T1 FAIL 或任一 T2 FAIL/缺失 或 T2 数量不符护栏；
 #    2 = 环境错误（lcov 缺失 / 解析 0 记录 / --t2 语法错）。
-echo "--> 门禁 6/20: 覆盖率检查 (T1 整体 ≥65%，T2 五个核心文件各 ≥85%)"
+echo "--> 门禁 6/22: 覆盖率检查 (T1 整体 ≥65%，T2 五个核心文件各 ≥85%)"
 # ★ 按需触发（2026-12-09 舰长批）：仅当本轮改动命中 lib/**.dart 或 test/**.dart
 #   才跑；未命中记「按需跳过」，不计通过数、不进 degraded，汇总点名。
 if gate_ondemand_run "覆盖率检查" "未改动 lib/**.dart / test/**.dart（覆盖率只受代码与测试改动影响）" pred_coverage; then
@@ -631,7 +633,7 @@ fi
 #
 # 退出码语义（check_prompt_antipattern.py）：0 = 无新增（diff 模式）；
 #    1 = 有新增命中 / 规则数不符护栏。
-echo "--> 门禁 7/20: Prompt 反模式（diff-baseline，只卡新增）"
+echo "--> 门禁 7/22: Prompt 反模式（diff-baseline，只卡新增）"
 check_prompt_antipattern
 log_result "Prompt 反模式" "$RC_PROMPT" "prompt_antipattern" 0
 
@@ -642,7 +644,7 @@ log_result "Prompt 反模式" "$RC_PROMPT" "prompt_antipattern" 0
 #
 # ⚠️ 必须用 --strict：非 strict 模式下有 finding 也是 rc=0（advisory），
 #    接为门禁会恒绿、零价值。--strict 才有「有 finding → 1」的阻断语义。
-echo "--> 门禁 8/20: 内容元数据（--strict，只卡新增缺失）"
+echo "--> 门禁 8/22: 内容元数据（--strict，只卡新增缺失）"
 check_content_metadata
 log_result "内容元数据" "$RC_META" "content_metadata" 0
 
@@ -654,7 +656,7 @@ log_result "内容元数据" "$RC_META" "content_metadata" 0
 # ⚠️ 空 lib 扫描会假绿（2026-09-12 规格验证）：若 lib 下无 .dart 文件，
 #    脚本会 rc=0「什么都没扫到」——这不是「通过」，是「没检查」。故 wrapper
 #    先判 lib 下有 .dart，否则记 SKIP（fail-closed，绝不记 PASS）。
-echo "--> 门禁 9/20: 交互回归（仅 P0 阻断，P1 报告）"
+echo "--> 门禁 9/22: 交互回归（仅 P0 阻断，P1 报告）"
 check_interaction_regression
 log_result "交互回归" "$RC_INTERACTION" "interaction" 0
 
@@ -682,7 +684,7 @@ log_result "交互回归" "$RC_INTERACTION" "interaction" 0
 #
 # 退出码语义（check_split_shape.py）：0 = 通过/无新增；1 = 有违规/新增；
 #    2 = 环境错误（lib 缺失 / 0 个 dart / --json 与 --baseline 同传）。
-echo "--> 门禁 10/20: 伪拆分形态（基线豁免，只卡新增）"
+echo "--> 门禁 10/22: 伪拆分形态（基线豁免，只卡新增）"
 check_split_shape
 log_result "伪拆分形态" "$RC_SPLIT" "split_shape" 0
 
@@ -714,12 +716,12 @@ log_result "伪拆分形态" "$RC_SPLIT" "split_shape" 0
 # 退出码语义（check_a_class_exemption.py）：0 = 通过/无新增；1 = 有违规/新增/守卫失败；
 #    2 = 环境错误（lib 缺失 / 0 个 dart / 0 个豁免文件 / 真源缺失或载入失败 /
 #    基线结构非法 / --json 与 --baseline 同传）。
-echo "--> 门禁 11/20: A 类豁免准入守卫（基线豁免，只卡新增）"
+echo "--> 门禁 11/22: A 类豁免准入守卫（基线豁免，只卡新增）"
 check_a_class_exemption
 log_result "A 类豁免准入" "$RC_ACLASS" "a_class_exemption" 0
 
 # ---------- 门禁 12: Skill 公共库链接（ADR-C115）----------
-echo "--> 门禁 12/20: Skill 公共库链接校验 (scripts/check_skills_links.py)"
+echo "--> 门禁 12/22: Skill 公共库链接校验 (scripts/check_skills_links.py)"
 # ★ 按需触发：仅当改动命中 SKILL.md / .agents 公共库 / skill 注册表与知识库分片。
 if gate_ondemand_run "Skill 公共库链接" "未改动 **/SKILL.md、.agents/**、lib/services/skills_*、skill_registry.dart 或 *kb_content*" \
   pred_skills_links; then
@@ -745,7 +747,7 @@ fi
 #   该批须同批删豁免、把 E1 升为全量卡口并做负向验证。
 # 退出码：0 通过 / 1 有新增或失效豁免 / 2 环境或基线非法。
 #   ⚠️ rc=2 一律判 FAIL 不当 SKIP —— 空扫等于没检查（守卫内建 G1）。
-echo "--> 门禁 13/20: extension 单块行数（基线豁免，只卡新增；ADR-0004 R-2）"
+echo "--> 门禁 13/22: extension 单块行数（基线豁免，只卡新增；ADR-0004 R-2）"
 check_extension_shape
 log_result "extension 单块行数" "$RC_EXTENSION_SHAPE" "extension_shape" 0
 
@@ -757,7 +759,7 @@ log_result "extension 单块行数" "$RC_EXTENSION_SHAPE" "extension_shape" 0
 # 判据（守卫内建）：G1 空扫 fail-closed / G2 登记完整性 / G3 值变更时受影响测试
 #   必须**同批**改动。基线 tool/flag_contract_baseline.json。
 # 退出码：0 通过 / 1 有未同步或登记缺失 / 2 环境不可判定（rc=2 判 FAIL 不当 SKIP）。
-echo "--> 门禁 14/20: flag 变更须同步测试契约（ADR-0002 事故 7d245a75 遗留）"
+echo "--> 门禁 14/22: flag 变更须同步测试契约（ADR-0002 事故 7d245a75 遗留）"
 # ★ 按需触发：flag 声明在 lib、受影响测试在 test、契约登记在基线 json。
 if gate_ondemand_run "flag 契约同步" "未改动 lib/**.dart（flag 声明）、test/**.dart（契约测试）或 tool/flag_contract_baseline.json" \
   pred_flag_contract; then
@@ -776,7 +778,7 @@ fi
 # ⚠️ 跨仓判据：它读仓库根的 .ai/ 与 yuesheng-flutter/（本仓是 monorepo 子目录，
 #   git 仓库根是 D:/ai-teacher 而非 yuesheng-flutter/）—— 路径错配会静默零扫描，
 #   故守卫内建 G1 空扫 fail-closed。
-echo "--> 门禁 15/20: ADR 悬空引用（编号↔实体必须有实文件）"
+echo "--> 门禁 15/22: ADR 悬空引用（编号↔实体必须有实文件）"
 # ★ 按需触发：ADR 编号↔实体关系只被 .ai/** 下的 Markdown 引用与登记触动。
 if gate_ondemand_run "ADR 悬空引用" "未改动任何 **/*.md（ADR 引用与登记只存在于台账/文档 Markdown）" \
   pred_adr; then
@@ -794,7 +796,7 @@ fi
 # 一切检查都绿（源文件本身没问题）⇒ 静默失效。
 # 判据：git rev-parse --absolute-git-dir 取生效目录 → 比 md5；不一致报红并给出
 #   修复命令。副本未安装判 SKIP/0（首次 clone 常见，非漂移）。
-echo "--> 门禁 16/20: hook 副本↔源文件同步（防改了不生效）"
+echo "--> 门禁 16/22: hook 副本↔源文件同步（防改了不生效）"
 # ★ 按需触发：只有 hook 源副本 / 安装脚本 / 本判据自身改动才会造成副本漂移。
 if gate_ondemand_run "hook 副本同步" "未改动 scripts/git-hooks/**、install-git-hooks.ps1 或 check_hook_sync.py" \
   pred_hook_sync; then
@@ -815,7 +817,7 @@ fi
 #      F2 台账声明的「N 道」须与 gate.sh 实测一致；
 #      F3 近 24h 新增的 lib 文件须在 `.ai/` 有登记（防「代码做了台账没记」）。
 #   ★ 门禁 17 自身也遵守：不硬编码 17，真实道数从标签集合实测取。
-echo "--> 门禁 17/20: 台账新鲜度（防复述即漂移）"
+echo "--> 门禁 17/22: 台账新鲜度（防复述即漂移）"
 # ★ 按需触发：台账声明数 vs 实测，触动面是 .ai 台账、新增 lib 文件、或门禁道次标签脚本。
 if gate_ondemand_run "台账新鲜度" "未改动 .ai/**（台账登记）、lib/**.dart（新文件登记义务）或 scripts/gate*.sh（道次标签）" \
   pred_ledger; then
@@ -837,7 +839,7 @@ fi
 #    运行时 system 消息注入通道（message_injector.dart F07 因果上下文 / 后续
 #    D2 结构画像）不经 skill dispatcher ⇒ 不在计量面内，其增量须在触该通道的
 #    批次单独实测报批，不得以「红线没超」代替。
-echo "--> 门禁 18/20: prompt 体积红线（ADR-0003 判据 9；D1 实证此前无执行点）"
+echo "--> 门禁 18/22: prompt 体积红线（ADR-0003 判据 9；D1 实证此前无执行点）"
 # ★ 按需触发：计量面是 skill/知识库分片、锚点快照与 pins 派生臂；未触动则跳过。
 if gate_ondemand_run "prompt 体积红线" "未改动 lib/services/skills_*、*kb_content*、skill_registry.dart、test/snapshots/** 或 tool/pins*" \
   pred_prompt_volume; then
@@ -858,7 +860,7 @@ fi
 #   ③ 真源 = C 册 §4.E4 底表（oracle）+ syndrome_kb_content_manual_{4,5,6}.dart；
 #   ④ 接不接 = 接，第 20 道（本道编号 19），rc≠0 即 FAIL（含 rc=2 空分母 fail-closed）。
 # 退出码：0 一致 / 1 漂移 / 2 空分母（没测到 ≠ 通过）。
-echo "--> 门禁 19/20: L0-b 分片外依赖静态审计（C 册 §4.E4 底表；B0c 前半件）"
+echo "--> 门禁 19/22: L0-b 分片外依赖静态审计（C 册 §4.E4 底表；B0c 前半件）"
 # ★ 按需触发：判据真源 = C 册 §4.E4 底表（.ai Markdown）+ syndrome_kb_content_manual_{4,5,6}.dart。
 if gate_ondemand_run "L0-b 分片外依赖静态审计" "未改动 syndrome_kb_content_manual_*.dart / syndrome_kb_content.dart 或 .ai/** 内 C 册底表 Markdown" \
   pred_l0b; then
@@ -868,6 +870,54 @@ else
   RC_L0B="SKIP-按需"
   record_hit "L0-b 分片外依赖静态审计" "SKIP" "l0b" 1
 fi
+
+# ---------- 门禁 20/22: 结构声明闸·判据-消费（check A；2026-12-18 R-027 升阻断）----------
+# 判据真源 = tool/check_criterion_consumption.py（--baseline --strict-discovery；U2-C1 口径）。
+# 失败/判据异常/脚本或基线缺失 = FAIL/SKIP（fail-closed）；不再 WARN 放行。
+echo "--> 门禁 20/22: 结构声明闸·判据-消费（check A；R-027 2026-12-18 升阻断）"
+RC_STRUCT_CONSUMPTION="SKIP"
+if [ -z "$PY_BIN" ]; then
+  echo "  [SKIP] 未找到 python3/ python，判据-消费闸未执行（fail-closed）"
+  echo "SKIP: (NOT EXECUTED) python not available" > "$STRUCT_CONSUMPTION_LOG"
+elif [ ! -f "$ROOT/tool/check_criterion_consumption.py" ]; then
+  echo "  [SKIP] 判据脚本缺失（tool/check_criterion_consumption.py）——接线漂移，fail-closed"
+  echo "SKIP: (NOT EXECUTED) check script missing (wiring drift)" > "$STRUCT_CONSUMPTION_LOG"
+elif [ ! -f "$ROOT/tool/structure_declarations_baseline.json" ]; then
+  echo "  [SKIP] 基线缺失（tool/structure_declarations_baseline.json）"
+  echo "SKIP: (NOT EXECUTED) baseline missing" > "$STRUCT_CONSUMPTION_LOG"
+elif "$PY_BIN" tool/check_criterion_consumption.py --baseline tool/structure_declarations_baseline.json --strict-discovery > "$STRUCT_CONSUMPTION_LOG" 2>&1; then
+  RC_STRUCT_CONSUMPTION=0
+  echo "  [PASS] 判据-消费闸（无新增零消费判据模块；strict-discovery 无清单外候选）"
+else
+  RC_STRUCT_CONSUMPTION=1
+  echo "  [FAIL] 判据-消费闸报红/判据异常——当场处置，详见 $STRUCT_CONSUMPTION_LOG"
+  tail -n 8 "$STRUCT_CONSUMPTION_LOG"
+fi
+log_result "结构声明闸·判据-消费（check A）" "$RC_STRUCT_CONSUMPTION" "struct_consumption" 0
+
+# ---------- 门禁 21/22: 结构声明闸·不可逆声明（check B；2026-12-18 R-027 升阻断）----------
+# 判据真源 = tool/check_irreversible_fields.py（--baseline；不启 --strict-discovery，见 R-027 §4 风险 1）。
+# 失败/判据异常/脚本或基线缺失 = FAIL/SKIP（fail-closed）；不再 WARN 放行。
+echo "--> 门禁 21/22: 结构声明闸·不可逆声明（check B；R-027 2026-12-18 升阻断）"
+RC_STRUCT_IRREVERSIBLE="SKIP"
+if [ -z "$PY_BIN" ]; then
+  echo "  [SKIP] 未找到 python3/ python，不可逆声明闸未执行（fail-closed）"
+  echo "SKIP: (NOT EXECUTED) python not available" > "$STRUCT_IRREVERSIBLE_LOG"
+elif [ ! -f "$ROOT/tool/check_irreversible_fields.py" ]; then
+  echo "  [SKIP] 判据脚本缺失（tool/check_irreversible_fields.py）——接线漂移，fail-closed"
+  echo "SKIP: (NOT EXECUTED) check script missing (wiring drift)" > "$STRUCT_IRREVERSIBLE_LOG"
+elif [ ! -f "$ROOT/tool/structure_declarations_baseline.json" ]; then
+  echo "  [SKIP] 基线缺失（tool/structure_declarations_baseline.json）"
+  echo "SKIP: (NOT EXECUTED) baseline missing" > "$STRUCT_IRREVERSIBLE_LOG"
+elif "$PY_BIN" tool/check_irreversible_fields.py --baseline tool/structure_declarations_baseline.json > "$STRUCT_IRREVERSIBLE_LOG" 2>&1; then
+  RC_STRUCT_IRREVERSIBLE=0
+  echo "  [PASS] 不可逆声明闸（无新增无声明列）"
+else
+  RC_STRUCT_IRREVERSIBLE=1
+  echo "  [FAIL] 不可逆声明闸报红/判据异常——当场处置，详见 $STRUCT_IRREVERSIBLE_LOG"
+  tail -n 8 "$STRUCT_IRREVERSIBLE_LOG"
+fi
+log_result "结构声明闸·不可逆声明（check B）" "$RC_STRUCT_IRREVERSIBLE" "struct_irreversible" 0
 
 # ---------- 约定层守卫（WARN 级 · 不计道数 · 不阻断）: DB 列活性 ----------
 # 背景（2026-10-18 T-20261018-01 全链路活性审查）：确证 6 死列——既有护栏
@@ -1006,7 +1056,7 @@ else
     SELFTEST_EVID_VERDICT="PASS"          # ← 变量不动：`:1121` 汇总行读它，表达的是 rc 判定
     # ★★ 前缀是 `[INFO]` 而不是 `[PASS]`（2026-10-25 改判，主理人裁定 + 独立复核机器侧核查）：
     #   ① `[PASS]` 在全套判据里的既定含义是「**该道判据判定通过并计入 tally**」
-    #      （见本文件 `:252` 的 `emit "[PASS] $name"`）。而本层**不计入二十道、也不阻断**。
+    #      （见本文件 `:252` 的 `emit "[PASS] $name"`）。而本层**不计入二十二道、也不阻断**。
     #      两个语义共用一个前缀 —— 这**就是**「措辞过度断言」的生成机制：
     #      不是这次写错，是那个前缀一直在邀请人这么写。
     #   ② 机器侧核查：全仓没有任何脚本用 `grep` 统计 `[PASS]` 行；
@@ -1133,54 +1183,6 @@ else
   fi
 fi
 
-# ---------- 约定层守卫：结构声明闸（T-20261215-03 · 2026-12-15 起接，WARN 级）----------
-# 定性：**约定层守卫，非门禁**（与 check_wiring.py 同款）。
-#   两道各判一条缺陷产线、各自独立 verdict/日志：
-#     check A 判据-消费闸：判据模块的导出符号若在提交链零消费即报（源 A 判据与执行分离）。
-#     check B 不可逆声明闸：只写一次语义的列无 @reversible/@irreversible/@mutable 声明即报（源 B 单向状态机）。
-# ★ 基线只卡新增：两道默认运行 rc=1 是**存量缺陷**（4 模块零消费 / 18 列缺声明），
-#   带 --baseline 后存量登记、新增即红。不带基线接门禁会把存量红当新红——必须带。
-# ★ --baseline 路径按进程 cwd 解析，gate.sh 已 cd "$ROOT"（应用根），相对路径同 check_wiring。
-# ★ 判据自身失败（rc=2，基线腐烂/缺 reason）归 WARN 不当 SKIP —— 空扫等于没检查。
-# ★ 首版 WARN、禁升阻断：声明面近似判据（非调用图），wrapper 间接消费会假红；
-#   升阻断须单独立卡并附误报率实测 + 清单补全读数，见卡 T-20261215-03 §六/§七。
-STRUCT_CONSUMPTION_VERDICT="SKIP"
-STRUCT_IRREVERSIBLE_VERDICT="SKIP"
-if [ -z "$PY_BIN" ]; then
-  echo "  [WARN] 未找到 python3/ python，跳过结构声明闸两道守卫"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$STRUCT_CONSUMPTION_LOG"
-  echo "SKIP: (NOT EXECUTED) python not available" > "$STRUCT_IRREVERSIBLE_LOG"
-elif [ ! -f "$ROOT/tool/check_criterion_consumption.py" ] || [ ! -f "$ROOT/tool/check_irreversible_fields.py" ]; then
-  # fail-closed：脚本缺失是接线漂移（本次实测过：路径写错成 scripts/ 时两道静默空转 WARN），
-  # 不能当「没跑」放过——显式报 WARN 且日志写明缺哪个，禁止空扫冒充通过。
-  echo "  [WARN] 结构声明闸判据脚本缺失（tool/check_criterion_consumption.py / check_irreversible_fields.py）——接线漂移，当场修"
-  echo "SKIP: (NOT EXECUTED) check script missing (wiring drift)" > "$STRUCT_CONSUMPTION_LOG"
-  echo "SKIP: (NOT EXECUTED) check script missing (wiring drift)" > "$STRUCT_IRREVERSIBLE_LOG"
-elif [ ! -f "$ROOT/tool/structure_declarations_baseline.json" ]; then
-  echo "  [WARN] 基线缺失（tool/structure_declarations_baseline.json），跳过结构声明闸"
-  echo "SKIP: (NOT EXECUTED) baseline missing" > "$STRUCT_CONSUMPTION_LOG"
-  echo "SKIP: (NOT EXECUTED) baseline missing" > "$STRUCT_IRREVERSIBLE_LOG"
-else
-  # check A · 判据-消费闸
-  if "$PY_BIN" tool/check_criterion_consumption.py --baseline tool/structure_declarations_baseline.json > "$STRUCT_CONSUMPTION_LOG" 2>&1; then
-    STRUCT_CONSUMPTION_VERDICT="PASS"
-    echo "  [PASS] 判据-消费闸（无新增零消费判据模块）"
-  else
-    STRUCT_CONSUMPTION_VERDICT="WARN"
-    echo "  [WARN] 判据-消费闸报红/判据异常——当场处置，详见 $STRUCT_CONSUMPTION_LOG"
-    tail -n 8 "$STRUCT_CONSUMPTION_LOG"
-  fi
-  # check B · 不可逆声明闸
-  if "$PY_BIN" tool/check_irreversible_fields.py --baseline tool/structure_declarations_baseline.json > "$STRUCT_IRREVERSIBLE_LOG" 2>&1; then
-    STRUCT_IRREVERSIBLE_VERDICT="PASS"
-    echo "  [PASS] 不可逆声明闸（无新增无声明列）"
-  else
-    STRUCT_IRREVERSIBLE_VERDICT="WARN"
-    echo "  [WARN] 不可逆声明闸报红/判据异常——当场处置，详见 $STRUCT_IRREVERSIBLE_LOG"
-    tail -n 8 "$STRUCT_IRREVERSIBLE_LOG"
-  fi
-fi
-
 # ---------- 汇总报告 ----------
 #
 # 判定一律以**退出码**为准（2026-09-03 实证）：旧版对循环依赖用
@@ -1198,7 +1200,7 @@ verdict() {
 }
 
 # 按需跳过名单（2026-12-09 舰长批「八道降为按需」）：单独占一个数、单列名单，
-# 绝不并进 pass/degraded，也绝不允许汇总呈现成「20/20 全绿」。
+# 绝不并进 pass/degraded，也绝不允许汇总呈现成「22/22 全绿」。
 # ★ 不用 `IFS='、'; echo "${arr[*]}"` 拼接：本仓 MSYS bash 的 IFS 多字节分隔符
 #   只插入首字节（实测 、=E3 80 81 被截成 E3），名单分隔符会写成乱码。
 #   改用循环 `+=` 逐段拼接，字符串拼接不经 IFS，UTF-8 字节原样保留。
@@ -1221,7 +1223,7 @@ if [ "$degraded" -gt 0 ]; then
 fi
 
 cat > "$REPORT" <<EOF
-# 二十道门禁报告
+# 二十二道门禁报告
 
 ${DEGRADED_BANNER}- 时间: $(date '+%Y-%m-%d %H:%M:%S')
 - 项目: yuesheng-flutter
@@ -1248,13 +1250,15 @@ ${DEGRADED_BANNER}- 时间: $(date '+%Y-%m-%d %H:%M:%S')
 | 台账新鲜度 | $(verdict "${RC_LEDGER_FRESH:-SKIP}") |
 | Prompt 体积红线（ADR-0003 判据 9） | $(verdict "${RC_PROMPT_VOLUME:-SKIP}") |
 | L0-b 分片外依赖静态审计（C 册 §4.E4） | $(verdict "${RC_L0B:-SKIP}") |
+| 结构声明闸·判据-消费（check A；R-027 升阻断） | $(verdict "${RC_STRUCT_CONSUMPTION:-SKIP}") |
+| 结构声明闸·不可逆声明（check B；R-027 升阻断） | $(verdict "${RC_STRUCT_IRREVERSIBLE:-SKIP}") |
 
 汇总: ${pass} 通过 / ${fail} 失败 / ${degraded} 未执行（SKIP） / 按需跳过 ${ondemand_skip} 道（${ONDEMAND_SKIP_LIST}）
 
 > 按需跳过 = 本轮改动面未命中该道触发谓词，**未执行、不计入通过**；不是 PASS，也不是环境缺失 SKIP。
 > 名单：${ONDEMAND_SKIP_LIST}。全量判定以收尾道为准，按需跳过的道次在命中对应改动面时须回跑。
 
-## 约定层守卫（WARN 级 · **不计入**上方二十道 · 不阻断收尾）
+## 约定层守卫（WARN 级 · **不计入**上方二十二道 · 不阻断收尾）
 
 | 守卫 | 结果 | 日志 |
 |:--|:--|:--|
@@ -1264,10 +1268,8 @@ ${DEGRADED_BANNER}- 时间: $(date '+%Y-%m-%d %H:%M:%S')
 | S5 证据链判据自测 | ${SELFTEST_EVID_VERDICT} | outputs/gate/selftest_gate_evidence.txt |
 | S6 记忆准入（用户级记忆包） | ${MEMORY_ADMISSION_VERDICT} | outputs/gate/memory_admission.txt |
 | S7 锚点可核验（报批稿引文真伪） | ${ANCHOR_VERIFY_VERDICT} | outputs/gate/anchor_verify.txt |
-| 结构声明闸·判据-消费（WARN 级，不计道数） | ${STRUCT_CONSUMPTION_VERDICT} | outputs/gate/structure_criterion_consumption.txt |
-| 结构声明闸·不可逆声明（WARN 级，不计道数） | ${STRUCT_IRREVERSIBLE_VERDICT} | outputs/gate/structure_irreversible_fields.txt |
 
-> 这 8 项**不是**二十道之一，**不进**上方「汇总」的 pass/fail/SKIP 计数。
+> 这 6 项**不是**二十二道之一，**不进**上方「汇总」的 pass/fail/SKIP 计数。
 > 「不进道数」不等于「不用看」：任一「WARN」都表示对应守卫当场要处置（补读侧 / 登记豁免 / 查判据是否退化）。
 > 「SKIP」表示**未真正执行**（缺 python 或基线），与门禁道数里的 SKIP 同义。
 >
@@ -1301,12 +1303,12 @@ ${DEGRADED_BANNER}- 时间: $(date '+%Y-%m-%d %H:%M:%S')
 - Prompt 体积红线: outputs/gate/prompt_volume.txt
 - pins 派生复现臂（门禁 18 尾部 · T-20261204-18）: outputs/gate/pins_check.txt
 - L0-b 分片外依赖静态审计: outputs/gate/l0b.txt
+- 结构声明闸·判据-消费（门禁 20/22）: outputs/gate/structure_criterion_consumption.txt
+- 结构声明闸·不可逆声明（门禁 21/22）: outputs/gate/structure_irreversible_fields.txt
 - 约定层守卫·DB 列活性（WARN 级，不计道数）: outputs/gate/wiring.txt — 结果: ${WIRING_VERDICT}
 - 约定层守卫·S1 诊断链字段三级贯通（WARN 级，不计道数）: outputs/gate/surface_visibility.txt — 结果: ${SURFACE_VERDICT}
 - 约定层守卫·S4 真源→出口对账（WARN 级，不计道数）: outputs/gate/source_exit.txt — 结果: ${SOURCE_EXIT_VERDICT}
 - 约定层守卫·证据链判据自测（WARN 级，不计道数）: outputs/gate/selftest_gate_evidence.txt — 结果: ${SELFTEST_EVID_VERDICT}
-- 约定层守卫·结构声明闸·判据-消费（WARN 级，不计道数）: outputs/gate/structure_criterion_consumption.txt — 结果: ${STRUCT_CONSUMPTION_VERDICT}
-- 约定层守卫·结构声明闸·不可逆声明（WARN 级，不计道数）: outputs/gate/structure_irreversible_fields.txt — 结果: ${STRUCT_IRREVERSIBLE_VERDICT}
 EOF
 
 # ---------- G0 失败现场留存（归档段 · 记录装置，永不参与判定）----------
@@ -1448,5 +1450,5 @@ echo "报告: $REPORT"
 echo "=================================================="
 
 # fail-closed：任一 FAIL 或任一 SKIP（未真正执行）都使退出码非 0。
-# 「全绿」= fail==0 且 degraded==0，此时才确信二十道都真的跑过。
+# 「全绿」= fail==0 且 degraded==0，此时才确信二十二道都真的跑过。
 [ "$fail" -eq 0 ] && [ "$degraded" -eq 0 ]

@@ -14,7 +14,7 @@
 #   wrapper 把「该跑哪条道」变成一次选择。
 #
 # 用法:
-#   bash scripts/gate-run.sh                # = 收尾道（20 道全量），默认即此项
+#   bash scripts/gate-run.sh                # = 收尾道（22 道全量），默认即此项
 #   bash scripts/gate-run.sh full           # 同上（显式）
 #   bash scripts/gate-run.sh fast           # 迭代道 = 静态门禁 + 受影响测试 + 例数校验（目标 ≤180s）
 #   bash scripts/gate-run.sh fast --all     # 同上但强制全量测试（**不是准出凭证**，仍记 fast.jsonl）
@@ -36,7 +36,7 @@
 #   ③ `UPDATE_TEST_BASELINE=1` **只在 full 下生效**；fast/quick 遇到该变量直接拒跑（exit 2）。
 #   ④ full 仍为强制：改判据 / 改 prompt·协议·schema / 发布前 / 销卡前最后一轮。
 #   ⑤ 本文件仍**不含任何判据**：它只选路、透传、记流水、自报漏跑。判据真源在
-#      gate.sh（20 道）与 gate-fast.sh（13 道静态+测试），本批**不新增第三份**。
+#      gate.sh（22 道）与 gate-fast.sh（13 道静态+测试），本批**不新增第三份**。
 #
 # 约定:
 #   · 参数里出现 full / fast / quick / hits 视为**选路**；其余一律视为**快道的透传参数**
@@ -335,7 +335,7 @@ if [ "$PROFILE" != "full" ]; then
                printf '%s\n' "$_FAST_NAMES" | grep -qxF "$_n" || printf '  · %s\n' "$_n"
              done)"
   echo ""
-  echo "★ 本档（${PROFILE}）漏跑的道（相对 full 的 20 道，共 $(printf '%s\n' "$_FULL_NAMES" | grep -c . ) 道被核）："
+  echo "★ 本档（${PROFILE}）漏跑的道（相对 full 的 22 道，共 $(printf '%s\n' "$_FULL_NAMES" | grep -c . ) 道被核）："
   if [ -n "$_MISSED" ]; then printf '%s\n' "$_MISSED"; else echo "  （无：名单差集为空）"; fi
   # 只认「汇总」行里的 **N 未执行（门禁 2）** 计数，不认表格里「未执行（设计）」这类固定标注
   # （门禁 6 覆盖率按设计未跑，永远在表里出现 ⇒ 用 contains 判会恒报，属假警）。

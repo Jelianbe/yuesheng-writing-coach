@@ -46,10 +46,10 @@ REPO_ROOT = os.path.dirname(FLUTTER_ROOT)
 GATE_SH = os.path.join(FLUTTER_ROOT, "scripts", "gate.sh")
 STATE_MD = os.path.join(REPO_ROOT, ".ai", "STATE.md")
 
-# 中文数字 →阿拉伯（只需覆盖到 20，够门禁道数用）
+# 中文数字 →阿拉伯（覆盖到 22，够门禁道数用；2026-12-18 R-027 20→22 同步）
 CN_NUM = {"十": 10, "十一": 11, "十二": 12, "十三": 13, "十四": 14,
           "十五": 15, "十六": 16, "十七": 17, "十八": 18, "十九": 19,
-          "二十": 20}
+          "二十": 20, "二十一": 21, "二十二": 22}
 CN_NUM.update({c: i for i, c in enumerate("零一二三四五六七八九", start=0)})
 
 
