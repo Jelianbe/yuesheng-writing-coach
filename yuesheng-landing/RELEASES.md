@@ -30,6 +30,9 @@
 | v0.6.2 | 4021 | `2bffd356`（2026-12-02 14:46，`release: 0.6.2+4021 如实 release 说明与下载链接`） | 2026-12-02 20:49:18（mtime） | `yuesheng-v0.6.2-b4021-arm64.apk` | 37,651,765 B（≈37.7 MB） | `6d606c2078985838e89b0755518da98ed1ae70da7e328dc02b264e38ebdb443b` | `downloads/yuesheng-v0.6.2-b4021-arm64.apk?sharecode=RRPTARTEBI`（**site-2mqh** 在用；主站已切 0.6.4） |
 | v0.6.3 | 4022 | 未留痕（发版收口提交 `095cece1`，但站点两副本**均未引用该包文件名**） | 2026-12-07 10:54:27（mtime） | `yuesheng-v0.6.3-b4022-arm64.apk` | 37,718,266 B（≈37.7 MB） | `083e8a0b44f845373a79fef701fa585a3eaeb2fa5d268ccc99892750e8451318` | 未留痕（站点未挂） |
 | v0.6.4 | 4023 | **`6e8c7047`**（2026-12-07 20:56，`chore(landing): 切换下载到 0.6.4 新包（v0.6.4-b4023）`） | 2026-12-07 20:48:19（mtime） | `yuesheng-v0.6.4-b4023-arm64.apk` | 37,718,446 B（≈37.7 MB） | `33a3263f1b320256e76efd71d0ea7ce0e4abfdf4a58d7dc2813eacb25fef17fc` | `downloads/yuesheng-v0.6.4-b4023-arm64.apk?sharecode=WHHKITHUJH`（**主站** `site/index.html:478` 与 `:676` 在用） |
+| v0.6.5 | 4030 | **`3d7b6b5e`**（2026-12-18 14:23，`chore(landing): 切换下载到 0.6.5 新包（v0.6.5-b4030-e1efabb）`） | 2026-12-18 14:18:03（mtime） | `yuesheng-v0.6.5-b4030-e1efabb-arm64.apk` | 37,915,438 B（≈37.9 MB） | `fbdc5b1133322e519a7893d4fee929f66de42af2142fa803d1fda3d8a02e83af` | `downloads/yuesheng-v0.6.5-b4030-e1efabb-arm64.apk?sharecode=WHHKITHUJH`（**主站** `site/index.html:478` 与 `:676` 在用；`site-2mqh` 本地 index 已切同包名、sharecode `RRPTARTEBI`，待部署） |
+
+> **v0.6.5 的留痕**：① 包名内 `e1efabb` = 构建提交（`e1efabb6` 公告定稿，构建时工作树干净）；**发布提交 = `3d7b6b5e`**（站点切包那次提交），tag `v0.6.5` → `3d7b6b5e`；② 构建 14:18:03 / 发布提交 14:23:17，**差 5 分钟**——同 v0.6.4，属正常流程差异；③ 本行因 `release.py record` 幂等键与 §二·补 候选点行 `| v0.6.5 | 4030 |` 相撞而 SKIP，由主理人按 record 同格式补写（见发版交接单 §已知问题）。
 
 > **v0.6.4 的两点留痕**：① tag `v0.6.4` → **`6e8c7047`**（发布提交）；② 包构建 20:48 / 发布提交 20:56，**差 8 分钟**——包构建时工作树已是 `0.6.4+4023` 但**未提交**，20:54 提交版本号、20:56 切站。
 > ⇒ **tag 点 = 发布提交 ≠ 包构建时刻**。这是正常流程差异，不是错；反查时「代码」以 tag 为准，「包字节」以 sha256 为准。
@@ -58,12 +61,12 @@
   `commit7` = **该包所用代码**的提交短哈希（构建前 `git rev-parse --short=7 HEAD`，且构建时必须 `git status` 干净）。
   ⇒ 「看网址得到包」就同时得到代码坐标，不依赖台账、不依赖人记。
 
-## 四、当前两副本指向（2026-12-10 实测）
+## 四、当前两副本指向（2026-12-18 实测）
 
 | 站点 | 下载链接 | 备注 |
 |:--|:--|:--|
-| `yuesheng-landing/site/index.html` | v0.6.4-b4023（sharecode `WHHKITHUJH`） | :478 `href` 与 :676 JS 两处 |
-| `yuesheng-landing/site-2mqh/index.html` | **v0.6.2-b4021**（sharecode `RRPTARTEBI`） | :469 / :694；**落后两个版本**，切 0.6.5 时须一并切 |
+| `yuesheng-landing/site/index.html` | v0.6.5-b4030-e1efabb（sharecode `WHHKITHUJH`） | :478 `href` 与 :676 JS 两处；版本字样 :475 |
+| `yuesheng-landing/site-2mqh/index.html` | **v0.6.5-b4030-e1efabb**（sharecode `RRPTARTEBI`） | :469 / :694；**本地已切，线上仍旧（v0.6.2）**——2mqh 有 3 个本地领先文件待舰长另裁，本批未部署 2mqh |
 
 ## 五、规则（机器强制，非人工）
 
