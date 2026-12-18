@@ -19,7 +19,17 @@
 // 小白引导语**无任何时间压力措辞**（30 秒机制已作废）。
 // ─────────────────────────────────────────────────────────────
 
+import 'package:writingcoach/services/proficiency_parser.dart';
 import '../../types/teaching_types.dart';
+
+// 边界复位批（2026-12-18）：两个符号的**真源已下沉**——
+//   · `kNoviceMessageType` → `types/message_types.dart`
+//   · `parseProficiency` / `matchProficiencyNameOrNull` → `services/proficiency_parser.dart`
+// 此处 `export` 仅为保持既有 `import '.../novice_mode_guide.dart'` 的调用方零改动；
+// 下层文件绝不反向 import 本文件（分层判据 scripts/check_layering.py 守）。
+export 'package:writingcoach/services/proficiency_parser.dart'
+    show matchProficiencyNameOrNull, parseProficiency;
+export 'package:writingcoach/types/message_types.dart' show kNoviceMessageType;
 
 /// 解析上限（★ 2026-10-04 归零保留：不再有追问轮次）
 ///
@@ -28,14 +38,8 @@ import '../../types/teaching_types.dart';
 /// 保留定义仅为不破坏既有引用（chat_page 仍 import 本库）。
 const int kNoviceMaxRetries = 0;
 
-/// 纯新手模式消息的 messageType 标记（C123）。
-///
-/// 新手问答（AI 固定引导 + 学员三字段采集回答）落库时打此标记：
-/// - **UI 消息列表仍全量显示**（message_card_dispatcher 白名单未命中 → 回退普通气泡）；
-/// - **喂 LLM 的诊断上下文在 chat_service._loadSessionContext 处剔除**，
-///   避免把采集问答当学员真实写作文本混入后续真实诊断。
-/// messageType 为 TEXT 自由取值（无 CHECK 约束），加此值零 schema 迁移。
-const String kNoviceMessageType = 'novice_chat';
+// 纯新手模式消息的 messageType 标记（C123）——真源已下沉，
+// 见 `types/message_types.dart`；本文件经顶部 `export` 继续对外暴露。
 
 /// 固定弹窗标题
 const String kNoviceModeDialogTitle = '进入纯新手模式';
@@ -111,84 +115,10 @@ const String kNoviceModeFallbackGuide =
     '想到的任何画面，想怎么写就怎么写。写完发给我，我帮你看。';
 
 /// ── 本地规则解析（关键词 → 枚举；纯函数，可单测）──
-
-/// 写作水平解析（未命中任一档 → beginner 兜底）
 ///
-/// ★ 2026-10-04 扩表：首条消息已改成只问「你之前有写作基础吗？」，
-/// 学员最可能的回答是「没有 / 没写过 / 零基础」这类**否定式**，
-/// 原词表（:99-124）全是肯定式信号（完整作品/长篇/老手…）⇒ 否定回答
-/// 会掉到 beginner 兜底——beginner 恰好是对的，但那是**碰巧对**：
-/// 若学员答「有点基础但没写过完整小说」，原表会误判 beginner。
-/// 故补两组：先判否定（明确零基础），再判肯定。
-/// 水平档位 → 触发信号词表（**顺序即优先级**：从上到下第一个命中即返回）。
-///
-/// ★ 2026-10-04 表驱动化（原为 5 个串联 `if (_containsAny(...))` 分支，
-/// 66 行超 R-019 上限 50）。改动等价、但把「档位顺序」这件易错的事
-/// 从代码结构变成**数据顺序**——2026-10-04 本批就踩过一次：
-/// intermediate 档被新加的 '写过' 抢在前面 ⇒ 该档变死代码。
-///
-/// **调整档位时只改本表顺序，不要在解析函数里加分支**：
-/// 更具体的档位必须排在更宽泛的之前（如 intermediate 早于 elementary）。
-const List<(ProficiencyLevel, List<String>)> _kProficiencyCascade = [
-  // ① 明确否定 / 零基础 —— 必须最先判：否则「没写过但有点基础」会被
-  //    下面的 '有基础' / '写过' 抓走（学员说的是"没写过完整小说"）。
-  (
-    ProficiencyLevel.beginner,
-    [
-      '没有基础',
-      '没基础',
-      '零基础',
-      '没写过',
-      '没有写过',
-      '没写过东西',
-      '从零',
-      '完全没',
-      '一点没',
-      '没碰过',
-      '没开始',
-    ],
-  ),
-  // ② 已发表/长篇 —— 最具体的一档。
-  (
-    ProficiencyLevel.advanced,
-    ['完整作品', '有作品', '长篇', '老手', '熟练', '能写完整场景', '出版'],
-  ),
-  // ③ 写到一半 / 中篇 —— 必须早于 ④（'写过' 属 ④ 组，否则此档变死代码）。
-  (
-    ProficiencyLevel.intermediate,
-    ['完整场景', '完整章节', '中篇', '能写场景', '写到一半', '卡在中段'],
-  ),
-  // ④ 片段级/ 自认勉强。
-  (
-    ProficiencyLevel.elementary,
-    ['写过一些', '写过片段', '片段', '短篇', '勉强', '半懂不懂', '写不出来', '有点基础', '有一些基础', '基础还行'],
-  ),
-  // ⑤ 有基础但无量化词（回答含糊但确有基础）—— 最宽的一组。
-  (ProficiencyLevel.elementary, ['有基础', '写过', '发表过', '投稿过']),
-];
-
-/// 写作水平解析：表驱动级联，未命中任一档 → beginner 兜底。
-///
-/// 词表设计见 [_kProficiencyCascade] 的说明（含两处顺序陷阱）。
-ProficiencyLevel parseProficiency(String text) {
-  for (final (level, keys) in _kProficiencyCascade) {
-    if (_containsAny(text, keys)) return level;
-  }
-  return ProficiencyLevel.beginner;
-}
-
-/// 命中任一档位关键词时返回档名（`beginner / elementary / intermediate /
-/// advanced`）；未命中返回 null。
-///
-/// 与 [parseProficiency] 的区别：本函数**不做 beginner 兜底**——未命中 ≠
-/// beginner，null 表示「不知道」。供装配管道取本轮自述档位信号使用，
-/// 词表仍复用 [_kProficiencyCascade]，不自建第二份关键词表。
-String? matchProficiencyNameOrNull(String text) {
-  for (final (level, keys) in _kProficiencyCascade) {
-    if (_containsAny(text, keys)) return level.value;
-  }
-  return null;
-}
+/// 写作水平解析（`parseProficiency` / `matchProficiencyNameOrNull`）与词表
+/// 已下沉至 `services/proficiency_parser.dart`（边界复位批：services 需要
+/// 该函数而不得依赖 features），本文件经顶部 `export` 继续对外暴露。
 
 /// 提升方向解析（多选；命中 kFocusAreaOptions 子集）
 List<String> parseFocusAreas(String text) {

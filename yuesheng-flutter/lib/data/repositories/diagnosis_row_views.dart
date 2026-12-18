@@ -11,15 +11,18 @@
 // `_db` / 实例状态，与 drift 查询 / 事务写正交（真分解 = 独立库 + 显式依赖）。
 //
 // 依赖方向：只 import `../database/database.dart`（ActiveProblem）与
-// `../../services/syndrome_registry.dart`（syndromeNameOf）；
+// `../../types/syndrome_name_resolver.dart`（resolveSyndromeName 注入点）；
 // **绝不 import `diagnosis_repository.dart`** ⇒ 无环。
+// ★ 边界复位批（2026-12-18）：原先直接 import `services/syndrome_registry.dart`
+//   取 `syndromeNameOf`（数据层拖入症候知识库编译单元、违反 data↛services）。
+//   现改为依赖倒置：数据层只调注入点，实现在 services 层、由 main.dart 注入。
 // 宿主 `import` + `export 'diagnosis_row_views.dart';` ⇒ 既有
 // `import '.../diagnosis_repository.dart'` 取 ActiveProblemView / SyndromeFlatEntry
 // 的调用方零改动。
 //
 // 等价值矩阵：test/data/repositories/t20261216_04_diagnosis_repository_matrix_test.dart。
 import '../database/database.dart';
-import '../../services/syndrome_registry.dart';
+import '../../types/syndrome_name_resolver.dart';
 
 /// 活跃问题视图（复刻 listActiveProblems 返回类型）
 class ActiveProblemView {
@@ -80,8 +83,8 @@ List<Map<String, dynamic>> buildTopSyndromes(List<ActiveProblem> active) {
     return {
       'syndrome_id': p.syndromeId,
       // D-W1：不信用库内 syndrome_name（v46 只归一 id 未动 name，
-      // 存量行 id/name 可能错配），统一由注册表按 id 反查。
-      'name': syndromeNameOf(p.syndromeId) ?? p.syndromeName,
+      // 存量行 id/name 可能错配），统一由注入的解析钩子（实现=注册表）按 id 反查。
+      'name': resolveSyndromeName(p.syndromeId) ?? p.syndromeName,
       'severity': p.severity,
     };
   }).toList();
@@ -105,11 +108,11 @@ List<ActiveProblemView> groupActiveProblems(List<ActiveProblem> rows) {
 }
 
 /// active_problem 行 → 视图（批次 A：抽出以消除重复映射）。
-/// D-W1：syndromeName 统一由注册表按 id 反查，不信用库内字段
+/// D-W1：syndromeName 统一由注入的解析钩子（实现=注册表）按 id 反查，不信用库内字段
 /// （v46 只归一 id 未动 name，存量行 id/name 可能错配）。
 ActiveProblemView toActiveProblemView(ActiveProblem r) => ActiveProblemView(
   syndromeId: r.syndromeId,
-  syndromeName: syndromeNameOf(r.syndromeId) ?? r.syndromeName,
+  syndromeName: resolveSyndromeName(r.syndromeId) ?? r.syndromeName,
   severity: r.severity,
   confirmationStatus: r.confirmationStatus,
   teachingState: r.teachingState,

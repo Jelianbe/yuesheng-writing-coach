@@ -119,6 +119,8 @@ TYPECHECK_LOG="$OUT_DIR/typecheck.txt"
 # ⚠️ TEST_LOG **不在这里定义**：它的文件名含 `$GATE_RUN_ID`（见下方「测试日志命名与保留策略」）。
 #   顺序不可反 —— 本文件 `set -u` 在生效，提前展开未定义变量会当场 abort。
 CIRCULAR_LOG="$OUT_DIR/circular.txt"
+# 门禁 3 子检查（不新开道次）：分层依赖方向判据（边界复位批 2026-12-18）
+LAYERING_LOG="$OUT_DIR/layering.txt"
 SECURITY_LOG="$OUT_DIR/security.txt"
 R019_LOG="$OUT_DIR/r019.txt"
 COVERAGE_LOG="$OUT_DIR/coverage.txt"
@@ -465,7 +467,13 @@ log_result "单元测试 (flutter test)" "$RC_TEST" "test" 0
 #    否则门禁会一直停留在「只卡新增」的弱化状态。
 #    tool/circular_baseline.json 已重生成空数组并保留在库中，
 #    供将来确需临时豁免时按同一格式使用（届时必须同时登记清偿计划）。
-echo "--> 门禁 3/22: 循环依赖扫描 (lib import 图，全量卡口)"
+#
+# ★ 2026-12-18（边界复位批）：本道尾部追加**子检查**——分层依赖方向
+#   （scripts/check_layering.py：data↛services 须白名单登记 / services↛features,widgets /
+#   providers↛features / widgets↛features）。**不新开道次**（22 道口径不变），
+#   并入本道判定；判据 0 通过 / 1 越界或白名单过期 / 2 环境不可判定（同 rc≠0 即 FAIL）。
+#   白名单真源 = tool/layering_baseline.json（每条带 reason + expires，到期即红）。
+echo "--> 门禁 3/22: 循环依赖扫描 (lib import 图，全量卡口；含分层依赖子检查)"
 check_circular
 # 统一在分支外记录：真正执行过记其退出码，跳过则记 SKIP（fail-closed，非 PASS）
 log_result "循环依赖扫描" "$RC_CIRCULAR" "circular" 0
@@ -795,7 +803,12 @@ fi
 # 二者只靠手工跑 install-git-hooks.ps1 同步 —— 改了源文件提交后**不生效**，而
 # 一切检查都绿（源文件本身没问题）⇒ 静默失效。
 # 判据：git rev-parse --absolute-git-dir 取生效目录 → 比 md5；不一致报红并给出
-#   修复命令。副本未安装判 SKIP/0（首次 clone 常见，非漂移）。
+#   修复命令。
+# ★ 2026-12-18 契约统一（此前注释/实现/wrapper 三处口径不一）：本道退出码为
+#   0 一致 / 1 漂移 / 2 环境不可判定（副本未安装）/ 3 源 hook 缺失；
+#   wrapper（scripts/lib/gate_checks.sh）据此记 **rc=2 → SKIP**（首次 clone 未装
+#   hook 不是漂移，也不冒充 PASS；仍计入 DEGRADED）、**rc=1/3 → FAIL**。
+#   旧注释「副本未安装判 SKIP/0」中的「/0」即本次删除的错误口径。
 echo "--> 门禁 16/22: hook 副本↔源文件同步（防改了不生效）"
 # ★ 按需触发：只有 hook 源副本 / 安装脚本 / 本判据自身改动才会造成副本漂移。
 if gate_ondemand_run "hook 副本同步" "未改动 scripts/git-hooks/**、install-git-hooks.ps1 或 check_hook_sync.py" \
@@ -835,6 +848,11 @@ fi
 # （根因：纪律「重冻后立刻回跑」只写在脚本头注，无机器执行点）。
 # 判据：受控组 diagnosis 两组不超 REDLINE（贴实测、不留余量）+ 对照组零增长。
 # 退出码：0 通过 / 1 超红线或有增长 / 2 环境不可判定（按守卫惯例 rc≠0 即 FAIL）。
+# ★ 2026-12-18 隐性依赖登记：本道尾部的 pins 派生复现臂（tool/pins_derive.py
+#   --check）内部跑 `flutter test`，**依赖 Flutter SDK**。此前未声明 ⇒ 无 Flutter
+#   环境下该臂必然失败，被误归因为「prompt 体积红」。现由实现体
+#   （scripts/lib/gate_checks.sh）先探测 flutter：不可用 ⇒ 记 **SKIP（环境不可
+#   判定）**，不改写本道已判出的体积红线结论；可用 ⇒ 真实锚点不一致仍判红。
 # ⚠️ 覆盖缺口（已在 D1 报告登记）：本脚本量的是**锚定 system prompt**；
 #    运行时 system 消息注入通道（message_injector.dart F07 因果上下文 / 后续
 #    D2 结构画像）不经 skill dispatcher ⇒ 不在计量面内，其增量须在触该通道的

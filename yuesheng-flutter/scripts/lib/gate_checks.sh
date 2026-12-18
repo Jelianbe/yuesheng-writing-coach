@@ -198,6 +198,18 @@ check_circular() {
       RC_CIRCULAR=1
       cat "$CIRCULAR_LOG"
     fi
+    # 门禁 3 子检查（边界复位批 2026-12-18）：分层依赖方向。
+    # ★ 不新开道次：并入本道判定（22 道口径不变），同门禁 17 的 V 系列子检查形态。
+    #   0 通过 / 1 越界或白名单过期 / 2 环境不可判定（rc≠0 一律判 FAIL，不当 SKIP）。
+    local _lay_log="${LAYERING_LOG:-$OUT_DIR/layering.txt}"
+    if "$PY_BIN" scripts/check_layering.py . --baseline tool/layering_baseline.json \
+        > "$_lay_log" 2>&1; then
+      echo "  [LOK] 分层判据（data↛services / services↛features,widgets / providers,widgets↛features）"
+    else
+      RC_CIRCULAR=1
+      echo "  [LFAIL] 分层判据红（判据见 $_lay_log 末 20 行）"
+      tail -n 20 "$_lay_log" | sed 's/^/        /'
+    fi
   else
     echo "  [WARN] 未找到 python3 / python，跳过循环依赖扫描"
     echo "SKIP: (NOT EXECUTED) python not available" > "$CIRCULAR_LOG"
@@ -555,18 +567,22 @@ check_adr_dangling() {
 }
 
 # ---------- 门禁 16: hook 副本↔源文件同步 ----------
+# 退出码契约（2026-12-18 统一）：0 一致 / 1 漂移 / 2 环境不可判定（副本未安装）
+#   / 3 源 hook 缺失。**rc=2 记 SKIP 而非 FAIL**（首次 clone 未装 hook 不是漂移），
+#   rc=1/3 记 FAIL（漂移 / 真源缺失都是真缺陷）。
 check_hook_sync() {
   if [ -z "$PY_BIN" ]; then
     echo "  [WARN] 未找到 python3 / python，跳过 hook 同步扫描"
     echo "SKIP: (NOT EXECUTED) python not available" > "$HOOK_SYNC_LOG"
     RC_HOOK_SYNC=SKIP
   else
-    if "$PY_BIN" scripts/check_hook_sync.py > "$HOOK_SYNC_LOG" 2>&1; then
-      RC_HOOK_SYNC=0
-    else
-      RC_HOOK_SYNC=1
-      cat "$HOOK_SYNC_LOG"
-    fi
+    "$PY_BIN" scripts/check_hook_sync.py > "$HOOK_SYNC_LOG" 2>&1
+    local _hs_rc=$?
+    case "$_hs_rc" in
+      0) RC_HOOK_SYNC=0 ;;
+      2) RC_HOOK_SYNC=SKIP; cat "$HOOK_SYNC_LOG" ;;
+      *) RC_HOOK_SYNC=1; cat "$HOOK_SYNC_LOG" ;;
+    esac
   fi
 }
 
@@ -622,8 +638,20 @@ check_prompt_volume() {
       cat "$PROMPT_VOLUME_LOG"
     fi
     # pins 派生复现臂（T-20261204-18）：只置同一个 RC_PROMPT_VOLUME，不新开道次。
+    # ★ 2026-12-18 归因修正：本臂内部跑 `flutter test`（pins_derive.py 的 6 个
+    #   anchor 测试），**隐性依赖 Flutter**，此前未声明 ⇒ 无 Flutter 环境下本臂
+    #   必然失败，却被记成「prompt 体积红」（误报成内容回涨）。现先判 Flutter：
+    #   · 不可用 ⇒ 归因**环境缺失**，记 SKIP（不冒充 PASS、不计入 prompt 体积红）；
+    #     已在前面判红的体积红线**保持红**（不被 SKIP 覆盖）。
+    #   · 可用 ⇒ 照旧跑，锚点真实不一致仍判红。
     if [ -f "$ROOT/tool/pins_derive.py" ]; then
-      if "$PY_BIN" tool/pins_derive.py --check > "$PINS_CHECK_LOG" 2>&1; then
+      if ! command -v flutter >/dev/null 2>&1; then
+        echo "  [SKIP] 未找到 flutter ⇒ pins 派生复现臂环境不可判定（不归因为 prompt 体积红）"
+        echo "SKIP: (NOT EXECUTED) flutter not available" > "$PINS_CHECK_LOG"
+        if [ "$RC_PROMPT_VOLUME" = "0" ]; then
+          RC_PROMPT_VOLUME=SKIP
+        fi
+      elif "$PY_BIN" tool/pins_derive.py --check > "$PINS_CHECK_LOG" 2>&1; then
         echo "  $(tail -n 1 "$PINS_CHECK_LOG")"
       else
         RC_PROMPT_VOLUME=1

@@ -26,7 +26,9 @@ import 'router/app_router.dart';
 import 'services/anon_id_store.dart';
 import 'services/error_handler.dart';
 import 'services/interaction_event_service.dart';
+import 'services/syndrome_registry.dart' show syndromeNameOf;
 import 'theme/theme_controller.dart';
+import 'types/syndrome_name_resolver.dart' show installSyndromeNameResolver;
 import 'package:writingcoach/features/onboarding/onboarding_flow.dart';
 import 'package:writingcoach/features/landing/landing_gate.dart';
 import 'package:writingcoach/features/landing/web_landing_page.dart';
@@ -45,6 +47,9 @@ void main() {
   runZonedGuarded(
     () {
       WidgetsFlutterBinding.ensureInitialized(); // T-20261209-01：与 runApp 同 zone，防 Zone mismatch
+      // 边界复位批（2026-12-18）：数据层不依赖症候知识库（分层判据
+      // scripts/check_layering.py），症候显示名解析实现由装配层在此注入。
+      installSyndromeNameResolver(syndromeNameOf);
       // 批次2（2.1）：错误钩子先行注册——早于 DB ready 的错误先入内存队列
       ErrorHandler.instance.installErrorHandlers();
       runApp(
