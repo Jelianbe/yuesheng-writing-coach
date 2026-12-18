@@ -183,8 +183,8 @@ class DiagnosisEntryObservationService {
   /// T-20261210-08：诊断入口**不再复用**轻观察约束（「一次只观察一个点」会把
   /// 整章判断压回句子级），改用 [kDiagnosisEntryObservationConstraint]；
   /// 轻观察通道的 [kRealtimeObservationConstraint] 保持原样不动。
-  /// T-20261218-06 AC-3：整章通道用独立预算 [LlmConfig.editorEntryObservationMaxTokens]
-  /// （16384）；实时轻通道仍走 8192（不传本常量）。
+  /// T-20261218-07 AC-5：整章通道用独立预算 [LlmConfig.editorEntryObservationMaxTokens]
+  /// （8192；偶发空内容/截断由关思考重发一次兜底）；实时轻通道仍走 8192（不传本常量）。
   Future<EditorStreamResult> _observe(String text) => callEditorStream(
     _llmClient,
     text,

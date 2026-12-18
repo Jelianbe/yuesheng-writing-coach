@@ -428,9 +428,9 @@ void main() {
     });
   });
 
-  // ── AC3 预算（T-20261218-06）：入口整章 16384、实时轻通道 8192 不动 ─────
+  // ── AC5 预算（T-20261218-07）：入口整章回退 8192、实时轻通道 8192 不动 ─────
 
-  test('AC3 入口观察请求带 16384 预算；实时轻通道常量仍是 8192', () async {
+  test('AC5 入口观察请求带 8192 预算；实时轻通道常量仍是 8192', () async {
     await _insertMessage('budget-1');
     final llm = _CountingLlm(
       response:
@@ -452,12 +452,12 @@ void main() {
       LlmConfig.editorEntryObservationMaxTokens,
       reason: '入口整章观察须用独立预算',
     );
-    expect(llm.lastMaxTokens, 16384);
+    expect(llm.lastMaxTokens, 8192);
     // 实时轻通道口径不动：常量与默认值仍是 8192。
     expect(LlmConfig.editorObservationMaxTokens, 8192);
     expect(
       LlmConfig.editorEntryObservationMaxTokens,
-      greaterThan(LlmConfig.editorObservationMaxTokens),
+      LlmConfig.editorObservationMaxTokens,
     );
   });
 

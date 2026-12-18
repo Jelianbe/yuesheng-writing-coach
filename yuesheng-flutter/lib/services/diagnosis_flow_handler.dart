@@ -927,15 +927,27 @@ class DiagnosisFlowHandler {
     final boundToBook =
         (session?.manuscriptId?.trim().isNotEmpty ?? false) ||
         (session?.chapterId?.trim().isNotEmpty ?? false);
-    if (boundToBook) return true;
+    if (boundToBook) {
+      // AC-6（T-20261218-07）：来源闸留痕，纯读数；OR 语义与放行结果不变。
+      debugPrint('[SourceGate] pass=binding');
+      return true;
+    }
 
     final refs = await _referenceRepo.listReferences(sessionId);
-    if (refs.isNotEmpty) return true;
+    if (refs.isNotEmpty) {
+      debugPrint('[SourceGate] pass=reference');
+      return true;
+    }
 
     final materialText =
         (chapterContent?.trim().isNotEmpty ?? false) ||
         (options.chapterFullText?.trim().isNotEmpty ?? false);
-    return materialText || primaryRef != null;
+    if (materialText || primaryRef != null) {
+      debugPrint('[SourceGate] pass=material');
+      return true;
+    }
+    debugPrint('[SourceGate] block=none');
+    return false;
   }
 
   /// 仅重写某条消息的 content（来源闸被拦时把已落 assistant 行改成说明文案）。

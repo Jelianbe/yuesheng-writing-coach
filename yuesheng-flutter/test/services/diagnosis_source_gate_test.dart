@@ -8,7 +8,9 @@
 //   N4 连发 3 条无来源消息 ⇒ 摘要卡 0、diagnosis_summary 系统消息 0 条。
 // ─────────────────────────────────────────────────────────────
 
-// ignore_for_file: prefer_initializing_formals, unnecessary_underscores
+// ignore_for_file: prefer_initializing_formals, unnecessary_underscores, no_leading_underscores_for_local_identifiers
+
+import 'dart:io';
 
 import 'package:dio/dio.dart' show CancelToken;
 import 'package:drift/native.dart';
@@ -240,5 +242,17 @@ void main() {
       isEmpty,
     );
     expect(await diagnosisRepo.listDiagnosisHistory(sid), isEmpty);
+  });
+
+  // ── AC-6（T-20261218-07）：来源闸留痕静态断言；OR 语义与放行结果不变 ──
+
+  test('AC-6 三源分支 + block=none 痕迹串存在于源码', () {
+    final src = File(
+      'lib/services/diagnosis_flow_handler.dart',
+    ).readAsStringSync();
+    expect(src, contains('[SourceGate] pass=binding'));
+    expect(src, contains('[SourceGate] pass=reference'));
+    expect(src, contains('[SourceGate] pass=material'));
+    expect(src, contains('[SourceGate] block=none'));
   });
 }

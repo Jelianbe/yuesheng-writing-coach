@@ -24,6 +24,7 @@
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:writingcoach/config/shared_constants.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/error_log_repository.dart';
 import 'package:writingcoach/services/editor_service.dart';
@@ -74,6 +75,27 @@ class RecordingLlmClient extends LlmClient {
   }) async {
     capturedMessages = messages;
     return ChatCompletionResult(content: _fullResponse, finishReason: 'stop');
+  }
+}
+
+/// 记录每次请求的 maxTokens / extraBody 的 Fake LLM（AC-4 兜底重发断言）。
+class RecordingFallbackLlm extends LlmClient {
+  final List<ChatCompletionResult> _responses;
+  final List<({int? maxTokens, Map<String, dynamic>? extraBody})> calls = [];
+  int _i = 0;
+
+  RecordingFallbackLlm(this._responses);
+
+  @override
+  Future<ChatCompletionResult> chatCompletionWithMeta(
+    List<ChatMessage> messages, {
+    int? maxTokens,
+    Map<String, dynamic>? extraBody,
+    CancelToken? cancelToken,
+    LlmRetryPolicy retryPolicy = LlmRetryPolicy.standard,
+  }) async {
+    calls.add((maxTokens: maxTokens, extraBody: extraBody));
+    return _responses[_i++];
   }
 }
 
@@ -526,5 +548,58 @@ void main() {
         expect(result.displayContent, raw);
       },
     );
+  });
+
+  // T-20261218-07 AC-4：首发空内容/截断 → 关思考兜底重发恰一次；无循环、无第三次。
+  group('AC-4 空内容/截断关思考兜底重发（T-20261218-07）', () {
+    test(
+      '#21 首发空内容 + finish=length → 共 2 次，第 2 次 thinking disabled + 兜底预算',
+      () async {
+        final first = ChatCompletionResult(content: '', finishReason: 'length');
+        final second = ChatCompletionResult(
+          content: '反馈\n[YS_EDITOR]\n$kValidEditorJson\n[/YS_EDITOR]',
+          finishReason: 'stop',
+        );
+        final llm = RecordingFallbackLlm([first, second]);
+
+        final result = await callEditorStream(llm, '测试文本', (_) {});
+
+        expect(llm.calls.length, 2, reason: '兜底只重发恰一次，不得循环或出现第三次');
+        expect(result.observation, isNotNull);
+        // 第 1 次：沿用默认档位，不带兜底 extraBody。
+        expect(llm.calls[0].extraBody, isNull);
+        // 第 2 次：关思考 + 兜底预算。
+        expect(
+          llm.calls[1].maxTokens,
+          LlmConfig.chunkAnalysisFallbackMaxTokens,
+        );
+        expect(
+          llm.calls[1].extraBody,
+          LlmConfig.chunkAnalysisFallbackExtraBody,
+        );
+        final thinking =
+            llm.calls[1].extraBody?['thinking'] as Map<String, dynamic>?;
+        expect(thinking?['type'], 'disabled');
+      },
+    );
+
+    test('#22 两次都空 → 共 2 次、无第 3 次，issue 按既有分型', () async {
+      final first = ChatCompletionResult(content: '', finishReason: 'length');
+      final second = ChatCompletionResult(content: '', finishReason: 'length');
+      final llm = RecordingFallbackLlm([first, second]);
+
+      final result = await callEditorStream(llm, '测试文本', (_) {});
+
+      expect(llm.calls.length, 2, reason: '不得出现第 3 次请求');
+      expect(result.observation, isNull);
+      // 既有分型：正文空白走 parser no_marker；finish=length 仍标 truncated。
+      expect(result.failureReason, 'no_marker');
+      expect(result.truncated, isTrue);
+    });
+
+    test('#23 AC-5 整章观察预算回退 8192', () {
+      expect(LlmConfig.editorEntryObservationMaxTokens, 8192);
+      expect(LlmConfig.editorObservationMaxTokens, 8192);
+    });
   });
 }

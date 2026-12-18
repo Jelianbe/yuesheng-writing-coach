@@ -66,7 +66,7 @@ class EditorStreamResult {
 ///（如轻量观察表达密度约束），默认空不影响既有调用。
 /// [maxTokens] 可选预算上限；null ⇒ 沿用 [LlmConfig.editorObservationMaxTokens]
 ///（实时轻通道 8192）。诊断入口整章观察传
-/// [LlmConfig.editorEntryObservationMaxTokens]（16384）。
+/// [LlmConfig.editorEntryObservationMaxTokens]（8192；空内容/截断由关思考重发兜底）。
 Future<EditorStreamResult> callEditorStream(
   LlmClient llmClient,
   String text,
@@ -77,14 +77,13 @@ Future<EditorStreamResult> callEditorStream(
 }) async {
   // onStream 不再回调（签名保留兼容既有调用方）。
   try {
-    final completion = await _requestEditorCompletion(
+    return await _observeWithFallback(
       llmClient,
       text,
       cancelToken: cancelToken,
       extraSystemMessages: extraSystemMessages,
       maxTokens: maxTokens,
     );
-    return _finalizeEditorResult(completion);
   } on DioException catch (e) {
     if (e.type == DioExceptionType.cancel) rethrow; // 用户取消向上传播
     // F1：API/网络错误（原静默，仅一句兜底文案，error_logs 为零）
@@ -110,6 +109,36 @@ Future<EditorStreamResult> callEditorStream(
   }
 }
 
+/// 发观察请求；首发空内容/截断 → 关思考兜底重发恰一次（无循环、无第三次请求）。
+Future<EditorStreamResult> _observeWithFallback(
+  LlmClient llmClient,
+  String text, {
+  CancelToken? cancelToken,
+  List<ChatMessage> extraSystemMessages = const [],
+  int? maxTokens,
+}) async {
+  var completion = await _requestEditorCompletion(
+    llmClient,
+    text,
+    cancelToken: cancelToken,
+    extraSystemMessages: extraSystemMessages,
+    maxTokens: maxTokens,
+  );
+  var result = _finalizeEditorResult(completion);
+  if (_needsFallback(result, completion)) {
+    completion = await _requestEditorCompletion(
+      llmClient,
+      text,
+      cancelToken: cancelToken,
+      extraSystemMessages: extraSystemMessages,
+      maxTokens: LlmConfig.chunkAnalysisFallbackMaxTokens,
+      extraBody: LlmConfig.chunkAnalysisFallbackExtraBody,
+    );
+    result = _finalizeEditorResult(completion);
+  }
+  return result;
+}
+
 /// 发 Editor 观察请求（R-019 拆出：callEditorStream ≤50 行）。
 Future<ChatCompletionResult> _requestEditorCompletion(
   LlmClient llmClient,
@@ -117,6 +146,7 @@ Future<ChatCompletionResult> _requestEditorCompletion(
   CancelToken? cancelToken,
   List<ChatMessage> extraSystemMessages = const [],
   int? maxTokens,
+  Map<String, dynamic>? extraBody,
 }) async {
   // C13：标注写作实时观察链路（在 chatCompletionWithContinuation 入口消费）。
   llmClient.markCallContext(
@@ -134,10 +164,21 @@ Future<ChatCompletionResult> _requestEditorCompletion(
     messages,
     cancelToken: cancelToken,
     maxTokens: maxTokens ?? LlmConfig.editorObservationMaxTokens,
+    extraBody: extraBody,
     retryPolicy: LlmRetryPolicy(
       maxAttempts: LlmConfig.editorObservationMaxAttempts,
     ),
   );
+}
+
+/// AC-4 兜底判据：首发取不出 observation，且正文空白或被截断（finish=length）。
+/// 命中才允许关思考重发恰一次；非空正文的解析失败（如纯文本 no_marker）不重发。
+bool _needsFallback(
+  EditorStreamResult result,
+  ChatCompletionResult completion,
+) {
+  if (result.observation != null) return false;
+  return completion.content.trim().isEmpty || completion.isTruncated;
 }
 
 /// 构建编辑观察请求消息（R-019 拆出：callEditorStream）。

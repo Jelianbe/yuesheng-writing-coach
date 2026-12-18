@@ -90,8 +90,18 @@ class ReferenceInjectionSupport {
       markStage(BudgetStageNames.references);
       messages.add(ChatMessage(role: 'system', content: referencesContext));
     }
+    // 取值必须在 _clearReferenceCaches() 之前：缓存清空后取不到章正文。
+    // 仅主引用为 chapter 类、批量预载命中、正文 trim 非空时返回正文；
+    // manuscript / file / volume 引用、章节已删、正文空白 ⇒ 仍 null。
+    final cachedChapter = primaryRef?.refType == 'chapter'
+        ? _cachedChapters[primaryRef!.refId]
+        : null;
+    final chapterContent =
+        cachedChapter == null || cachedChapter.content.trim().isEmpty
+        ? null
+        : cachedChapter.content;
     _clearReferenceCaches();
-    return (primaryRef: primaryRef, chapterContent: null);
+    return (primaryRef: primaryRef, chapterContent: chapterContent);
   }
 
   /// 5.1：加载会话引用原始记录
