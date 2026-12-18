@@ -32,6 +32,7 @@ import 'package:writingcoach/data/repositories/teaching_state_repository.dart';
 import 'package:writingcoach/providers/app_providers.dart';
 import 'package:writingcoach/router/app_routes.dart';
 import 'package:writingcoach/providers/chat_store.dart';
+import 'package:writingcoach/providers/manuscript_providers.dart';
 import 'package:writingcoach/providers/practice_providers.dart';
 import 'package:writingcoach/providers/session_providers.dart';
 import 'package:writingcoach/services/chat_service.dart';
@@ -48,6 +49,7 @@ import 'package:writingcoach/features/chat/message_list.dart';
 import 'package:writingcoach/features/chat/partial_agreement_card.dart';
 import 'package:writingcoach/widgets/practice_task_card.dart';
 import 'package:writingcoach/features/chat/reference_bar.dart';
+import 'package:writingcoach/features/chat/reference_picker.dart';
 import 'package:writingcoach/features/chat/task_panel.dart';
 import 'package:writingcoach/widgets/ui_overlay_host.dart';
 
@@ -1500,6 +1502,25 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    /// 导入后书架即时刷新断言：store 含新作品、统计重算（章节 ≥1、字数 >0）、
+    /// store 与 DB 稿件数一致（不重复写入）。不切书架、不手动刷新。
+    Future<void> assertBookshelfRefreshed(ProviderContainer container) async {
+      final store = container.read(manuscriptStoreProvider);
+      expect(store.manuscripts, isNotEmpty, reason: '导入后书架 store 应即时含新作品');
+      final dbManuscripts = await ManuscriptRepository(db).listManuscripts();
+      expect(
+        store.manuscripts.length,
+        dbManuscripts.length,
+        reason: 'store 与 DB 稿件数一致，不重复写入',
+      );
+      final stats = await container.read(allManuscriptStatsProvider.future);
+      for (final m in store.manuscripts) {
+        final s = stats[m.id];
+        expect(s?.chapterCount, greaterThanOrEqualTo(1), reason: '新稿章节数 ≥1');
+        expect(s?.totalWords, greaterThan(0), reason: '新稿字数 >0');
+      }
+    }
+
     testWidgets('#B16-1 导入完成 → 显示成功引导弹层（章节数 + 双按钮）', (tester) async {
       await seedSession();
       await pumpChat(tester);
@@ -1512,9 +1533,9 @@ void main() {
       expect(find.text('稍后再说'), findsOneWidget);
     });
 
-    testWidgets('#B16-2 点「立即诊断」→ 自动诊断发送（user 诊断消息落库）', (tester) async {
+    testWidgets('#B16-2 点「立即诊断」→ 自动诊断发送（user 诊断消息落库）+ 书架即时刷新', (tester) async {
       await seedSession();
-      await pumpChat(tester);
+      final container = await pumpChat(tester);
 
       await importViaSheet(tester);
       await tester.tap(find.text('立即诊断'));
@@ -1528,11 +1549,13 @@ void main() {
         isTrue,
         reason: '立即诊断应触发自动诊断',
       );
+      // onDiagnose 出口：不切书架/不手动刷新，store + 统计已即时更新、稿件不重复
+      await assertBookshelfRefreshed(container);
     });
 
-    testWidgets('#B16-3 点「稍后再说」→ 弹层关闭 + 不发送诊断', (tester) async {
+    testWidgets('#B16-3 点「稍后再说」→ 弹层关闭 + 不发送诊断 + 书架即时刷新', (tester) async {
       await seedSession();
-      await pumpChat(tester);
+      final container = await pumpChat(tester);
 
       await importViaSheet(tester);
       await tester.tap(find.text('稍后再说'));
@@ -1545,6 +1568,8 @@ void main() {
         isFalse,
         reason: '稍后再说不应触发诊断',
       );
+      // onClose 出口：不切书架/不手动刷新，store + 统计已即时更新、稿件不重复
+      await assertBookshelfRefreshed(container);
     });
   });
 
@@ -1889,10 +1914,18 @@ void main() {
 
       await openRefSheet(tester, expectedTitle: '第一章：启程');
 
-      // 展开列表 → 点移除（close 图标）
+      // 展开列表 → 点行内移除（close 图标；标题栏关闭位带独立 Key，选段按钮图标不同）
       await tester.tap(find.text('章节（主引用）'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.close).first);
+      final rowRemove = tester
+          .widgetList<IconButton>(find.byType(IconButton))
+          .firstWhere(
+            (b) =>
+                b.key != const Key('reference-sheet-close') &&
+                b.icon is Icon &&
+                (b.icon as Icon).icon == Icons.close,
+          );
+      await tester.tap(find.byWidget(rowRemove));
       await tester.pumpAndSettle();
 
       // 引用已删除
@@ -1925,9 +1958,7 @@ void main() {
       await pumpChat(tester);
       await openRefSheet(tester); // 无主引用 → 小字为「未关联书籍 · 点此管理」
 
-      // 无引用时占位行可展开 → 显示「+ 添加引用」→ 选择器 → 引用整本书
-      await tester.tap(find.text('还没有引用作品，点下方按钮添加'));
-      await tester.pumpAndSettle();
+      // 首屏（未展开占位行）直接点「+ 添加引用」→ 选择器 → 引用整本书
       await tester.tap(find.text('+ 添加引用'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('待引用作品'));
@@ -1945,6 +1976,130 @@ void main() {
         isTrue,
         reason: '添加引用后应插入 reference_change 卡片',
       );
+    });
+
+    testWidgets('#R4 嵌套 Navigator：管理弹层「+ 添加引用」不误 pop 分支导航', (tester) async {
+      // 预置：完成问卷 + 空会话 + 待引用作品（含章）
+      final appStateRepo = AppStateRepository(db);
+      await appStateRepo.setQuestionnaireCompleted(true);
+      final sRepo = SessionRepository(db);
+      final sessionId = await sRepo.createBlankSession();
+      final msRepo = ManuscriptRepository(db);
+      final msId = await msRepo.createManuscript(title: '待引用作品');
+      final chRepo = ChapterRepository(db);
+      await chRepo.createChapter(msId, title: '第一章', content: '内容');
+
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          lastSessionStorageProvider.overrideWithValue(
+            MemoryLastSessionStorage(),
+          ),
+          chatServiceProvider.overrideWithValue(_FakeChatService(db)),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          // root Navigator（MaterialApp）内挂一个 branch Navigator（模拟
+          // StatefulShellRoute 分支）；管理弹层 useRootNavigator=true 挂 root。
+          child: MaterialApp(
+            home: Scaffold(
+              body: Navigator(
+                onGenerateRoute: (_) =>
+                    MaterialPageRoute(builder: (_) => const ChatPage()),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 头部小字打开管理弹层
+      await tester.tap(find.text('未关联书籍 · 点此管理'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+      expect(find.byType(ReferenceBar), findsOneWidget);
+
+      // 首屏直接点「+ 添加引用」
+      await tester.tap(find.text('+ 添加引用'));
+      await tester.pumpAndSettle();
+
+      // 管理弹层已关、选择器可见、聊天页仍在（分支未被 pop / 无黑屏空栈）
+      expect(find.byType(ReferenceBar), findsNothing);
+      expect(find.byType(ReferencePicker), findsOneWidget);
+      expect(find.byType(ChatPage), findsOneWidget);
+
+      // 选择「待引用作品」→「引用整本书」
+      await tester.tap(find.text('待引用作品'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('引用整本书'));
+      await tester.pumpAndSettle();
+
+      final refs = await ReferenceRepository(
+        db,
+      ).listReferencesOfSession(sessionId);
+      expect(refs, isNotEmpty, reason: '添加后引用应落库');
+      final messages = await SessionRepository(db).listMessages(sessionId);
+      expect(
+        messages.any((m) => m.messageType == 'reference_change'),
+        isTrue,
+        reason: '添加引用后应插入 reference_change 卡片',
+      );
+      expect(find.byType(ChatPage), findsOneWidget, reason: '返回后聊天页仍正常');
+    });
+
+    testWidgets('#R5 紧凑视口（360x640）：弹层不溢出 + 关闭入口可用 + 聊天页保留', (tester) async {
+      // 预置：完成问卷 + 空会话 + 待引用作品（含章）
+      final appStateRepo = AppStateRepository(db);
+      await appStateRepo.setQuestionnaireCompleted(true);
+      final sRepo = SessionRepository(db);
+      await sRepo.createBlankSession();
+      final msRepo = ManuscriptRepository(db);
+      final msId = await msRepo.createManuscript(title: '待引用作品');
+      final chRepo = ChapterRepository(db);
+      await chRepo.createChapter(msId, title: '第一章', content: '内容');
+
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          lastSessionStorageProvider.overrideWithValue(
+            MemoryLastSessionStorage(),
+          ),
+          chatServiceProvider.overrideWithValue(_FakeChatService(db)),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: ChatPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 头部小字打开管理弹层
+      await tester.tap(find.text('未关联书籍 · 点此管理'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+
+      // 紧凑视口不应溢出 / 布局异常
+      expect(tester.takeException(), isNull, reason: '360x640 弹层不应溢出');
+      // 首屏添加入口可见
+      expect(find.text('+ 添加引用'), findsOneWidget);
+
+      // 关闭入口（独立 Key）→ 弹层关闭、聊天页仍在
+      await tester.tap(find.byKey(const Key('reference-sheet-close')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReferenceBar), findsNothing);
+      expect(find.byType(ChatPage), findsOneWidget);
     });
   });
 

@@ -49,6 +49,7 @@ void main() {
     void Function()? onPressPicker, {
     void Function(String action, String refType, String refTitle)?
     onReferencesChanged,
+    Widget? headerAction,
   }) {
     return ProviderScope(
       overrides: [appDatabaseProvider.overrideWithValue(db)],
@@ -58,13 +59,14 @@ void main() {
             sessionId: sessionId,
             onPressPicker: onPressPicker ?? () {},
             onReferencesChanged: onReferencesChanged,
+            headerAction: headerAction,
           ),
         ),
       ),
     );
   }
 
-  testWidgets('#1 无引用 → 占位文案 + 标题 + 0 个引用', (tester) async {
+  testWidgets('#1 无引用 → 占位文案 + 标题 + 0 个引用 + 首屏添加入口', (tester) async {
     await newSession();
     await tester.pumpWidget(buildHost(null));
     await tester.pumpAndSettle();
@@ -73,8 +75,10 @@ void main() {
     expect(find.text('引用管理'), findsOneWidget);
     expect(find.text('0 个引用'), findsOneWidget);
     expect(find.text('还没有引用作品，点下方按钮添加'), findsOneWidget);
-    // 无主引用时数量徽章不显示
-    expect(find.textContaining('+'), findsNothing);
+    // 无主引用时其它引用数量徽章（+N）不显示
+    expect(find.text('+1'), findsNothing);
+    // 首屏（未展开）即可见「+ 添加引用」按钮
+    expect(find.text('+ 添加引用'), findsOneWidget);
   });
 
   testWidgets('#2 有主引用 → 标签 + 标题显示', (tester) async {
@@ -214,7 +218,7 @@ void main() {
     expect(refs, isEmpty);
   });
 
-  testWidgets('#8 「+ 添加引用」→ onPressPicker 回调', (tester) async {
+  testWidgets('#8 首屏「+ 添加引用」→ onPressPicker 回调（不展开列表）', (tester) async {
     await newSession();
     final msId = await msRepo.createManuscript(title: '测试小说', genre: '小说');
     await refRepo.addReference(sessionId, 'manuscript', msId, isPrimary: true);
@@ -223,8 +227,7 @@ void main() {
     await tester.pumpWidget(buildHost(() => pickerCalls++));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('测试小说'));
-    await tester.pumpAndSettle();
+    // 不先点主引用行展开，首屏直接点添加入口
     await tester.tap(find.text('+ 添加引用'));
     await tester.pumpAndSettle();
 
@@ -422,5 +425,42 @@ void main() {
     // 无写库提示
     expect(find.textContaining('已选段'), findsNothing);
     expect(find.textContaining('已清除选段'), findsNothing);
+  });
+
+  testWidgets('#15 标题栏关闭按钮 → onClose 回调（独立 Key，与列表移除按钮区分）', (tester) async {
+    await newSession();
+    var closeCalls = 0;
+    await tester.pumpWidget(
+      buildHost(
+        null,
+        headerAction: IconButton(
+          key: const Key('reference-sheet-close'),
+          tooltip: '关闭引用管理',
+          onPressed: () => closeCalls++,
+          icon: const Icon(Icons.close, size: 18),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final closeBtn = find.byKey(const Key('reference-sheet-close'));
+    expect(closeBtn, findsOneWidget);
+    await tester.tap(closeBtn);
+    await tester.pumpAndSettle();
+
+    expect(closeCalls, 1);
+  });
+
+  testWidgets('#16 非空态首屏（未展开）添加入口同样可见', (tester) async {
+    await newSession();
+    final msId = await msRepo.createManuscript(title: '测试小说', genre: '小说');
+    await refRepo.addReference(sessionId, 'manuscript', msId, isPrimary: true);
+
+    await tester.pumpWidget(buildHost(null));
+    await tester.pumpAndSettle();
+
+    // 未点主引用行展开；首屏即应有添加按钮与主引用标题
+    expect(find.text('测试小说'), findsOneWidget);
+    expect(find.text('+ 添加引用'), findsOneWidget);
   });
 }

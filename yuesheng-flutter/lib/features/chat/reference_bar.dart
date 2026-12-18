@@ -42,11 +42,14 @@ class ReferenceBar extends ConsumerStatefulWidget {
   final void Function(String action, String refType, String refTitle)?
   onReferencesChanged;
 
+  final Widget? headerAction;
+
   const ReferenceBar({
     super.key,
     required this.sessionId,
     required this.onPressPicker,
     this.onReferencesChanged,
+    this.headerAction,
   });
 
   @override
@@ -242,6 +245,10 @@ class _ReferenceBarState extends ConsumerState<ReferenceBar> {
         children: [
           _buildHeader(),
           _buildMainRefRow(primaryRef, otherCount),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            child: _buildAddRefBtn(),
+          ),
           if (_expanded) ..._buildExpandedList(isSelectMode),
         ],
       ),
@@ -269,6 +276,7 @@ class _ReferenceBarState extends ConsumerState<ReferenceBar> {
           ),
           const Spacer(),
           _buildRefCountBadge(),
+          ?widget.headerAction,
         ],
       ),
     );
@@ -418,8 +426,6 @@ class _ReferenceBarState extends ConsumerState<ReferenceBar> {
               ),
             ),
             if (!isSelectMode && _references.length > 1) _buildSelectAll(),
-            const SizedBox(height: 8),
-            _buildAddRefBtn(),
           ],
         ),
       ),

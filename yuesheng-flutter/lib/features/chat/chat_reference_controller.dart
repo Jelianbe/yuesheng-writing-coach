@@ -26,6 +26,7 @@ import '../../providers/app_providers.dart';
 import '../../providers/capability_providers.dart';
 import '../../providers/chat_attachment_provider.dart';
 import '../../providers/chat_store.dart';
+import '../../providers/manuscript_providers.dart';
 import '../../providers/practice_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/ui_overlay_provider.dart';
@@ -104,10 +105,15 @@ class ChatReferenceController {
     );
   }
 
-  /// 导入后刷新：重载消息（批次 33：ReferenceBar 已移除，仅保留消息刷新）
+  /// 导入后刷新：重载消息 + 书架作品列表/章节统计即时更新。
+  /// 不递增 bookshelfRefreshSignalProvider：信号会触发 BookshelfPage listener
+  /// 二次 load，造成重复 DB 全量查询；此处直接走与 BookshelfPage.refreshBookshelf
+  /// 等价的统一刷新入口（store 重载一次 + 统计 provider 失效重算）。
   void refreshAfterUpload() {
     if (!host.mounted) return;
     session.reloadMessages();
+    host.ref.invalidate(allManuscriptStatsProvider);
+    host.ref.read(manuscriptStoreProvider.notifier).loadManuscripts();
   }
 
   /// 跳过练习：阻断式确认弹窗（对齐 RN AbandonPracticeModal + chat.tsx L486）
@@ -195,18 +201,31 @@ class ChatReferenceController {
     showYueModalBottomSheet<void>(
       context: host.context,
       isScrollControlled: true,
-      backgroundColor: host.context.palette.background,
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.only(
-            top: AppSpacing.sm,
-            bottom: AppSpacing.sm,
-          ),
-          child: ReferenceBar(
-            sessionId: bootstrap.sessionId,
-            onPressPicker: () =>
-                openPickerFromReferencesSheet(bootstrap.sessionId),
-            onReferencesChanged: handleReferencesChanged,
+      builder: (sheetCtx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.only(
+              top: AppSpacing.sm,
+              bottom: AppSpacing.lg,
+            ),
+            child: ReferenceBar(
+              sessionId: bootstrap.sessionId,
+              onPressPicker: () =>
+                  openPickerFromReferencesSheet(bootstrap.sessionId, sheetCtx),
+              onReferencesChanged: handleReferencesChanged,
+              headerAction: IconButton(
+                key: const Key('reference-sheet-close'),
+                tooltip: '关闭引用管理',
+                visualDensity: VisualDensity.compact,
+                onPressed: () =>
+                    Navigator.of(sheetCtx, rootNavigator: true).pop(),
+                icon: Icon(
+                  Icons.close,
+                  size: 18,
+                  color: host.context.palette.textSecondary,
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -214,9 +233,11 @@ class ChatReferenceController {
   }
 
   /// ReferenceBar「+ 添加引用」：关闭管理弹层 → 引用选择器 → 添加引用
-  void openPickerFromReferencesSheet(String sessionId) {
+  void openPickerFromReferencesSheet(String sessionId, BuildContext sheetCtx) {
     if (!host.mounted) return;
-    Navigator.of(host.context).pop(); // 关闭引用管理弹层
+    // 管理弹层挂在 root Navigator（useRootNavigator=true）；必须在 root 上 pop，
+    // 误拿 host.context（分支 Navigator）会 pop 掉聊天页分支路由 → 黑屏/空栈。
+    Navigator.of(sheetCtx, rootNavigator: true).pop();
     final refRepo = host.ref.read(referenceCapabilityProvider);
     showYueModalBottomSheet<void>(
       context: host.context,
