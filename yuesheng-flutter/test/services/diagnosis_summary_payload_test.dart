@@ -246,4 +246,49 @@ void main() {
       );
     });
   });
+
+  group('失败分型读数（T-20261218-06 AC-2）', () {
+    test('no_source 与 no_marker 两分支 issue 往返读数不同', () {
+      final noSource = DiagnosisSummaryCardPayload(
+        conclusion: '',
+        keepCount: 0,
+        watchCount: 0,
+        styleCount: 0,
+        diagnosisId: 'msg-nosource',
+        observationStatus: kObservationStatusUnavailable,
+        observationIssue: kObservationIssueNoSource,
+      );
+      final noMarker = DiagnosisSummaryCardPayload(
+        conclusion: '',
+        keepCount: 0,
+        watchCount: 0,
+        styleCount: 0,
+        diagnosisId: 'msg-nomarker',
+        observationStatus: kObservationStatusUnavailable,
+        observationIssue: kObservationIssueNoMarker,
+      );
+
+      final restoredSource = DiagnosisSummaryCardPayload.fromJson(
+        jsonDecode(jsonEncode(noSource.toJson())) as Map<String, dynamic>,
+      );
+      final restoredMarker = DiagnosisSummaryCardPayload.fromJson(
+        jsonDecode(jsonEncode(noMarker.toJson())) as Map<String, dynamic>,
+      );
+
+      expect(restoredSource.observationIssue, kObservationIssueNoSource);
+      expect(restoredMarker.observationIssue, kObservationIssueNoMarker);
+      expect(
+        restoredSource.observationIssue,
+        isNot(restoredMarker.observationIssue),
+      );
+    });
+
+    test('no_source 占位文案独立于 no_marker 占位文案', () {
+      expect(kPlotObservationNoSourcePlaceholder, '本轮没取到章正文，剧情观察未跑');
+      expect(
+        kPlotObservationNoSourcePlaceholder,
+        isNot(kPlotObservationNoMarkerPlaceholder),
+      );
+    });
+  });
 }

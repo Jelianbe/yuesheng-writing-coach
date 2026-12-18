@@ -448,6 +448,9 @@ class LlmClient {
       chunks.add(result.content);
       finishReason = result.finishReason;
       if (!result.isTruncated) break;
+      // T-20261218-06 AC-4：截断但正文为空（reasoning 吃满预算、content 0 字）
+      // 不再追加「继续」重发——续写只会重复烧预算，直接 break。
+      if (result.content.trim().isEmpty) break;
       current = [
         ...current,
         ChatMessage(role: 'assistant', content: result.content),

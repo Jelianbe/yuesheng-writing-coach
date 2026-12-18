@@ -16,6 +16,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
+import 'package:writingcoach/config/shared_constants.dart';
 import 'package:writingcoach/services/editor_service.dart';
 import 'package:writingcoach/services/editor_validator.dart' show EditorResult;
 import 'package:writingcoach/services/error_handler.dart';
@@ -26,6 +27,7 @@ import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.da
     show
         kObservationIssueError,
         kObservationIssueNoMarker,
+        kObservationIssueNoSource,
         kObservationIssueTruncated;
 
 /// 入口自动观察结果（测试可断言口径）。
@@ -62,7 +64,9 @@ class DiagnosisEntryObservationService {
 
   /// 跑一次入口轻观察并落库（与本轮诊断绑定同一 [messageId]）。
   ///
-  /// [materialText] 为本轮可观察原文；null / 空白 ⇒ 无从观察，跳过。
+  /// [materialText] 为本轮可观察原文；null / 空白 ⇒ 无从观察，登记
+  /// [kObservationIssueNoSource] 尝试记录（摘要卡区分「没取到正文」与
+  /// 「取到了但没解析出观察」），不发 Editor 调用。
   /// [forceRerun] 为 `true` 时旁路查表短路、强制重跑一轮（重试链路显式重跑用）；
   /// 默认 `false` 保持 AC3：同 messageId 已有观察 ⇒ 短路，不二次计费。
   Future<DiagnosisEntryObservationOutcome> runOnce({
@@ -76,7 +80,7 @@ class DiagnosisEntryObservationService {
     final repo = _observationRepo;
     if (repo == null) return _skipped;
     final text = materialText?.trim() ?? '';
-    if (text.isEmpty) return _skipped;
+    if (text.isEmpty) return _recordNoSource(repo, sessionId, messageId);
 
     var editorCalls = 0;
     try {
@@ -111,6 +115,26 @@ class DiagnosisEntryObservationService {
         issue: kObservationIssueError,
       );
     }
+  }
+
+  /// T-20261218-06 AC-2：没取到章正文 ⇒ 记 no_source 尝试、不发模型调用、
+  /// 不落 no_marker；摘要卡据此呈现「本轮没取到章正文，剧情观察未跑」。
+  /// （R-019 拆出：runOnce 主体 ≤50 行。）
+  Future<DiagnosisEntryObservationOutcome> _recordNoSource(
+    EditorObservationRepository repo,
+    String sessionId,
+    String messageId,
+  ) async {
+    await repo.recordObservationAttempt(
+      sessionId,
+      messageId,
+      kObservationIssueNoSource,
+    );
+    return _outcome(
+      persisted: false,
+      editorCalls: 0,
+      issue: kObservationIssueNoSource,
+    );
   }
 
   /// 观察结果落库 / 失败分型登记（R-019 拆出：runOnce 主体 ≤50 行）。
@@ -159,6 +183,8 @@ class DiagnosisEntryObservationService {
   /// T-20261210-08：诊断入口**不再复用**轻观察约束（「一次只观察一个点」会把
   /// 整章判断压回句子级），改用 [kDiagnosisEntryObservationConstraint]；
   /// 轻观察通道的 [kRealtimeObservationConstraint] 保持原样不动。
+  /// T-20261218-06 AC-3：整章通道用独立预算 [LlmConfig.editorEntryObservationMaxTokens]
+  /// （16384）；实时轻通道仍走 8192（不传本常量）。
   Future<EditorStreamResult> _observe(String text) => callEditorStream(
     _llmClient,
     text,
@@ -169,6 +195,7 @@ class DiagnosisEntryObservationService {
         content: kDiagnosisEntryObservationConstraint,
       ),
     ],
+    maxTokens: LlmConfig.editorEntryObservationMaxTokens,
   );
 
   /// 落库。`teacherTriggered: false` —— 入口自动观察不计入教师触发。

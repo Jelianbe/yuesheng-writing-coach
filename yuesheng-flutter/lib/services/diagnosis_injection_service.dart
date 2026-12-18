@@ -506,17 +506,20 @@ class DiagnosisInjectionService {
     callbacks.onComplete(kDiagnosisNoSourceNotice, messageId);
   }
 
+  /// 材料三源闸（AC-1）：正文 → 全文 → null；用户提示词不是候选源（不收 content）。
+  static String? resolveMaterialText(String? chapter, String? fullText) =>
+      quoteBasisFromSources(
+        chapterContent: chapter,
+        chapterFullText: fullText,
+      )?.text;
+
   /// 诊断提交 + Teacher suggestion + GenUI 卡片 + 回复长度观测（R-019 拆出）。
   Future<void> _commitDiagnosisAndSuggestions({
     required String sessionId,
     required String content,
-    // 2026-12-11 装配修复：`materialText` 此前传的是**用户提示词** `content`，
-    // 于是观察调用拿到的「待观察文本」只有 11 字「请诊断本章：《第一章》」，
-    // 模型手上没有章正文 ⇒ 观察层 37 条 evidence 全部无据（0/37 可回溯）。
-    // 这里改传**章正文**（无正文时才回退到 `options.chapterFullText`）。
+    // 2026-12-18（AC-1）：三源闸取观察材料；此前 `?? content` 把 13 字提示词当章正文。
     required String? chapterContent,
     // 由 dynamic 收窄为 ParseAndPersistResult：严格模式下 4 处字段访问会报
-    // argument_type_not_assignable。实参本就是该类型 ⇒ 纯类型层修正、零行为变更。
     required ParseAndPersistResult parsed,
     required ReferenceItem? primaryRef,
     required bool rapidFire,
@@ -525,6 +528,11 @@ class DiagnosisInjectionService {
     required SendMessageOptions options,
     required TeachingSubphase? currentSubphase,
   }) async {
+    // AC-1（T-20261218-06）：观察材料走三源闸，用户提示词 `content` 绝不入参。
+    final materialText = resolveMaterialText(
+      chapterContent,
+      options.chapterFullText,
+    );
     await _flow.commitDiagnosisAndSuggestions(
       sessionId: sessionId,
       diagnosis: parsed.diagnosis,
@@ -534,9 +542,7 @@ class DiagnosisInjectionService {
       rapidFire: rapidFire,
       flowBypassed: flowBypassed,
       genuiComponents: parsed.genuiComponents,
-      materialText: (chapterContent != null && chapterContent.trim().isNotEmpty)
-          ? chapterContent
-          : (options.chapterFullText ?? content),
+      materialText: materialText,
       // 两源闸：只取本章正文/整章全文当基准，用户提示词 content 绝不入参。
       quoteBasis: quoteBasisFromSources(
         chapterContent: chapterContent,

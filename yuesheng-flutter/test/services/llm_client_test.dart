@@ -297,6 +297,33 @@ void main() {
     expect(adapter.requestBodies, hasLength(1));
   });
 
+  test('续接：空正文 + length 截断不再追加「继续」重发（T-20261218-06 AC-4）', () async {
+    _mockChannels({
+      'yuesheng_api_key': 'sk-custom-test',
+      'yuesheng_api_base_url': 'https://api.custom.example.com',
+      'yuesheng_api_model': 'custom-model',
+    });
+    // 首发空正文 + length；若守卫失效会继续追加「继续」重发第二发。
+    final adapter = _SequenceAdapter([
+      (content: '', finishReason: 'length'),
+      (content: '不该被发出的第二段', finishReason: 'stop'),
+    ]);
+    final dio = Dio()..httpClientAdapter = adapter;
+    final client = LlmClient(
+      LlmConfigStorage(const FlutterSecureStorage()),
+      dio,
+    );
+
+    final r = await client.chatCompletionWithContinuation(const [
+      ChatMessage(role: 'user', content: 'hi'),
+    ]);
+
+    expect(r.content, '');
+    expect(r.isTruncated, isTrue);
+    expect(r.finishReason, 'length');
+    expect(adapter.requestBodies, hasLength(1), reason: '空正文截断不得续写重发');
+  });
+
   test('免费模式：无配置 chatCompletionWithMeta → 免费教学文案（不抛错，批次E）', () async {
     final client = LlmClient(
       LlmConfigStorage(const FlutterSecureStorage()),

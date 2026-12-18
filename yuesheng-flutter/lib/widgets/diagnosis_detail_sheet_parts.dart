@@ -16,11 +16,13 @@ import '../services/payloads/diagnosis_summary_card_payload.dart'
         DiagnosisSummaryCardPayload,
         kObservationIssueError,
         kObservationIssueNoMarker,
+        kObservationIssueNoSource,
         kObservationIssueTruncated,
         kObservationStatusAbsent,
         kObservationStatusUnknown,
         kPlotObservationErrorPlaceholder,
         kPlotObservationNoMarkerPlaceholder,
+        kPlotObservationNoSourcePlaceholder,
         kPlotObservationTruncatedPlaceholder;
 import '../services/observation_tier.dart';
 import '../theme/app_typography.dart';
@@ -48,7 +50,8 @@ const Key kDetailPlotAbsentKey = Key('detail-plot-absent'),
     kDetailPlotClearKey = Key('detail-plot-clear');
 const Key kDetailPlotNoMarkerKey = Key('detail-plot-no-marker'),
     kDetailPlotTruncatedKey = Key('detail-plot-truncated'),
-    kDetailPlotErrorKey = Key('detail-plot-error');
+    kDetailPlotErrorKey = Key('detail-plot-error'),
+    kDetailPlotNoSourceKey = Key('detail-plot-no-source');
 
 /// 有观察但全部未通过「可数事实」硬拦时的空态 Key（T-20261210-08）。
 const Key kDetailPlotRejectedKey = Key('detail-plot-rejected');
@@ -202,6 +205,8 @@ Widget? _plotPlaceholderBody(
       return (kPlotObservationTruncatedPlaceholder, kDetailPlotTruncatedKey);
     case kObservationIssueError:
       return (kPlotObservationErrorPlaceholder, kDetailPlotErrorKey);
+    case kObservationIssueNoSource:
+      return (kPlotObservationNoSourcePlaceholder, kDetailPlotNoSourceKey);
     case kObservationIssueNoMarker:
     default:
       return (kPlotObservationNoMarkerPlaceholder, kDetailPlotNoMarkerKey);

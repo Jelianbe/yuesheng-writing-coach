@@ -50,6 +50,10 @@ class LlmConfig {
   /// 输出余量（DeepSeek 单块实测 510–750 tokens，8192 为 10 倍裕度）。
   static const int editorObservationMaxTokens = 8192;
 
+  /// 诊断入口**整章观察**通道 max_tokens（T-20261218-06 AC-3）：实时轻通道仍读 8192 的
+  /// [editorObservationMaxTokens]；整章九维判断含推理 token，v4-flash 光思考即可吃满 8192 ⇒ 16384。
+  static const int editorEntryObservationMaxTokens = 16384;
+
   /// 编辑观察（快速观察）非流式的最大尝试次数（ADR-C88 观测增强）。
   ///
   /// 默认 [LlmRetryPolicy.maxAttempts] = 3（1 次原始 + 2 次重试），且超时

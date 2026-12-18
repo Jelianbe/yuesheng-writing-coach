@@ -44,6 +44,7 @@ const Key kPlotClearKey = Key('plot-observation-clear');
 const Key kPlotNoMarkerKey = Key('plot-observation-no-marker');
 const Key kPlotTruncatedKey = Key('plot-observation-truncated');
 const Key kPlotErrorKey = Key('plot-observation-error');
+const Key kPlotNoSourceKey = Key('plot-observation-no-source');
 
 /// T-20261211-D4：有观察但全部被「可数事实」硬拦挡下时的带条数空态
 /// （与详情面板 `kDetailPlotRejectedKey` 同口径，只此一处差异：卡体是摘要行）。
@@ -273,6 +274,8 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
         return (kPlotObservationTruncatedPlaceholder, kPlotTruncatedKey);
       case kObservationIssueError:
         return (kPlotObservationErrorPlaceholder, kPlotErrorKey);
+      case kObservationIssueNoSource:
+        return (kPlotObservationNoSourcePlaceholder, kPlotNoSourceKey);
       case kObservationIssueNoMarker:
       default:
         return (kPlotObservationNoMarkerPlaceholder, kPlotNoMarkerKey);

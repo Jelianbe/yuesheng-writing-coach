@@ -26,12 +26,36 @@ import 'package:writingcoach/data/repositories/reference_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/services/diagnosis_observation_retry_service.dart';
 import 'package:writingcoach/services/editor_parser.dart';
-import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart'
+    show
+        DiagnosisSummaryCardPayload,
+        kObservationIssueError,
+        kObservationIssueNoMarker,
+        kObservationIssueNoSource,
+        kObservationIssueTruncated,
+        kObservationStatusAbsent,
+        kObservationStatusPresent,
+        kObservationStatusUnavailable,
+        kPlotObservationNoMarkerPlaceholder,
+        kPlotObservationNoSourcePlaceholder,
+        kPlotObservationTruncatedPlaceholder;
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/llm_retry.dart';
 import 'package:writingcoach/services/summary_observation_reader.dart';
-import 'package:writingcoach/widgets/diagnosis_detail_sheet.dart';
-import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.dart';
+import 'package:writingcoach/widgets/diagnosis_detail_sheet.dart'
+    show
+        showDiagnosisDetailSheet,
+        kDetailPlotAbsentKey,
+        kDetailPlotNoMarkerKey,
+        kDetailPlotNoSourceKey,
+        kDetailPlotTruncatedKey;
+import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.dart'
+    show
+        DiagnosisSummaryCard,
+        kObservationRetryKey,
+        kPlotNoMarkerKey,
+        kPlotNoSourceKey,
+        kPlotTruncatedKey;
 
 String _editorJson(String phenomenon) =>
     '''
@@ -531,6 +555,57 @@ void main() {
     expect(find.byKey(kObservationRetryKey), findsOneWidget);
     final retry = tester.getSize(find.byKey(kObservationRetryKey));
     expect(retry.height, greaterThanOrEqualTo(48));
+  });
+
+  testWidgets('摘要卡：no_source 独立文案 + Key，不串 no_marker（T-20261218-06）', (
+    tester,
+  ) async {
+    final p = DiagnosisSummaryCardPayload(
+      conclusion: '基本完整',
+      keepCount: 0,
+      watchCount: 0,
+      styleCount: 0,
+      diagnosisId: messageId,
+      observationStatus: kObservationStatusUnavailable,
+      observationIssue: kObservationIssueNoSource,
+    );
+    await tester.pumpWidget(_wrapCard(p));
+
+    expect(find.text(kPlotObservationNoSourcePlaceholder), findsOneWidget);
+    expect(find.byKey(kPlotNoSourceKey), findsOneWidget);
+    expect(find.text(kPlotObservationNoMarkerPlaceholder), findsNothing);
+    // 重试入口与其它失败一致保留（正文补齐后重试可救回）。
+    expect(find.byKey(kObservationRetryKey), findsOneWidget);
+  });
+
+  testWidgets('详情面板：no_source 出独立文案与 Key（T-20261218-06）', (tester) async {
+    final p = DiagnosisSummaryCardPayload(
+      conclusion: '基本完整',
+      keepCount: 0,
+      watchCount: 0,
+      styleCount: 0,
+      diagnosisId: messageId,
+      observationStatus: kObservationStatusUnavailable,
+      observationIssue: kObservationIssueNoSource,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () => showDiagnosisDetailSheet(context, payload: p),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(kPlotObservationNoSourcePlaceholder), findsOneWidget);
+    expect(find.byKey(kDetailPlotNoSourceKey), findsOneWidget);
+    expect(find.byKey(kDetailPlotNoMarkerKey), findsNothing);
   });
 
   testWidgets('摘要卡：truncated 文案独立于 no_marker，不串台', (tester) async {

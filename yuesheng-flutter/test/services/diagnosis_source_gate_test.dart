@@ -162,6 +162,55 @@ void main() {
     expect(assistant.content, '本轮没有可用原文，未做诊断');
   });
 
+  // ── AC-5 直测来源闸（T-20261218-06）：核验五源皆空时 hasDiagnosisSource ──
+
+  test('AC-5 直测：无 primaryRef/无正文/无全文/未绑定/无引用 ⇒ 闸返回 false', () async {
+    final sid = await sessionRepo.createBlankSession();
+    final commit = DiagnosisCommitter(
+      sessionRepo: sessionRepo,
+      stateRepo: stateRepo,
+      diagnosisRepo: diagnosisRepo,
+      studentModelRepo: StudentModelRepository(db),
+      referenceRepo: ReferenceRepository(db),
+      chapterRepo: ChapterRepository(db),
+    );
+    final injector = MessageInjector(
+      sessionRepo: sessionRepo,
+      diagnosisRepo: diagnosisRepo,
+      studentModelRepo: StudentModelRepository(db),
+      referenceRepo: ReferenceRepository(db),
+      chapterRepo: ChapterRepository(db),
+      manuscriptRepo: ManuscriptRepository(db),
+      diagnosisCommitter: commit,
+      material: const MaterialCapabilityImpl(),
+    );
+    final handler = DiagnosisFlowHandler(
+      sessionRepo: sessionRepo,
+      stateRepo: stateRepo,
+      diagnosisRepo: diagnosisRepo,
+      studentModelRepo: StudentModelRepository(db),
+      referenceRepo: ReferenceRepository(db),
+      chapterRepo: ChapterRepository(db),
+      teacherSuggestionRepo: TeacherSuggestionRepository(db),
+      llmClient: _FakeLlmClient(diagnosisResponse),
+      messageInjector: injector,
+      diagnosisCommitter: commit,
+      diagnosis: const DiagnosisCapabilityImpl(),
+      genUi: const GenUiParser(),
+    );
+
+    final allowed = await handler.hasDiagnosisSource(
+      sessionId: sid,
+      primaryRef: null,
+      chapterContent: null,
+      options: const SendMessageOptions(
+        phase: TeachingPhase.p0Engage,
+        attitude: AttitudeLevel.gentle,
+      ),
+    );
+    expect(allowed, isFalse, reason: '五源皆空必须被拦');
+  });
+
   test('N2 章节会话：有来源放行，诊断照常落库', () async {
     final manuscriptRepo = ManuscriptRepository(db);
     final chapterRepo = ChapterRepository(db);

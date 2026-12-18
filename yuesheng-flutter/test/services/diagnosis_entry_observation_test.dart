@@ -36,12 +36,17 @@ import 'package:writingcoach/services/chat_context_builder.dart'
 import 'package:writingcoach/services/diagnosis_committer.dart';
 import 'package:writingcoach/services/diagnosis_entry_observation_service.dart';
 import 'package:writingcoach/services/diagnosis_flow_handler.dart';
+import 'package:writingcoach/services/diagnosis_injection_service.dart'
+    show DiagnosisInjectionService;
+import 'package:writingcoach/config/shared_constants.dart' show LlmConfig;
 import 'package:writingcoach/services/diagnosis_parser.dart'
     show DiagnosisCapabilityImpl;
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart'
     show
         DiagnosisSummaryCardPayload,
         kObservationIssueError,
+        kObservationIssueNoMarker,
+        kObservationIssueNoSource,
         kObservationStatusPresent,
         kObservationStatusUnavailable;
 import 'package:writingcoach/services/genui_parser.dart' show GenUiParser;
@@ -122,6 +127,7 @@ class _CountingLlm extends LlmClient {
   final Exception? error;
   String? response;
   int metaCalls = 0;
+  int? lastMaxTokens;
   List<ChatMessage> captured = [];
 
   @override
@@ -133,6 +139,7 @@ class _CountingLlm extends LlmClient {
     LlmRetryPolicy retryPolicy = LlmRetryPolicy.standard,
   }) async {
     metaCalls++;
+    lastMaxTokens = maxTokens;
     captured = messages;
     if (error != null) throw error!;
     return ChatCompletionResult(content: response ?? '', finishReason: 'stop');
@@ -312,6 +319,147 @@ void main() {
       jsonDecode(summary.last.content) as Map<String, dynamic>,
     );
   }
+
+  test('AC1 长文链路无正文：不调观察模型、摘要卡落 no_source 而非 no_marker', () async {
+    final llm = _CountingLlm(
+      response:
+          '[YS_EDITOR]\n${_editorJson('character_agency', '人物能动性', '长文无正文现象')}\n[/YS_EDITOR]',
+    );
+    await _buildHandler(llm).commitDiagnosisFromContent(
+      sessionId: sessionId,
+      fullContent: _diagnosisResp(),
+      chapterContent: null,
+    );
+
+    final payload = await _lastSummaryPayload();
+    expect(payload, isNotNull, reason: '诊断本身照常落摘要卡');
+    // AC1/AC2：无正文 ⇒ unavailable + no_source，不得落成 no_marker。
+    expect(payload!.observationStatus, kObservationStatusUnavailable);
+    expect(payload.observationIssue, kObservationIssueNoSource);
+    expect(payload.observationIssue, isNot(kObservationIssueNoMarker));
+    // 长文链路没有章正文可观察，观察模型调用次数应为 0。
+    expect(llm.metaCalls, 0, reason: '无正文不得发 Editor LLM 请求');
+    expect(await observationRepo.countObservations(sessionId), 0);
+  });
+
+  // ── AC1/AC2（T-20261218-06）：无正文 ⇒ no_source 尝试，不调模型 ──────────
+
+  test('AC1/AC2 materialText 为空：不调模型、落 no_source 尝试，不落 no_marker', () async {
+    await _insertMessage('no-source-1');
+    final llm = _CountingLlm(
+      response:
+          '[YS_EDITOR]\n${_editorJson('character_agency', '人物能动性', '无正文现象')}\n[/YS_EDITOR]',
+    );
+    final svc = DiagnosisEntryObservationService(
+      llmClient: llm,
+      observationRepo: observationRepo,
+    );
+
+    final outcome = await svc.runOnce(
+      sessionId: sessionId,
+      messageId: 'no-source-1',
+      materialText: null,
+    );
+
+    expect(outcome.editorCalls, 0, reason: '无正文不得进入 Editor 模型调用');
+    expect(llm.metaCalls, 0, reason: '无正文不得发任何 LLM 请求');
+    expect(outcome.issue, kObservationIssueNoSource);
+    expect(outcome.persisted, isFalse);
+    // 尝试标记落库为 no_source，不得落成 no_marker。
+    final attempt = await observationRepo.getObservationAttempt(
+      sessionId,
+      'no-source-1',
+    );
+    expect(attempt, kObservationIssueNoSource);
+    expect(await observationRepo.countObservations(sessionId), 0);
+  });
+
+  test('AC1/AC2 空白正文同样归 no_source：editorCalls=0、无 LLM 调用', () async {
+    await _insertMessage('no-source-2');
+    final llm = _CountingLlm(
+      response:
+          '[YS_EDITOR]\n${_editorJson('character_agency', '人物能动性', '空白正文现象')}\n[/YS_EDITOR]',
+    );
+    final svc = DiagnosisEntryObservationService(
+      llmClient: llm,
+      observationRepo: observationRepo,
+    );
+
+    final outcome = await svc.runOnce(
+      sessionId: sessionId,
+      messageId: 'no-source-2',
+      materialText: '   ',
+    );
+
+    expect(outcome.editorCalls, 0);
+    expect(llm.metaCalls, 0);
+    expect(outcome.issue, kObservationIssueNoSource);
+  });
+
+  // ── AC1 三源闸（T-20261218-06）：用户提示词在结构上不是候选源 ─────────
+
+  group('AC1 resolveMaterialText 三源闸', () {
+    test('有章正文 ⇒ 用章正文（整章全文不作优先）', () {
+      expect(
+        DiagnosisInjectionService.resolveMaterialText('本章正文', '整章全文'),
+        '本章正文',
+      );
+    });
+
+    test('无章正文、有整章全文 ⇒ 用整章全文', () {
+      expect(
+        DiagnosisInjectionService.resolveMaterialText(null, '整章全文'),
+        '整章全文',
+      );
+      expect(
+        DiagnosisInjectionService.resolveMaterialText('   ', '整章全文'),
+        '整章全文',
+      );
+    });
+
+    test('两源皆空 ⇒ null（绝不回退成用户提示词）', () {
+      // 冒烟：13 字用户提示词「请诊断本章：第1章」在真机上被当成待观察文本；
+      // 本函数签名不收 content ⇒ 该兜底路径在类型层面不可复现。
+      expect(DiagnosisInjectionService.resolveMaterialText(null, null), isNull);
+      expect(
+        DiagnosisInjectionService.resolveMaterialText('', '  \n '),
+        isNull,
+      );
+    });
+  });
+
+  // ── AC3 预算（T-20261218-06）：入口整章 16384、实时轻通道 8192 不动 ─────
+
+  test('AC3 入口观察请求带 16384 预算；实时轻通道常量仍是 8192', () async {
+    await _insertMessage('budget-1');
+    final llm = _CountingLlm(
+      response:
+          '[YS_EDITOR]\n${_editorJson('character_agency', '人物能动性', '预算现象')}\n[/YS_EDITOR]',
+    );
+    final outcome =
+        await DiagnosisEntryObservationService(
+          llmClient: llm,
+          observationRepo: observationRepo,
+        ).runOnce(
+          sessionId: sessionId,
+          messageId: 'budget-1',
+          materialText: '第1段\n' * 200,
+        );
+
+    expect(outcome.editorCalls, 1);
+    expect(
+      llm.lastMaxTokens,
+      LlmConfig.editorEntryObservationMaxTokens,
+      reason: '入口整章观察须用独立预算',
+    );
+    expect(llm.lastMaxTokens, 16384);
+    // 实时轻通道口径不动：常量与默认值仍是 8192。
+    expect(LlmConfig.editorObservationMaxTokens, 8192);
+    expect(
+      LlmConfig.editorEntryObservationMaxTokens,
+      greaterThan(LlmConfig.editorObservationMaxTokens),
+    );
+  });
 
   // ── AC3：同 messageId 两次触发，落库一行、第二次不计费 ──────────
 

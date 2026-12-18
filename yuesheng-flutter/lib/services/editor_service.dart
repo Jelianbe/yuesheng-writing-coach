@@ -64,12 +64,16 @@ class EditorStreamResult {
 /// [onStream] 收到的是去除 [YS_EDITOR] 块的自然语言部分。
 /// [extraSystemMessages]（批次68 A7）：轻通道可附加额外 system 约束
 ///（如轻量观察表达密度约束），默认空不影响既有调用。
+/// [maxTokens] 可选预算上限；null ⇒ 沿用 [LlmConfig.editorObservationMaxTokens]
+///（实时轻通道 8192）。诊断入口整章观察传
+/// [LlmConfig.editorEntryObservationMaxTokens]（16384）。
 Future<EditorStreamResult> callEditorStream(
   LlmClient llmClient,
   String text,
   void Function(String delta) onStream, {
   CancelToken? cancelToken,
   List<ChatMessage> extraSystemMessages = const [],
+  int? maxTokens,
 }) async {
   // onStream 不再回调（签名保留兼容既有调用方）。
   try {
@@ -78,6 +82,7 @@ Future<EditorStreamResult> callEditorStream(
       text,
       cancelToken: cancelToken,
       extraSystemMessages: extraSystemMessages,
+      maxTokens: maxTokens,
     );
     return _finalizeEditorResult(completion);
   } on DioException catch (e) {
@@ -111,6 +116,7 @@ Future<ChatCompletionResult> _requestEditorCompletion(
   String text, {
   CancelToken? cancelToken,
   List<ChatMessage> extraSystemMessages = const [],
+  int? maxTokens,
 }) async {
   // C13：标注写作实时观察链路（在 chatCompletionWithContinuation 入口消费）。
   llmClient.markCallContext(
@@ -127,7 +133,7 @@ Future<ChatCompletionResult> _requestEditorCompletion(
   return llmClient.chatCompletionWithContinuation(
     messages,
     cancelToken: cancelToken,
-    maxTokens: LlmConfig.editorObservationMaxTokens,
+    maxTokens: maxTokens ?? LlmConfig.editorObservationMaxTokens,
     retryPolicy: LlmRetryPolicy(
       maxAttempts: LlmConfig.editorObservationMaxAttempts,
     ),

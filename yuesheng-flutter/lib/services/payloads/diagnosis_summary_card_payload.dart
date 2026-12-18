@@ -52,10 +52,12 @@ const String kObservationStatusUnknown = 'unknown';
 ///
 /// [kObservationIssueNoMarker] = 无 `[YS_EDITOR]` 块 / 块内 JSON 不合规；
 /// [kObservationIssueTruncated] = 响应被截断（缺结束标记或 length 超限）；
-/// [kObservationIssueError] = 调用链路异常（网络 / 配置 / 解析抛错）。
+/// [kObservationIssueError] = 调用链路异常（网络 / 配置 / 解析抛错）；
+/// [kObservationIssueNoSource] = 本轮没取到章正文，观察未跑（无材料可观察）。
 const String kObservationIssueNoMarker = 'no_marker';
 const String kObservationIssueTruncated = 'truncated';
 const String kObservationIssueError = 'error';
+const String kObservationIssueNoSource = 'no_source';
 
 /// 空态已批文案常量（**已批复，逐字不可改；改字须重新报批**）。
 ///
@@ -70,10 +72,12 @@ const String kPlotObservationClearPlaceholder = '本章剧情暂无明显可留�
 ///
 /// [kPlotObservationNoMarkerPlaceholder] 格式不合规；
 /// [kPlotObservationTruncatedPlaceholder] 被截断；
-/// [kPlotObservationErrorPlaceholder] 调用失败。
+/// [kPlotObservationErrorPlaceholder] 调用失败；
+/// [kPlotObservationNoSourcePlaceholder] 本轮没取到章正文，观察未跑（U1 已批）。
 const String kPlotObservationNoMarkerPlaceholder = '本章未取得剧情观察（格式不合规）';
 const String kPlotObservationTruncatedPlaceholder = '本章剧情观察被截断，内容可能不完整';
 const String kPlotObservationErrorPlaceholder = '本章未取得剧情观察（调用失败）';
+const String kPlotObservationNoSourcePlaceholder = '本轮没取到章正文，剧情观察未跑';
 
 /// 摘要卡 / 详情面板内的剧情层观察条目（批 1 · 裁点 1 乙：观察表接入）。
 ///
