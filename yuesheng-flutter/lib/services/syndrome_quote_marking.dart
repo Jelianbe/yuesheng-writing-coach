@@ -22,6 +22,7 @@
 
 import 'package:writingcoach/data/repositories/diagnosis_input.dart';
 import 'package:writingcoach/services/diagnosis_fingerprint.dart';
+import 'package:writingcoach/services/diagnosis_source.dart';
 import 'package:writingcoach/services/quote_verifier.dart';
 import 'package:writingcoach/types/teaching_types.dart';
 
@@ -67,21 +68,16 @@ class QuoteBasis {
 /// provenance 只在 service 侧可知：`materialText` 可能回落到用户提示词
 /// `content`（「请诊断本章：《第一章》」），故本函数签名**不收 `content`**，
 /// 由调用侧取两源传入。
+///
+/// T-20261219-05：内部走 [DiagnosisSource] 值对象（注入层构造的唯一派生面），
+/// 不再在本函数内保留第二条取数路径。
 QuoteBasis? quoteBasisFromSources({
   String? chapterContent,
   String? chapterFullText,
-}) {
-  if (chapterContent != null && chapterContent.trim().isNotEmpty) {
-    return QuoteBasis(text: chapterContent, source: QuoteBasisSource.chapter);
-  }
-  if (chapterFullText != null && chapterFullText.trim().isNotEmpty) {
-    return QuoteBasis(
-      text: chapterFullText,
-      source: QuoteBasisSource.chapterFull,
-    );
-  }
-  return null;
-}
+}) => diagnosisSourceFromInjection(
+  chapterContent: chapterContent,
+  chapterFullText: chapterFullText,
+)?.quoteBasis;
 
 /// 去空白字数（**非** quote_verifier 归一化长度，仅对账 / 复核用）。
 int _nonWhitespaceChars(String s) => s.replaceAll(RegExp(r'\s'), '').length;

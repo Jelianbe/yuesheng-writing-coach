@@ -41,7 +41,7 @@ import 'package:writingcoach/services/prompt_sanitizer.dart';
 import 'package:writingcoach/services/chat_message_types.dart';
 import 'package:writingcoach/services/chat_service_diagnosis_focus.dart';
 import 'package:writingcoach/services/diagnosis_flow_handler.dart';
-import 'package:writingcoach/services/syndrome_quote_marking.dart';
+import 'package:writingcoach/services/diagnosis_source.dart';
 import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/services/feedback_tier.dart';
 import 'package:writingcoach/services/intent_classifier.dart';
@@ -349,13 +349,13 @@ class DiagnosisInjectionService {
   Future<bool> _passesSourceGate({
     required String sessionId,
     required ReferenceItem? primaryRef,
-    required String? chapterContent,
+    required DiagnosisSource? source,
     required SendMessageOptions options,
   }) async {
     return _flow.hasDiagnosisSource(
       sessionId: sessionId,
       primaryRef: primaryRef,
-      chapterContent: chapterContent,
+      chapterContent: source?.text,
       options: options,
     );
   }
@@ -385,6 +385,11 @@ class DiagnosisInjectionService {
       callbacks: callbacks,
       options: options,
     );
+    // T-20261219-05：注入层构造一次值对象，闸 / 提交 / 观察下游只读。
+    final source = diagnosisSourceFromInjection(
+      chapterContent: chapterContent,
+      chapterFullText: options.chapterFullText,
+    );
     // 步骤 10 空响应提前结束（onError 已触发，等价原 return）
     if (parsed.aborted) return;
 
@@ -394,7 +399,7 @@ class DiagnosisInjectionService {
       content: content,
       parsed: parsed,
       primaryRef: primaryRef,
-      chapterContent: chapterContent,
+      source: source,
       trainingSyndromeId: trainingSyndromeId,
       activeProblems: activeProblems,
       currentSubphase: currentSubphase,
@@ -412,7 +417,7 @@ class DiagnosisInjectionService {
     required String content,
     required ParseAndPersistResult parsed,
     required ReferenceItem? primaryRef,
-    required String? chapterContent,
+    required DiagnosisSource? source,
     required String? trainingSyndromeId,
     required List<ActiveProblemView> activeProblems,
     required TeachingSubphase? currentSubphase,
@@ -427,7 +432,7 @@ class DiagnosisInjectionService {
         !await _passesSourceGate(
           sessionId: sessionId,
           primaryRef: primaryRef,
-          chapterContent: chapterContent,
+          source: source,
           options: options,
         )) {
       await _blockNoSource(parsed.messageId, callbacks);
@@ -436,7 +441,7 @@ class DiagnosisInjectionService {
     await _commitDiagnosisAndSuggestions(
       sessionId: sessionId,
       content: content,
-      chapterContent: chapterContent,
+      source: source,
       parsed: parsed,
       primaryRef: primaryRef,
       rapidFire: rapidFire,
@@ -507,8 +512,9 @@ class DiagnosisInjectionService {
   }
 
   /// 材料三源闸（AC-1）：正文 → 全文 → null；用户提示词不是候选源（不收 content）。
+  /// T-20261219-05：内部走 [DiagnosisSource] 值对象，不再各自兜底。
   static String? resolveMaterialText(String? chapter, String? fullText) =>
-      quoteBasisFromSources(
+      diagnosisSourceFromInjection(
         chapterContent: chapter,
         chapterFullText: fullText,
       )?.text;
@@ -517,8 +523,9 @@ class DiagnosisInjectionService {
   Future<void> _commitDiagnosisAndSuggestions({
     required String sessionId,
     required String content,
-    // 2026-12-18（AC-1）：三源闸取观察材料；此前 `?? content` 把 13 字提示词当章正文。
-    required String? chapterContent,
+    // T-20261219-05：待诊断文本来自注入层构造的 [DiagnosisSource]；
+    // 此前 `?? content` 把 13 字提示词当章正文。
+    required DiagnosisSource? source,
     // 由 dynamic 收窄为 ParseAndPersistResult：严格模式下 4 处字段访问会报
     required ParseAndPersistResult parsed,
     required ReferenceItem? primaryRef,
@@ -528,11 +535,7 @@ class DiagnosisInjectionService {
     required SendMessageOptions options,
     required TeachingSubphase? currentSubphase,
   }) async {
-    // AC-1（T-20261218-06）：观察材料走三源闸，用户提示词 `content` 绝不入参。
-    final materialText = resolveMaterialText(
-      chapterContent,
-      options.chapterFullText,
-    );
+    // AC-1（T-20261218-06）：观察材料走值对象，用户提示词 `content` 绝不入参。
     await _flow.commitDiagnosisAndSuggestions(
       sessionId: sessionId,
       diagnosis: parsed.diagnosis,
@@ -542,12 +545,9 @@ class DiagnosisInjectionService {
       rapidFire: rapidFire,
       flowBypassed: flowBypassed,
       genuiComponents: parsed.genuiComponents,
-      materialText: materialText,
-      // 两源闸：只取本章正文/整章全文当基准，用户提示词 content 绝不入参。
-      quoteBasis: quoteBasisFromSources(
-        chapterContent: chapterContent,
-        chapterFullText: options.chapterFullText,
-      ),
+      materialText: source?.text,
+      // 两源闸：基准由值对象派生；用户提示词 content 绝不入参。
+      quoteBasis: source?.quoteBasis,
     );
     // 批次 50 临时测量：回复长度观测（仅 debug 留痕不干预）
     _replyObserver.observeReplyLength(

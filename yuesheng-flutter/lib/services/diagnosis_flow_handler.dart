@@ -82,6 +82,7 @@ import 'package:writingcoach/services/diagnosis_save_gap.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart'
     show kDiagnosisEnd, kDiagnosisStart, ParseResult, stripDiagnosisBlock;
 import 'package:writingcoach/services/diagnosis_service.dart';
+import 'package:writingcoach/services/diagnosis_source.dart';
 // S3（T-20261108-02 · R-027 已批）：出口三折叠条 payload 随诊断卡落库
 import 'package:writingcoach/services/discovery_card_payload.dart';
 // V3 埋点（ADR-0005）：出块事件 = 假报判读口径的分母，必须在解析成功处登记
@@ -452,7 +453,7 @@ class DiagnosisFlowHandler {
       messageId: messageId,
       fullContent: fullContent,
       diagnosis: diagnosis,
-      chapterContent: chapterContent,
+      source: diagnosisSourceFromInjection(chapterContent: chapterContent),
       discovery: discovery,
       failedChunks: failedChunks,
     );
@@ -475,7 +476,7 @@ class DiagnosisFlowHandler {
     required String messageId,
     required String fullContent,
     required ParsedDiagnosis? diagnosis,
-    required String? chapterContent,
+    required DiagnosisSource? source,
     required DiscoverySectionCard? discovery,
     int failedChunks = 0,
   }) async {
@@ -484,12 +485,12 @@ class DiagnosisFlowHandler {
     if (diagnosis == null) return;
     // 顺序保持在 commit 之前：commit 若抛错，探针记录已经落下。
     // 锚定结果只依赖诊断对象与原文，与落库成败无关（commit 失败也不该一起丢观测数据）。
-    await _probeAnchors(sessionId, diagnosis, chapterContent);
+    await _probeAnchors(sessionId, diagnosis, source);
     await _commitDiagnosisWithTeacher(
       sessionId: sessionId,
       messageId: messageId,
       diagnosis: diagnosis,
-      chapterContent: chapterContent,
+      source: source,
       discovery: discovery,
       failedChunks: failedChunks,
     );
@@ -503,7 +504,7 @@ class DiagnosisFlowHandler {
   Future<void> _probeAnchors(
     String sessionId,
     ParsedDiagnosis diagnosis,
-    String? chapterContent,
+    DiagnosisSource? source,
   ) async {
     try {
       final evidence = <String, List<String>>{};
@@ -512,7 +513,7 @@ class DiagnosisFlowHandler {
         (evidence[s.syndromeId] ??= <String>[]).addAll(s.evidence);
       }
       final report = probeAnchors(
-        sourceText: chapterContent,
+        sourceText: source?.text,
         evidenceBySyndrome: evidence,
       );
       AnchorProbeLog.instance.record(sessionId, report);
@@ -534,7 +535,7 @@ class DiagnosisFlowHandler {
     required String sessionId,
     required String messageId,
     required ParsedDiagnosis diagnosis,
-    required String? chapterContent,
+    required DiagnosisSource? source,
     required DiscoverySectionCard? discovery,
     int failedChunks = 0,
   }) async {
@@ -547,17 +548,17 @@ class DiagnosisFlowHandler {
         refType: ref.refType,
         refId: ref.refId,
         discovery: discovery,
-        materialText: chapterContent,
-        quoteBasis: quoteBasisFromSources(chapterContent: chapterContent),
+        materialText: source?.text,
+        quoteBasis: source?.quoteBasis,
         failedChunks: failedChunks,
       );
     });
-    if (chapterContent != null) {
+    if (source != null) {
       await _triggerTeacherForLongPath(
         sessionId: sessionId,
         messageId: messageId,
         diagnosis: diagnosis,
-        chapterContent: chapterContent,
+        chapterContent: source.text,
       );
     }
   }
@@ -923,7 +924,7 @@ class DiagnosisFlowHandler {
   Future<bool> hasDiagnosisSource({
     required String sessionId,
     required ReferenceItem? primaryRef,
-    required String? chapterContent,
+    String? chapterContent,
     required SendMessageOptions options,
   }) async {
     final session = await _sessionRepo.getSession(sessionId);
@@ -942,10 +943,12 @@ class DiagnosisFlowHandler {
       return true;
     }
 
-    final materialText =
-        (chapterContent?.trim().isNotEmpty ?? false) ||
-        (options.chapterFullText?.trim().isNotEmpty ?? false);
-    if (materialText || primaryRef != null) {
+    // T-20261219-05：材料面取值走值对象；OR 语义不变。
+    final material = diagnosisSourceFromInjection(
+      chapterContent: chapterContent,
+      chapterFullText: options.chapterFullText,
+    );
+    if (material != null || primaryRef != null) {
       debugPrint('[SourceGate] pass=material');
       return true;
     }
