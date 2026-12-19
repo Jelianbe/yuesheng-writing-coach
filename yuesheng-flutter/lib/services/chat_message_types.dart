@@ -114,12 +114,6 @@ class SendMessageOptions {
   /// 全文在此字段随运行时装配注入 user 消息（不落库）。
   final String? chapterFullText;
 
-  /// ADR-C137 批2：完整章模式（「这一章我自己写」）激活时为 true。
-  /// 为 true 时对话层末尾追加一条「按需介入」system 块（存在感 + 求助即答 +
-  /// R-009 边界重申）。默认 false——对话页 / 非完整章路径注入链逐字节不变
-  /// （message_sequence 锚点零漂移的依据）。
-  final bool wholeChapterModeActive;
-
   /// C147：本消息附带的图片等多模态内容块（图片直读链）。
   /// null/空 = 纯文本，用户消息序列化与既有锚点逐字节一致；非空时挂到用户消息
   /// 的 contentBlocks（text 块 + image_url 块）。R-009：不夹带任何看图评判指令。
@@ -148,7 +142,6 @@ class SendMessageOptions {
     this.lastEditorEditAtSec,
     this.referencesJson,
     this.chapterFullText,
-    this.wholeChapterModeActive = false,
     this.attachmentBlocks,
     this.chapterOrder,
     this.totalChapters,

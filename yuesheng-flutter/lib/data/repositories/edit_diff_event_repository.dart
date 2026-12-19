@@ -74,7 +74,7 @@ class M2RecallVerdict {
 /// 代码不计算「是否真的无教练介入」「是否达标」——是否计入 M4a 由用户在
 /// 里程碑证据卡裁决（C133 四硬隔离：不设达标线 / 不展示学员 / 不打分 / 不加码）。
 class CompletionSource {
-  /// 学员主动声明「这次我自己来」（独立起稿模式开关）期间达成写作目标。
+  /// 历史行标记：独立起稿模式开关期间达成写作目标（开关已下线，历史 payload 仍可读）。
   static const String independentDrafting = 'independent_drafting';
   const CompletionSource._();
 }

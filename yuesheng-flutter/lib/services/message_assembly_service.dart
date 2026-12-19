@@ -230,14 +230,7 @@ class MessageAssemblyService {
       options: options,
       loaded: loaded,
     );
-    return _finalizeSendContext(
-      loaded,
-      assembled,
-      flow,
-      sessionId,
-      content,
-      options,
-    );
+    return _finalizeSendContext(loaded, assembled, flow, sessionId, content);
   }
 
   /// 6.5-7. 临场约束 + 历史/纪律/预算 + 返回装配（R-019 拆出）。
@@ -247,7 +240,6 @@ class MessageAssemblyService {
     FlowWindowResult flow,
     String sessionId,
     String content,
-    SendMessageOptions options,
   ) {
     // 6.5 临场输出约束：在所有教学内容注入后、历史对话前追加（recency bias）
     assembled.messages.add(
@@ -263,7 +255,6 @@ class MessageAssemblyService {
       assembled.stageIndexes,
       sessionId: sessionId,
       content: content,
-      wholeChapterModeActive: options.wholeChapterModeActive,
     );
     debugPrint(
       '[ChatService] 步骤7: 发送到 LLM 的 messages 数量=${assembled.messages.length}（含 system + history）',

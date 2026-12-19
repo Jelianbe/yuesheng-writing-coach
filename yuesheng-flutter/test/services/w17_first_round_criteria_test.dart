@@ -73,7 +73,6 @@ PromptAssemblyService _buildService({Set<String> disabled = const {}}) {
     appStateRepo: null,
     readDisabledSyndromeIds: () => disabled,
     logBudgetOutcome: (_, _) {},
-    wholeChapterBlock: '',
   );
 }
 

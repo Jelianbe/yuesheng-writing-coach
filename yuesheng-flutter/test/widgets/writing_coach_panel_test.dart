@@ -49,6 +49,7 @@ import 'package:writingcoach/services/realtime_observation_service.dart';
 import 'package:writingcoach/features/chat/partial_agreement_card.dart';
 import 'package:writingcoach/widgets/practice_task_card.dart';
 import 'package:writingcoach/features/writing/writing_coach_panel.dart';
+import 'package:writingcoach/features/writing/writing_coach_panel_view.dart';
 
 import 'package:writingcoach/services/diagnosis_flow_handler.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart'
@@ -523,19 +524,28 @@ void main() {
       expect(find.byKey(const Key('dragHandle')), findsNothing);
     });
 
-    testWidgets('#7 渲染「快速观察」按钮（A7 实时通道入口）', (tester) async {
+    testWidgets('#7 渲染「诊断本章」主按钮 + ⋮ 菜单（快速观察收进溢出菜单）', (tester) async {
       await tester.pumpWidget(buildPanel());
       await tester.pumpAndSettle();
 
-      expect(find.text('快速观察'), findsOneWidget);
       expect(find.text('诊断本章'), findsOneWidget);
+      // 快速观察藏在 ⋮ 菜单内，菜单未展开时不直出
+      expect(find.byIcon(Icons.more_vert), findsOneWidget);
+      expect(find.text('快速观察'), findsNothing);
+
+      // 展开 ⋮ 菜单后菜单项可达
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      expect(find.text('快速观察'), findsOneWidget);
     });
 
-    testWidgets('#8 点击快速观察 → 实时观察反馈写入消息列表（A7 轻通道）', (tester) async {
+    testWidgets('#8 ⋮ 菜单点快速观察 → 实时观察反馈写入消息列表（A7 轻通道）', (tester) async {
       await tester.pumpWidget(buildPanel());
       await tester.pumpAndSettle();
 
-      // 点击快速观察（章节内容 longContent ≥50 字）
+      // 展开 ⋮ 菜单，再点快速观察（章节内容 longContent ≥50 字）
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('快速观察'));
       await tester.pump();
       await tester.pumpAndSettle();
@@ -549,7 +559,7 @@ void main() {
       expect(chatState.messages.last.role, 'assistant');
     });
 
-    testWidgets('#9 点击快速观察 → 字数不足被 SnackBar 拦截', (tester) async {
+    testWidgets('#9 ⋮ 菜单点快速观察 → 字数不足被 SnackBar 拦截', (tester) async {
       // 创建短内容章节（<50 字）
       final chRepo = ChapterRepository(db);
       final shortChapterId = await chRepo.createChapter(
@@ -566,6 +576,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('快速观察'));
       await tester.pump();
       await tester.pumpAndSettle();
@@ -576,6 +588,48 @@ void main() {
         writingCoachStoreProvider(shortChapterId),
       );
       expect(chatState.messages.isEmpty, isTrue);
+    });
+
+    testWidgets('#10 idle 面板顶部恒定 1 行：两条起草开关文案均不出现', (tester) async {
+      await tester.pumpWidget(buildPanel());
+      await tester.pumpAndSettle();
+
+      // 顶部按钮行恒定一行（诊断本章 + ⋮ + ✕）
+      expect(find.byType(WritingCoachButtonRow), findsOneWidget);
+      // 两条已删除的开关文案均不得出现
+      expect(find.text('这次我自己来（独立起稿）'), findsNothing);
+      expect(find.text('这一章我自己写（完整章）'), findsNothing);
+    });
+
+    testWidgets('#11 ⋮ 菜单项回调合同：点一次快速观察 = onObserve 1 次，不触 onDiagnose', (
+      tester,
+    ) async {
+      int observeCalls = 0;
+      int diagnoseCalls = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: WritingCoachButtonRow(
+              isStreaming: false,
+              onObserve: () => observeCalls++,
+              onDiagnose: () => diagnoseCalls++,
+              onClose: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 展开 ⋮ 菜单，点一次「快速观察」
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('快速观察'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      // 点一次 = 回调 1 次；不触发诊断链路
+      expect(observeCalls, 1);
+      expect(diagnoseCalls, 0);
     });
   });
 

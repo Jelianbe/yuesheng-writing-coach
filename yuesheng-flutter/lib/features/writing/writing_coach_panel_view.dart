@@ -2,7 +2,7 @@
 // WritingCoachPanel 的展示型 Widget（独立类，正常 import，无 part）
 //
 // R-019 真分解：从 _WritingCoachPanelState 抽出的纯展示组件——
-//   WritingCoachButtonRow    按钮行（快速观察 | 诊断本章 | ✕ 关闭）
+//   WritingCoachButtonRow    按钮行（诊断本章 | ⋮ 菜单：快速观察 | ✕ 关闭）
 //   WritingCoachInputBar     输入栏（TextField + 发送/停止按钮）
 // 所有状态与回调都通过构造参数显式传入，不隐式依赖任何 State 私有成员。
 // ─────────────────────────────────────────────────────────────
@@ -28,10 +28,11 @@ Widget buildPanelErrorBar(
   );
 }
 
-/// 按钮行：快速观察 | 诊断本章（左）| 关闭 ✕（右）
+/// 按钮行：诊断本章（主按钮）| ⋮ 溢出菜单（快速观察）| 关闭 ✕（右）
 ///
-/// D5-A：流式/诊断中时禁用按钮，避免重复触发
-/// 批次69（A7 双通道）：「快速观察」= 实时通道（轻 prompt，Editor 观察）
+/// D5-A：流式/诊断中时禁用按钮，避免重复触发。
+/// 批次69（A7 双通道）：「快速观察」= 实时通道（轻 prompt，Editor 观察），
+/// 入口由直出按钮收进 ⋮ 溢出菜单，能力与回调零改动。
 class WritingCoachButtonRow extends StatelessWidget {
   final bool isStreaming;
   final VoidCallback onObserve;
@@ -55,44 +56,46 @@ class WritingCoachButtonRow extends StatelessWidget {
       minimumSize: const Size(0, 36),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
-    return Row(
-      children: [
-        _iconButton(
-          context: context,
-          style: btnStyle,
-          icon: Icons.bolt,
-          label: '快速观察',
-          onPressed: isStreaming ? null : onObserve,
-        ),
-        _iconButton(
-          context: context,
-          style: btnStyle,
-          icon: Icons.analytics_outlined,
-          label: '诊断本章',
-          onPressed: isStreaming ? null : onDiagnose,
-        ),
-        const Spacer(),
-        IconButton(icon: const Icon(Icons.close), onPressed: onClose),
-      ],
-    );
-  }
-
-  /// 单个图标按钮（禁用态置灰，保持与旧实现一致的配色）。
-  Widget _iconButton({
-    required BuildContext context,
-    required ButtonStyle style,
-    required IconData icon,
-    required String label,
-    required VoidCallback? onPressed,
-  }) {
-    final color = onPressed == null
+    final diagnoseColor = isStreaming
         ? context.palette.disabledText
         : context.palette.primary;
-    return TextButton.icon(
-      style: style,
-      onPressed: onPressed,
-      icon: Icon(icon, color: color),
-      label: Text(label, style: TextStyle(fontSize: 13, color: color)),
+    return Row(
+      children: [
+        TextButton.icon(
+          style: btnStyle,
+          onPressed: isStreaming ? null : onDiagnose,
+          icon: Icon(Icons.analytics_outlined, color: diagnoseColor),
+          label: Text(
+            '诊断本章',
+            style: TextStyle(fontSize: 13, color: diagnoseColor),
+          ),
+        ),
+        const Spacer(),
+        PopupMenuButton<String>(
+          enabled: !isStreaming,
+          icon: Icon(Icons.more_vert, color: context.palette.primary),
+          onSelected: (_) => onObserve(),
+          itemBuilder: (context) => [
+            PopupMenuItem<String>(
+              value: 'observe',
+              child: Row(
+                children: [
+                  Icon(Icons.bolt, color: context.palette.primary),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(
+                    '快速观察',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: context.palette.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        IconButton(icon: const Icon(Icons.close), onPressed: onClose),
+      ],
     );
   }
 }

@@ -96,7 +96,6 @@ class _Harness {
       appStateRepo: null,
       readDisabledSyndromeIds: readDisabled,
       logBudgetOutcome: (_, _) {},
-      wholeChapterBlock: '',
     );
   }
 

@@ -46,7 +46,6 @@ class PromptAssemblyService {
     required this._appStateRepo,
     required this._readDisabledSyndromeIds,
     required this._logBudgetOutcome,
-    required this._wholeChapterBlock,
   });
 
   final TeachingCapability _teaching;
@@ -59,9 +58,6 @@ class PromptAssemblyService {
 
   /// A 簇成员提升为函数注入。
   final BudgetOutcomeLogger _logBudgetOutcome;
-
-  /// `ChatService.kWholeChapterMinimalSupportBlock` 注入（避免 import 循环）。
-  final String _wholeChapterBlock;
 
   // ── system prompt 组装 ───────────────────────────────────────────────
 
@@ -319,7 +315,6 @@ class PromptAssemblyService {
     Map<String, List<int>> stageIndexes, {
     required String sessionId,
     required String content,
-    bool wholeChapterModeActive = false,
   }) {
     _appendHistory(history, messages, markStage);
     _messageInjector.injectTrailingHints(
@@ -332,17 +327,6 @@ class PromptAssemblyService {
     // 只作用于 LLM 输入副本，不影响落库的用户原文。
     _sanitizeUserMessages(messages);
     _appendDisciplineReminder(messages);
-    // ADR-C137 批2：完整章模式激活 → 末尾追加「按需介入」system 块
-    // （存在感 + 求助即答 + R-009 边界重申）。非激活路径不追加 ⇒
-    // 消息序列与锚点逐字节一致（锚点用例均不传该 flag）。
-    if (wholeChapterModeActive) {
-      messages.add(const ChatMessage(role: 'system', content: ''));
-      // 用构造期注入的块文本替换（const 构造器不接受运行期字符串）。
-      messages[messages.length - 1] = ChatMessage(
-        role: 'system',
-        content: _wholeChapterBlock,
-      );
-    }
   }
 
   /// D-2/S4 终局预算闸门（2026-10-14 舰长批准随批；M1 转绿）。
