@@ -291,4 +291,40 @@ void main() {
       );
     });
   });
+
+  group('R-027 failedChunks 部分失败计数（只增不改）', () {
+    test('>0 ⇒ JSON 落 failedChunks 键且往返复原', () {
+      const payload = DiagnosisSummaryCardPayload(
+        conclusion: '',
+        keepCount: 0,
+        watchCount: 0,
+        styleCount: 0,
+        diagnosisId: '',
+        failedChunks: 2,
+      );
+
+      final json = payload.toJson();
+      expect(json['failedChunks'], 2);
+
+      final restored = DiagnosisSummaryCardPayload.fromJson(
+        jsonDecode(jsonEncode(json)) as Map<String, dynamic>,
+      );
+      expect(restored.failedChunks, 2);
+    });
+
+    test('==0 ⇒ 键不落；缺键 / 老 payload 读回默认 0', () {
+      final json = const DiagnosisSummaryCardPayload(
+        conclusion: '',
+        keepCount: 0,
+        watchCount: 0,
+        styleCount: 0,
+        diagnosisId: '',
+      ).toJson();
+
+      expect(json.containsKey('failedChunks'), isFalse);
+      expect(DiagnosisSummaryCardPayload.fromJson(json).failedChunks, 0);
+      // 老 payload（无该键）容错读回 0
+      expect(DiagnosisSummaryCardPayload.fromJson(const {}).failedChunks, 0);
+    });
+  });
 }

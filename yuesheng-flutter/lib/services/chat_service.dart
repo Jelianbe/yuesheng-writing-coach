@@ -157,6 +157,7 @@ class ChatService {
     required String fullContent,
     String? chapterContent,
     DiscoverySectionCard? discovery,
+    int failedChunks = 0,
   }) async {
     _diagnosisFlowHandler.disabledSyndromeIds = disabledSyndromeIds;
     return _diagnosisFlowHandler.commitDiagnosisFromContent(
@@ -164,6 +165,7 @@ class ChatService {
       fullContent: fullContent,
       chapterContent: chapterContent,
       discovery: discovery,
+      failedChunks: failedChunks,
     );
   }
 

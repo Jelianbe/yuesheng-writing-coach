@@ -24,6 +24,7 @@ class DiagnosisSummaryPayloadBuilder {
     required ReviewedCards reviewed,
     String? advice,
     DiscoverySectionCard? discovery,
+    int failedChunks = 0,
   }) {
     final observations = snapshot.items;
     final keep = observations.where((o) => o.tier == 'keep').length;
@@ -51,6 +52,7 @@ class DiagnosisSummaryPayloadBuilder {
       rootCauseAnalysis: diagnosis.rootCauseAnalysis,
       feedbackSummary: diagnosis.feedbackSummary,
       nextFocus: diagnosis.nextFocus,
+      failedChunks: failedChunks,
     );
   }
 

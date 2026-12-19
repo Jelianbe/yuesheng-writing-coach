@@ -231,6 +231,7 @@ class ChatDiagnosisController {
           chapterContent: chapter.content,
           // S3：出口三折叠条数据随诊断卡落库（null ⇒ 不落 key ⇒ S0）。
           discovery: discovery,
+          failedChunks: progressive.failedChunks,
         );
   }
 

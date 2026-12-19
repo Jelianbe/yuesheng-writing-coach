@@ -255,6 +255,10 @@ class DiagnosisSummaryCardPayload {
   /// 短引文是判据口径跳过，不是编造，故单列此键供审计面读数；本轮不渲染文案。
   final int shortSkippedCount;
 
+  /// 本轮分块诊断未解析成功的块数（R-027）。>0 才上屏「结果可能不完整」提示；
+  /// 0 / 缺键 = 正常；纯 payload 往返键，不涉 drift schema。
+  final int failedChunks;
+
   const DiagnosisSummaryCardPayload({
     required this.conclusion,
     required this.keepCount,
@@ -270,6 +274,7 @@ class DiagnosisSummaryCardPayload {
     this.outlineSourcedCount = 0,
     this.crossChapterSourcedCount = 0,
     this.shortSkippedCount = 0,
+    this.failedChunks = 0,
     this.reviewNote,
     this.advice,
     this.chapterTitle,
@@ -327,6 +332,7 @@ class DiagnosisSummaryCardPayload {
           (json['cross_chapter_sourced_count'] as num?)?.toInt() ??
           0,
       shortSkippedCount: (json['shortSkipped'] as num?)?.toInt() ?? 0,
+      failedChunks: (json['failedChunks'] as num?)?.toInt() ?? 0,
       reviewNote: _firstNonEmpty(json['reviewNote'], null),
       advice: _firstNonEmpty(json['advice'], null),
       chapterTitle: _firstNonEmpty(json['chapterTitle'], json['chapter_title']),
@@ -378,6 +384,7 @@ class DiagnosisSummaryCardPayload {
       if (crossChapterSourcedCount > 0)
         'crossChapterSourcedCount': crossChapterSourcedCount,
       if (shortSkippedCount > 0) 'shortSkipped': shortSkippedCount,
+      if (failedChunks > 0) 'failedChunks': failedChunks,
       if (trimmedReviewNote != null && trimmedReviewNote.isNotEmpty)
         'reviewNote': trimmedReviewNote,
       if (trimmedAdvice != null && trimmedAdvice.isNotEmpty)

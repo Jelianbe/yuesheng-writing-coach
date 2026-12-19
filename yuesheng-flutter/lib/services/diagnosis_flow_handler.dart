@@ -323,9 +323,8 @@ class DiagnosisFlowHandler {
        _appStateRepo = appStateRepo,
        _onFactBatch = onFactBatch;
 
-  /// SafeRun 降级统一留痕（CR-51）：失败路径不阻断主流程，debugPrint +
-  /// captureError 落 error_logs。[unsavedFor] 非空 = 「诊断结果本轮未落库」
-  /// 族，同步登记内存态缺口表；其余 18 处无关降级不传此参，不会误报。
+  /// SafeRun 降级统一留痕（CR-51）：失败路径不阻断主流程，debugPrint + captureError 落
+  /// error_logs。[unsavedFor] 非空 = 「诊断结果本轮未落库」族，同步登记内存态缺口表；其余 18 处无关降级不传此参，不会误报。
   void _logSafeRun(String stage, Object e, StackTrace s, [String? unsavedFor]) {
     debugPrint('[SafeRun] $stage: $e');
     ErrorHandler.instance.captureError(
@@ -421,8 +420,8 @@ class DiagnosisFlowHandler {
     required String sessionId,
     required String fullContent,
     String? chapterContent,
-    // S3：本轮发现层折叠条数据（null = 未走到发现层 ⇒ 卡片不落 key ⇒ S0）。
-    DiscoverySectionCard? discovery,
+    DiscoverySectionCard? discovery, // S3：null = 未走到发现层 ⇒ 卡片不落 key ⇒ S0
+    int failedChunks = 0,
   }) async {
     // 合并 / 跨章唯一出口：排 P031+P022（乙-2：P022 入 kNonDiagnosableSyndromeIds，三侧统一不报）。
     final rawParse = _filterDisabled(
@@ -455,9 +454,9 @@ class DiagnosisFlowHandler {
       diagnosis: diagnosis,
       chapterContent: chapterContent,
       discovery: discovery,
+      failedChunks: failedChunks,
     );
-    // V3 埋点（ADR-0005）：长文链路同样出块 ⇒ 分母必须含此路径（否则质疑率虚高）；
-    // A2：出块埋点与成败记录同处收口，原因随之落日志。本路径 attempted 恒 true。
+    // V3 埋点（ADR-0005）：长文链路同样出块 ⇒ 分母必须含此路径（否则质疑率虚高）；A2：出块埋点与成败记录同处收口，原因随之落日志。本路径 attempted 恒 true。
     await _recordOutcomeFromParse(
       sessionId,
       rawParse: rawParse,
@@ -478,13 +477,13 @@ class DiagnosisFlowHandler {
     required ParsedDiagnosis? diagnosis,
     required String? chapterContent,
     required DiscoverySectionCard? discovery,
+    int failedChunks = 0,
   }) async {
     // C103：长文链路补齐 GenUI 卡片（短链路在 commit 前插入，卡片顺序一致）。
     await _insertGenuiCardFromContent(sessionId, fullContent);
     if (diagnosis == null) return;
     // 顺序保持在 commit 之前：commit 若抛错，探针记录已经落下。
-    // 锚定结果只依赖诊断对象与原文，与落库成败无关 —— 观测数据不该
-    // 因为 commit 失败而一起丢（那正好是最需要看的那一次）。
+    // 锚定结果只依赖诊断对象与原文，与落库成败无关（commit 失败也不该一起丢观测数据）。
     await _probeAnchors(sessionId, diagnosis, chapterContent);
     await _commitDiagnosisWithTeacher(
       sessionId: sessionId,
@@ -492,6 +491,7 @@ class DiagnosisFlowHandler {
       diagnosis: diagnosis,
       chapterContent: chapterContent,
       discovery: discovery,
+      failedChunks: failedChunks,
     );
   }
 
@@ -536,6 +536,7 @@ class DiagnosisFlowHandler {
     required ParsedDiagnosis diagnosis,
     required String? chapterContent,
     required DiscoverySectionCard? discovery,
+    int failedChunks = 0,
   }) async {
     final ref = await _resolvePrimaryRef(sessionId);
     await commitOrObserveCognitive(diagnosis, sessionId, messageId, () async {
@@ -548,6 +549,7 @@ class DiagnosisFlowHandler {
         discovery: discovery,
         materialText: chapterContent,
         quoteBasis: quoteBasisFromSources(chapterContent: chapterContent),
+        failedChunks: failedChunks,
       );
     });
     if (chapterContent != null) {
@@ -640,9 +642,8 @@ class DiagnosisFlowHandler {
             .substring(startIndex + kDiagnosisStart.length, endIndex)
             .trim();
         try {
-          // jsonDecode 返回 dynamic。本调用位于 try 内：cast 失败与原先「传入
-          // 非 Map 再由下游取键抛错」走的是同一个 catch ⇒ 零行为变更
-          // （严格模式 argument_type_not_assignable）。
+          // jsonDecode 返回 dynamic：本调用在 try 内，cast 失败与原先「传入非 Map
+          // 再由下游取键抛错」走同一个 catch ⇒ 零行为变更（严格模式 argument_type_not_assignable）。
           final rawJson = jsonDecode(jsonStr) as Map<String, dynamic>;
           final validation = _diagnosis.validateDiagnosisOutput(
             rawParse.displayContent,
@@ -780,6 +781,7 @@ class DiagnosisFlowHandler {
     String? materialText,
     String? advice,
     QuoteBasis? quoteBasis,
+    int failedChunks = 0,
   }) async {
     try {
       await _diagnosisService.commitDiagnosisWithHistory(
@@ -812,14 +814,14 @@ class DiagnosisFlowHandler {
         advice: advice,
         discovery: discovery,
         materialText: materialText,
+        failedChunks: failedChunks,
       );
     } catch (e, s) {
       _logSafeRun('诊断写入', e, s, messageId);
     }
   }
 
-  /// 诊断成功后安静重置子阶段；失败只记日志、不阻断主链（原内联 try/catch 提取，
-  /// 事务语义不变）。
+  /// 诊断成功后安静重置子阶段；失败只记日志、不阻断主链（原内联 try/catch 提取，事务语义不变）。
   Future<void> _resetSubphaseQuietly(String sessionId) async {
     try {
       await _stateRepo.updateSubphase(sessionId, null);
@@ -840,6 +842,7 @@ class DiagnosisFlowHandler {
     String? advice,
     DiscoverySectionCard? discovery,
     String? materialText,
+    int failedChunks = 0,
   }) async {
     await _insertDiagnosisSummaryCard(
       sessionId: sessionId,
@@ -848,6 +851,7 @@ class DiagnosisFlowHandler {
       advice: advice,
       discovery: discovery,
       chapterText: materialText,
+      failedChunks: failedChunks,
     );
     await _diagnosisCommitter.applyPhaseMigration(
       sessionId: sessionId,
@@ -891,8 +895,7 @@ class DiagnosisFlowHandler {
     temperatureTier: await _attributionKeyReader.temperatureTier(),
   );
 
-  /// v52（同指纹归组）：落库后读一次归组读数，只打日志。
-  /// 不产生新结论、不写库、不阻断主链：仓储没装配 / 读失败只记一行。
+  /// v52（同指纹归组）：落库后读一次归组读数，只打日志；不产生新结论、不写库、不阻断主链（仓储没装配 / 读失败只记一行）。
   /// 产品面（把「只出现一次的项」标成噪声）另立卡，不在本批偷做 UI。
   /// 读全量历史（含 replaced 旧行）：同章多轮的 stable/oneOff 靠多轮，不是只看有效行。
   Future<void> _reportFingerprintGroup(String sessionId) async {
@@ -1320,9 +1323,8 @@ class DiagnosisFlowHandler {
             entityCount: validity.entityCount,
           )
         : combinedContent;
-    // S4b：升级占位文案显式含「已保存」声明——诊断落库（本回合）或大纲
-    // 实体已持久化（treatAsValid 判真依据即实体计数 > 0）均属事实，回执
-    // 如实登记，防止 ReplyReceiptGuard 把「已保存」误降级为「建议保存」。
+    // S4b：升级占位文案显式含「已保存」声明——诊断落库或大纲实体已持久化（treatAsValid
+    // 判真依据即实体计数 >0）均属事实，回执如实登记，防止 ReplyReceiptGuard 误降级为「建议保存」。
     final performedActions = <ReceiptAction>{
       if (diagnosis != null || validity.entityCount != null)
         ReceiptAction.saved,
@@ -1342,9 +1344,8 @@ class DiagnosisFlowHandler {
     );
   }
 
-  /// 空响应判真判定（R-019 拆出）：combinedContent 为空时按既有判据
-  /// 判定 treatAsValid，并带回保存物计数（诊断块 → 症候数；仅大纲实体
-  /// → 实体数）。非空正文直接返回 isEmptyContent=false，零行为变更。
+  /// 空响应判真判定（R-019 拆出）：combinedContent 为空时按既有判据判定 treatAsValid，
+  /// 并带回保存物计数（诊断块 → 症候数；仅大纲实体 → 实体数）；非空正文直接返回 isEmptyContent=false，零行为变更。
   Future<
     ({
       bool isEmptyContent,
@@ -1517,6 +1518,7 @@ class DiagnosisFlowHandler {
     String? advice,
     DiscoverySectionCard? discovery,
     String? chapterText,
+    int failedChunks = 0,
   }) async {
     try {
       final outlineMaterial = await _outlineMaterialReader.read(sessionId);
@@ -1536,7 +1538,6 @@ class DiagnosisFlowHandler {
         otherChaptersText: marks.otherChaptersText,
       );
       final chapterTitle = await _resolveChapterTitle(sessionId);
-      // 已移除症候不上摘要卡（removed_at IS NULL；上屏口径不动落库模型原话，ADR-C67）。
       final removedIds = await _diagnosisRepo.removedSyndromeIds(sessionId);
       final diagEff = dropRemovedSyndromes(diagnosis, removedIds);
       final reviewed = await resolveCards(
@@ -1553,6 +1554,7 @@ class DiagnosisFlowHandler {
         reviewed: reviewed,
         advice: advice,
         discovery: discovery,
+        failedChunks: failedChunks,
       );
       await insertDiagnosisSummaryCard(_sessionRepo, sessionId, payload);
     } catch (e, s) {
@@ -1560,8 +1562,7 @@ class DiagnosisFlowHandler {
     }
   }
 
-  /// 解析会话所属章节标题；失败 / 无章节 ⇒ null（不阻断卡片插入，详情标题回退字面）。
-  /// 章节 ID 取自主引用（refType='chapter' 的 refId）；读库失败静默置空。
+  /// 解析会话所属章节标题；章节 ID 取自主引用 refType='chapter' 的 refId；失败 / 无章节 / 读库失败 ⇒ null（不阻断卡片插入，详情标题回退字面）。
   Future<String?> _resolveChapterTitle(String sessionId) async {
     try {
       final ref = await _resolvePrimaryRef(sessionId);
@@ -1645,7 +1646,7 @@ ParseResult filterExcludedSyndromes(ParseResult r, Set<String> excluded) {
 ///
 /// 两处消费方共用同一份字段搬运：① [filterExcludedSyndromes]（硬排除集：
 /// 单章不可判 / 前提层不可诊）；② 摘要卡上屏前的 `removed_at` 剔除
-/// （2026-12-14 第 14 处读点同链）。字段列表在这里只写一遍，新增 `ParsedDiagnosis`
+/// （ADR-C67：上屏口径不动落库原话；2026-12-14 第 14 处读点同链）。字段列表在这里只写一遍，新增 `ParsedDiagnosis`
 /// 字段时漏抄会让两处同时红（夹具对拍），不会只错一处。
 ParsedDiagnosis dropRemovedSyndromes(
   ParsedDiagnosis d,

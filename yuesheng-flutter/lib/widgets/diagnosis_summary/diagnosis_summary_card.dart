@@ -56,6 +56,9 @@ const Key kPlotRejectedKey = Key('plot-observation-rejected');
 const Key kPlotUnbackedKey = Key('plot-observation-unbacked');
 const Key kObservationRetryKey = Key('observation-retry');
 
+/// R-027：分块诊断部分失败提示条 Key（稳定标识，供测试断言；与占位文案分置）。
+const Key kFailedChunksNoticeKey = Key('diagnosis-failed-chunks-notice');
+
 class DiagnosisSummaryCard extends ConsumerStatefulWidget {
   final DiagnosisSummaryCardPayload payload;
 
@@ -217,6 +220,15 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.xxs),
               child: Text(payload.reviewNote!, style: context.text.caption),
+            ),
+          if (payload.failedChunks > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xxs),
+              child: Text(
+                key: kFailedChunksNoticeKey,
+                '本轮有 ${payload.failedChunks} 段内容未解析成功，诊断结果可能不完整。',
+                style: context.text.caption,
+              ),
             ),
           _buildPlotBlock(context, payload),
           const SizedBox(height: AppSpacing.sm),

@@ -10,6 +10,7 @@ import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.da
 DiagnosisSummaryCardPayload _payload({
   bool withObservations = true,
   String? reviewNote,
+  int failedChunks = 0,
 }) => DiagnosisSummaryCardPayload(
   conclusion: '基本完整',
   keepCount: 2,
@@ -39,6 +40,7 @@ DiagnosisSummaryCardPayload _payload({
   syndromes: const [],
   advice: null,
   reviewNote: reviewNote,
+  failedChunks: failedChunks,
 );
 
 Widget _wrap(Widget child) => MaterialApp(home: Scaffold(body: child));
@@ -125,5 +127,21 @@ void main() {
 
     expect(find.text('本次可判项偏少（2 条）'), findsNothing);
     expect(find.text('本章可判项 6 条，其中 2 条整章复核不成立'), findsNothing);
+  });
+
+  testWidgets('failedChunks > 0：渲染部分失败提示条（key + 文案双断言）', (tester) async {
+    await tester.pumpWidget(
+      _wrap(DiagnosisSummaryCard(payload: _payload(failedChunks: 2))),
+    );
+
+    expect(find.byKey(kFailedChunksNoticeKey), findsOneWidget);
+    expect(find.text('本轮有 2 段内容未解析成功，诊断结果可能不完整。'), findsOneWidget);
+  });
+
+  testWidgets('failedChunks == 0：不渲染部分失败提示条（不造空节点）', (tester) async {
+    await tester.pumpWidget(_wrap(DiagnosisSummaryCard(payload: _payload())));
+
+    expect(find.byKey(kFailedChunksNoticeKey), findsNothing);
+    expect(find.textContaining('未解析成功'), findsNothing);
   });
 }

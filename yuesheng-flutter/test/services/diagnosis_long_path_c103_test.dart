@@ -6,6 +6,8 @@
 // 本文件锁定「长文链路现在也会插入 GenUI 卡、并在 chapterContent 非空时触发
 // 教师 LLM」——不回归到「长文不展示 GenUI / 不触发教师」。
 
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -157,4 +159,31 @@ void main() {
     ).commitDiagnosisFromContent(sessionId: sid, fullContent: diagnosisResp());
     expect(llm.streamChatCalls, 0, reason: 'chapterContent 缺省须跳过教师（无回归）');
   });
+
+  test(
+    'C103-4：failedChunks 经六级透传落进摘要卡 payload（从 message.content JSON 读）',
+    () async {
+      final sid = await seedSession();
+      await buildHandler(_RecordingLlmClient('')).commitDiagnosisFromContent(
+        sessionId: sid,
+        fullContent: diagnosisResp(),
+        failedChunks: 2,
+      );
+
+      final msgs = await sessionRepo.listMessages(sid);
+      final cards = msgs
+          .where((m) => m.messageType == 'diagnosis_summary')
+          .toList();
+      expect(cards, isNotEmpty, reason: '诊断摘要卡应随诊断一并插入消息流');
+
+      final payloads = cards
+          .map((m) => jsonDecode(m.content) as Map<String, dynamic>)
+          .toList();
+      expect(
+        payloads.first['failedChunks'],
+        2,
+        reason: 'failedChunks 须经 handler 六级透传落到摘要卡 payload，不能只看组件',
+      );
+    },
+  );
 }

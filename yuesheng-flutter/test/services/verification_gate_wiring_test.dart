@@ -381,7 +381,7 @@ void main() {
       for (final e in Directory('lib').listSync(recursive: true)) {
         if (e is! File || !e.path.endsWith('.dart')) continue;
         files++;
-        final rel = e.path.replaceAll('\\', '/'); // Windows 路径归一
+        final rel = e.path.replaceAll(r'\', '/'); // Windows 路径归一
         final src = e.readAsStringSync();
         if (src.contains('VerificationGate productionVerificationGate()')) {
           defined.add(rel);
@@ -427,6 +427,20 @@ void main() {
       final gate = productionVerificationGate();
       expect(gate.keysLoader, isNotNull);
       expect(gate.clientFactory, isNotNull);
+    });
+
+    test('★#B4-4 两条入口都把 progressive.failedChunks 透传给诊断落库（R-027）', () {
+      for (final f in const [
+        'lib/features/chat/chat_diagnosis_controller.dart',
+        'lib/features/writing/writing_coach_panel_diagnosis_runner.dart',
+      ]) {
+        final src = File(f).readAsStringSync();
+        expect(
+          src.contains('failedChunks: progressive.failedChunks'),
+          isTrue,
+          reason: '$f 这条入口不再透传 failedChunks ⇒ 分块部分失败信号到不了摘要卡',
+        );
+      }
     });
   });
 
