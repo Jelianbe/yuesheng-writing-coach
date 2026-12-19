@@ -6,6 +6,7 @@
 //   AC-2 顺序滚动：第 3 章上下文拼接串含第 1 章伏笔痕迹（断言拼接串，
 //        不靠模型输出碰运气）
 //   AC-5 预算闸：maxChapters / 输入 token 上限超限即显式失败，不静默截断
+//   章内分块：超长正文逐块回灌，running 累积不重置（calls≥2 / 回灌原文 / 末次返回）
 //
 // 不连网、不烧额度：completer 全是假实现。
 // ─────────────────────────────────────────────────────────────
@@ -14,6 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/services/chapter_recap_service.dart';
 import 'package:writingcoach/services/diagnosis_fingerprint.dart';
+import 'package:writingcoach/services/progressive_diagnosis.dart'
+    show kDiagnosisChunkThreshold;
 import 'package:writingcoach/types/llm_types.dart';
 
 Chapter _chapter({
@@ -149,6 +152,32 @@ void main() {
       expect(result.reason, isNotNull);
       // 显式失败：补全回调零调用
       expect(completer.calls, isEmpty);
+    });
+
+    test('章内分块：超长正文逐块回灌，running 累积不重置', () async {
+      // 确定性重复句构造 ~4.1k+ 字正文（> kDiagnosisChunkThreshold 4000）
+      const sentence = '夜风掠过庭院，檐下灯笼轻轻摇晃。';
+      final content = List.filled(260, sentence).join('\n');
+      expect(content.length, greaterThan(kDiagnosisChunkThreshold));
+
+      const replies = ['梗概一：他在院中驻足。', '梗概二：夜色渐深。'];
+      final chapters = [_chapter(id: 'ch1', sortOrder: 0, content: content)];
+      final completer = _FakeCompleter(replies);
+      final service = ChapterRecapService(completer: completer.call);
+
+      final result = await service.buildRecaps(chapters);
+      expect(result.isOk, isTrue);
+
+      // 超长正文被切成多块（按句边界，不钉死 ==2）
+      expect(completer.calls.length, greaterThanOrEqualTo(2));
+
+      // 第 2 次回灌：消息含「本章进行中的梗概」段，且带回第 1 次梗概原文
+      final secondJoined = completer.calls[1].map((m) => m.content).join('\n');
+      expect(secondJoined, contains('【本章进行中的梗概】'));
+      expect(secondJoined, contains(replies[0]));
+
+      // 最终梗概 = 末次返回（running 回灌累积，非每次重置）
+      expect(result.recaps.single.text, replies.last);
     });
   });
 }
