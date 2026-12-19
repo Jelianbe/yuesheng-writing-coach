@@ -1,13 +1,43 @@
 {
-  "_note": "【两类名单，互不混放】\n\nA. `exemptions` = 门禁道次豁免表（key/reason/revive_when/evidence 四字段），由 check_gate_coverage.py 读取；当前为空。\nB. `p2_skip_exempt_ci` / `p2_skip_always` = P2 例数下限的「按名 skip 登记」（T-20261219-11 甲案），只被 scripts/lib_gate_evidence.sh 的 P2 判据读取；与 A 不是一回事，禁止混进 `exemptions` 数组（会被道次豁免读取器误判）。\n\n【A 类：道次豁免判定方法】\n非按需道次（0 format / 1 analyze / 2 test / 3 circular / 4 secrets / 5 r019 /\n7 prompt_antipattern / 8 content_metadata / 9 interaction / 10 split_shape /\n11 a_class_exemption / 13 extension_shape / 20 struct_consumption /\n21 struct_irreversible）的判据体仅依赖已跟踪的 lib/、tool/ 基线与 dart/python3，\nubuntu-latest 可跑，故当前不登记豁免。\n按需道次（6 coverage / 12 skills_links / 14 flag_contract / 15 adr_dangling /\n16 hook_sync / 17 ledger_fresh / 18 prompt_volume / 19 l0b）在干净树上记\n「SKIP-按需」（hits.jsonl 里 ondemand=true），check_gate_coverage.py 按 gate.sh\n既有语义不计红、只点名。\n若远端 full 轮对上述任一道记录了非按需 SKIP（ondemand=false）或 MISSING，须在\n下方 exemptions 逐条登记，每条四字段缺一不可：key / reason / revive_when /\nevidence。严禁为了让 CI 绿而编理由；无证据就保持空数组。\n【平台边界事实（备查，不构成当前豁免）】\n1. `.ai/` 是独立 git 仓、不入产品公仓（仓根 .gitignore 已忽略）：门禁 15/17/19\n   的部分真源在 `.ai/`（.ai/adr、.ai/STATE.md、.ai/CHECKS.md、C 册 §4.E4 底表），\n   CI 干净树无此目录。\n2. 工作台 junction 目录 `.trae/skills`、`.claude/skills`、`.qoder/skills`、\n   `yuesheng-flutter/.workbuddy/skills` 均被 gitignore：门禁 12 skills_links 的\n   加载点判据在本机之外不成立（脚本 check_loadpoints_alive 对缺失目录记违规）。\n3. 门禁 16 hook_sync 比对 <git-dir>/hooks 安装副本；干净 clone 未装 hook，脚本判\n   「副本未安装」属可接受状态（check_hook_sync.py 文件头注释）。\n\n【B 类：P2 skip 登记口径】\n- `p2_skip_exempt_ci`：CI 上因缺 `.ai/` 资材 / 缺 LIVE_LLM_API_KEY（DEEPSEEK_API_KEY）\n  结构性 skip 的 6 例；本机这 6 例是真跑的。CI 上下文（GITHUB_ACTIONS=true）下\n  6 例必须全部被 skip（少一个即红）；期望例数 = 基线 count − 命中豁免数。\n- `p2_skip_always`：本机与 CI 都常跳的 2 例真实网络探针，不参与期望扣减。\n- 任何不在上述两张名单内的新 skip ⇒ P2 红（⒝，本机/CI 同口径）。\n- 名字逐字取自远端 full 实跑 json 报告的 testStart.name（含全角括号/中文标点）；\n  用例改名/移动后须同步本表；登记名与实际 skip 名逐字不符会在 CI 表现为「⒜ 未全部 skip」假红。",
+  "_note": "【两类名单，互不混放】\n\nA. `exemptions` = 门禁道次豁免表（key/reason/revive_when/evidence 四字段），由 check_gate_coverage.py 读取；当前为空。\nB. `p2_skip_exempt_ci` / `p2_skip_always` = P2 例数下限的「按名 skip 登记」（T-20261219-11 甲案），只被 scripts/lib_gate_evidence.sh 的 P2 判据读取；与 A 不是一回事，禁止混进 `exemptions` 数组（会被道次豁免读取器误判）。\n\n【A 类：道次豁免判定方法】\n非按需道次（0 format / 1 analyze / 2 test / 3 circular / 4 secrets / 5 r019 /\n7 prompt_antipattern / 8 content_metadata / 9 interaction / 10 split_shape /\n11 a_class_exemption / 13 extension_shape / 20 struct_consumption /\n21 struct_irreversible）的判据体仅依赖已跟踪的 lib/、tool/ 基线与 dart/python3，\nubuntu-latest 可跑，故当前不登记豁免。\n按需道次（6 coverage / 12 skills_links / 14 flag_contract / 15 adr_dangling /\n16 hook_sync / 17 ledger_fresh / 18 prompt_volume / 19 l0b）在干净树上记\n「SKIP-按需」（hits.jsonl 里 ondemand=true），check_gate_coverage.py 按 gate.sh\n既有语义不计红、只点名。\n若远端 full 轮对上述任一道记录了非按需 SKIP（ondemand=false）或 MISSING，须在\n下方 exemptions 逐条登记，每条四字段缺一不可：key / reason / revive_when /\nevidence。严禁为了让 CI 绿而编理由；无证据就保持空数组。\n【平台边界事实（备查，不构成当前豁免）】\n1. `.ai/` 是独立 git 仓、不入产品公仓（仓根 .gitignore 已忽略）：门禁 15/17/19\n   的部分真源在 `.ai/`（.ai/adr、.ai/STATE.md、.ai/CHECKS.md、C 册 §4.E4 底表），\n   CI 干净树无此目录。\n2. 工作台 junction 目录 `.trae/skills`、`.claude/skills`、`.qoder/skills`、\n   `yuesheng-flutter/.workbuddy/skills` 均被 gitignore：门禁 12 skills_links 的\n   加载点判据在本机之外不成立（脚本 check_loadpoints_alive 对缺失目录记违规）。\n3. 门禁 16 hook_sync 比对 <git-dir>/hooks 安装副本；干净 clone 未装 hook，脚本判\n   「副本未安装」属可接受状态（check_hook_sync.py 文件头注释）。\n\n【B 类：P2 skip 登记口径】\n- `p2_skip_exempt_ci`：CI 上因缺 `.ai/` 资材 / 缺 LIVE_LLM_API_KEY（DEEPSEEK_API_KEY）\n  结构性 skip 的 6 例；本机这 6 例是真跑的。CI 上下文（GITHUB_ACTIONS=true）下\n  6 例必须全部被 skip（少一个即红）；期望例数 = 基线 count − 命中豁免数。\n- `p2_skip_always`：本机与 CI 都常跳的 2 例真实网络探针，不参与期望扣减。\n- 任何不在上述两张名单内的新 skip ⇒ P2 红（⒝，本机/CI 同口径）。\n- 名字逐字取自远端 full 实跑 json 报告的 testStart.name（含全角括号/中文标点）；\n  用例改名/移动后须同步本表；登记名与实际 skip 名逐字不符会在 CI 表现为「⒜ 未全部 skip」假红。\n\n【B 类登记形态（T-20261219-13 更新）】\n- `p2_skip_exempt_ci` 现为**对象数组**，每条三字段：`reason`（缺哪份资材，含真实路径）/ `revive_when`（该例恢复运行的条件）/ `evidence`（远端 run id 或源码 file:line）；判据侧读取时兼容旧字符串形态（旧夹具不废）。\n- **本机被 skip 即红（新语义）**：本机上下文（`GITHUB_ACTIONS` 未设）下，任一登记豁免被 skip ⇒ P2 判红并点名（文案点明「疑似 .ai/ 资材缺失或本地环境退化」）；期望扣减（基线 count − 命中豁免数）**只在 CI 上下文生效**，本机 expected 恒 = 基线 count。\n- `p2_skip_always` 仍是字符串数组（双侧常跳，不参与期望扣减）；与 `exemptions`（道次豁免）分表，禁止混放。",
   "exemptions": [],
   "p2_skip_exempt_ci": [
-    "R2 · 形态双要素的闸行为（锚点对照） 两锚点 evidence 均为 3 条 ⇒ 派生式实现在此必错（数据事实自证）",
-    "R3/R4 · 锚点格标注重放（X01/X22 各 10 格） ★ 形态标注表覆盖 X01/X22 全部 20 格（防漏标注）",
-    "R3/R4 · 锚点格标注重放（X01/X22 各 10 格） ★ R3 · X22 零回退：v2 焦点 P002 格数只增不减（预期 4→8）",
-    "R3/R4 · 锚点格标注重放（X01/X22 各 10 格） ★ R4 · X01 零放大：v2 焦点 P002 格数不增（陷阱格不得翻）",
-    "T-20261031-04 · needsCrossWorkReference 布尔维度（甲案） C2 取值表 39 行与注册表逐条对表，差 0 行",
-    "tier 注入·真实 LLM（@live，需 API Key） R1 三档 × 3 票：逐票全文留痕，观察输出差异"
+    {
+      "name": "R2 · 形态双要素的闸行为（锚点对照） 两锚点 evidence 均为 3 条 ⇒ 派生式实现在此必错（数据事实自证）",
+      "reason": "读跨仓资材 `../.ai/research/cross-validation/data/w23/w23_cells.json`（相对 test/services/）；CI 干净树无 `.ai/` 目录 ⇒ 缺件守卫见 test/services/form_field_v2_guard_test.dart:75-85（缺件守卫 `_readRepoFile`）；用例本体 :193。",
+      "revive_when": "w23_cells.json 锚点事实随仓带进 test/fixtures/（或随仓分发并带哈希校验），使该例在 clean clone 上可读；或将两锚点 evidence 计数固化为仓内夹具。",
+      "evidence": "远端 run 50480059476（headSha f1bdca3b）；源码 test/services/form_field_v2_guard_test.dart:193（守卫 :75-85）。"
+    },
+    {
+      "name": "R3/R4 · 锚点格标注重放（X01/X22 各 10 格） ★ 形态标注表覆盖 X01/X22 全部 20 格（防漏标注）",
+      "reason": "读跨仓资材 `../.ai/research/cross-validation/data/w23/w23_cells.json`（相对 test/services/）；CI 干净树无 `.ai/` 目录 ⇒ 缺件守卫见 test/services/form_field_v2_guard_test.dart:75-85（缺件守卫 `_readRepoFile`）；用例本体 :654。",
+      "revive_when": "w23_cells.json 随仓带进 test/fixtures/ 并带哈希校验；或 20 格标注覆盖事实固化为仓内夹具。",
+      "evidence": "远端 run 50480059476（headSha f1bdca3b）；源码 test/services/form_field_v2_guard_test.dart:654（守卫 :75-85）。"
+    },
+    {
+      "name": "R3/R4 · 锚点格标注重放（X01/X22 各 10 格） ★ R3 · X22 零回退：v2 焦点 P002 格数只增不减（预期 4→8）",
+      "reason": "读跨仓资材 `../.ai/research/cross-validation/data/w23/w23_cells.json`（相对 test/services/）；CI 干净树无 `.ai/` 目录 ⇒ 缺件守卫见 test/services/form_field_v2_guard_test.dart:75-85（缺件守卫 `_readRepoFile`）；用例本体 :677。",
+      "revive_when": "w23_cells.json 随仓带进 test/fixtures/ 并带哈希校验；或 X22 P002 焦点格数 v1→v2 事实固化为仓内夹具。",
+      "evidence": "远端 run 50480059476（headSha f1bdca3b）；源码 test/services/form_field_v2_guard_test.dart:677（守卫 :75-85）。"
+    },
+    {
+      "name": "R3/R4 · 锚点格标注重放（X01/X22 各 10 格） ★ R4 · X01 零放大：v2 焦点 P002 格数不增（陷阱格不得翻）",
+      "reason": "读跨仓资材 `../.ai/research/cross-validation/data/w23/w23_cells.json`（相对 test/services/）；CI 干净树无 `.ai/` 目录 ⇒ 缺件守卫见 test/services/form_field_v2_guard_test.dart:75-85（缺件守卫 `_readRepoFile`）；用例本体 :719。",
+      "revive_when": "w23_cells.json 随仓带进 test/fixtures/ 并带哈希校验；或 X01 陷阱格零放大事实固化为仓内夹具。",
+      "evidence": "远端 run 50480059476（headSha f1bdca3b）；源码 test/services/form_field_v2_guard_test.dart:719（守卫 :75-85）。"
+    },
+    {
+      "name": "T-20261031-04 · needsCrossWorkReference 布尔维度（甲案） C2 取值表 39 行与注册表逐条对表，差 0 行",
+      "reason": "读跨仓资材 `../.ai/reports/2026-11-09-39条needsCrossWorkReference取值表.md`；CI 干净树无 `.ai/` 目录 ⇒ 缺件守卫 test/services/syndrome_registry_test.dart:410-417；用例本体 :403-418。",
+      "revive_when": "该取值表随仓带进 test/fixtures/ 并带哈希校验；或 39 行布尔维度对表事实固化为仓内夹具。",
+      "evidence": "远端 run 50480059476（headSha f1bdca3b）；源码 test/services/syndrome_registry_test.dart:403-418（守卫 :410-417）。"
+    },
+    {
+      "name": "tier 注入·真实 LLM（@live，需 API Key） R1 三档 × 3 票：逐票全文留痕，观察输出差异",
+      "reason": "缺真实 LLM 环境变量 `LIVE_LLM_API_KEY` / `DEEPSEEK_API_KEY`；守卫 test/live_tier_injection_replay_test.dart:256-258；用例本体 :253-259。",
+      "revive_when": "CI 注入真实 Key（仓库外密钥，不入公仓）；或将该例移入独立 live 套件、由按需道次触发。",
+      "evidence": "远端 run 50480059476（headSha f1bdca3b）；源码 test/live_tier_injection_replay_test.dart:253-259（守卫 :256-258）。"
+    }
   ],
   "p2_skip_always": [
     "用各自人设跑真实诊断：少女/老大爷/中年语文老师",

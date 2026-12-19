@@ -71,7 +71,12 @@ void main() {
         // ★ ADR-0004 步 5 批 1（2026-10-07）：诊断簇（独立类 + DI）——
         //   其降级点经构造注入的 `_logSafeRun` 函数参数。**纳入而非豁免**
         //   （同 B5 甲-1 口径：只扫老文件等于让新文件的降级点漏检）。
-        'lib/services/diagnosis_injection_service.dart',
+        // ★ ADR-0024 A 刀（2026-12-19）：注入装配簇（Q2+Q3）抽独立类后，
+        //   **本清单随降级点走**：2 处 fading 降级点（装配失败 + 资格裁决失败）
+        //   迁入 assembler ⇒ assembler 入清单、父类退出清单（父类已成纯转发壳，
+        //   0 处降级点、下面 `calls > 0` 不可能成立）。父类的「不得长出裸
+        //   debugPrint」护栏由紧随其后的 delegator 清单继续守，覆盖面只扩不缩。
+        'lib/services/diagnosis_injection_assembler.dart',
       ]) {
         final src = File(f).readAsStringSync();
         // helper 定义内 1 处 debugPrint('[SafeRun] $stage: $e') 合法
@@ -101,6 +106,17 @@ void main() {
             ).allMatches(src).length -
             defs;
         expect(calls, greaterThan(0), reason: '$f 至少一个降级点调用留痕通道');
+      }
+      // ★ ADR-0024 A 刀：**纯转发壳**清单 —— 这些文件已无降级点（故不进上面的
+      //   `calls > 0` 清单），但仍是诊断注入链的一环，裸 debugPrint 护栏必须继续
+      //   覆盖它，否则「搬空后往这里加一处静默 catch」不受任何判据约束。
+      for (final f in const ['lib/services/diagnosis_injection_service.dart']) {
+        final src = File(f).readAsStringSync();
+        expect(
+          RegExp(r"debugPrint\('\[SafeRun\]").allMatches(src).length,
+          lessThanOrEqualTo(1),
+          reason: '$f 是纯转发壳，不得长出裸 debugPrint（降级点须走注入通道）',
+        );
       }
       // 全量：message_injector 36 + chat_service 2 + diagnosis_focus 1 = 39 处降级点
       // （批次 E1-b 新增 1 处：设定层观察注入的降级 catch；
@@ -228,7 +244,14 @@ void main() {
       final dis = File(
         'lib/services/diagnosis_injection_service.dart',
       ).readAsStringSync();
+      // ★ ADR-0024 A 刀（2026-12-19）：2 处 fading 降级 catch 随 Q2+Q3 迁至
+      //   `DiagnosisInjectionAssembler`。合计仍 **4 处**（cs 1 + df 1 + dis 0
+      //   + asm 2），换归属不放宽。
+      final asm = File(
+        'lib/services/diagnosis_injection_assembler.dart',
+      ).readAsStringSync();
       final disCalls = '_logSafeRun('.allMatches(dis).length;
+      final asmCalls = '_logSafeRun('.allMatches(asm).length;
       expect(
         miCalls +
             prCalls +
@@ -241,13 +264,14 @@ void main() {
             trCalls +
             csCalls +
             dfCalls +
-            disCalls,
+            disCalls +
+            asmCalls,
         41,
         reason:
             'CR-53 应覆盖全部降级点'
             '（实际 mi=$miCalls pr=$prCalls st=$stCalls wd=$wdCalls '
             'ft=$ftCalls ob=$obCalls rf=$rfCalls dg=$dgCalls tr=$trCalls '
-            'cs=$csCalls df=$dfCalls dis=$disCalls）',
+            'cs=$csCalls df=$dfCalls dis=$disCalls asm=$asmCalls）',
       );
     });
 
@@ -261,6 +285,11 @@ void main() {
       //   的 2 处 fading 降级 catch 随 DiagnosisInjectionService 迁出）。
       final dis = File(
         'lib/services/diagnosis_injection_service.dart',
+      ).readAsStringSync();
+      // ★ ADR-0024 A 刀（2026-12-19）：Q2+Q3 迁至独立类，2 处 fading 降级
+      //   catch 随之落到此处（dis 2 → 0，asm 0 → 2，合计仍 4 处）。
+      final asm = File(
+        'lib/services/diagnosis_injection_assembler.dart',
       ).readAsStringSync();
       // 降级点应形如 catch (e, st) { <留痕调用>('...', e, st); }
       // ★ B5：留痕调用有两种合法形态（直调 / 注入回调），用交替匹配。
@@ -278,14 +307,17 @@ void main() {
       expect(
         pattern.allMatches(cs).length +
             pattern.allMatches(df).length +
-            pattern.allMatches(dis).length,
+            pattern.allMatches(dis).length +
+            pattern.allMatches(asm).length,
         4,
         reason:
             'chat_service + diagnosis_focus + diagnosis_injection_service '
+            '+ diagnosis_injection_assembler '
             '合计 4 处降级点必须带栈（CR-53）'
             '（实际 cs=${pattern.allMatches(cs).length} '
             'df=${pattern.allMatches(df).length} '
-            'dis=${pattern.allMatches(dis).length}）',
+            'dis=${pattern.allMatches(dis).length} '
+            'asm=${pattern.allMatches(asm).length}）',
       );
       // ★ C1-5 第 1 批（2026-12-12）：设定注入支下沉后，带栈 catch 的「mi 面」
       //   横跨三文件（HEAD mi 35 处 → 拆后 mi + profile + setting 仍 **35** 处）。

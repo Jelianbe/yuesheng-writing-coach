@@ -291,7 +291,14 @@ try:
 except Exception:
     sys.exit(0)
 for n in (d.get("p2_skip_exempt_ci") or []):
-    if isinstance(n, str) and n: print(n.replace("\r", ""))
+    # 兼容两种形态：对象（取 name 字段，现表形态）/ 字符串（旧夹具不废）。
+    if isinstance(n, dict):
+        name = n.get("name") or ""
+    elif isinstance(n, str):
+        name = n
+    else:
+        continue
+    if name: print(name.replace("\r", ""))
 ' "$f" 2>/dev/null || true)"
   while IFS= read -r line; do line="${line%$'\r'}"; [ -n "$line" ] && EV_P2_EXEMPT_CI="${EV_P2_EXEMPT_CI}${line}"$'\n'; done <<< "$body"
   body="$("$py" -c '
@@ -373,7 +380,7 @@ ev_p2_count() { # $1=test_log $2=baseline_json
   local f="${1:-}" base_json="${2:-}" line n base reason
   local json suite fp_base fp_note
   local root exemptions_json skip_out skipped_list skipped_raw avail
-  local exempt_ci always_list ci_ctx ci_hit=0 missing_ci="" unknown=""
+  local exempt_ci always_list ci_ctx ci_hit=0 missing_ci="" unknown="" local_degraded=""
   local e s expected skip_note
   # 日志缺失时 _ev_facts 留空 ⇒ 下面落到 [N/A]。不在这里提前 return 0：
   # 静默返回会让 gate.sh 少打一行，看起来像「P2 通过了」，实际上是「P2 没说话」。
@@ -479,8 +486,11 @@ ev_p2_count() { # $1=test_log $2=baseline_json
       fi
     done <<< "$skipped_raw"
 
-    # ⒜：CI 上下文下登记豁免必须**全部**真的被 skip；本机这 6 例是真跑的，
-    #   本机若有一例被 skip 仅相应扣减期望，不强制「必须被 skip」。
+    # ⒜：CI 上下文下登记豁免必须**全部**真的被 skip。
+    # ★ T-20261219-13（本机退化红）：本机这 6 例本应真跑；若因 `.ai/` 资材丢失/读不到
+    #   而变 skip，旧口径会自动降期望、降 passed ⇒ 仍 PASS，且 ⒝ 拦不住（登记名不算
+    #   未登记）⇒ 本机少跑 6 例被静默吸收。现口径：本机上下文任一登记豁免出现在
+    #   skip 名单 ⇒ 记入 local_degraded ⇒ [FAIL] 点名；扣减只在 CI 生效。
     ci_ctx=0
     [ "${GITHUB_ACTIONS:-}" = "true" ] && ci_ctx=1
     if [ "$ci_ctx" = "1" ]; then
@@ -489,6 +499,14 @@ ev_p2_count() { # $1=test_log $2=baseline_json
         e="${e%$'\r'}"
         if ! _ev_p2_in "$e" "$skipped_list"; then
           missing_ci="${missing_ci}${e}"$'\n'
+        fi
+      done <<< "$exempt_ci"
+    else
+      while IFS= read -r e; do
+        [ -z "$e" ] && continue
+        e="${e%$'\r'}"
+        if _ev_p2_in "$e" "$skipped_list"; then
+          local_degraded="${local_degraded}${e}"$'\n'
         fi
       done <<< "$exempt_ci"
     fi
@@ -501,8 +519,17 @@ ev_p2_count() { # $1=test_log $2=baseline_json
       echo "[FAIL] P2 例数下限：CI 登记豁免未被 skip：${missing_ci//$'\n'/；} ⇒ 登记与实际不符"
       return 1
     fi
+    if [ "$ci_ctx" = "0" ] && [ -n "$local_degraded" ]; then
+      echo "[FAIL] P2 例数下限：本机登记豁免被 skip：${local_degraded//$'\n'/；} ⇒ 疑似 .ai/ 资材缺失或本地环境退化（本机这 6 例应真跑）"
+      return 1
+    fi
 
-    expected=$((base - ci_hit))
+    # 扣减只在 CI 上下文生效：本机 expected 恒 = 基线 count（本机这 6 例应真跑，不扣减）。
+    if [ "$ci_ctx" = "1" ]; then
+      expected=$((base - ci_hit))
+    else
+      expected=$base
+    fi
     # ★ 展示串压成单行：skip 名单多例用「；」分隔，不得带物理换行（三行契约：
     #   ev_check_p123 输出恰好 3 行，P2 行内换行同样会把证据文件拆成多行）。
     if [ -n "$skipped_raw" ]; then
