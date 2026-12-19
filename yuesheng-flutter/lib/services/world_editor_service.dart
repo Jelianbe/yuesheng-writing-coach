@@ -68,6 +68,7 @@ class WorldEditorService {
       manuscriptId: row.manuscriptId,
       name: row.name,
       assertions: [
+        // 有意默认 narrator：用户手填设定条目 = 档案层（ADR-0025 §5 #11）。
         CharacterAssertion(
           attribute: attr,
           value: val,

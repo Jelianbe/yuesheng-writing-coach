@@ -168,6 +168,8 @@ class CharacterEditorService {
     return _rewriteAssertions(row.id, (list) {
       return [
         ...list,
+        // 有意默认 narrator：用户弹层手填 = 档案层陈述（ADR-0025 §5 #8），
+        // 不走 speech/thought；speaker 留空。
         CharacterAssertion(
           attribute: attribute,
           value: value,
@@ -276,6 +278,8 @@ class CharacterEditorService {
       stale: a.stale,
       rejectReason: reason ?? (status == 'rejected' ? a.rejectReason : null),
       negative: a.negative, // 补潜伏缺口
+      modality: a.modality, // 保真 #7：裁决不改层（I-6）
+      speaker: a.speaker,
     );
   }
 

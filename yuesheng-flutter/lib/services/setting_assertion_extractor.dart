@@ -100,6 +100,7 @@ List<CharacterAssertion> parseExtractedAssertions(
     if (attribute is! String || attribute.trim().isEmpty) continue;
     if (value is! String || value.trim().isEmpty) continue;
     result.add(
+      // 有意默认 narrator：设定正文提炼条目属作者/叙述者陈述层（ADR-0025 §5 #12）。
       CharacterAssertion(
         attribute: attribute.trim(),
         value: value.trim(),

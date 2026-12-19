@@ -56,6 +56,8 @@ import 'package:writingcoach/services/conflict_detector.dart'
 import 'package:writingcoach/services/chat_context_builder.dart'
     show ReferenceItem, worldConflictObservationLine;
 import 'package:writingcoach/services/phase_mapper_resolver.dart';
+// T-20261219-18：陈述层规则段迁至独立文件（门禁 5 文件级容差）。
+import 'speech_layer_context.dart' show buildModalityRule;
 import 'package:writingcoach/services/phase_transition.dart';
 import 'package:writingcoach/data/database/utils.dart';
 import 'package:writingcoach/types/teaching_types.dart';
@@ -569,7 +571,7 @@ class DiagnosisCommitter {
             '  "characters": [\n'
             '    {"name":"人物名","assertions":[\n'
             '      {"attribute":"属性名(如独生子女状态/性格/职业/身份)","value":"属性值",'
-            '"chapter":3,"evidence":"原文摘录（≤30字）"}\n'
+            '"chapter":3,"modality":"narrator|speech|thought","speaker":"说话人名（narrator 时省略）","evidence":"原文摘录（≤30字）"}\n'
             '    ]}\n'
             '  ],\n'
             '  "events": [\n'
@@ -588,7 +590,7 @@ class DiagnosisCommitter {
             '（如「独生子女状态」「性格」「职业」「身份」「关系」），value 为原文可验证的具体值，'
             'chapter 为该断言出现的章节序号。同一人物可多条断言。'
             'evidence 为该断言在正文中的原句摘录（非转述、非概括），供学员核对依据；'
-            '无对应原文时省略该字段（不填空串）。\n'
+            '无对应原文时省略该字段（不填空串）。\n${buildModalityRule()}'
             '- events：记录关键事件（决定/转折/突发类必记，冲突/日常视重要性）。'
             'event_type 从「决定|转折|突发|冲突|日常」中选一。participants 为参与人物名列表。'
             'description 一句话概述事件（≤30字）。'
@@ -942,6 +944,8 @@ class DiagnosisCommitter {
         stale: withId.stale,
         rejectReason: withId.rejectReason,
         negative: withId.negative,
+        modality: withId.modality,
+        speaker: withId.speaker,
       );
     }).toList();
   }

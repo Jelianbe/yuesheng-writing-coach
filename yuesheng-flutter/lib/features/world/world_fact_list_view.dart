@@ -99,6 +99,7 @@ Future<void> _persistWorldTheme(
     firstSeenAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
     assertions: [
       if (created.attribute != null && created.value != null)
+        // 有意默认 narrator：设定条目 UI 新建 = 档案层（ADR-0025 §5 #13）。
         CharacterAssertion(
           attribute: created.attribute!,
           value: created.value!,

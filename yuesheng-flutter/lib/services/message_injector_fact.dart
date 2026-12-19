@@ -24,6 +24,7 @@ import 'package:writingcoach/services/chat_context_builder.dart'
         ReferenceItem,
         buildConflictObservationsContext,
         buildCausalityBreakContext,
+        buildSpeechLayerContext,
         buildSubplotClosureContext,
         findKeywordExcerpt;
 import 'package:writingcoach/services/character_identity.dart';
@@ -190,6 +191,16 @@ class FactObservationSupport {
       if (ctx != null) {
         markStage(BudgetStageNames.ruleDetectors);
         messages.add(ChatMessage(role: 'system', content: ctx));
+      }
+      // 话语层提示（T-20261219-18 / ADR-0025）：与 F05 同阶段、同 markStage；
+      // 输入复用身份合并后的同一口径（detectSpeechLayerObservationsForFacts），
+      // 输出为「非矛盾」提示，不进矛盾段。
+      final speechCtx = buildSpeechLayerContext(
+        detectSpeechLayerObservationsForFacts(facts),
+      );
+      if (speechCtx != null) {
+        markStage(BudgetStageNames.ruleDetectors);
+        messages.add(ChatMessage(role: 'system', content: speechCtx));
       }
     } catch (e, st) {
       _logSafeRun('冲突检测失败不阻断主流程', e, st);

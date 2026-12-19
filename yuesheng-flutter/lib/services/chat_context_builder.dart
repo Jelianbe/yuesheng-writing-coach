@@ -29,6 +29,9 @@ import 'chat_context_syndrome_sections.dart';
 export 'package:writingcoach/contracts/material_capability.dart';
 export 'chat_context_syndrome_sections.dart'
     show ActiveFocusContext, FocusSource, SyndromeEvidence, ActiveSyndromeView;
+// T-20261219-18：话语层提示段构建器迁至独立文件（门禁 5 文件级容差），
+// 以 export 保持既有 `show buildSpeechLayerContext` 的调用点不变。
+export 'speech_layer_context.dart' show buildSpeechLayerContext;
 
 // ─── 附属文件上下文 ───────────────────────────────────────────
 

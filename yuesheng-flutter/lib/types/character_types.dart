@@ -107,6 +107,17 @@ class CharacterAssertion {
   /// UI 写入，AI 协议不上报（tryFromJson 不读）。
   final bool negative;
 
+  /// 陈述层（T-20261219-18 / ADR-0025）：narrator=叙述者交代 / speech=角色说出口
+  /// / thought=角色内心。**缺省 narrator**：存量断言无层概念，只有默认成档案层
+  /// 才与旧行为逐字相同（默认 speech 会让档案层清空，矛盾检测整体归零）。
+  final String modality;
+
+  /// 说话人（`modality ∈ {speech, thought}` 时有效）。
+  ///
+  /// `null` = 叙述者本人 / 无归属。`modality == 'narrator'` 时恒为 `null`（I-3）。
+  /// 不做人物同一性归一（ADR-0025 §4.2 第 3 条）。
+  final String? speaker;
+
   const CharacterAssertion({
     required this.attribute,
     required this.value,
@@ -120,6 +131,8 @@ class CharacterAssertion {
     this.stale = false,
     this.rejectReason,
     this.negative = false,
+    this.modality = 'narrator',
+    this.speaker,
   });
 
   /// 「读作身份」的**唯一入口**：优先新载体，存量行退回 [chapter]。
@@ -157,6 +170,8 @@ class CharacterAssertion {
     'stale': stale,
     'rejectReason': rejectReason,
     'negative': negative,
+    'modality': modality,
+    if (speaker != null) 'speaker': speaker,
   };
 
   /// DB 回读入口（C78 批次2a）——与 [tryFromJson] **严格分工，勿混用**
@@ -179,7 +194,26 @@ class CharacterAssertion {
       stale: json['stale'] == true,
       rejectReason: json['rejectReason'] as String?,
       negative: json['negative'] == true,
+      modality: _readModality(json['modality']),
+      speaker: _readSpeaker(json['speaker'], json['modality']),
     );
+  }
+
+  /// DB 侧读层：非法/缺键 ⇒ narrator（**不抛**，I-2）。
+  ///
+  /// 与 [tryFromJson] 的「非法即丢条」刻意不同：DB 里的值由本仓自己写，
+  /// 出现非法只可能是改库或降级安装，此时「读得出来」优先于「判得准」。
+  static String _readModality(Object? raw) =>
+      raw == 'speech' || raw == 'thought' || raw == 'narrator'
+      ? raw as String
+      : 'narrator';
+
+  /// 读说话人：narrator 层恒 null（I-3）；空串按 null 处理（不存空串）。
+  static String? _readSpeaker(Object? raw, Object? rawModality) {
+    if (rawModality != 'speech' && rawModality != 'thought') return null;
+    if (raw is! String) return null;
+    final trimmed = raw.trim();
+    return trimmed.isEmpty ? null : trimmed;
   }
 
   /// C78 D-6：仅覆盖 stale / chapterHash 两个「写入路径字段」
@@ -200,6 +234,8 @@ class CharacterAssertion {
       stale: stale ?? this.stale,
       rejectReason: rejectReason,
       negative: negative,
+      modality: modality,
+      speaker: speaker,
     );
   }
 
@@ -219,6 +255,8 @@ class CharacterAssertion {
       stale: stale,
       rejectReason: rejectReason ?? this.rejectReason,
       negative: negative,
+      modality: modality,
+      speaker: speaker,
     );
   }
 
@@ -237,6 +275,8 @@ class CharacterAssertion {
       stale: stale,
       rejectReason: rejectReason,
       negative: negative,
+      modality: modality,
+      speaker: speaker,
     );
   }
 
@@ -255,6 +295,8 @@ class CharacterAssertion {
       stale: stale,
       rejectReason: rejectReason,
       negative: negative,
+      modality: modality,
+      speaker: speaker,
     );
   }
 
@@ -264,6 +306,19 @@ class CharacterAssertion {
     final value = json['value'];
     if (attribute is! String || attribute.isEmpty) return null;
     if (value is! String || value.isEmpty) return null;
+    // 陈述层（T-20261219-18 / ADR-0025 I-2）：缺键 ⇒ 交默认 narrator；
+    // 字段存在但非法枚举 ⇒ 返回 null 丢条（不降级成 narrator——否则一句
+    // 台词被升格成档案事实，正是本层要消灭的错误）。
+    final rawModality = json['modality'];
+    String? modality;
+    if (rawModality == 'narrator' ||
+        rawModality == 'speech' ||
+        rawModality == 'thought') {
+      modality = rawModality as String;
+    } else if (rawModality != null) {
+      return null;
+    }
+    final resolvedModality = modality ?? 'narrator';
     return CharacterAssertion(
       attribute: attribute,
       value: value,
@@ -274,6 +329,8 @@ class CharacterAssertion {
       // N12-F3b 有意不读 #5：协议里**没有**身份字段（`ADR-C96` 裁定 5「本期不动协议」）
       // ⇒ 身份由 `DiagnosisCommitter` 在落库前解析填入，不从这里来。
       evidence: json['evidence'] as String?,
+      modality: resolvedModality,
+      speaker: _readSpeaker(json['speaker'], resolvedModality),
     );
   }
 }

@@ -82,6 +82,14 @@ List<EventFact> filterEventsByIdentity(
 List<ConflictObservation> detectConflictsForFacts(List<CharacterFact> facts) =>
     detectCharacterConflicts(groupByIdentity(facts));
 
+/// 话语层判据入口：身份合并 + 自述↔档案 / 自述↔自述检测。
+///
+/// 与 [detectConflictsForFacts] 同源同口径（先按身份合并再检测），不另起
+/// 第二套人物同一性口径；输出类型为 [SpeechLayerObservation]，不冒充矛盾。
+List<SpeechLayerObservation> detectSpeechLayerObservationsForFacts(
+  List<CharacterFact> facts,
+) => detectSpeechLayerObservations(groupByIdentity(facts));
+
 /// 摘录：给观察项填 excerpt。**与判据分离**，由调用方各自决定用哪章正文。
 ///
 /// 刻意不并进 [detectConflictsForFacts]：AI 侧喂的是**当前诊断章节**的正文，

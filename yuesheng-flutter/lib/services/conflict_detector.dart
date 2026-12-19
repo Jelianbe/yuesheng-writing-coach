@@ -68,13 +68,16 @@ List<ConflictObservation> detectCharacterConflicts(
   final observations = <ConflictObservation>[];
 
   for (final character in characters) {
-    for (final entry in _groupActive(character.assertions).entries) {
+    for (final entry in _groupActiveByModality(character.assertions).entries) {
+      // I-5：矛盾只在档案层（narrator × narrator）之间产生；台词/内心组
+      // 永不进矛盾判据（跨层永不出「矛盾」，只走 [detectSpeechLayerObservations]）。
+      if (entry.key.$2 != 'narrator') continue;
       final ordered = _earliestTwoDistinct(entry.value);
       if (ordered == null) continue;
       observations.add(
         ConflictObservation(
           characterName: character.name,
-          attribute: entry.key,
+          attribute: entry.key.$1,
           orderedValues: ordered,
           description: ordered.map(_describeAssertion).join('→ '),
         ),
@@ -88,6 +91,122 @@ List<ConflictObservation> detectCharacterConflicts(
     return a.attribute.compareTo(b.attribute);
   });
   return observations;
+}
+
+/// 人物话语层观察（T-20261219-18 / ADR-0025）：**不是矛盾**。
+///
+/// 与 [ConflictObservation] 严格分开：三处消费方之一（chat_context_builder
+/// 的 F05 段）有字节级冻结测试；且语义上是「人物说了/想了什么」，
+/// 不是「设定前后不一」——混进同一类型，模型一定会按矛盾处理。
+class SpeechLayerObservation {
+  const SpeechLayerObservation({
+    required this.characterName,
+    required this.attribute,
+    required this.kind, // 'mismatch' = 自述↔档案；'shift' = 自述↔自述
+    required this.description,
+  });
+
+  final String characterName;
+  final String attribute;
+  final String kind;
+
+  /// 与 [ConflictObservation.description] 同形：[_describeAssertion] 的产物。
+  ///
+  /// 由判据内部生成而不是注入侧拼——`_describeAssertion` 是本文件私有函数，
+  /// 注入侧引不到；若在注入侧另拼一套，「第X章」口径立刻双份。
+  final String description;
+}
+
+/// 自述↔档案 / 自述↔自述（ADR-0025 §4.1）。纯函数，无 IO。
+///
+/// 三通道：
+///   · mismatch：最早的 narrator 档案条 × 最早的、归属明确的 speech/thought
+///     条，同属性、值不同 ⇒ 一条（一个属性最多一条，防刷屏）；
+///   · shift：同一 speaker（且同属性）组内，最早两个不同值 ⇒ 一条；
+///   · speaker 为空的 speech/thought 不参与任何比较（I-4）。
+List<SpeechLayerObservation> detectSpeechLayerObservations(
+  List<CharacterFactInput> characters,
+) {
+  final observations = <SpeechLayerObservation>[];
+  for (final character in characters) {
+    final active = character.assertions.where(isActiveAssertion).toList();
+    final archive = active.where((a) => a.modality == 'narrator').toList()
+      ..sort(_byTimeAsc);
+    final claims =
+        active
+            .where((a) => a.modality != 'narrator' && a.speaker != null)
+            .toList()
+          ..sort(_byTimeAsc);
+    observations.addAll(_mismatchObservations(character.name, archive, claims));
+    observations.addAll(_shiftObservations(character.name, claims));
+  }
+  observations.sort((a, b) {
+    final byName = a.characterName.compareTo(b.characterName);
+    if (byName != 0) return byName;
+    final byAttr = a.attribute.compareTo(b.attribute);
+    if (byAttr != 0) return byAttr;
+    return a.kind.compareTo(b.kind);
+  });
+  return observations;
+}
+
+/// mismatch 通道：档案条 × 归属台词/内心条，同属性、值不同 ⇒ 一条。
+List<SpeechLayerObservation> _mismatchObservations(
+  String characterName,
+  List<CharacterAssertion> archive,
+  List<CharacterAssertion> claims,
+) {
+  final out = <SpeechLayerObservation>[];
+  final byAttr = <String, List<CharacterAssertion>>{};
+  for (final c in claims) {
+    byAttr.putIfAbsent(c.attribute, () => []).add(c);
+  }
+  for (final entry in byAttr.entries) {
+    final archiveFor = archive.where((a) => a.attribute == entry.key);
+    if (archiveFor.isEmpty) continue;
+    final claim = entry.value.first;
+    final archiveFirst = archiveFor.first;
+    if (archiveFirst.value == claim.value) continue;
+    final layer = claim.modality == 'speech' ? '台词' : '内心';
+    out.add(
+      SpeechLayerObservation(
+        characterName: characterName,
+        attribute: entry.key,
+        kind: 'mismatch',
+        description:
+            '档案${_describeAssertion(archiveFirst)}↔ ${claim.speaker}（$layer）'
+            '${_describeAssertion(claim)}',
+      ),
+    );
+  }
+  return out;
+}
+
+/// shift 通道：同一 speaker + 同属性组内，最早两个不同值 ⇒ 一条。
+List<SpeechLayerObservation> _shiftObservations(
+  String characterName,
+  List<CharacterAssertion> claims,
+) {
+  final out = <SpeechLayerObservation>[];
+  final byKey = <String, List<CharacterAssertion>>{};
+  for (final c in claims) {
+    byKey.putIfAbsent('${c.speaker}\u0000${c.attribute}', () => []).add(c);
+  }
+  for (final group in byKey.values) {
+    final ordered = _earliestTwoDistinct(group);
+    if (ordered == null) continue;
+    out.add(
+      SpeechLayerObservation(
+        characterName: characterName,
+        attribute: ordered.first.attribute,
+        kind: 'shift',
+        description:
+            '自述变化：${_describeAssertion(ordered[0])} → '
+            '${_describeAssertion(ordered[1])}',
+      ),
+    );
+  }
+  return out;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -253,6 +372,24 @@ Map<String, List<CharacterAssertion>> _groupActive(
     byAttribute.putIfAbsent(assertion.attribute, () => []).add(assertion);
   }
   return byAttribute;
+}
+
+/// 档案层分组：键 = `(attribute, modality)`。narrator 组内维持既有的
+/// 「最早两个不同值」判据；speech/thought 组**永不进矛盾判据**（I-5）。
+///
+/// 与 [_groupActive] 的唯一差别是键多一维；`extraGuard` 不参与
+/// （档案层判据不需要设定层的 [`_hasEvidence`] 门槛）。
+Map<(String, String), List<CharacterAssertion>> _groupActiveByModality(
+  List<CharacterAssertion> assertions,
+) {
+  final byKey = <(String, String), List<CharacterAssertion>>{};
+  for (final assertion in assertions) {
+    if (!isActiveAssertion(assertion)) continue;
+    byKey
+        .putIfAbsent((assertion.attribute, assertion.modality), () => [])
+        .add(assertion);
+  }
+  return byKey;
 }
 
 /// 按（章节 → 时间戳）升序取**最早的两个不同值**；不足两个不同值 → null。
