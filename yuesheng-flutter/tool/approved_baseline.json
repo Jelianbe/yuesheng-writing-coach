@@ -1,20 +1,20 @@
 {
   "meta": {
     "schema": "approved-baseline/v1",
-    "approved_at": "2026-12-17",
-    "basis": "T-20261214-06 卡 R-027（舰长 2026-12-17 批方案甲）：诊断协议顶层新增 blocking_layer 枚举字段 + 场景首步补结构化层级输出指令，等值钉随批改",
+    "approved_at": "2026-12-20",
+    "basis": "T-20261219-20 卡（舰长 2026-12-19「都让你推荐走」批 D 分两批）：coaching-actions-v2 首批三条方法句四要素化（A001/A005/A017），skillContent 4903→4951（+48），受控两组同增 +48；等值钉随批改，非新增预算",
     "note": "受控上限批准基线：人工批准后才可改，不随 pins_derive.py --write 重冻移动。pin 仍取 pins.json 对照；approved != pin 仅 WARN 不阻断。本文件必须入库、可 diff、受评审，不得放入 outputs/。"
   },
   "redline": {
     "diagnosis_yuesheng": {
-      "value": 58788,
-      "approved_at": "2026-12-17",
-      "basis": "T-20261214-06 卡 R-027（舰长 2026-12-17 批方案甲）：诊断场景首步补 blocking_layer 结构化层级输出指令（sceneFirst +137），等值钉随批改，非新增功能"
+      "value": 58836,
+      "approved_at": "2026-12-20",
+      "basis": "T-20261219-20（D 项首批三条，舰长 2026-12-19 批）：携带 coaching-actions-v2 +48（58788→58836），第二十九次沿革；等值钉随批改"
     },
     "diagnosis_p1_yuesheng": {
-      "value": 57005,
-      "approved_at": "2026-12-17",
-      "basis": "T-20261214-06 卡 R-027（舰长 2026-12-17 批方案甲）：诊断场景首步补 blocking_layer 结构化层级输出指令（sceneFirst +137），等值钉随批改，非新增功能"
+      "value": 57053,
+      "approved_at": "2026-12-20",
+      "basis": "T-20261219-20（D 项首批三条，舰长 2026-12-19 批）：携带 coaching-actions-v2 +48（57005→57053），第二十九次沿革；等值钉随批改"
     },
     "beginner_p3_yuesheng_forceSceneFirst": {
       "value": 66427,

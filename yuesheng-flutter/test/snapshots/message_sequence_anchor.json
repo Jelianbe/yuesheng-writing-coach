@@ -4,7 +4,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "da49a8b25f14722a"
+      "pins_keys_fnv": "3749a03b7ecb80b"
     }
   },
   "p0_yuesheng_none": [
@@ -54,8 +54,8 @@
   "p1_yuesheng_diagnosis": [
     {
       "role": "system",
-      "len": 57005,
-      "fnv": "382a8aae12957e3a"
+      "len": 57053,
+      "fnv": "73cec39de84e61c3"
     },
     {
       "role": "system",
@@ -81,8 +81,8 @@
   "p2_yuesheng_diagnosis": [
     {
       "role": "system",
-      "len": 58788,
-      "fnv": "49b60076bd952343"
+      "len": 58836,
+      "fnv": "1c78217b48e86afc"
     },
     {
       "role": "system",
@@ -108,8 +108,8 @@
   "p2_yuesheng_training": [
     {
       "role": "system",
-      "len": 70016,
-      "fnv": "5aac3881d7a1a1a1"
+      "len": 70064,
+      "fnv": "15092a5abc3a8c1a"
     },
     {
       "role": "system",
@@ -130,8 +130,8 @@
   "p2_yuesheng_diagnosis_fulltext": [
     {
       "role": "system",
-      "len": 58788,
-      "fnv": "49b60076bd952343"
+      "len": 58836,
+      "fnv": "1c78217b48e86afc"
     },
     {
       "role": "system",
@@ -157,8 +157,8 @@
   "p2_yuesheng_diagnosis_nofulltext": [
     {
       "role": "system",
-      "len": 58788,
-      "fnv": "49b60076bd952343"
+      "len": 58836,
+      "fnv": "1c78217b48e86afc"
     },
     {
       "role": "system",
@@ -184,8 +184,8 @@
   "p2_yuesheng_diagnosis_attachment": [
     {
       "role": "system",
-      "len": 58788,
-      "fnv": "49b60076bd952343"
+      "len": 58836,
+      "fnv": "1c78217b48e86afc"
     },
     {
       "role": "system",
@@ -213,8 +213,8 @@
   "p3_yuesheng_advanced": [
     {
       "role": "system",
-      "len": 49064,
-      "fnv": "1aec61a6f94cb873"
+      "len": 49112,
+      "fnv": "2c0dc3a6d2687010"
     },
     {
       "role": "system",
@@ -235,8 +235,8 @@
   "p3_sensei_advanced": [
     {
       "role": "system",
-      "len": 48932,
-      "fnv": "7ef35a2cc2ee64f"
+      "len": 48980,
+      "fnv": "26cc78a28f77dbb4"
     },
     {
       "role": "system",
