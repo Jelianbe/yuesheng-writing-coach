@@ -104,43 +104,26 @@ class DiagnosisSource {
   );
 }
 
-/// 注入层唯一构造入口（AC-1）。
+/// 由「已取到的候选正文」构造 [DiagnosisSource]（T-20261219-09）。
 ///
-/// 优先级：会话挂载引用章正文（`reference`）→ 本轮运行时材料（`material`）。
-/// 两者皆空 ⇒ 返回 null（交来源闸裁决；下游不得再兜底返回空）。
-/// 候选文本 trim 为空 ⇒ 不构造、返回 null；绕过本入口直接 [DiagnosisSource]
-/// 构造空文本会抛 [DiagnosisSourceEmpty]（AC-3）。
-///
-/// 边界层 fail-fast 留痕（AC-3）：构造期若抛 [DiagnosisSourceEmpty]，在此
-/// 转成一次明确的错误日志（stage / origin 入 context），再返回 null 交闸拦截；
-/// 下游不再写「取不到就返回空」的兜底。
-DiagnosisSource? diagnosisSourceFromInjection({
-  String? chapterContent,
-  String? chapterFullText,
+/// 各取数路径只负责「按会话绑定 / 引用类型取哪一列」；取到文本之后的
+/// trim / 空判 / hash 全部由本入口与 [DiagnosisSource] 统一，不再各自兜底。
+/// 候选文本 trim 为空 ⇒ 返回 null（交来源闸 / 调用方裁决）；构造期空文本抛
+/// [DiagnosisSourceEmpty]，在此捕获并留痕（stage / origin 入 context）。
+DiagnosisSource? diagnosisSourceFromText(
+  String? raw, {
+  required DiagnosisSourceOrigin origin,
   String stage = 'diagnosis',
 }) {
+  final candidate = raw?.trim() ?? '';
+  if (candidate.isEmpty) return null;
   try {
-    final reference = chapterContent?.trim() ?? '';
-    if (reference.isNotEmpty) {
-      return DiagnosisSource(
-        text: chapterContent!,
-        origin: DiagnosisSourceOrigin.reference,
-        stage: stage,
-      );
-    }
-    final material = chapterFullText?.trim() ?? '';
-    if (material.isNotEmpty) {
-      return DiagnosisSource(
-        text: chapterFullText!,
-        origin: DiagnosisSourceOrigin.material,
-        stage: stage,
-      );
-    }
+    return DiagnosisSource(text: raw!, origin: origin, stage: stage);
   } on DiagnosisSourceEmpty catch (e, st) {
     ErrorHandler.instance.captureError(
       level: 'error',
       category: 'diagnosis',
-      message: '[T-20261219-05] 待诊断文本为空，本轮诊断不提交',
+      message: '[T-20261219-09] 待诊断文本为空，本轮诊断不提交',
       context: <String, dynamic>{
         'stage': e.stage,
         'origin': e.origin?.code ?? 'none',
@@ -150,4 +133,32 @@ DiagnosisSource? diagnosisSourceFromInjection({
     );
   }
   return null;
+}
+
+/// 注入层唯一构造入口（AC-1）。
+///
+/// 优先级：会话挂载引用章正文（`reference`）→ 本轮运行时材料（`material`）。
+/// 两者皆空 ⇒ 返回 null（交来源闸裁决；下游不得再兜底返回空）。
+/// 候选文本 trim 为空 ⇒ 不构造、返回 null；绕过本入口直接 [DiagnosisSource]
+/// 构造空文本会抛 [DiagnosisSourceEmpty]（AC-3）。
+///
+/// 边界层 fail-fast 留痕（AC-3）：构造期若抛 [DiagnosisSourceEmpty]，在
+/// [diagnosisSourceFromText] 转成一次明确的错误日志（stage / origin 入 context），
+/// 再返回 null 交闸拦截；下游不再写「取不到就返回空」的兜底。
+DiagnosisSource? diagnosisSourceFromInjection({
+  String? chapterContent,
+  String? chapterFullText,
+  String stage = 'diagnosis',
+}) {
+  final reference = diagnosisSourceFromText(
+    chapterContent,
+    origin: DiagnosisSourceOrigin.reference,
+    stage: stage,
+  );
+  if (reference != null) return reference;
+  return diagnosisSourceFromText(
+    chapterFullText,
+    origin: DiagnosisSourceOrigin.material,
+    stage: stage,
+  );
 }

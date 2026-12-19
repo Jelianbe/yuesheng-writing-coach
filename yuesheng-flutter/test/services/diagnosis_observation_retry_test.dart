@@ -25,6 +25,7 @@ import 'package:writingcoach/data/repositories/outline_repository.dart';
 import 'package:writingcoach/data/repositories/reference_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/services/diagnosis_observation_retry_service.dart';
+import 'package:writingcoach/services/diagnosis_source.dart';
 import 'package:writingcoach/services/diagnosis_outcome.dart';
 import 'package:writingcoach/services/editor_parser.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart'
@@ -720,6 +721,110 @@ void main() {
     expect(find.text(kPlotObservationTruncatedPlaceholder), findsOneWidget);
     expect(find.byKey(kDetailPlotTruncatedKey), findsOneWidget);
     expect(find.byKey(kDetailPlotAbsentKey), findsNothing);
+  });
+
+  // ── T-20261219-09：主链路 × 重跑 同源 resolve ──────────────────
+
+  group('T-20261219-09 主链路 × 重跑 ⇒ text 逐字相等、hash 相同', () {
+    // 夹具正文带首尾空白：主链路值对象原样透传（trim 只进 hash / 空判）；
+    // 重跑路径若自行取数 + 自行 trim，text 会变成 trim 后版本，逐字相等即红（AC-3）。
+    const chapterText =
+        '\n  林渡在黄昏时分登上礁石，海风吹得外衣猎猎作响。'
+        '他背着旧帆布包，包里装着半壶凉水和一卷海图。潮水一层层漫过滩涂。  \n';
+
+    Future<String> _bindChapter({
+      required String sid,
+      required bool bindSession,
+      String content = chapterText,
+    }) async {
+      final manuscriptId = await manuscriptRepo.createManuscript(
+        title: '同源夹具作品',
+      );
+      final chapterId = await chapterRepo.createChapter(
+        manuscriptId,
+        title: '第一章',
+        content: content,
+      );
+      if (bindSession) {
+        await (db.update(db.sessions)..where((t) => t.id.equals(sid))).write(
+          SessionsCompanion(chapterId: Value(chapterId)),
+        );
+      } else {
+        await referenceRepo.addReference(
+          sid,
+          'chapter',
+          chapterId,
+          isPrimary: true,
+        );
+      }
+      return chapterId;
+    }
+
+    DiagnosisObservationRetryService _service() =>
+        DiagnosisObservationRetryService(
+          ObservationRetryDependencies(
+            sessionRepo: sessionRepo,
+            diagnosisRepo: diagnosisRepo,
+            observationRepo: observationRepo,
+            referenceRepo: referenceRepo,
+            chapterRepo: chapterRepo,
+            llmClient: _CountingLlm(),
+          ),
+        );
+
+    test('会话绑定章节：主链路与重跑 text 逐字相等、hash 相同', () async {
+      final chapterId = await _bindChapter(sid: sessionId, bindSession: true);
+      final chapter = await chapterRepo.getChapter(chapterId);
+      expect(chapter, isNotNull);
+
+      final mainSource = diagnosisSourceFromInjection(
+        chapterContent: chapter!.content,
+      );
+      final retrySource = await _service().resolveObservationSource(sessionId);
+
+      expect(mainSource, isNotNull);
+      expect(retrySource, isNotNull);
+      expect(retrySource!.text, mainSource!.text, reason: '重跑路径必须与主链路同源取正文');
+      expect(retrySource.hash, mainSource.hash, reason: '同稿同 hash');
+      expect(retrySource.origin, DiagnosisSourceOrigin.binding);
+    });
+
+    test('主引用章节（无会话绑定）：两条路径 text 逐字相等、hash 相同', () async {
+      // 独立会话：不预置 session.chapterId；主引用章经仓储回填缓存后，
+      // 解析器与主链路取到同一章正文，text / hash 必须一致。
+      final refSid = await sessionRepo.createBlankSession();
+      final chapterId = await _bindChapter(sid: refSid, bindSession: false);
+      final chapter = await chapterRepo.getChapter(chapterId);
+      expect(chapter, isNotNull);
+
+      final mainSource = diagnosisSourceFromInjection(
+        chapterContent: chapter!.content,
+      );
+      final retrySource = await _service().resolveObservationSource(refSid);
+
+      expect(mainSource, isNotNull);
+      expect(retrySource, isNotNull);
+      expect(retrySource!.text, mainSource!.text);
+      expect(retrySource.hash, mainSource.hash);
+    });
+
+    test('空白章节：双方同一种空源语义（返回 null，交来源闸裁决）', () async {
+      final blankSid = await sessionRepo.createBlankSession();
+      final chapterId = await _bindChapter(
+        sid: blankSid,
+        bindSession: true,
+        content: '   \n ',
+      );
+      final chapter = await chapterRepo.getChapter(chapterId);
+
+      final mainSource = diagnosisSourceFromInjection(
+        chapterContent: chapter!.content,
+      );
+      final retrySource = await _service().resolveObservationSource(blankSid);
+
+      expect(mainSource, isNull);
+      expect(retrySource, isNull);
+    });
   });
 
   // 绑定会话章节（直写 sessions 行，避免走 createSession 的引用链）。

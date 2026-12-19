@@ -18,6 +18,7 @@ import 'package:writingcoach/data/repositories/editor_observation_repository.dar
 import 'package:writingcoach/data/repositories/reference_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/services/diagnosis_entry_observation_service.dart';
+import 'package:writingcoach/services/diagnosis_source.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/data/repositories/outline_repository.dart';
@@ -84,8 +85,8 @@ class DiagnosisObservationRetryService {
   }) async {
     final message = await _deps.sessionRepo.getMessage(summaryMessageId);
     if (message == null) return _retryFailure();
-    final materialText = await _resolveMaterialText(message.sessionId);
-    if (materialText == null || materialText.isEmpty) return _retryFailure();
+    final source = await resolveObservationSource(message.sessionId);
+    if (source == null) return _retryFailure();
     final diagnosisId = diagnosisMessageId?.trim().isNotEmpty == true
         ? diagnosisMessageId!.trim()
         : summaryMessageId;
@@ -93,7 +94,7 @@ class DiagnosisObservationRetryService {
       sessionId: message.sessionId,
       summaryMessageId: summaryMessageId,
       diagnosisMessageId: diagnosisId,
-      materialText: materialText,
+      materialText: source.text,
       current: current,
     );
   }
@@ -190,13 +191,18 @@ class DiagnosisObservationRetryService {
   }
 
   /// 解析本轮可观察原文：会话章节绑定 ⇒ 章节正文；否则按主引用（chapter）取正文。
+  /// 取到文本后的 trim / 空判 / hash 一律走 [diagnosisSourceFromText]，与主链路同源；
   /// 解析不到 ⇒ null（卡片侧明示「无法取得原文，未重跑」，不静默）。
-  Future<String?> _resolveMaterialText(String sessionId) async {
+  Future<DiagnosisSource?> resolveObservationSource(String sessionId) async {
     final session = await _deps.sessionRepo.getSession(sessionId);
     final boundChapterId = session?.chapterId?.trim();
     if (boundChapterId != null && boundChapterId.isNotEmpty) {
       final chapter = await _deps.chapterRepo.getChapter(boundChapterId);
-      return chapter?.content.trim();
+      return diagnosisSourceFromText(
+        chapter?.content,
+        origin: DiagnosisSourceOrigin.binding,
+        stage: 'observation',
+      );
     }
 
     final refs = await _deps.referenceRepo.listReferences(sessionId);
@@ -205,7 +211,11 @@ class DiagnosisObservationRetryService {
         : refs.firstWhere((r) => r.isPrimary == 1, orElse: () => refs.first);
     if (primary == null || primary.refType != 'chapter') return null;
     final chapter = await _deps.chapterRepo.getChapter(primary.refId);
-    return chapter?.content.trim();
+    return diagnosisSourceFromText(
+      chapter?.content,
+      origin: DiagnosisSourceOrigin.reference,
+      stage: 'observation',
+    );
   }
 
   /// 把 reader 快照合并进既有 payload：保留结论 / 症候 / 建议等字段，
