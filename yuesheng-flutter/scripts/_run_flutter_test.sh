@@ -283,6 +283,14 @@ if [ -n "${TEST_LOG_PATH:-}" ]; then
 fi
 
 FT_ARGS=(flutter test)
+# T-20261219-11（2026-12-19 实测订正，原卡面猜 compact）：显式钉 expanded reporter。
+#   · compact 在非 TTY 重定向下每条进度写 `\r` 回填 + 按 lineLength 补空格填充，
+#     汇总行被嵌进一条填充记录，证据判据 EV_RE_P1 的锚定 `!$` 不命中（本机实测 900 KB 假红）。
+#   · expanded 每条更新一条 LF 行、汇总行独立成行，`MM:SS +N ~M: All tests passed!` 可锚定。
+#   这里固定产出端形态（本机/CI 同形）；判据一字不动、不放宽 P1。
+#   上游依据：test_core compact.dart:419/:451（`\r` + 填充）、expanded.dart:346（writeln LF）、
+#   reporters.dart:103-110（默认选择：github 上下文→github，TTY→compact，否则→expanded）。
+FT_ARGS+=(--reporter expanded)
 [ -n "$COV_FLAG" ] && FT_ARGS+=("$COV_FLAG")
 FT_ARGS+=(--exclude-tags live,external)
 if [ -n "$JSON_REPORT" ]; then
