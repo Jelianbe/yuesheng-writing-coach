@@ -1,0 +1,115 @@
+{
+  "version": "v2",
+  "created_at": "2026-12-19",
+  "note": "U2 未解：本批全部条目为 AI 候选标注，labeler=ai-unverified，不计入一致率分母，须舰长终审后方可计分。",
+  "items": [
+    {
+      "id": "rev_01",
+      "text_path": "corpus/rev_01.txt",
+      "syndrome_ids": ["P002", "P017"],
+      "primary_syndrome_id": "P002",
+      "evidence": "白天，张芷瑜砸了他的手机",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "rev_02",
+      "text_path": "corpus/rev_02.txt",
+      "syndrome_ids": ["P002"],
+      "primary_syndrome_id": "P002",
+      "evidence": "他经历过还算完整的童年",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "rev_03",
+      "text_path": "corpus/rev_03.txt",
+      "syndrome_ids": ["P002"],
+      "primary_syndrome_id": "P002",
+      "evidence": "翘了最后一节课，来敲门了",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "demon_01",
+      "text_path": "corpus/demon_01.txt",
+      "syndrome_ids": ["P002"],
+      "primary_syndrome_id": "P002",
+      "evidence": "前世明明是个连工作都找不到的倒霉蛋",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "demon_02",
+      "text_path": "corpus/demon_02.txt",
+      "syndrome_ids": ["P009", "P026"],
+      "primary_syndrome_id": "P009",
+      "evidence": "刀锋逼近，削掉了他一撮头发",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "demon_03",
+      "text_path": "corpus/demon_03.txt",
+      "syndrome_ids": ["P017"],
+      "primary_syndrome_id": "P017",
+      "evidence": "举起匕首，对着自己的腹部刺下",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "goat_01",
+      "text_path": "corpus/goat_01.txt",
+      "syndrome_ids": ["P002"],
+      "primary_syndrome_id": "P002",
+      "evidence": "前世那个连工作都没找到的倒霉毕业生林逸",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "goat_02",
+      "text_path": "corpus/goat_02.txt",
+      "syndrome_ids": ["P010"],
+      "primary_syndrome_id": "P010",
+      "evidence": "带着金色光芒的利箭刺进他的侧腰",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "goat_03",
+      "text_path": "corpus/goat_03.txt",
+      "syndrome_ids": ["P014"],
+      "primary_syndrome_id": "P014",
+      "evidence": "一个女人连滚带爬地跑了出来",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "elder_01",
+      "text_path": "corpus/elder_01.txt",
+      "syndrome_ids": ["P002"],
+      "primary_syndrome_id": "P002",
+      "evidence": "搬血巅峰的武者气血如虹",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "elder_02",
+      "text_path": "corpus/elder_02.txt",
+      "syndrome_ids": ["P017", "P002"],
+      "primary_syndrome_id": "P017",
+      "evidence": "此后一甲子，再无寸进",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "elder_03",
+      "text_path": "corpus/elder_03.txt",
+      "syndrome_ids": ["P015"],
+      "primary_syndrome_id": "P015",
+      "evidence": "在雪地里跪了三天三夜的少年",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    }
+  ]
+}
