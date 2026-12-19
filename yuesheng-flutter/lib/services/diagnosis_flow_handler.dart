@@ -1525,7 +1525,6 @@ class DiagnosisFlowHandler {
   }) async {
     try {
       final outlineMaterial = await _outlineMaterialReader.read(sessionId);
-      // T-20261215-02：跨章别章正文 + 本轮落库标记（事务之外读；取不到 ⇒ null，行为同改前）。
       final marks = await readRoundMarks(
         sessionRepo: _sessionRepo,
         chapterRepo: _chapterRepo,
@@ -1557,6 +1556,7 @@ class DiagnosisFlowHandler {
         reviewed: reviewed,
         advice: advice,
         discovery: discovery,
+        chapterText: chapterText,
         failedChunks: failedChunks,
       );
       await insertDiagnosisSummaryCard(_sessionRepo, sessionId, payload);

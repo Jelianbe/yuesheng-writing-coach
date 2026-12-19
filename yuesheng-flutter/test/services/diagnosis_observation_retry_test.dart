@@ -25,6 +25,7 @@ import 'package:writingcoach/data/repositories/outline_repository.dart';
 import 'package:writingcoach/data/repositories/reference_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/services/diagnosis_observation_retry_service.dart';
+import 'package:writingcoach/services/diagnosis_outcome.dart';
 import 'package:writingcoach/services/editor_parser.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart'
     show
@@ -309,6 +310,72 @@ void main() {
       expect(storedPayload.observations, hasLength(3));
       expect(storedPayload.observationIssue, isNull);
     }
+  });
+
+  test('retry：逐字段重建时保留 diagnosisOutcome（ADR-0023，重试不得抹台账）', () async {
+    final manuscriptId = await manuscriptRepo.createManuscript(title: '测试作品');
+    final chapterId = await chapterRepo.createChapter(
+      manuscriptId,
+      title: '第一章',
+      content: '这是本轮待观察正文。第3段 对话段落 人物描写，逐字落在本章。',
+    );
+    await (db.update(db.sessions)..where((t) => t.id.equals(sessionId))).write(
+      SessionsCompanion(chapterId: Value(chapterId)),
+    );
+    await observationRepo.recordObservationAttempt(
+      sessionId,
+      messageId,
+      kObservationIssueNoMarker,
+    );
+
+    final outcome = DiagnosisOutcome(
+      stage: DiagnosisOutcomeStage.chunk,
+      reasonCode: 'chunk.chunk_json_invalid',
+      recoverable: true,
+      coverage: const DiagnosisOutcomeCoverage(
+        chapterChars: 2499,
+        failedChunks: 2,
+        syndromeCount: 1,
+        observationIssue: null,
+      ),
+    );
+    final current = DiagnosisSummaryCardPayload(
+      conclusion: '基本完整',
+      keepCount: 0,
+      watchCount: 0,
+      styleCount: 0,
+      diagnosisId: messageId,
+      diagnosisOutcome: outcome,
+    );
+
+    final llm = _CountingLlm(
+      response: '[YS_EDITOR]\n${_editorJson('保留台账现象，两处')}\n[/YS_EDITOR]',
+    );
+    final service = DiagnosisObservationRetryService(
+      ObservationRetryDependencies(
+        sessionRepo: sessionRepo,
+        diagnosisRepo: diagnosisRepo,
+        observationRepo: observationRepo,
+        referenceRepo: referenceRepo,
+        chapterRepo: chapterRepo,
+        llmClient: llm,
+      ),
+    );
+
+    await service.retryOnce(summaryMessageId: messageId, current: current);
+
+    final stored = await sessionRepo.getMessage(messageId);
+    expect(stored, isNotNull);
+    final storedPayload = DiagnosisSummaryCardPayload.fromJson(
+      jsonDecode(stored!.content) as Map<String, dynamic>,
+    );
+    expect(storedPayload.diagnosisOutcome, isNotNull);
+    expect(storedPayload.diagnosisOutcome!.stage, DiagnosisOutcomeStage.chunk);
+    expect(
+      storedPayload.diagnosisOutcome!.reasonCode,
+      'chunk.chunk_json_invalid',
+    );
+    expect(storedPayload.diagnosisOutcome!.coverage.failedChunks, 2);
   });
 
   // ── T-20261209-07：重试翻面刷新链路（先红后绿）─────────────────────

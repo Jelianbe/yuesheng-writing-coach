@@ -8,6 +8,7 @@
 import 'dart:convert';
 
 import '../../data/repositories/session_repository.dart';
+import '../diagnosis_outcome.dart';
 import '../discovery_card_payload.dart';
 import '../message_card_service.dart' show DiagnosisSyndromeCard;
 
@@ -259,6 +260,11 @@ class DiagnosisSummaryCardPayload {
   /// 0 / 缺键 = 正常；纯 payload 往返键，不涉 drift schema。
   final int failedChunks;
 
+  /// 诊断轮次台账（ADR-0023）：本轮走到哪一步 / 为什么 / 可救性 / 覆盖底数。
+  /// null = 本轮未落台账（旧消息缺键）；纯 payload 往返键，不涉 drift schema。
+  /// 重试 `_mergePayload` 必须保留本键，否则「再观察一次」会把台账抹掉。
+  final DiagnosisOutcome? diagnosisOutcome;
+
   const DiagnosisSummaryCardPayload({
     required this.conclusion,
     required this.keepCount,
@@ -275,6 +281,7 @@ class DiagnosisSummaryCardPayload {
     this.crossChapterSourcedCount = 0,
     this.shortSkippedCount = 0,
     this.failedChunks = 0,
+    this.diagnosisOutcome,
     this.reviewNote,
     this.advice,
     this.chapterTitle,
@@ -333,6 +340,11 @@ class DiagnosisSummaryCardPayload {
           0,
       shortSkippedCount: (json['shortSkipped'] as num?)?.toInt() ?? 0,
       failedChunks: (json['failedChunks'] as num?)?.toInt() ?? 0,
+      diagnosisOutcome: DiagnosisOutcome.fromJson(
+        json['diagnosisOutcome'] is Map<String, dynamic>
+            ? Map<String, dynamic>.from(json['diagnosisOutcome'] as Map)
+            : null,
+      ),
       reviewNote: _firstNonEmpty(json['reviewNote'], null),
       advice: _firstNonEmpty(json['advice'], null),
       chapterTitle: _firstNonEmpty(json['chapterTitle'], json['chapter_title']),
@@ -385,6 +397,8 @@ class DiagnosisSummaryCardPayload {
         'crossChapterSourcedCount': crossChapterSourcedCount,
       if (shortSkippedCount > 0) 'shortSkipped': shortSkippedCount,
       if (failedChunks > 0) 'failedChunks': failedChunks,
+      if (diagnosisOutcome != null)
+        'diagnosisOutcome': diagnosisOutcome!.toJson(),
       if (trimmedReviewNote != null && trimmedReviewNote.isNotEmpty)
         'reviewNote': trimmedReviewNote,
       if (trimmedAdvice != null && trimmedAdvice.isNotEmpty)

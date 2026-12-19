@@ -249,6 +249,9 @@ class DiagnosisObservationRetryService {
           ? 0
           : snapshot.crossChapterSourcedCount,
       shortSkippedCount: forceUnavailable ? 0 : snapshot.shortSkippedCount,
+      // ADR-0023：台账键必须保留——逐字段重建时漏抄，「再观察一次」就会把
+      // diagnosisOutcome 整条抹掉（失败轮台账静默丢失）。
+      diagnosisOutcome: current.diagnosisOutcome,
     );
   }
 }
