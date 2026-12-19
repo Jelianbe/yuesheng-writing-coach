@@ -102,6 +102,53 @@ void main() {
     expect(restored.coverage.observationIssue, isNull);
   });
 
+  test('reasonCode 族前缀与 stage 不匹配 ⇒ null（串族不留痕降级）', () {
+    // chunk 主因却配 observe 前缀 ⇒ 拒绝
+    expect(
+      DiagnosisOutcome.fromJson(<String, dynamic>{
+        'stage': DiagnosisOutcomeStage.chunk,
+        'reasonCode': 'observe.notes_missing',
+        'recoverable': true,
+      }),
+      isNull,
+    );
+    // ok 只配无前缀 ok，配 parse. 前缀 ⇒ 拒绝
+    expect(
+      DiagnosisOutcome.fromJson(<String, dynamic>{
+        'stage': DiagnosisOutcomeStage.ok,
+        'reasonCode': 'parse.notes_missing',
+        'recoverable': true,
+      }),
+      isNull,
+    );
+    // 合法族前缀往返通过
+    final ok = DiagnosisOutcome.fromJson(<String, dynamic>{
+      'stage': DiagnosisOutcomeStage.parse,
+      'reasonCode': 'parse.notes_missing',
+      'recoverable': false,
+    });
+    expect(ok, isNotNull);
+    expect(ok!.stage, DiagnosisOutcomeStage.parse);
+  });
+
+  test('retries 缺键读回 null，不合成 0；显式值往返', () {
+    final restored = DiagnosisOutcome.fromJson(<String, dynamic>{
+      'stage': DiagnosisOutcomeStage.ok,
+      'reasonCode': 'ok',
+      'recoverable': true,
+      'coverage': <String, dynamic>{'retries': 2},
+    });
+    expect(restored!.coverage.retries, 2);
+
+    final absent = DiagnosisOutcome.fromJson(<String, dynamic>{
+      'stage': DiagnosisOutcomeStage.ok,
+      'reasonCode': 'ok',
+      'recoverable': true,
+      'coverage': <String, dynamic>{},
+    });
+    expect(absent!.coverage.retries, isNull);
+  });
+
   test('封闭 stage 全集只认八个值', () {
     expect(DiagnosisOutcomeStage.all, hasLength(8));
     for (final stage in DiagnosisOutcomeStage.all) {

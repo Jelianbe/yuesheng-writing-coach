@@ -70,6 +70,7 @@ import 'package:writingcoach/services/genui_parser.dart';
 import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 import 'package:writingcoach/services/diagnosis_flow_handler.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart';
+import 'package:writingcoach/services/diagnosis_outcome.dart';
 import 'package:writingcoach/services/discovery_card_payload.dart';
 import 'package:writingcoach/services/message_injector.dart';
 import 'package:writingcoach/services/llm_client.dart';
@@ -156,7 +157,7 @@ class ChatService {
     required String fullContent,
     String? chapterContent,
     DiscoverySectionCard? discovery,
-    int failedChunks = 0,
+    ChunkDiagnosisBreakdown? chunkBreakdown,
   }) async {
     _diagnosisFlowHandler.disabledSyndromeIds = disabledSyndromeIds;
     return _diagnosisFlowHandler.commitDiagnosisFromContent(
@@ -164,7 +165,7 @@ class ChatService {
       fullContent: fullContent,
       chapterContent: chapterContent,
       discovery: discovery,
-      failedChunks: failedChunks,
+      chunkBreakdown: chunkBreakdown,
     );
   }
 

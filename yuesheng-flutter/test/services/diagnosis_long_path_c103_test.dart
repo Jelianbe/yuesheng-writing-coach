@@ -30,6 +30,10 @@ import 'package:writingcoach/services/diagnosis_parser.dart'
 import 'package:writingcoach/services/genui_parser.dart' show GenUiParser;
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/message_injector.dart';
+import 'package:writingcoach/services/diagnosis_outcome.dart'
+    show ChunkDiagnosisBreakdown;
+import 'package:writingcoach/services/progressive_diagnosis.dart'
+    show kChunkFailureException;
 import 'package:writingcoach/types/teaching_types.dart';
 
 // 仅记录是否被调用（长文链路唯一的 LLM 调用就是教师建议，故命中即证明触发）。
@@ -167,7 +171,10 @@ void main() {
       await buildHandler(_RecordingLlmClient('')).commitDiagnosisFromContent(
         sessionId: sid,
         fullContent: diagnosisResp(),
-        failedChunks: 2,
+        chunkBreakdown: ChunkDiagnosisBreakdown(
+          attemptedChunks: 2,
+          failureReasons: {kChunkFailureException: 2},
+        ),
       );
 
       final msgs = await sessionRepo.listMessages(sid);

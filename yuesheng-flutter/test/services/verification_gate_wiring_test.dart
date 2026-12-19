@@ -429,16 +429,16 @@ void main() {
       expect(gate.clientFactory, isNotNull);
     });
 
-    test('★#B4-4 两条入口都把 progressive.failedChunks 透传给诊断落库（R-027）', () {
+    test('★#B4-4 两条入口都把 progressive.breakdown 透传给诊断落库（R-027 · A 口径）', () {
       for (final f in const [
         'lib/features/chat/chat_diagnosis_controller.dart',
         'lib/features/writing/writing_coach_panel_diagnosis_runner.dart',
       ]) {
         final src = File(f).readAsStringSync();
         expect(
-          src.contains('failedChunks: progressive.failedChunks'),
+          src.contains('chunkBreakdown: progressive.breakdown'),
           isTrue,
-          reason: '$f 这条入口不再透传 failedChunks ⇒ 分块部分失败信号到不了摘要卡',
+          reason: '$f 这条入口不再透传 breakdown ⇒ 分块部分失败信号到不了摘要卡',
         );
       }
     });

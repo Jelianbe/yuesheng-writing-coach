@@ -38,8 +38,17 @@ STAGES = [
     "ok",
 ]
 
-# 来源闸放行归因码（预留位，本批未接线写台账）。空集不得推出「绑定路径没人用」。
-GATE_PASS_CODES = ["gate.binding", "gate.reference", "gate.material"]
+# 来源闸放行归因码分档标注（ADR-0023 §13.1）：
+#   binding  = 永不产出的预留位（会话绑定/引用分支仍是布尔读，origin.binding 从未被构造）；
+#   reference / material = 会产出的族，本轮计数为 0 只代表「本轮无样本」，不得由空集推出路径无人用；
+#   review.withdrawn_unspecified = 复核撤回原因本轮不补存（U2 已裁），0 = 本轮无撤回样本。
+# 标注档 = (code, 说明)；空集结论随档区分，禁止一律写成「未接线」。
+RESERVED_LABELS = [
+    ("gate.binding", "预留位未接线（origin.binding 从未被构造）"),
+    ("gate.reference", "本轮无样本（reference 族会产出，0 ≠ 路径无人用）"),
+    ("gate.material", "本轮无样本（material 族会产出，0 ≠ 路径无人用）"),
+    ("review.withdrawn_unspecified", "本轮无撤回样本（撤回原因本轮不补存，U2 已裁）"),
+]
 
 
 def _as_int(value, default=0):
@@ -212,15 +221,14 @@ def render(rows, orphans, legacy, mismatches, message_count, db_path):
             line += str(table[code].get(stage, 0)).ljust(10)
         print(line)
 
-    # 预留位未接线标注：空集不得推出「绑定路径没人用」。
-    # gate.binding/reference/material 为放行归因预留位；review.withdrawn_unspecified
-    # 按 ADR-0023 §13.3 单列（撤回原因本轮不补存）。
-    reserved = GATE_PASS_CODES + ["review.withdrawn_unspecified"]
+    # 预留位 / 无样本分档标注：空集不得推出「路径没人用」（ADR-0023 §13.1）。
     print("")
-    for code in reserved:
+    for code, note in RESERVED_LABELS:
         total = sum(table[code].values())
-        print("  %s = %d（预留位未接线；空集不代表路径无人使用 / 已归因）"
-              % (code, total))
+        print("  %s = %d（%s）" % (code, total, note))
+
+    # retries 本轮无真值来源：不记 0、不冒充「重试 0 次」（ADR-0023 §12）。
+    print("  retries = 未接线（本轮无重试次数真值来源；缺值记 null，不以 0 冒充）")
 
     # legacy_absent / orphan 单列：不进分母、不算 ok（ADR-0023 §5 / §8.1）。
     print("")
@@ -235,12 +243,13 @@ def render(rows, orphans, legacy, mismatches, message_count, db_path):
     for mid, outcome in rows:
         cov = outcome["coverage"]
         print(
-            "  %s  stage=%-9s code=%-28s chars=%-5d failed=%-3d issue=%s"
+            "  %s  stage=%-9s code=%-28s chars=%-5d attempted=%-3d failed=%-3d issue=%s"
             % (
                 mid,
                 outcome["stage"],
                 outcome["reasonCode"],
                 cov["chapterChars"],
+                cov["attemptedChunks"],
                 cov["failedChunks"],
                 cov["observationIssue"] if cov["observationIssue"] else "-",
             )

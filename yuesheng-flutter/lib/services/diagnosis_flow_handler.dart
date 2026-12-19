@@ -1,12 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // DiagnosisFlowHandler — 诊断流编排器（独立类）
 //
-// ADR-C74 批次 K-9 拆分重构产物。从 ChatService 抽出 sendMessage
-// 主流程中 4 个诊断链路方法（聚类 B 诊断链）：
-//   - commitDiagnosisFromContent（公开委派，K-9 后续可瘦身）
-//   - _parseAndPersist
-//   - _commitDiagnosisAndSuggestions
-//   - _handleTrainingResult
+// ADR-C74 批次 K-9 拆分重构产物（迁入史；当前职责面见下条现状披露）。
 //
 // ★ 现状披露（2026-10-12 D5-B1 订正，外部评审 N3）：上述「4 个方法」是
 //   **K-9 迁入时的起点**，不是当前职责面。本类现已承载落库序列、阶段迁移、Teacher 触发、GenUI 卡片、事实抽取、V3 埋点、风格画像旁路等多类关注点；
@@ -19,11 +14,6 @@
 //   - 可选依赖（X-041c 模式）：1 个 nullable 仓储，不装配则跳过对应落库
 //   - 能力（capability 注入）：1 个 DiagnosisCapability
 //   - 内部状态：0（连续失败计数已迁至 DiagnosisFailureTracker，A2 真分解）
-//
-// 实施节奏（K-9 / A2）：
-//   K-9：迁 4 个诊断链方法 + _readOutlineEntityCount helper
-//   A2 ：失败计数 + 原因留痕 + 失败卡 → diagnosis_failure_tracker.dart
-//        日志片段拼装 → diagnosis_drop_log.dart
 //
 // 关键不变量：
 //   - chatServiceProvider 注入本类实例；ChatService 改为委派
@@ -83,6 +73,7 @@ import 'package:writingcoach/services/diagnosis_parser.dart'
     show kDiagnosisEnd, kDiagnosisStart, ParseResult, stripDiagnosisBlock;
 import 'package:writingcoach/services/diagnosis_service.dart';
 import 'package:writingcoach/services/diagnosis_source.dart';
+import 'package:writingcoach/services/diagnosis_outcome.dart';
 // S3（T-20261108-02 · R-027 已批）：出口三折叠条 payload 随诊断卡落库
 import 'package:writingcoach/services/discovery_card_payload.dart';
 // V3 埋点（ADR-0005）：出块事件 = 假报判读口径的分母，必须在解析成功处登记
@@ -422,7 +413,7 @@ class DiagnosisFlowHandler {
     required String fullContent,
     String? chapterContent,
     DiscoverySectionCard? discovery, // S3：null = 未走到发现层 ⇒ 卡片不落 key ⇒ S0
-    int failedChunks = 0,
+    ChunkDiagnosisBreakdown? chunkBreakdown,
   }) async {
     // 合并 / 跨章唯一出口：排 P031+P022（乙-2：P022 入 kNonDiagnosableSyndromeIds，三侧统一不报）。
     final rawParse = _filterDisabled(
@@ -447,21 +438,20 @@ class DiagnosisFlowHandler {
       count: persisted.factCount,
       manuscriptId: persisted.factManuscriptId,
     );
-    final diagnosis = parsed.diagnosis;
     await _emitDiagnosisDownstream(
       sessionId: sessionId,
       messageId: messageId,
       fullContent: fullContent,
-      diagnosis: diagnosis,
+      diagnosis: parsed.diagnosis,
       source: diagnosisSourceFromInjection(chapterContent: chapterContent),
       discovery: discovery,
-      failedChunks: failedChunks,
+      chunkBreakdown: chunkBreakdown,
     );
     // V3 埋点（ADR-0005）：长文链路同样出块 ⇒ 分母必须含此路径（否则质疑率虚高）；A2：出块埋点与成败记录同处收口，原因随之落日志。本路径 attempted 恒 true。
     await _recordOutcomeFromParse(
       sessionId,
       rawParse: rawParse,
-      diagnosis: diagnosis,
+      diagnosis: parsed.diagnosis,
       attempted: true,
       failureContent: fullContent,
     );
@@ -478,7 +468,7 @@ class DiagnosisFlowHandler {
     required ParsedDiagnosis? diagnosis,
     required DiagnosisSource? source,
     required DiscoverySectionCard? discovery,
-    int failedChunks = 0,
+    ChunkDiagnosisBreakdown? chunkBreakdown,
   }) async {
     // C103：长文链路补齐 GenUI 卡片（短链路在 commit 前插入，卡片顺序一致）。
     await _insertGenuiCardFromContent(sessionId, fullContent);
@@ -492,7 +482,7 @@ class DiagnosisFlowHandler {
       diagnosis: diagnosis,
       source: source,
       discovery: discovery,
-      failedChunks: failedChunks,
+      chunkBreakdown: chunkBreakdown,
     );
   }
 
@@ -537,7 +527,7 @@ class DiagnosisFlowHandler {
     required ParsedDiagnosis diagnosis,
     required DiagnosisSource? source,
     required DiscoverySectionCard? discovery,
-    int failedChunks = 0,
+    ChunkDiagnosisBreakdown? chunkBreakdown,
   }) async {
     final ref = await _resolvePrimaryRef(sessionId);
     await commitOrObserveCognitive(diagnosis, sessionId, messageId, () async {
@@ -550,7 +540,7 @@ class DiagnosisFlowHandler {
         discovery: discovery,
         materialText: source?.text,
         quoteBasis: source?.quoteBasis,
-        failedChunks: failedChunks,
+        chunkBreakdown: chunkBreakdown,
       );
     });
     if (source != null) {
@@ -782,7 +772,7 @@ class DiagnosisFlowHandler {
     String? materialText,
     String? advice,
     QuoteBasis? quoteBasis,
-    int failedChunks = 0,
+    ChunkDiagnosisBreakdown? chunkBreakdown,
   }) async {
     try {
       await _diagnosisService.commitDiagnosisWithHistory(
@@ -797,9 +787,8 @@ class DiagnosisFlowHandler {
           quoteBasis: quoteBasis,
         ),
       );
-      await _reportFingerprintGroup(sessionId); // v52 归组读数（见方法注释）
-      // T-20261207-11：诊断成功收尾后跑一次入口自动轻观察（不写消息、失败不阻断）。
-      // 必须在摘要卡取数之前落库，本轮摘要卡 / 详情面板才能读到本条观察。
+      await _reportFingerprintGroup(sessionId);
+      // T-20261207-11：收尾后跑一次入口自动轻观察（不写消息、失败不阻断），须先于摘要卡取数落库。
       await _runEntryObservation(
         sessionId: sessionId,
         messageId: messageId,
@@ -815,7 +804,7 @@ class DiagnosisFlowHandler {
         advice: advice,
         discovery: discovery,
         materialText: materialText,
-        failedChunks: failedChunks,
+        chunkBreakdown: chunkBreakdown,
       );
     } catch (e, s) {
       _logSafeRun('诊断写入', e, s, messageId);
@@ -843,7 +832,7 @@ class DiagnosisFlowHandler {
     String? advice,
     DiscoverySectionCard? discovery,
     String? materialText,
-    int failedChunks = 0,
+    ChunkDiagnosisBreakdown? chunkBreakdown,
   }) async {
     await _insertDiagnosisSummaryCard(
       sessionId: sessionId,
@@ -852,7 +841,7 @@ class DiagnosisFlowHandler {
       advice: advice,
       discovery: discovery,
       chapterText: materialText,
-      failedChunks: failedChunks,
+      chunkBreakdown: chunkBreakdown,
     );
     await _diagnosisCommitter.applyPhaseMigration(
       sessionId: sessionId,
@@ -1521,10 +1510,9 @@ class DiagnosisFlowHandler {
     String? advice,
     DiscoverySectionCard? discovery,
     String? chapterText,
-    int failedChunks = 0,
+    ChunkDiagnosisBreakdown? chunkBreakdown,
   }) async {
     try {
-      final outlineMaterial = await _outlineMaterialReader.read(sessionId);
       final marks = await readRoundMarks(
         sessionRepo: _sessionRepo,
         chapterRepo: _chapterRepo,
@@ -1536,10 +1524,9 @@ class DiagnosisFlowHandler {
         sessionId: sessionId,
         messageId: messageId,
         chapterText: chapterText,
-        outlineMaterial: outlineMaterial,
+        outlineMaterial: await _outlineMaterialReader.read(sessionId),
         otherChaptersText: marks.otherChaptersText,
       );
-      final chapterTitle = await _resolveChapterTitle(sessionId);
       final removedIds = await _diagnosisRepo.removedSyndromeIds(sessionId);
       final diagEff = dropRemovedSyndromes(diagnosis, removedIds);
       final reviewed = await resolveCards(
@@ -1552,12 +1539,12 @@ class DiagnosisFlowHandler {
         diagnosisId: messageId,
         diagnosis: diagEff,
         snapshot: snapshot,
-        chapterTitle: chapterTitle,
+        chapterTitle: await _resolveChapterTitle(sessionId),
         reviewed: reviewed,
         advice: advice,
         discovery: discovery,
         chapterText: chapterText,
-        failedChunks: failedChunks,
+        chunkBreakdown: chunkBreakdown,
       );
       await insertDiagnosisSummaryCard(_sessionRepo, sessionId, payload);
     } catch (e, s) {

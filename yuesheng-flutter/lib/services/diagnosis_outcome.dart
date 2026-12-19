@@ -16,6 +16,28 @@
 
 import 'decode_guard.dart';
 
+/// 分块轮次归因底数（ADR-0023 §3.4）：尝试块数 + 逐码失败块数计数。
+///
+/// 纯数据搬运：判定语义仍归分块链路，本类不重新分类。`null` = 未走分块
+/// 链路（短链路单次诊断），读侧不得把缺省空集当成「块全部成功」。
+class ChunkDiagnosisBreakdown {
+  const ChunkDiagnosisBreakdown({
+    this.attemptedChunks = 0,
+    this.failureReasons = const {},
+  });
+
+  /// 本轮分块尝试数（= ProgressiveResult.chunkCount）。
+  final int attemptedChunks;
+
+  /// 逐码失败块数：键 = 既有分块失败原因常量，值 = 该码失败块数。
+  /// 码值逐字取自既有常量，不新造词。
+  final Map<String, int> failureReasons;
+
+  /// 失败块总数 = 各码计数之和（builder 回算 payload / coverage 的
+  /// `failedChunks` 用；不再沿链路单传一个独立 int）。
+  int get failedChunkCount => failureReasons.values.fold(0, (a, b) => a + b);
+}
+
 /// 本轮走到哪一步就停了（封闭枚举，按出口顺序排；不允许自由字符串）。
 ///
 /// 与 ADR-0023 §3.1 一一对应：
@@ -67,7 +89,7 @@ class DiagnosisOutcomeCoverage {
     this.failedChunks = 0,
     this.syndromeCount = 0,
     this.observationIssue,
-    this.retries = 0,
+    this.retries,
     this.secondary = const [],
   });
 
@@ -86,8 +108,10 @@ class DiagnosisOutcomeCoverage {
   /// `_classifyIssue` 原值；null 表示未观察 / 无问题。
   final String? observationIssue;
 
-  /// 本轮同会话重试次数（既有重试入口计数，不新造）。
-  final int retries;
+  /// 本轮同会话重试次数。**null = 本轮无真值来源**（既有重试入口计数尚未接
+  /// 台账）：按 ADR-0023 §12「缺值记 null 而非 0」的纪律，不输出该键，读侧
+  /// 不得把 null 当成「重试过 0 次」。
+  final int? retries;
 
   /// 同时命中的次因码（≤3 条），只作诊断用，不进主计数。
   final List<String> secondary;
@@ -98,7 +122,7 @@ class DiagnosisOutcomeCoverage {
     'failedChunks': failedChunks,
     'syndromeCount': syndromeCount,
     if (observationIssue != null) 'observationIssue': observationIssue,
-    'retries': retries,
+    if (retries != null) 'retries': retries,
     if (secondary.isNotEmpty) 'secondary': secondary,
   };
 
@@ -113,7 +137,7 @@ class DiagnosisOutcomeCoverage {
       failedChunks: (json['failedChunks'] as num?)?.toInt() ?? 0,
       syndromeCount: (json['syndromeCount'] as num?)?.toInt() ?? 0,
       observationIssue: issue is String && issue.isNotEmpty ? issue : null,
-      retries: (json['retries'] as num?)?.toInt() ?? 0,
+      retries: (json['retries'] as num?)?.toInt(),
       secondary: secondary,
     );
   }
@@ -158,12 +182,27 @@ class DiagnosisOutcome {
     'v': v,
   };
 
+  /// stage 与 reasonCode 族前缀的对应（ADR-0023 §3.1/§3.2）：`ok` 无前缀，
+  /// 其余族前缀与 stage 一一对应；`precheck` 对应 `gate.` 族。
+  static const Map<String, String> _stagePrefix = {
+    DiagnosisOutcomeStage.ok: '',
+    DiagnosisOutcomeStage.parse: 'parse.',
+    DiagnosisOutcomeStage.chunk: 'chunk.',
+    DiagnosisOutcomeStage.observe: 'observe.',
+    DiagnosisOutcomeStage.review: 'review.',
+    DiagnosisOutcomeStage.commit: 'commit.',
+    DiagnosisOutcomeStage.send: 'send.',
+    DiagnosisOutcomeStage.precheck: 'gate.',
+  };
+
   /// 从消息 content JSON 读回一条 outcome。
   ///
   /// 规则（ADR-0023 §5）：
   ///   · `json` 为 null / 非对象 ⇒ 返回 null（不抛）；
   ///   · `stage` 不在封闭枚举 ⇒ 返回 null 并经 [logDecodeFailure] 留痕
   ///     （不静默降级）；
+  ///   · `reasonCode` 族前缀与 `stage` 不匹配 ⇒ 返回 null 并留痕（串族读数
+  ///     会让报表按错出口归类，比缺记录更坏）；
   ///   · 缺键 / 非 JSON 读回 null，**不合成默认 `stage=ok`**（缺键伪装成功
   ///     比没有台账更坏）。
   static DiagnosisOutcome? fromJson(Map<String, dynamic>? json) {
@@ -178,6 +217,13 @@ class DiagnosisOutcome {
     }
     final reasonCode = json['reasonCode'];
     if (reasonCode is! String || reasonCode.isEmpty) return null;
+    if (!_reasonCodeMatchesStage(stage, reasonCode)) {
+      logDecodeFailure(
+        field: 'diagnosisOutcome.reasonCode',
+        error: ArgumentError('reasonCode=$reasonCode 与 stage=$stage 族前缀不匹配'),
+      );
+      return null;
+    }
     final coverageRaw = json['coverage'];
     final coverage = coverageRaw is Map<String, dynamic>
         ? DiagnosisOutcomeCoverage.fromJson(coverageRaw)
@@ -189,5 +235,13 @@ class DiagnosisOutcome {
       coverage: coverage,
       v: (json['v'] as num?)?.toInt() ?? 1,
     );
+  }
+
+  /// 族前缀一致性：`ok` 只配无前缀 `ok`；其余必须带对应族前缀。
+  static bool _reasonCodeMatchesStage(String stage, String reasonCode) {
+    final prefix = _stagePrefix[stage];
+    if (prefix == null) return false;
+    if (prefix.isEmpty) return reasonCode == 'ok';
+    return reasonCode.startsWith(prefix);
   }
 }

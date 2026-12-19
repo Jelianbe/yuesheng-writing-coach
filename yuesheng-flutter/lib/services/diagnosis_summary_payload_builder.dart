@@ -10,6 +10,7 @@ import 'package:writingcoach/services/cross_piece_review_gate.dart';
 import 'package:writingcoach/services/discovery_card_payload.dart';
 import 'package:writingcoach/services/diagnosis_outcome.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/progressive_diagnosis.dart';
 import 'package:writingcoach/services/summary_observation_reader.dart';
 import 'package:writingcoach/types/teaching_types.dart';
 
@@ -26,17 +27,18 @@ class DiagnosisSummaryPayloadBuilder {
     String? advice,
     DiscoverySectionCard? discovery,
     String? chapterText,
-    int failedChunks = 0,
+    ChunkDiagnosisBreakdown? chunkBreakdown,
   }) {
     final observations = snapshot.items;
     final keep = observations.where((o) => o.tier == 'keep').length;
     final watch = observations.where((o) => o.tier == 'watch').length;
     final style = observations.where((o) => o.tier == 'style').length;
+    final failedChunks = chunkBreakdown?.failedChunkCount ?? 0;
     final outcome = _outcomeForCommitted(
       diagnosis: diagnosis,
       snapshot: snapshot,
       chapterText: chapterText,
-      failedChunks: failedChunks,
+      chunkBreakdown: chunkBreakdown,
     );
     return DiagnosisSummaryCardPayload(
       conclusion: _conclusion(diagnosis),
@@ -65,51 +67,93 @@ class DiagnosisSummaryPayloadBuilder {
     );
   }
 
-  /// 收口轮次台账（ADR-0023 §3.1/§3.4）：stage 取最深一步；主因留 reasonCode，
-  /// 其余进 coverage.secondary（≤3）。观察层失败深于分块失败，故观察命中时
-  /// 分块原因降入 secondary。
+  /// 分块失败码固定排序（并列时靠前的码胜出）；逐字取既有常量，不新造词。
+  static const List<String> _kChunkReasonOrder = [
+    kChunkFailureEmptyContent,
+    kChunkFailureException,
+    kChunkFailureJsonInvalid,
+    kChunkFailureNotesMissing,
+  ];
+
+  /// 收口轮次台账（ADR-0023 §3.1/§3.4）：装配 coverage 底数 + 落地 outcome。
   DiagnosisOutcome _outcomeForCommitted({
     required ParsedDiagnosis diagnosis,
     required SummaryObservationSnapshot snapshot,
     required String? chapterText,
-    required int failedChunks,
+    ChunkDiagnosisBreakdown? chunkBreakdown,
   }) {
     final issue = snapshot.issue;
-    final secondary = <String>[];
-    final String stage;
-    final String reasonCode;
-    final bool recoverable;
-
-    // 逐块失败原因码未在收口边界聚合（与 -09 取数同源，留后续卡接）；
-    // chunk 分支暂落保守桶 chunk.chunk_json_invalid，不塞自由文本。
-    if (issue != null) {
-      stage = DiagnosisOutcomeStage.observe;
-      reasonCode = 'observe.$issue';
-      recoverable = true;
-      if (failedChunks > 0) secondary.add('chunk.chunk_json_invalid');
-    } else if (failedChunks > 0) {
-      stage = DiagnosisOutcomeStage.chunk;
-      reasonCode = 'chunk.chunk_json_invalid';
-      recoverable = true;
-    } else {
-      stage = DiagnosisOutcomeStage.ok;
-      reasonCode = 'ok';
-      recoverable = true;
-    }
-
+    final reasons = chunkBreakdown?.failureReasons ?? const <String, int>{};
+    final resolved = _resolveStage(issue: issue, reasons: reasons);
     final chapterChars = chapterText?.replaceAll(RegExp(r'\s'), '').length ?? 0;
     return DiagnosisOutcome(
-      stage: stage,
-      reasonCode: reasonCode,
-      recoverable: recoverable,
+      stage: resolved.stage,
+      reasonCode: resolved.reasonCode,
+      recoverable: true,
       coverage: DiagnosisOutcomeCoverage(
         chapterChars: chapterChars,
-        failedChunks: failedChunks,
+        attemptedChunks: chunkBreakdown?.attemptedChunks ?? 0,
+        failedChunks: chunkBreakdown?.failedChunkCount ?? 0,
         syndromeCount: diagnosis.syndromes.length,
         observationIssue: issue,
-        secondary: secondary.take(3).toList(),
+        // retries 本轮无真值来源 ⇒ 不输出该键（读侧 null），不记 0。
+        secondary: resolved.secondary.take(3).toList(),
       ),
     );
+  }
+
+  /// stage / reasonCode / secondary 纯解析（ADR-0023 §3.1/§3.4）：观察层深于
+  /// 分块失败；分块主因取计数最大码，并列按 [_kChunkReasonOrder]，其余进 secondary。
+  ({String stage, String reasonCode, List<String> secondary}) _resolveStage({
+    required String? issue,
+    required Map<String, int> reasons,
+  }) {
+    final secondary = <String>[];
+    final topChunkReason = _topChunkReason(reasons);
+    if (issue != null) {
+      // 观察层深于分块：分块全部原因降入 secondary（含主码）。
+      secondary.addAll(reasons.keys.map((r) => 'chunk.$r'));
+      return (
+        stage: DiagnosisOutcomeStage.observe,
+        reasonCode: 'observe.$issue',
+        secondary: secondary,
+      );
+    }
+    if (topChunkReason != null) {
+      secondary.addAll(
+        reasons.keys.where((r) => r != topChunkReason).map((r) => 'chunk.$r'),
+      );
+      return (
+        stage: DiagnosisOutcomeStage.chunk,
+        reasonCode: 'chunk.$topChunkReason',
+        secondary: secondary,
+      );
+    }
+    return (
+      stage: DiagnosisOutcomeStage.ok,
+      reasonCode: 'ok',
+      secondary: secondary,
+    );
+  }
+
+  /// 主因码：计数最大者；并列按固定码序靠前；未知码兜底取计数最大者。
+  static String? _topChunkReason(Map<String, int> reasons) {
+    if (reasons.isEmpty) return null;
+    String? best;
+    var bestCount = -1;
+    for (final code in _kChunkReasonOrder) {
+      final count = reasons[code] ?? 0;
+      if (count > bestCount) {
+        bestCount = count;
+        best = code;
+      }
+    }
+    if (best == null) {
+      final entries = reasons.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      best = entries.first.key;
+    }
+    return best;
   }
 
   /// 摘要结论句：只挑一句已有的，不新造。回退链逐字：
