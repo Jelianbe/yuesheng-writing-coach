@@ -19,13 +19,10 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 import 'package:writingcoach/data/database/database.dart';
+import '../../helpers/temp_db.dart';
 import '../../test_support/schema_head.dart';
 
-var _dbSeq = 0;
-
-String _tempPath(String tag) =>
-    '${Directory.systemTemp.path}${Platform.pathSeparator}'
-    'yuesheng_v41_${tag}_${_dbSeq++}.db';
+String _tempPath(String tag) => uniqueTempDbPath('yuesheng_v41_$tag');
 
 /// v40 存量库：messages（真实表，含一行存量）+ PRAGMA user_version = 40。
 String createV40LegacyDbFile() {
@@ -77,11 +74,7 @@ Future<List<String>> _columns(AppDatabase db, String table) async {
 
 void main() {
   tearDown(() {
-    for (final f in Directory.systemTemp.listSync().whereType<File>().where(
-      (f) => f.path.contains('yuesheng_v41_'),
-    )) {
-      f.deleteSync();
-    }
+    cleanupTempDbs('yuesheng_v41_');
   });
 
   test('#1 v40 → v41 升级：新表建立、可写、user_version=$kSchemaHead', () async {

@@ -17,13 +17,10 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 import 'package:writingcoach/data/database/database.dart';
+import '../../helpers/temp_db.dart';
 import '../../test_support/schema_head.dart';
 
-var _dbSeq = 0;
-
-String _tempPath(String tag) =>
-    '${Directory.systemTemp.path}${Platform.pathSeparator}'
-    'yuesheng_v36_${tag}_${_dbSeq++}.db';
+String _tempPath(String tag) => uniqueTempDbPath('yuesheng_v36_$tag');
 
 /// v35 存量库：character_fact（含 pinned）+ setting_entry（不含 setting_link）。
 String createV35LegacyDbFile() {
@@ -62,11 +59,7 @@ String createV35LegacyDbFile() {
 
 void main() {
   tearDown(() {
-    for (final f in Directory.systemTemp.listSync().whereType<File>().where(
-      (f) => f.path.contains('yuesheng_v36_'),
-    )) {
-      f.deleteSync();
-    }
+    cleanupTempDbs('yuesheng_v36_');
   });
 
   test('#1 v35 → v36 升级：setting_link 表建立、可写', () async {

@@ -20,14 +20,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/chapter_repository.dart';
+import '../../helpers/temp_db.dart';
 import '../../test_support/schema_head.dart';
-
-var _dbSeq = 0;
 
 /// 构造 v23 存量库文件（复刻批次89 迁移完成后的真实 schema）
 String createV23LegacyDbFile() {
-  final path =
-      '${Directory.systemTemp.path}${Platform.pathSeparator}yuesheng_v23_migration_${_dbSeq++}.db';
+  final path = uniqueTempDbPath('yuesheng_v23_migration_');
   final db = sqlite3.sqlite3.open(path);
   db.execute('''
 
@@ -180,11 +178,7 @@ String createV23LegacyDbFile() {
 
 void main() {
   tearDown(() {
-    for (final f in Directory.systemTemp.listSync().whereType<File>().where(
-      (f) => f.path.contains('yuesheng_v23_migration_'),
-    )) {
-      f.deleteSync();
-    }
+    cleanupTempDbs('yuesheng_v23_migration_');
   });
 
   test('#1 v23 → v25 升级：status CHECK 扩 archived + 存量保留（含卷归属）', () async {

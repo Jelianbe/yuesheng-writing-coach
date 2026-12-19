@@ -27,9 +27,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 import 'package:writingcoach/data/database/database.dart';
+import '../../helpers/temp_db.dart';
 import '../../test_support/schema_head.dart';
-
-var _dbSeq = 0;
 
 /// 构造 v12 存量库文件（手工重建 v12 真实 schema）。
 ///
@@ -45,8 +44,7 @@ var _dbSeq = 0;
 ///   - outline_entity / outline_impression (v18)
 ///   - volumes (v23)
 String createV12LegacyDbFile() {
-  final path =
-      '${Directory.systemTemp.path}${Platform.pathSeparator}yuesheng_v12_migration_${_dbSeq++}.db';
+  final path = uniqueTempDbPath('yuesheng_v12_migration_');
   final db = sqlite3.sqlite3.open(path);
 
   db.execute('''
@@ -524,11 +522,7 @@ String createV12LegacyDbFile() {
 
 void main() {
   tearDown(() {
-    for (final f in Directory.systemTemp.listSync().whereType<File>().where(
-      (f) => f.path.contains('yuesheng_v12_migration_'),
-    )) {
-      f.deleteSync();
-    }
+    cleanupTempDbs('yuesheng_v12_migration_');
   });
 
   test('#1 v12 → v25 升级：全链路迁移 + 存量数据零丢失', () async {

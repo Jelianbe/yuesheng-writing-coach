@@ -15,13 +15,10 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 import 'package:writingcoach/data/database/database.dart';
+import '../../helpers/temp_db.dart';
 import '../../test_support/schema_head.dart';
 
-var _dbSeq = 0;
-
-String _tempPath(String tag) =>
-    '${Directory.systemTemp.path}${Platform.pathSeparator}'
-    'yuesheng_v32_${tag}_${_dbSeq++}.db';
+String _tempPath(String tag) => uniqueTempDbPath('yuesheng_v32_$tag');
 
 /// v31 存量库：sessions + training_results（v26 完整 schema）。
 String createV31LegacyDbFile() {
@@ -113,11 +110,7 @@ Future<bool> _columnExists(AppDatabase db, String column) async {
 
 void main() {
   tearDown(() {
-    for (final f in Directory.systemTemp.listSync().whereType<File>().where(
-      (f) => f.path.contains('yuesheng_v32_'),
-    )) {
-      f.deleteSync();
-    }
+    cleanupTempDbs('yuesheng_v32_');
   });
 
   test('#1 v31 → v32 升级：3 列建立且可写，user_version = $kSchemaHead', () async {

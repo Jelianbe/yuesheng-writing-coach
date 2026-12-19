@@ -22,14 +22,12 @@ import 'package:sqlite3/sqlite3.dart' as sqlite3;
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/chapter_repository.dart';
 import 'package:writingcoach/data/repositories/volume_repository.dart';
+import '../../helpers/temp_db.dart';
 import '../../test_support/schema_head.dart';
-
-var _dbSeq = 0;
 
 /// 构造 v22 存量库文件（复刻批次89 之前 chapters 的真实列）
 String createV22LegacyDbFile() {
-  final path =
-      '${Directory.systemTemp.path}${Platform.pathSeparator}yuesheng_v22_migration_${_dbSeq++}.db';
+  final path = uniqueTempDbPath('yuesheng_v22_migration_');
   final db = sqlite3.sqlite3.open(path);
   db.execute('''
 
@@ -138,12 +136,7 @@ String createV22LegacyDbFile() {
 
 void main() {
   tearDown(() {
-    // 清理测试生成的临时库文件
-    for (final f in Directory.systemTemp.listSync().whereType<File>().where(
-      (f) => f.path.contains('yuesheng_v22_migration_'),
-    )) {
-      f.deleteSync();
-    }
+    cleanupTempDbs('yuesheng_v22_migration_');
   });
 
   test('#1 v22 → v25 升级：volumes 建表 + chapters.volume_id + 存量保留', () async {

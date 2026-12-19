@@ -22,13 +22,10 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 import 'package:writingcoach/data/database/database.dart';
+import '../../helpers/temp_db.dart';
 import '../../test_support/schema_head.dart';
 
-var _dbSeq = 0;
-
-String _tempPath(String tag) =>
-    '${Directory.systemTemp.path}${Platform.pathSeparator}'
-    'yuesheng_v31_${tag}_${_dbSeq++}.db';
+String _tempPath(String tag) => uniqueTempDbPath('yuesheng_v31_$tag');
 
 /// v30 存量库。
 ///
@@ -226,11 +223,7 @@ Future<bool> _tableExists(AppDatabase db, String table) async {
 
 void main() {
   tearDown(() {
-    for (final f in Directory.systemTemp.listSync().whereType<File>().where(
-      (f) => f.path.contains('yuesheng_v31_'),
-    )) {
-      f.deleteSync();
-    }
+    cleanupTempDbs('yuesheng_v31_');
   });
 
   test(

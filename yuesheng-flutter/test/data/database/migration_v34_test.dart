@@ -16,13 +16,10 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 import 'package:writingcoach/data/database/database.dart';
+import '../../helpers/temp_db.dart';
 import '../../test_support/schema_head.dart';
 
-var _dbSeq = 0;
-
-String _tempPath(String tag) =>
-    '${Directory.systemTemp.path}${Platform.pathSeparator}'
-    'yuesheng_v34_${tag}_${_dbSeq++}.db';
+String _tempPath(String tag) => uniqueTempDbPath('yuesheng_v34_$tag');
 
 /// v33 存量库：character_fact / world_fact（均含 description 列）。
 String createV33LegacyDbFile() {
@@ -144,11 +141,7 @@ String createV33LegacyDbFile() {
 
 void main() {
   tearDown(() {
-    for (final f in Directory.systemTemp.listSync().whereType<File>().where(
-      (f) => f.path.contains('yuesheng_v34_'),
-    )) {
-      f.deleteSync();
-    }
+    cleanupTempDbs('yuesheng_v34_');
   });
 
   test('#1 v33 → v34 升级：setting_entry 表建立，默认值正确', () async {

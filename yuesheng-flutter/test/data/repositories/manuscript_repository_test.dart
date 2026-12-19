@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/manuscript_repository.dart';
+import '../../helpers/temp_db.dart';
 import '../../test_support/schema_head.dart';
 
 void main() {
@@ -134,19 +135,14 @@ void main() {
   // =========================================================================
   group('ABN-02 复现：on-disk / 存量迁移后 createManuscript', () {
     /// 构造独立 on-disk 路径：模拟真实 release 机的持久化文件（非 memory）
-    String tmpDbPath(String suffix) {
-      _dbSeq++;
-      return '${Directory.systemTemp.path}${Platform.pathSeparator}abn02_${suffix}_$_dbSeq.db';
-    }
+    String tmpDbPath(String suffix) => uniqueTempDbPath('abn02_$suffix');
 
     test('#A1 on-disk fresh DB (onCreate v26) → createManuscript 成功', () async {
       final path = tmpDbPath('fresh');
       final db1 = AppDatabase.forTesting(NativeDatabase(File(path)));
       addTearDown(() async {
         await db1.close();
-        try {
-          File(path).deleteSync();
-        } catch (_) {}
+        deleteTempDbFile(path);
       });
       final freshRepo = ManuscriptRepository(db1);
       final id = await freshRepo.createManuscript(
@@ -165,11 +161,7 @@ void main() {
 
     test('#A2 on-disk DB 关闭后重开 → createManuscript 成功 (跨会话写入)', () async {
       final path = tmpDbPath('reopen');
-      addTearDown(() {
-        try {
-          File(path).deleteSync();
-        } catch (_) {}
-      });
+      addTearDown(() => deleteTempDbFile(path));
       // Round 1: open → write m1 → close
       final db1 = AppDatabase.forTesting(NativeDatabase(File(path)));
       final id1 = await ManuscriptRepository(
@@ -195,11 +187,7 @@ void main() {
         // 升级链本就应该正确。本用例作用：验证升级后 createManuscript INSERT 正常，
         // 不是测试 migration 本体。真机 ABN-02 的真因极可能在 Provider/文件权限，不在 schema。
         final path = tmpDbPath('v23_upgrade');
-        addTearDown(() {
-          try {
-            File(path).deleteSync();
-          } catch (_) {}
-        });
+        addTearDown(() => deleteTempDbFile(path));
         // ── 以下 seed 严格复刻 migration_v24_test.dart createV23LegacyDbFile() ──
         final seed = sqlite3.sqlite3.open(path);
         seed.execute('PRAGMA user_version = 23');
@@ -367,5 +355,3 @@ void main() {
     );
   });
 }
-
-int _dbSeq = 0;

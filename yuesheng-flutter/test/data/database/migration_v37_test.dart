@@ -17,13 +17,10 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 import 'package:writingcoach/data/database/database.dart';
+import '../../helpers/temp_db.dart';
 import '../../test_support/schema_head.dart';
 
-var _dbSeq = 0;
-
-String _tempPath(String tag) =>
-    '${Directory.systemTemp.path}${Platform.pathSeparator}'
-    'yuesheng_v37_${tag}_${_dbSeq++}.db';
+String _tempPath(String tag) => uniqueTempDbPath('yuesheng_v37_$tag');
 
 /// v36 存量库：manuscripts + setting_link（不含 setting_tag）。
 String createV36LegacyDbFile() {
@@ -59,11 +56,7 @@ String createV36LegacyDbFile() {
 
 void main() {
   tearDown(() {
-    for (final f in Directory.systemTemp.listSync().whereType<File>().where(
-      (f) => f.path.contains('yuesheng_v37_'),
-    )) {
-      f.deleteSync();
-    }
+    cleanupTempDbs('yuesheng_v37_');
   });
 
   test(

@@ -19,13 +19,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/record_entry_repository.dart';
+import '../../helpers/temp_db.dart';
 import '../../test_support/schema_head.dart';
 
-var _dbSeq = 0;
-
-String _tempPath(String tag) =>
-    '${Directory.systemTemp.path}${Platform.pathSeparator}'
-    'yuesheng_v45_${tag}_${_dbSeq++}.db';
+String _tempPath(String tag) => uniqueTempDbPath('yuesheng_v45_$tag');
 
 /// v44 存量库：record_entry 表按 v44 原样（无 target_section 列）建 +
 /// 最小 sessions 表 + user_version = 44。v45 迁移块是 ALTER ADD COLUMN。
@@ -69,11 +66,7 @@ String createV44LegacyDbFile() {
 
 void main() {
   tearDown(() {
-    for (final f in Directory.systemTemp.listSync().whereType<File>().where(
-      (f) => f.path.contains('yuesheng_v45_'),
-    )) {
-      f.deleteSync();
-    }
+    cleanupTempDbs('yuesheng_v45_');
   });
 
   test(

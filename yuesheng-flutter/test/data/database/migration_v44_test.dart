@@ -23,13 +23,10 @@ import 'package:sqlite3/sqlite3.dart' as sqlite3;
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/material_entry_repository.dart';
 import 'package:writingcoach/data/repositories/record_entry_repository.dart';
+import '../../helpers/temp_db.dart';
 import '../../test_support/schema_head.dart';
 
-var _dbSeq = 0;
-
-String _tempPath(String tag) =>
-    '${Directory.systemTemp.path}${Platform.pathSeparator}'
-    'yuesheng_v44_${tag}_${_dbSeq++}.db';
+String _tempPath(String tag) => uniqueTempDbPath('yuesheng_v44_$tag');
 
 /// v43 存量库：仅含 sessions/chapters 最小 schema + PRAGMA user_version = 43。
 /// v44 迁移块是 CREATE TABLE，不依赖任何既有表，最小 schema 库即可覆盖。
@@ -66,11 +63,7 @@ String createV43LegacyDbFile() {
 
 void main() {
   tearDown(() {
-    for (final f in Directory.systemTemp.listSync().whereType<File>().where(
-      (f) => f.path.contains('yuesheng_v44_'),
-    )) {
-      f.deleteSync();
-    }
+    cleanupTempDbs('yuesheng_v44_');
   });
 
   test('#1 v43 → v44 升级：两表 + 索引存在、user_version=$kSchemaHead', () async {
