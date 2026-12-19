@@ -46,6 +46,10 @@ void cleanupTempDbs(String prefix) {
 void deleteTempDbFile(String path) => _deleteFile(File(path));
 
 void _deleteFile(File f) {
+  // 缺文件 = 已干净，不是污染，直接返回；只有「存在却删不掉」才走 fail。
+  // （`deleteSync` 对不存在的路径会抛 PathAccessException，不能当删除失败。）
+  if (!f.existsSync()) return;
+
   Object? lastError;
   for (var attempt = 0; attempt < 2; attempt++) {
     try {
