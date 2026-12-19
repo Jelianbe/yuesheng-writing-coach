@@ -235,6 +235,86 @@ sys.stdout.write("%d %s" % (len(uniq), hashlib.sha256(payload.encode()).hexdiges
   printf '%s' "$body"
 }
 
+# ---------- P2 skip 名单登记（T-20261219-11 · 甲案）----------
+# 【为什么按名不按数】基线只卡净数下降；CI 上 6 例因缺 `.ai/` 资材 / 缺 Key 结构性
+#   skip，净数结构性低于本机。旧判据拿「本机基线」比 CI 轮次 ⇒ 必红（假红）。新口径：
+#   期望例数 = 基线 count − |登记豁免 ∩ 本轮实际 skip|；常跳 2 例本就不计入基线 passed，
+#   不参与扣减。名单落点 = 既有 scripts/gate_ci_exemptions.json（不新开第二份基线文件）。
+
+# python 解释器探测（与 _ev_suite_fingerprint 同口径；局部探测，不污染调用方 PY_BIN）
+_ev_p2_py() {
+  local py="${PY_BIN:-}"
+  if [ -z "$py" ]; then
+    if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then py=python3
+    elif command -v python >/dev/null 2>&1 && python -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then py=python; fi
+  fi
+  printf '%s' "$py"
+}
+
+# 从 json 报告取本轮实际 skip 用例全名（换行分隔；不可用 ⇒ 空串）。
+# 事件口径：testDone.skipped=true（或 result=skipped）；名字经 testStart.test.name 回填。
+_ev_p2_skipped_names() {
+  local f="${1:-}" py
+  [ -f "$f" ] || return 0
+  py="$(_ev_p2_py)"; [ -z "$py" ] && return 0
+  "$py" -c '
+import json, sys
+names = {}
+skipped = []
+with open(sys.argv[1], encoding="utf-8", errors="replace") as fh:
+    for line in fh:
+        if not line.strip(): continue
+        try: o = json.loads(line)
+        except Exception: continue
+        t = o.get("type")
+        if t == "testStart":
+            ts = o.get("test") or {}
+            names[ts.get("id")] = ts.get("name") or ""
+        elif t == "testDone":
+            if o.get("skipped") or o.get("result") == "skipped":
+                skipped.append((names.get(o.get("testID")) or "").replace("\r", ""))
+for n in skipped:
+    if n: print(n)
+' "$f" 2>/dev/null || true
+}
+
+# 读 P2 skip 登记表 → 设 EV_P2_EXEMPT_CI / EV_P2_ALWAYS（两端带 \n 的换行分隔串）。
+_ev_p2_load_registry() {
+  local f="${1:-}" py body line
+  EV_P2_EXEMPT_CI=$'\n'; EV_P2_ALWAYS=$'\n'
+  [ -f "$f" ] || return 0
+  py="$(_ev_p2_py)"; [ -z "$py" ] && return 0
+  body="$("$py" -c '
+import json, sys
+try:
+    d = json.load(open(sys.argv[1], encoding="utf-8", errors="replace"))
+except Exception:
+    sys.exit(0)
+for n in (d.get("p2_skip_exempt_ci") or []):
+    if isinstance(n, str) and n: print(n.replace("\r", ""))
+' "$f" 2>/dev/null || true)"
+  while IFS= read -r line; do line="${line%$'\r'}"; [ -n "$line" ] && EV_P2_EXEMPT_CI="${EV_P2_EXEMPT_CI}${line}"$'\n'; done <<< "$body"
+  body="$("$py" -c '
+import json, sys
+try:
+    d = json.load(open(sys.argv[1], encoding="utf-8", errors="replace"))
+except Exception:
+    sys.exit(0)
+for n in (d.get("p2_skip_always") or []):
+    if isinstance(n, str) and n: print(n.replace("\r", ""))
+' "$f" 2>/dev/null || true)"
+  while IFS= read -r line; do line="${line%$'\r'}"; [ -n "$line" ] && EV_P2_ALWAYS="${EV_P2_ALWAYS}${line}"$'\n'; done <<< "$body"
+}
+
+# 名单成员判定（两端 \n 包裹，避免子串误匹配）
+_ev_p2_in() {
+  local needle="$1" list="$2"
+  case "$list" in
+    *$'\n'"$needle"$'\n'*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # 基线陈旧提醒（T-20261027-03 F2 的 C 部分）：
 # `generated_at` 跨自然日 **且** `head` 与当前 HEAD 不同 ⇒ WARN，**当日只提醒一次**。
 #
@@ -286,11 +366,15 @@ ev_p1_summary() { # $1=test_log
 }
 
 # ---------- P2 例数下限 ----------
-# 判据（§4-295① 裁定）：N **低于**基线 ⇒ FAIL；**高于** ⇒ WARN（该刷基线了）；相等 ⇒ PASS。
-# 取不到 N ⇒ **不判**（返回 0，归因 P1）：否则「破坏 P1」会连带 P2 变红，单点归因失效。
+# 判据（T-20261219-11 · 甲案，§4-648 ② 排除面）：期望例数 = 基线 count −
+#   |登记豁免 ∩ 本轮实际 skip|；N 低于期望 ⇒ FAIL，高于 ⇒ WARN，相等 ⇒ PASS。
+#   取不到 N ⇒ **不判**（返回 0，归因 P1）：否则「破坏 P1」会连带 P2 变红，单点归因失效。
 ev_p2_count() { # $1=test_log $2=baseline_json
   local f="${1:-}" base_json="${2:-}" line n base reason
   local json suite fp_base fp_note
+  local root exemptions_json skip_out skipped_list skipped_raw avail
+  local exempt_ci always_list ci_ctx ci_hit=0 missing_ci="" unknown=""
+  local e s expected skip_note
   # 日志缺失时 _ev_facts 留空 ⇒ 下面落到 [N/A]。不在这里提前 return 0：
   # 静默返回会让 gate.sh 少打一行，看起来像「P2 通过了」，实际上是「P2 没说话」。
   _ev_facts "$f"; line="$EV_F_SUMMARY"
@@ -368,15 +452,88 @@ ev_p2_count() { # $1=test_log $2=baseline_json
     fp_note="；例集指纹 ${suite%% *} 例一致"
   fi
 
+  # ── P2 skip 名单核验（T-20261219-11 · 甲案）─────────────────────────
+  # 登记表落点 = 既有 gate_ci_exemptions.json（不新开第二份基线文件）。
+  root="$(cd "$(dirname "$base_json")/.." 2>/dev/null && pwd)"
+  exemptions_json="$root/scripts/gate_ci_exemptions.json"
+  _ev_p2_load_registry "$exemptions_json"
+  exempt_ci="$EV_P2_EXEMPT_CI"; always_list="$EV_P2_ALWAYS"
+  skip_out="$(_ev_p2_skipped_names "$json")"
+  skip_out="${skip_out//$'\r'/}"
+  skipped_raw="${skip_out%$'\n'}"
+  skipped_list=$'\n'"$skipped_raw"$'\n'
+
+  # suite 非空 ⇒ json 可解析；解析不出（无 json / 截断 / 无 python）⇒ skip 名单不可核验。
+  avail=0
+  [ -n "$suite" ] && avail=1
+
+  if [ "$avail" = "1" ]; then
+    # ⒝：实际 skip 里出现「登记豁免 ∪ 常跳」之外的新名字 ⇒ 红（本机/CI 同口径）。
+    while IFS= read -r s; do
+      [ -z "$s" ] && continue
+      s="${s%$'\r'}"
+      if _ev_p2_in "$s" "$exempt_ci"; then
+        ci_hit=$((ci_hit+1))
+      elif ! _ev_p2_in "$s" "$always_list"; then
+        unknown="${unknown}${s}"$'\n'
+      fi
+    done <<< "$skipped_raw"
+
+    # ⒜：CI 上下文下登记豁免必须**全部**真的被 skip；本机这 6 例是真跑的，
+    #   本机若有一例被 skip 仅相应扣减期望，不强制「必须被 skip」。
+    ci_ctx=0
+    [ "${GITHUB_ACTIONS:-}" = "true" ] && ci_ctx=1
+    if [ "$ci_ctx" = "1" ]; then
+      while IFS= read -r e; do
+        [ -z "$e" ] && continue
+        e="${e%$'\r'}"
+        if ! _ev_p2_in "$e" "$skipped_list"; then
+          missing_ci="${missing_ci}${e}"$'\n'
+        fi
+      done <<< "$exempt_ci"
+    fi
+
+    if [ -n "$unknown" ]; then
+      echo "[FAIL] P2 例数下限：未登记 skip 用例（不在豁免/常跳名单）：${unknown//$'\n'/；} ⇒ 新 skip 未登记"
+      return 1
+    fi
+    if [ "$ci_ctx" = "1" ] && [ -n "$missing_ci" ]; then
+      echo "[FAIL] P2 例数下限：CI 登记豁免未被 skip：${missing_ci//$'\n'/；} ⇒ 登记与实际不符"
+      return 1
+    fi
+
+    expected=$((base - ci_hit))
+    # ★ 展示串压成单行：skip 名单多例用「；」分隔，不得带物理换行（三行契约：
+    #   ev_check_p123 输出恰好 3 行，P2 行内换行同样会把证据文件拆成多行）。
+    if [ -n "$skipped_raw" ]; then
+      skip_note="；skip 名单：${skipped_raw//$'\n'/；}"
+    else
+      skip_note="；skip 名单：无"
+    fi
+
+    if [ "$n" -lt "$expected" ]; then
+      echo "[FAIL] P2 例数下限：+N=$n < 期望 $expected（基线 $base − 登记豁免命中 $ci_hit）$skip_note$fp_note"
+      return 1
+    fi
+    if [ "$n" -gt "$expected" ]; then
+      echo "[WARN] P2 例数下限：+N=$n > 期望 $expected（基线 $base − 登记豁免命中 $ci_hit，Δ=+$((n - expected))）$skip_note$fp_note"
+      return 0
+    fi
+    echo "[PASS] P2 例数下限：+N=$n = 期望 $expected（基线 $base − 登记豁免命中 $ci_hit）$skip_note$fp_note"
+    return 0
+  fi
+
+  # 无 json：skip 名单不可核验 ⇒ 等号不再判 PASS（fail-closed，归因 json 臂）；
+  # 低于基线仍 FAIL（例数下降已被净数拦住），高于基线仍 WARN。
   if [ "$n" -lt "$base" ]; then
-    echo "[FAIL] P2 例数下限：+N=$n < 基线 $base ⇒ 例数下降（Δ=$((n - base))）$fp_note"
+    echo "[FAIL] P2 例数下限：+N=$n < 基线 $base ⇒ 例数下降（Δ=$((n - base))）；skip 名单未判（无 json 报告 ⇒ 归因 json 臂）$fp_note"
     return 1
   fi
   if [ "$n" -gt "$base" ]; then
-    echo "[WARN] P2 例数下限：+N=$n > 基线 $base（Δ=+$((n - base))）⇒ 用例增长，提示刷新基线$fp_note"
+    echo "[WARN] P2 例数下限：+N=$n > 基线 $base（Δ=+$((n - base))）⇒ 用例增长，提示刷新基线；skip 名单未判（无 json 报告 ⇒ 归因 json 臂）$fp_note"
     return 0
   fi
-  echo "[PASS] P2 例数下限：+N=$n = 基线 $base$fp_note"
+  echo "[N/A] P2 例数下限：skip 名单未判（无 json 报告 ⇒ 归因 json 臂）⇒ 等号不判 PASS$fp_note"
   return 0
 }
 
