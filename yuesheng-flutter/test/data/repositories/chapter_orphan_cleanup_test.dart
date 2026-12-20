@@ -158,6 +158,9 @@ void main() {
       'chapter_draft:c1',
       'chapter_versions:c1',
       'chapter_goal:c1',
+      // T-20261220-03 摘要层：两键同章级作用域（删章不清 ⇒ B25 同型孤儿行）
+      'chapter_recap:c1',
+      'chapter_recap_meta:c1',
     ]);
     expect(chapterDraftKey('c1'), 'chapter_draft:c1');
     expect(chapterVersionsKey('c1'), 'chapter_versions:c1');
@@ -204,8 +207,14 @@ void main() {
         .readAsStringSync();
     expect(
       _prefixesIn(selfSource, _chapterKeyLiteral),
-      <String>{'chapter_draft', 'chapter_versions', 'chapter_goal'},
-      reason: '端到端正例：真实源码扫描必须命中单点来源里的 3 个键',
+      <String>{
+        'chapter_draft',
+        'chapter_versions',
+        'chapter_goal',
+        'chapter_recap',
+        'chapter_recap_meta',
+      },
+      reason: '端到端正例：真实源码扫描必须命中单点来源里的 5 个键',
     );
 
     final registered = chapterScopedKeys(

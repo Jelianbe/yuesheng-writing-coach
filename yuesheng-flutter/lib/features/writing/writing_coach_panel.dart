@@ -32,6 +32,7 @@ import 'writing_coach_panel_bootstrapper.dart';
 import 'writing_coach_panel_host.dart';
 import 'writing_coach_panel_message_list.dart';
 import 'practice_reveal.dart';
+import 'chapter_recap_strip.dart';
 import 'writing_coach_panel_session_controller.dart';
 import 'writing_coach_panel_store.dart';
 import 'writing_coach_panel_teaching.dart';
@@ -287,6 +288,8 @@ class _WritingCoachPanelState extends ConsumerState<WritingCoachPanel>
             onClose: widget.onClose,
           ),
           const Divider(height: 1),
+          // T-20261220-03：上一章摘要只读条（无摘要/无前章 ⇒ 零高）
+          ChapterRecapStrip(chapterId: widget.chapterId),
           if (chatState.error != null)
             buildPanelErrorBar(
               chatState,

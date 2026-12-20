@@ -30,10 +30,19 @@ String chapterVersionsKey(String chapterId) => 'chapter_versions:$chapterId';
 /// 单章写作目标键（写入方：`WritingStore.setGoalWords`）
 String chapterGoalKey(String chapterId) => 'chapter_goal:$chapterId';
 
+/// 单章摘要键（写入方：`ChapterRecapWiring`；只读方：写作页「上一章摘要」）
+/// 值 = 摘要 JSON v1（`{v,hash,text,sort_order,updated_at_sec,model,prior_truncated_from}`）。
+String chapterRecapKey(String chapterId) => 'chapter_recap:$chapterId';
+
+/// 单章摘要记账键（写入方同上；记 skip 原因 / 尝试次数，不含摘要正文）。
+String chapterRecapMetaKey(String chapterId) => 'chapter_recap_meta:$chapterId';
+
 /// 删除章节时**必须**一并清除的全部 app_state 键。
 /// ★ 新增任何「以章节 id 为后缀」的键，必须同时登记到这里，否则会变成孤儿行。
 List<String> chapterScopedKeys(String chapterId) => <String>[
   chapterDraftKey(chapterId),
   chapterVersionsKey(chapterId),
   chapterGoalKey(chapterId),
+  chapterRecapKey(chapterId),
+  chapterRecapMetaKey(chapterId),
 ];

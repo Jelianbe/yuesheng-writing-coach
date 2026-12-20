@@ -71,7 +71,7 @@ VERBOSE = "-v" in sys.argv or "--verbose" in sys.argv
 #   `_probe_can_report_failure()` 里也有一行 `probe("__SANITY__", …)`（且它故意
 #   不计入条数）⇒ 那个 grep 现在回 **36**，与实跑的 35 差 1。用错的判据去核这个
 #   常量，会得出「常量写错了」的假结论 —— 这正是本仓反复踩的那类坑。
-EXPECTED_PROBE_COUNT = 53
+EXPECTED_PROBE_COUNT = 54
 EXPECTED_PROBE_NAMES = (
     "S0-green",
     "S1-no-summary",
@@ -130,6 +130,7 @@ EXPECTED_PROBE_NAMES = (
     "S13-G2c-fixture-count-parseable",
     "S13-G1a-p2-missing-no-stderr",
     "S13-G1b-facts-reset-stale-n1",
+    "S13-G3-three-fail-names",
     "S7-meta-not-always-green",
     "S8-meta-not-always-red",
 )
@@ -332,6 +333,28 @@ def main():
     failed = write(os.path.join(d, "failed.txt"), PROGRESS + "04:31 +5295 -1: Some tests failed.\n")
     rc, out, _ = run_ev("ev_p1_summary", failed)
     probe("S1c-failed", rc == 1, "Some tests failed 必须判红（rc=%d）" % rc)
+
+    # 失败用例名必须给**前 3 条**（2026-12-20 舰长口径：报批稿既定项，只留首个不够归因）。
+    # 判据：3 条 `❌` 行 ⇒ 输出里必须出现 ② 与 ③ 且带上第 2/3 条的名字；第 4 条**不许**出现
+    #   （上限就是 3，多列等于把一行结论撑成尾巴，P1 的单点归因会被稀释）。
+    three = write(
+        os.path.join(d, "three_fail_names.txt"),
+        PROGRESS
+        + "❌ test/services/alpha_test.dart: 用例甲失败\n"
+        + "❌ test/services/beta_test.dart: 用例乙失败\n"
+        + "❌ test/services/gamma_test.dart: 用例丙失败\n"
+        + "❌ test/services/delta_test.dart: 用例丁失败\n",
+    )
+    rc, out, _ = run_ev("ev_p1_summary", three)
+    has2 = "②" in out and "beta_test" in out
+    has3 = "③" in out and "gamma_test" in out
+    no4 = "delta_test" not in out
+    probe(
+        "S13-G3-three-fail-names",
+        rc == 1 and has2 and has3 and no4,
+        "3 条以上失败 ⇒ 报前 3 条（②③在场=%s/%s，第 4 条不出现=%s；rc=%d）"
+        % (has2, has3, no4, rc),
+    )
 
     noisy = write(
         os.path.join(d, "noisy.txt"),

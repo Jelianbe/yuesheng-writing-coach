@@ -1,5 +1,7 @@
 // WritingCoachDiagnosisRunner — 诊断链路执行器（分块/单次编排、流式回调、取消/错误复位），能力经 WritingCoachPanelHost 注入，不用 part/extension。
 
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +22,7 @@ import '../../services/chat_message_types.dart'
 import '../../services/chat_service.dart';
 import '../../services/chapter_completion_querier.dart';
 import '../../services/chapter_position.dart';
+import '../../services/chapter_recap_wiring.dart';
 import '../../services/discovery_card_payload.dart';
 import '../../services/discovery_note.dart';
 import '../../services/progressive_diagnosis.dart';
@@ -170,6 +173,8 @@ class WritingCoachDiagnosisRunner {
         targets.chatService,
         discoverySectionOf(configured, discovery),
       );
+      // T-20261220-03：诊断落库成功后才触发摘要（不 await、不阻塞）
+      _kickRecapGeneration();
       await handleComplete(sid);
       return;
     }
@@ -181,6 +186,30 @@ class WritingCoachDiagnosisRunner {
       store: targets.store,
       chatService: targets.chatService,
       cancelToken: cancelToken,
+    );
+  }
+
+  /// T-20261220-03：诊断落库成功后**异步**生成本章摘要。
+  ///
+  /// 边界全在这一个函数里：
+  ///   · 只触发、不 await ⇒ 摘要慢了不影响诊断完成回调与 UI；
+  ///   · 失败不写摘要 key（`ChapterRecapWiring` 内部 catch + 留痕），这里再兜一层；
+  ///   · **不做 backfill**：只喂当前章节 id，没有「遍历全书」的形状；
+  ///   · 单章恰好 1 次调用：正文 >4000 字在 wiring 里直接 skip（不拆块）。
+  void _kickRecapGeneration() {
+    final db = _ref.read(appDatabaseProvider);
+    final llm = _ref.read(llmClientProvider);
+    final wiring = ChapterRecapWiring(
+      appState: AppStateRepository(db),
+      chapterRepo: ChapterRepository(db),
+      completer: (messages, {int? maxTokens}) =>
+          llm.chatCompletion(messages, maxTokens: maxTokens),
+    );
+    unawaited(
+      wiring.generateForChapter(_chapterId).catchError((Object e) {
+        debugPrint('[recap] 触发失败（不影响诊断、不写 key）：$e');
+        return RecapOutcome.failed;
+      }),
     );
   }
 
@@ -216,7 +245,7 @@ class WritingCoachDiagnosisRunner {
       diagPrompt,
       SendMessageCallbacks(
         onStream: store.appendStreamingContent,
-        onComplete: (_, _) => handleComplete(sid),
+        onComplete: (_, _) => _onDiagnosisComplete(sid),
         onError: handleError,
         onCancelled: handleCancelled,
       ),
@@ -232,6 +261,16 @@ class WritingCoachDiagnosisRunner {
         chapterFullText: fullText,
       ),
     );
+  }
+
+  /// 单次链完成：先走既有完成回调（刷新消息/复位），再异步触发摘要。
+  ///
+  /// ★ 顺序有依赖：摘要读的是**已落库**的正文与 hash，必须在诊断落库之后触发。
+  /// ★ 短章（≤4000 字）走的就是这条单次链 —— 如果只钩分块链，摘要将**永远不生成**
+  ///   （分块链恰好是 >4000 字那条，wiring 会 skip）。两条链都要钩。
+  Future<void> _onDiagnosisComplete(String sid) async {
+    await handleComplete(sid);
+    _kickRecapGeneration();
   }
 
   /// 诊断完成：刷新消息 + 复位流式/诊断中 + 完成反馈 + 会话收口卡（T-20261018-02）。
