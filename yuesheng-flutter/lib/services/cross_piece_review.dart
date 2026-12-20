@@ -19,7 +19,7 @@
 // 真模型读数由 `tool/cross_piece_review_probe.dart` 跑（离线探针，不进产品链）。
 // ─────────────────────────────────────────────────────────────
 
-import 'dart:convert';
+import 'json_parser_utils.dart';
 
 /// 待复核的一条问题（由诊断结果映射而来，字段与 `Syndrome` 同域）。
 class ReviewItem {
@@ -203,21 +203,8 @@ ReviewDecision? _decisionOf(String value) {
 
 /// 从模型输出里抠出 JSON 对象（容忍 ```json 围栏与前后缀说明）。
 ///
+/// T-20261220-05 ②：改成**字符串感知的 span 配对**——首个 `{` 到它的配对 `}`
+/// （原实现配 `lastIndexOf('}')`，`{` 在段 A、`}` 在段 B 时必失败，而跨段是
+/// 分块输出的固有条纹）。不扩窗口、不把整段拼回去。
 /// 解析失败一律返回 null ⇒ 上层把全部条目记 `unjudged`（不猜、不默认维持）。
-Map<String, Object?>? _extractJsonObject(String raw) {
-  final text = raw.trim();
-  if (text.isEmpty) return null;
-  final start = text.indexOf('{');
-  final end = text.lastIndexOf('}');
-  if (start < 0 || end <= start) return null;
-  final decoded = _tryDecode(text.substring(start, end + 1));
-  return decoded is Map<String, Object?> ? decoded : null;
-}
-
-Object? _tryDecode(String text) {
-  try {
-    return jsonDecode(text);
-  } catch (_) {
-    return null;
-  }
-}
+Map<String, Object?>? _extractJsonObject(String raw) => decodeFirstJsonMap(raw);
