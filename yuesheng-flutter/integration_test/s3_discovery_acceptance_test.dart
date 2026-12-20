@@ -33,16 +33,25 @@ import 'package:writingcoach/providers/session_providers.dart';
 import 'package:writingcoach/providers/writing_providers.dart';
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/verification_gate.dart';
-import 'package:writingcoach/widgets/diagnosis_card.dart';
+import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.dart';
 import 'package:writingcoach/features/writing/writing_coach_panel.dart';
 
 import 's3_acceptance_fixture.dart';
 
 /// merge 段流式响应（含合法 YS_DIAGNOSIS 块；severity L1 不触发教学二次调用）。
+///
+/// 2026-12-20 真机补跑（emulator-5554）同步 `closed_loop_smoke_test.dart` 的两处陈旧：
+///   · 诊断块补 `suggested_phase`——P1_WORLD 下缺该字段阶段机不迁移
+///     （`diagnosis_committer.dart:471` 的 N38 告警路径），与协议不符；
+///   · 卡片判据由 `DiagnosisCard`（旧，`message_type='diagnosis_result'`）改为
+///     `DiagnosisSummaryCard`（现行，`message_card_dispatcher.dart:108`）。
+///     现行摘要卡只放「一句结论 + 三档计数 + 查看详情」（`diagnosis_summary_card.dart:4`），
+///     未归类折叠条挂在详情面板（`diagnosis_detail_sheet.dart:109`）⇒ 本夹具触发诊断后
+///     需先点「查看详情」才进得去折叠条所在层。
 const String kMergeFakeResponse =
     '诊断完成。本章环境描写扎实，叙事节奏平稳。'
     '\n[YS_DIAGNOSIS]'
-    '\n{"syndromes":[{"syndrome_id":"s1","name":"叙事含糊","severity":"L1","evidence":[],"explanation":"节奏平稳，无严重症候"}],"suggested_actions":[],"confidence":0.8}'
+    '\n{"syndromes":[{"syndrome_id":"s1","name":"叙事含糊","severity":"L1","evidence":[],"explanation":"节奏平稳，无严重症候"}],"suggested_actions":[],"confidence":0.8,"suggested_phase":"P2_PRACTICE_LOOP"}'
     '\n[/YS_DIAGNOSIS]';
 
 /// 态②发现响应：零条（fail-closed 与真零条同形 ⇒ 归态②，报批单 §二 E6）。
@@ -119,6 +128,18 @@ void main() {
     await storage.delete(key: kVerificationKeyModel);
   }
 
+  /// 摘要卡进详情面板（未归类折叠条挂在详情面板，`diagnosis_detail_sheet.dart:109`）。
+  /// 若入口不存在（例如产品把折叠条改回流内），不视为失败——沿用原判据等文案即可，
+  /// 让断言自己给出结论，不在这里替产品下判断。
+  Future<void> openDetailIfPresent(WidgetTester tester) async {
+    final entry = find.text(kSummaryEntry);
+    if (entry.evaluate().isEmpty) return;
+    await tester.ensureVisible(entry);
+    await tester.pumpAndSettle();
+    await tester.tap(entry, warnIfMissed: false);
+    await tester.pumpAndSettle();
+  }
+
   /// 公共装配：建稿建章 + 覆盖 LLM + 挂面板 + 触发诊断。
   /// 三态差异只由 [discoveryResponse] 与三键预置（用例内自行 set/clear）决定。
   Future<void> setupAndDiagnose(
@@ -170,7 +191,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('诊断本章'));
-    await _waitFor(tester, find.byType(DiagnosisCard));
+    // 2026-12-20：现行卡片品类是 DiagnosisSummaryCard（旧 DiagnosisCard 为 legacy 支）；
+    // 懒加载列表可能未构建 ⇒ 带滚动兜底地等，等到后进「查看详情」分层。
+    await _waitForWithScroll(tester, find.byType(DiagnosisSummaryCard));
+    await openDetailIfPresent(tester);
   }
 
   Future<void> teardown() async {
@@ -235,12 +259,24 @@ void main() {
   });
 }
 
-/// 顶部公共等待（供 setupAndDiagnose 内部使用；独立顶层函数避免 main 嵌套超限）。
-Future<void> _waitFor(WidgetTester tester, Finder finder) async {
+/// 顶部公共等待只留滚动兜底版（2026-12-20 真机补跑后无裸 pump 版调用点）。
+
+/// 同上，但对懒加载 `ListView.builder` 加滚动兜底（2026-12-20 真机补跑新增）：
+/// 未进视口的卡不被构建 ⇒ 只 pump 永远等不到，需上下拖动把 item 逼出来。
+Future<void> _waitForWithScroll(WidgetTester tester, Finder finder) async {
   final deadline = DateTime.now().add(const Duration(seconds: 60));
+  var step = 0;
   while (DateTime.now().isBefore(deadline)) {
     await tester.pump(const Duration(milliseconds: 120));
     if (finder.evaluate().isNotEmpty) return;
+    if (step++ % 8 == 7) {
+      final scrollable = find.byType(Scrollable);
+      if (scrollable.evaluate().isNotEmpty) {
+        final dy = (step ~/ 8).isEven ? 420.0 : -420.0;
+        await tester.drag(scrollable.first, Offset(0, dy), warnIfMissed: false);
+        await tester.pump(const Duration(milliseconds: 80));
+      }
+    }
   }
-  fail('S3 验收等待超时: $finder');
+  fail('S3 验收等待超时: $finder（已含滚动兜底）');
 }

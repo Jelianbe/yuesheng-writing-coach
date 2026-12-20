@@ -30,7 +30,7 @@ import 'package:writingcoach/providers/session_providers.dart';
 import 'package:writingcoach/providers/writing_providers.dart';
 import 'package:writingcoach/data/repositories/ai_account_repository.dart';
 import 'package:writingcoach/services/llm_client.dart';
-import 'package:writingcoach/widgets/diagnosis_card.dart';
+import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.dart';
 import 'package:writingcoach/widgets/evaluation_report_panel.dart';
 import 'package:writingcoach/widgets/practice_result_indicator.dart';
 import 'package:writingcoach/widgets/practice_task_card.dart';
@@ -38,10 +38,28 @@ import 'package:writingcoach/widgets/teacher_suggestion_card.dart';
 import 'package:writingcoach/features/writing/writing_coach_panel.dart';
 
 /// 诊断 LLM 响应（合法 YS_DIAGNOSIS 块；severity L2 → 触发 Teacher 二次调用）
+///
+/// ★ 2026-12-20 真机补跑（emulator-5554）实测定性：本夹具自 `T-20261204-15`
+///   起就是**死夹具**，三处陈旧，逐条按实测证据改（证据见
+///   `outputs/device-batch/evidence-20261220-inttest/`）：
+///   1) 判据品类陈旧：断言 `DiagnosisCard` 取的是 `message_type='diagnosis_result'`
+///      的**旧卡**；当前流水线落的是 `diagnosis_summary`
+///      （`message_card_dispatcher.dart:108` → `DiagnosisSummaryCard`），
+///      于是卡片明明渲染了也匹配不到 ⇒ 改断言 `DiagnosisSummaryCard`。
+///      实测对照（run3 超时导出）：`messages=[chat/14, chat/46,
+///      diagnosis_summary/623, phase_upgrade/43, teacher_suggestion/521]`、
+///      `diagnosis_results=1` ⇒ 产品侧**已落库、已出卡**，是判据认错了卡。
+///   2) 协议字段陈旧：诊断块缺 `suggested_phase`，P1_WORLD 下阶段机不迁移
+///      （`diagnosis_committer.dart:471` 打「迁移信号已成立但无 suggested_phase →
+///      本轮不发生阶段迁移」，run1 日志可见该 [N38] 行）⇒ 按协议补
+///      `suggested_phase: P2_PRACTICE_LOOP`（`teaching_types.dart:11` 合法值）。
+///   3) 惰性列表：卡片在 `ListView.builder` 里（`writing_coach_panel_message_list.dart:179`），
+///      未进视口就不构建 ⇒ 判据加「上下滚动兜底」再判存在。
+///   结论：**夹具陈旧，不是产品红**——产品按现行协议与现行卡片体系办事。
 const String diagResponse =
     '诊断完成。本章的结构清晰，但情绪描写过于直白。'
     '\n[YS_DIAGNOSIS]'
-    '\n{"syndromes":[{"syndrome_id":"s1","name":"叙事含糊","severity":"L2","evidence":[],"explanation":"情绪描写直接说出而非展现"}],"suggested_actions":[],"confidence":0.8}'
+    '\n{"syndromes":[{"syndrome_id":"s1","name":"叙事含糊","severity":"L2","evidence":[],"explanation":"情绪描写直接说出而非展现"}],"suggested_actions":[],"confidence":0.8,"suggested_phase":"P2_PRACTICE_LOOP"}'
     '\n[/YS_DIAGNOSIS]';
 
 /// Teacher LLM 响应（合法 YS_TEACHER 块：teaching_decision + training_task）
@@ -139,18 +157,68 @@ void main() {
     db.close();
   });
 
-  /// 轮询等待 finder 命中（真实链路多轮异步 await，pumpAndSettle 不足）
-  Future<void> waitFor(
-    WidgetTester tester,
-    Finder finder, {
-    Duration timeout = const Duration(seconds: 30),
-  }) async {
-    final deadline = DateTime.now().add(timeout);
+  /// 2026-12-20 真机补跑：等诊断卡（`DiagnosisSummaryCard`），带滚动兜底 + 超时导库侧事实。
+  ///
+  /// 为什么不是裸 `waitFor`：卡片在 `ListView.builder` 里，未进视口不构建 ⇒ 只 pump
+  /// 不够，要上下拖动把懒加载的 item 逼出来。超时分支不吞信息，直接把
+  /// `messages.message_type` 与 `diagnosis_results` 行数打进失败原因，
+  /// 用于分辨「没落库」和「落了库但没渲染」。
+  Future<void> waitForDiagCard(WidgetTester tester) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 30));
+    var step = 0;
     while (DateTime.now().isBefore(deadline)) {
       await tester.pump(const Duration(milliseconds: 120));
-      if (finder.evaluate().isNotEmpty) return;
+      if (find.byType(DiagnosisSummaryCard).evaluate().isNotEmpty) return;
+      // 每 8 个 pump 抖一次滚动（先向下找最新消息，再向上回翻）
+      if (step++ % 8 == 7) {
+        final scrollable = find.byType(Scrollable);
+        if (scrollable.evaluate().isNotEmpty) {
+          final dy = (step ~/ 8).isEven ? 420.0 : -420.0;
+          await tester.drag(
+            scrollable.first,
+            Offset(0, dy),
+            warnIfMissed: false,
+          );
+          await tester.pump(const Duration(milliseconds: 80));
+        }
+      }
     }
-    fail('等待超时: $finder');
+    final rows = await db
+        .customSelect('SELECT message_type, length(content) AS n FROM messages')
+        .get();
+    final diagRows = await db
+        .customSelect('SELECT count(*) AS c FROM diagnosis_results')
+        .getSingle();
+    final facts = rows
+        .map((r) => '${r.data['message_type']}/${r.data['n']}')
+        .join(',');
+    fail(
+      '等待超时 DiagnosisSummaryCard | messages=[$facts] | '
+      'diagnosis_results=${diagRows.data['c']}',
+    );
+  }
+
+  /// 2026-12-20：滚动到目标出现（懒加载列表里断言后续卡片用）
+  Future<void> waitForCard<T>(WidgetTester tester) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 30));
+    var step = 0;
+    while (DateTime.now().isBefore(deadline)) {
+      await tester.pump(const Duration(milliseconds: 120));
+      if (find.byType(T).evaluate().isNotEmpty) return;
+      if (step++ % 8 == 7) {
+        final scrollable = find.byType(Scrollable);
+        if (scrollable.evaluate().isNotEmpty) {
+          final dy = (step ~/ 8).isEven ? 420.0 : -420.0;
+          await tester.drag(
+            scrollable.first,
+            Offset(0, dy),
+            warnIfMissed: false,
+          );
+          await tester.pump(const Duration(milliseconds: 80));
+        }
+      }
+    }
+    fail('等待超时: $T（已含滚动兜底）');
   }
 
   testWidgets('教学闭环冒烟：诊→教→练→评 卡片全链路出现', (tester) async {
@@ -171,19 +239,26 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // ── 3. 诊：点「诊断本章」→ 等待 DiagnosisCard ──
+    // ── 3. 诊：点「诊断本章」→ 等待诊断卡（现行品类是 DiagnosisSummaryCard）──
     await tester.tap(find.text('诊断本章'));
-    await waitFor(tester, find.byType(DiagnosisCard));
-    expect(find.byType(DiagnosisCard), findsOneWidget, reason: '诊断卡应出现（诊）');
+    await waitForDiagCard(tester);
+    expect(
+      find.byType(DiagnosisSummaryCard),
+      findsOneWidget,
+      reason: '诊断卡应出现（诊）',
+    );
 
     // ── 4. 教：TeacherSuggestionCard（YS_TEACHER 二次调用解析）──
-    await waitFor(tester, find.byType(TeacherSuggestionCard));
+    await waitForCard<TeacherSuggestionCard>(tester);
     expect(find.text('开始练习'), findsOneWidget, reason: '教学建议卡应出现（教）');
     expect(find.text('叙事含糊'), findsWidgets, reason: '教学卡应显示症候名称');
 
     // ── 5. 练：点「开始练习」→ PracticeTaskCard ──
+    // 懒加载列表里按钮可能不在视口 ⇒ 先 ensureVisible 再点（点击前必须可见）
+    await tester.ensureVisible(find.text('开始练习'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('开始练习'));
-    await waitFor(tester, find.byType(PracticeTaskCard));
+    await waitForCard<PracticeTaskCard>(tester);
     expect(
       find.byType(PracticeTaskCard),
       findsOneWidget,
@@ -215,7 +290,7 @@ void main() {
     //   判据：真机手工点「提交作答」是否可点（能点 ⇒ 测试环境特有；不能点 ⇒ 产品缺陷）。
     final card = tester.widget<PracticeTaskCard>(find.byType(PracticeTaskCard));
     card.onSubmit('他沉默了很久，才缓缓开口，声音比夜色还轻。', null);
-    await waitFor(tester, find.byType(PracticeResultIndicator));
+    await waitForCard<PracticeResultIndicator>(tester);
     expect(
       find.byType(PracticeResultIndicator),
       findsOneWidget,
