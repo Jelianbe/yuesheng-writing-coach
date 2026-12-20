@@ -2,7 +2,7 @@
   "dir": "lib",
   "limit": 50,
   "fileLimit": 500,
-  "fileCount": 686,
+  "fileCount": 687,
   "violations": [],
   "fileViolations": [
     {
@@ -11,7 +11,7 @@
     },
     {
       "file": "lib/config/shared_constants.dart",
-      "lines": 507
+      "lines": 510
     },
     {
       "file": "lib/data/database/database.dart",
@@ -19,7 +19,7 @@
     },
     {
       "file": "lib/data/repositories/app_state_repository.dart",
-      "lines": 1067
+      "lines": 1053
     },
     {
       "file": "lib/data/repositories/chapter_repository.dart",
@@ -83,11 +83,11 @@
     },
     {
       "file": "lib/features/chat/reference_bar.dart",
-      "lines": 719
+      "lines": 725
     },
     {
       "file": "lib/features/chat/reference_picker.dart",
-      "lines": 729
+      "lines": 736
     },
     {
       "file": "lib/features/chat/session_drawer.dart",
@@ -103,7 +103,7 @@
     },
     {
       "file": "lib/features/world/world_fact_list_view.dart",
-      "lines": 594
+      "lines": 595
     },
     {
       "file": "lib/features/writing/chapter_tree_drawer.dart",
@@ -123,23 +123,19 @@
     },
     {
       "file": "lib/services/chat_context_builder.dart",
-      "lines": 776
+      "lines": 779
     },
     {
       "file": "lib/services/chat_service.dart",
-      "lines": 1105
+      "lines": 1089
     },
     {
       "file": "lib/services/diagnosis_committer.dart",
-      "lines": 1349
+      "lines": 1353
     },
     {
       "file": "lib/services/diagnosis_flow_handler.dart",
-      "lines": 1662
-    },
-    {
-      "file": "lib/services/diagnosis_integration_service.dart",
-      "lines": 542
+      "lines": 1665
     },
     {
       "file": "lib/services/diagnosis_parser.dart",
@@ -147,11 +143,11 @@
     },
     {
       "file": "lib/services/diagnosis_validator.dart",
-      "lines": 768
+      "lines": 775
     },
     {
       "file": "lib/services/editor_validator.dart",
-      "lines": 604
+      "lines": 610
     },
     {
       "file": "lib/services/evaluation_service.dart",
@@ -163,11 +159,11 @@
     },
     {
       "file": "lib/services/llm_client.dart",
-      "lines": 1195
+      "lines": 1198
     },
     {
       "file": "lib/services/message_card_service.dart",
-      "lines": 961
+      "lines": 939
     },
     {
       "file": "lib/services/message_injector.dart",
@@ -175,11 +171,11 @@
     },
     {
       "file": "lib/services/progressive_diagnosis.dart",
-      "lines": 1466
+      "lines": 1368
     },
     {
       "file": "lib/services/skill_dispatcher.dart",
-      "lines": 506
+      "lines": 511
     },
     {
       "file": "lib/services/student_profile.dart",
@@ -348,19 +344,19 @@
   "longFilesOver1200": [
     {
       "file": "lib/services/diagnosis_flow_handler.dart",
-      "lines": 1662
-    },
-    {
-      "file": "lib/services/progressive_diagnosis.dart",
-      "lines": 1466
+      "lines": 1665
     },
     {
       "file": "lib/data/database/database.dart",
       "lines": 1431
     },
     {
+      "file": "lib/services/progressive_diagnosis.dart",
+      "lines": 1368
+    },
+    {
       "file": "lib/services/diagnosis_committer.dart",
-      "lines": 1349
+      "lines": 1353
     },
     {
       "file": "lib/features/app_settings/settings_page.dart",
@@ -368,8 +364,8 @@
     }
   ],
   "scanFace": {
-    "dartTotalOnDisk": 687,
+    "dartTotalOnDisk": 688,
     "generatedExcluded": 1,
-    "scannedNonGen": 686
+    "scannedNonGen": 687
   }
 }

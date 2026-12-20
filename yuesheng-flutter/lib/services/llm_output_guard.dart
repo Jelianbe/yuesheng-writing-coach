@@ -102,6 +102,10 @@ LlmOutputAssessment assessLlmOutput(String content, {int minRepeatLines = 5}) {
 
 /// 从 LLM 输出提取第一个顶层 JSON（对象或数组）的原始文本。
 /// 提取失败返回 null（不抛异常）。
+///
+/// 冻结（2026-12-20 · Tier 0 裁定）：lib 内零调用，但它是 Tier 1「JSON 提取归一」
+/// 唯一具备字符串感知括号平衡的实现。复活条件：归一裁定以它为唯一实现并接线；
+/// 若另择实现则按零调用销。不进夜班队列。
 String? extractJsonObject(String raw) {
   // 1. 优先代码块围栏（json / 任意语言标签）
   final fence = RegExp(

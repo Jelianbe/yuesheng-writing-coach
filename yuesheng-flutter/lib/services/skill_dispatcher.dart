@@ -456,6 +456,11 @@ String? _getTechniqueContent(List<String> techniqueIds) {
 // ─── 验证工具 ─────────────────────────────────────────────────
 
 /// 验证 system prompt 的基本完整性
+///
+/// 冻结（2026-12-20 · Tier 0 裁定）：lib 内零调用，但
+/// `test/teaching_env_verification_test.dart:385` 与
+/// `test/skill_registry_l2_test.dart:249` 用它断言**他人产物**的 prompt 预算。
+/// 复活条件：两处断言改走独立 token 估算、且各自能变红 ⇒ 再销。不进夜班队列。
 PromptValidationResult validatePrompt(String prompt) {
   final errors = <String>[];
   final warnings = <String>[];

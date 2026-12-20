@@ -138,7 +138,6 @@ class ContextBudget {
 /// 诊断锁定阈值
 class DiagnosisLock {
   const DiagnosisLock._();
-  static const double minConfidence = 0.7;
   static const int minEvidenceCount = 2;
   static const int consecutiveFailThreshold = 2;
   static const int disputeThreshold = 2;

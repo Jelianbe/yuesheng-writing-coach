@@ -121,4 +121,9 @@ class LlmUsageMonitor {
 }
 
 /// 应用级共享累计器（LlmClient 默认使用）
+///
+/// 冻结（2026-12-20 · Tier 0 裁定）：它不是「双 sink 里死的那一路」，而是
+/// `llm_client.dart:169` 的缺省回落，且被 `llm_client_usage_sink_test.dart:277`
+/// 与 `llm_usage_monitor_test.dart:81` 锁定行为。销它 = 改缺省记账语义（行为变更）。
+/// 复活条件：单独裁定「无 sink 即不记账」并完成 R-027 面评估。不进夜班队列。
 final LlmUsageMonitor kSharedLlmUsageMonitor = LlmUsageMonitor();

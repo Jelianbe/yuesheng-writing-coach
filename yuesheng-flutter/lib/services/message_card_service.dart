@@ -14,12 +14,8 @@
 import 'dart:convert';
 
 import 'package:writingcoach/data/repositories/session_repository.dart';
-import 'package:writingcoach/services/diagnosis_integration_service.dart'
-    show TeachingFocusCandidate;
 import 'package:writingcoach/services/discovery_card_payload.dart';
 import 'package:writingcoach/services/genui_parser.dart';
-import 'package:writingcoach/services/syndrome_registry.dart'
-    show syndromeNameOf;
 import 'package:writingcoach/types/teaching_types.dart';
 import 'harvest_diff.dart';
 import 'teacher_suggestion_payload.dart';
@@ -183,9 +179,8 @@ class DiagnosisResultCardPayload {
 }
 
 /// W-22 G1：诊断卡「候选焦点」区的一项（W-21 A3 候选的 payload 形态）。
-/// 字段口径与 `TeachingFocusCandidate`（整合层）一一对应；`name` 由 syndrome registry 补
-/// （候选本身只有 ID）。`rationale` 是代码拼接的评分分解说明（非 LLM），直接展示给学员
-/// ——与 W-21 §四「分量可解释」同一约定。
+/// 字段口径与候选产物一一对应；`name` 由 syndrome registry 补（候选本身只有 ID）。
+/// `rationale` 是代码拼接的评分分解说明（非 LLM），直接展示给学员——与 W-21 §四「分量可解释」同一约定。
 class FocusCandidateCard {
   final String syndromeId;
   final String name;
@@ -214,23 +209,6 @@ class FocusCandidateCard {
     'total': total,
     'rationale': rationale,
   };
-}
-
-/// W-21/W-22：整合层 A3 候选 → 卡片 DTO（纯映射，flow_handler 与测试共用）。
-/// 名称回退口径：注册表无记录 ⇒ 落 syndromeId 原文（数据诚实，不造名）。
-List<FocusCandidateCard> toFocusCandidateCards(
-  List<TeachingFocusCandidate> candidates,
-) {
-  return candidates
-      .map(
-        (c) => FocusCandidateCard(
-          syndromeId: c.syndromeId,
-          name: syndromeNameOf(c.syndromeId) ?? c.syndromeId,
-          total: c.scoreBreakdown['total']?.toInt() ?? 0,
-          rationale: c.rationale,
-        ),
-      )
-      .toList();
 }
 
 /// W-49：双写 key 容错读取 —— 先 camel 后 snake（或反之），空串归一为 null。
