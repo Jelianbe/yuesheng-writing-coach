@@ -113,7 +113,9 @@ notrun=0
 # 其余语义（记什么 / 不记 dirty / 失败不影响结论）与 gate.sh 同处注释一致，此处不复述。
 HITS_LOG="$ROOT/outputs/gate/hits.jsonl"
 mkdir -p "$ROOT/outputs/gate"
-GATE_RUN_ID="$(date '+%Y%m%d-%H%M%S')-$$"
+# ★ T-20261220-01 判据退化①：run id 优先取入口（gate-run.sh）下发的值 —— 与
+#   gate.sh 同一口径（hits 行的 run 必须与入口记录的身份一致）。直跑时该变量为空。
+GATE_RUN_ID="${GATE_RUN_ID:-$(date '+%Y%m%d-%H%M%S')-$$}"
 # 默认 fast；经 gate-run.sh 调用时透传 quick（--no-test）或 fast（--all），
 # 使 hits.jsonl 与 runs.jsonl 同一套标签。
 GATE_PROFILE="fast"

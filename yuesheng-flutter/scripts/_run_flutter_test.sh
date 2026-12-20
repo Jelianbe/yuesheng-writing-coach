@@ -49,6 +49,14 @@ set -u
 #       每次给唯一目录 = 永不冲突 = 根本没有锁。
 #    ⚠️ 不许换 `flock`（跨平台不可用，且本卡边界明令禁止）。
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# ★ T-20261220-01 判据退化②：锁判据要能看见**子进程**（pid 死活之外）。
+#   探针 = scripts/lib/proc_probe.py；取不到 python ⇒ 探针不可用，走「告警 + 照旧自愈」，
+#   因为这里 fail-closed 会把「没装 python 的机器」永久锁死（入口 gate-run.sh 里
+#   才做拒绝：那里有 python 才能读账本，条件更强）。
+LOCK_PROBE_PY=""
+if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then LOCK_PROBE_PY=python3
+elif command -v python >/dev/null 2>&1 && python -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then LOCK_PROBE_PY=python
+fi
 # 锁落在 outputs/gate/（该目录已被 .gitignore 忽略）：不再污染 git status。
 LOCK="$ROOT/outputs/gate/.lock.d"
 LOCK_OWNER="$LOCK/owner"
@@ -99,6 +107,39 @@ acquire_lock() {
   WHY=""
   if ! kill -0 "$OLD_PID" 2>/dev/null; then
     WHY="判据 4：锁内 pid=$OLD_PID 已不存活"
+    # ★ T-20261220-01 判据退化②（子进程）：pid 死 ≠ 没有并发。
+    #   持锁进程被强杀（kill -9 / 关窗口 / CI 取消）后，它起的 flutter_tester /
+    #   dart 子进程会被系统重新挂走（ppid 链当场断）⇒ **继续跑**并继续写
+    #   coverage/lcov.info 与测试快照。原判据只看 kill -0 ⇒ 判陈旧 ⇒ 自愈删锁
+    #   ⇒ 新一轮与孤儿进程并发（2026-12-19 `-18` 轮：.lock.d 残留 + 4 个
+    #   flutter_tester 还在跑，是本项目亲身踩过的形态）。
+    #   判据：① 进程树（alive，含 /proc/<pid>/winpid 换算）；② 命令行文本
+    #   （match，父死子活时唯一还留着的证据）。
+    _probe_orphans() {
+      [ -n "$LOCK_PROBE_PY" ] || return 2
+      _np="$OLD_PID"
+      [ -r "/proc/$OLD_PID/winpid" ] && _np="$(cat "/proc/$OLD_PID/winpid" 2>/dev/null || printf '%s' "$OLD_PID")"
+      "$LOCK_PROBE_PY" "$ROOT/scripts/lib/proc_probe.py" alive "$_np" 2>/dev/null && return 0
+      _rootnat="$ROOT"
+      command -v cygpath >/dev/null 2>&1 && _rootnat="$(cygpath -w "$ROOT" 2>/dev/null || printf '%s' "$ROOT")"
+      "$LOCK_PROBE_PY" "$ROOT/scripts/lib/proc_probe.py" match "$_rootnat" "$ROOT" 2>/dev/null
+    }
+    _ORPH=""
+    _ORPH_RC=2
+    if [ -n "$LOCK_PROBE_PY" ]; then
+      _ORPH="$(_probe_orphans)"; _ORPH_RC=$?
+    fi
+    if [ "$_ORPH_RC" -eq 0 ]; then
+      echo "[ABORT] 锁内 pid=$OLD_PID 已不存活，但**本项目仍有 flutter 测试进程在跑**（判据 6：子进程）。"
+      printf '%s\n' "$_ORPH" | sed 's/^/        /'
+      echo "        持锁进程被强杀后子进程会存活 ⇒ 此时自愈 = 两轮并发写 coverage/快照。"
+      echo "        确认上面这些进程退出后再清锁：rm -rf '$LOCK'"
+      exit 75
+    fi
+    if [ "$_ORPH_RC" -eq 2 ]; then
+      echo "[WARN] 子进程探针不可用（无 python3/python）⇒ 无法证明无孤儿测试进程。"
+      echo "       按陈旧锁自愈继续；若随后出现测试假红，先查是否有残留 flutter_tester。"
+    fi
   else
     OLD_CMD="$(tr '\0' ' ' < "/proc/$OLD_PID/cmdline" 2>/dev/null)"
     if [ -z "$OLD_CMD" ]; then

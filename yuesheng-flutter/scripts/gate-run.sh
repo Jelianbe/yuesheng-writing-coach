@@ -153,6 +153,119 @@ fi
 
 T0=$(date +%s)
 
+# ---- ★ T-20261220-01 判据退化①：整轮并发拒绝 + 本轮 run id 由本入口定 ----
+# 【为什么在入口拒绝】同工作区两轮 full 并发时，hits.jsonl / 测试日志 / 快照 /
+#   coverage 全在互相踩（2026-12-19 `-18` 那轮 3 次假红 + 1 次代提交即此）。
+#   原先的保护只有 `_run_flutter_test.sh` 的测试锁：它只覆盖「测试执行」这一段，
+#   静态门禁段完全裸奔；而且锁只在**测试那一段**存在，两轮的静态段可以重叠。
+#   ⇒ 入口再加一把**整轮锁**，检测到另一轮 running 就**直接拒**（不排队、不等待）：
+#     排队会把「两轮并发」变成「两轮串行」，看起来更无害，实际是让人等一轮
+#     16 分钟而不知道自己在等谁。拒绝 + 明确报出持锁进程，人自己决定。
+# 【退出码 2】与既有「拒跑」语义一致（如非 full 档遇到 UPDATE_TEST_BASELINE）。
+#   不用 75：75 在本项目语义是「测试锁被占、本轮没跑测试」（gate.sh:446），
+#   两者混用会让归因多一层猜测。
+ROUND_LOCK="$OUT_DIR/.round.lock.d"
+ROUND_OWNER="$ROUND_LOCK/owner"
+# 本轮 run id：**由入口统一产生**，透传给 gate.sh / gate-fast.sh
+# （它们改为 `${GATE_RUN_ID:-...}`）。这样 hits 行的 run 与 runs.jsonl 的
+# failed_gates 反推用的是同一个身份，反推不再靠字节窗口猜。
+if [ -z "${GATE_RUN_ID:-}" ]; then
+  GATE_RUN_ID="$(date '+%Y%m%d-%H%M%S')-$$"
+fi
+export GATE_RUN_ID
+
+# 进程探针（锁判据）：取不到 python ⇒ 探针不可用 ⇒ 调用方 fail-closed。
+_PROBE_PY=""
+if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then _PROBE_PY=python3
+elif command -v python >/dev/null 2>&1 && python -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then _PROBE_PY=python
+fi
+
+# bash 的 pid 空间在 git-bash 下是 msys，进程表是 Windows ⇒ 先换算（Linux 无此文件则原样）。
+_native_pid() {
+  if [ -r "/proc/$1/winpid" ]; then cat "/proc/$1/winpid" 2>/dev/null || printf '%s' "$1"
+  else printf '%s' "$1"; fi
+}
+# 本项目路径的 Windows 形式（match 用；取不到就退回 posix 形式）
+_root_native() {
+  if command -v cygpath >/dev/null 2>&1; then cygpath -w "$ROOT" 2>/dev/null || printf '%s' "$ROOT"
+  else printf '%s' "$ROOT"; fi
+}
+_probe_alive() {   # $1=msys pid ⇒ 0 存活 / 1 全死 / 2 探针不可用
+  [ -n "$_PROBE_PY" ] || return 2
+  "$_PROBE_PY" "$ROOT/scripts/lib/proc_probe.py" alive "$(_native_pid "$1")" >/dev/null 2>&1
+}
+_probe_match() {   # ⇒ 0 有本项目 flutter 测试进程 / 1 无 / 2 不可用
+  [ -n "$_PROBE_PY" ] || return 2
+  "$_PROBE_PY" "$ROOT/scripts/lib/proc_probe.py" match "$(_root_native)" "$ROOT" 2>/dev/null
+}
+
+_refuse_row() {  # $1=reason（写一行到 refused.jsonl，不改 runs.jsonl）
+  printf '{"ts":"%s","profile":"%s","run":"%s","reason":"%s"}\n' \
+    "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$PROFILE" "$GATE_RUN_ID" "$1" \
+    >> "$OUT_DIR/refused.jsonl" 2>/dev/null || true
+}
+
+round_lock_acquire() {
+  mkdir -p "$OUT_DIR" 2>/dev/null || return 0   # 建不了目录：让下游自己报错
+  if mkdir "$ROUND_LOCK" 2>/dev/null; then
+    printf '%s %s %s %s\n' "$$" "$(date '+%Y-%m-%dT%H:%M:%S')" "$PROFILE" "$GATE_RUN_ID" > "$ROUND_OWNER" 2>/dev/null || true
+    return 0
+  fi
+  if [ ! -d "$ROUND_LOCK" ]; then return 0; fi   # 不是「被占用」⇒ 不拦（下游会报）
+  OLD_PID="$(head -n 1 "$ROUND_OWNER" 2>/dev/null | cut -d' ' -f1)"
+  OLD_REST="$(head -n 1 "$ROUND_OWNER" 2>/dev/null | cut -d' ' -f2-)"
+  case "$OLD_PID" in ''|*[!0-9]*) OLD_PID="" ;; esac
+
+  if [ -n "$OLD_PID" ]; then
+    _probe_alive "$OLD_PID"
+    case $? in
+      0)
+        echo "[ABORT] 同工作区已有另一轮在跑（pid=$OLD_PID；$OLD_REST）⇒ 直接拒，不排队。" >&2
+        echo "        并发跑会让 hits/日志/快照/coverage 互相踩（-18 轮 3 次假红即此）。" >&2
+        echo "        等那一轮结束再跑；确认它已死则清锁：rm -rf '$ROUND_LOCK'" >&2
+        _refuse_row "round-lock-held"
+        exit 2
+        ;;
+      2)
+        echo "[ABORT] pid 死活探针不可用（无 python3/python）⇒ 无法证明无并发，拒绝起跑。" >&2
+        echo "        锁：$ROUND_LOCK" >&2
+        _refuse_row "round-lock-probe-unavailable"
+        exit 2
+        ;;
+    esac
+  fi
+
+  # pid 不存活 ≠ 没人跑：持锁进程被强杀时子进程还活着（判据退化②的同一坑）。
+  _probe_match >/dev/null 2>&1
+  _orphan_rc=$?
+  if [ "$_orphan_rc" -eq 0 ]; then
+    echo "[ABORT] 整轮锁的 owner 已死，但本项目仍有 flutter 测试进程在跑 ⇒ 拒绝起跑。" >&2
+    echo "        （持锁进程被强杀后子进程存活；此时起跑 = 两轮并发）" >&2
+    echo "        看到的进程：" >&2
+    _probe_match 2>/dev/null | sed 's/^/          /' >&2 || true
+    _refuse_row "round-lock-orphan-children"
+    exit 2
+  elif [ "$_orphan_rc" -eq 2 ]; then
+    echo "[WARN] 子进程探针不可用（无 python3/python）⇒ 无法证明无孤儿测试进程，按陈旧锁自愈继续。" >&2
+  fi
+
+  echo "[WARN] 整轮锁陈旧自愈：旧 owner=(pid=${OLD_PID:-?} $OLD_REST)" >&2
+  rm -rf "$ROUND_LOCK"
+  if mkdir "$ROUND_LOCK" 2>/dev/null; then
+    printf '%s %s %s %s\n' "$$" "$(date '+%Y-%m-%dT%H:%M:%S')" "$PROFILE" "$GATE_RUN_ID" > "$ROUND_OWNER" 2>/dev/null || true
+  fi
+  return 0
+}
+
+round_lock_release() {
+  if [ -d "$ROUND_LOCK" ] && [ "$(head -n 1 "$ROUND_OWNER" 2>/dev/null | cut -d' ' -f1)" = "$$" ]; then
+    rm -rf "$ROUND_LOCK"
+  fi
+}
+
+round_lock_acquire
+trap round_lock_release EXIT INT TERM
+
 # ---- P5：本轮**起跑时**的工作树脏度（文件计数，`git status --porcelain -uall`）----
 # 【为什么记这个】runs.jsonl 已有的字段能回答「什么时候 / 多久 / 哪个提交 / 新增几条命中」，
 #   但回答不了「**这条失败对应的树长什么样**」。同一个 head + 同一个 rc，
@@ -240,55 +353,18 @@ HITS_ADDED=$((HITS_AFTER - HITS_BEFORE))
 HEAD="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 
 # ---- G0 失败现场留存：从本轮新增 hits 行派生失败道名单与归档目录（报批稿 §1.3）----
-# 数据唯一来源 = HITS_BEFORE 之后的新增行；不读第二份清单、不读 fails/ 目录列举。
-# 「读不到」（0 条新增 / 解析失败 / python 不可用）一律写 null，不写 [] 冒充「无失败」。
+# 数据唯一来源 = HITS_BEFORE 之后的新增行，**且 run == 本轮 GATE_RUN_ID**。
+# ★ T-20261220-01 判据退化①：原先只按字节窗口取行、不看 `run` 字段 ⇒ 同工作区
+#   另一轮 full 并发时会把对方的行算进本轮 failed_gates（串台）。反推逻辑已抽到
+#   scripts/lib/g0_derive.py（可单测：同一份 hits 夹具，带过滤=绿、--legacy-no-run-filter=红）。
+# 「读不到」（0 条新增 / 本轮 0 行 / 解析失败 / python 不可用）一律写 null，不写 []。
 _FAILED_GATES_JSON="null"
 _DEGRADED_GATES_JSON="null"
 _FAIL_ARCHIVE_JSON="null"
 if [ -n "$_PY_SHA" ] && [ "$HITS_ADDED" -gt 0 ]; then
   _g0_derive="$(
-    "$_PY_SHA" - "$HITS_LOG" "$HITS_BEFORE" "$ROOT" 2>/dev/null <<'PYG0RUN' || true
-import json, os, sys
-hits, before, root = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-failed, degraded, run = [], [], None
-rows = []
-try:
-    with open(hits, encoding="utf-8") as fh:
-        lines = fh.readlines()
-    for line in lines[before:]:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            rows.append(json.loads(line))
-        except Exception:
-            continue
-except Exception:
-    rows = []
-rows.sort(key=lambda r: r.get("seq", 0))
-for r in rows:
-    k = r.get("key")
-    if not k:
-        continue
-    res = r.get("result")
-    od = bool(r.get("ondemand", False))
-    if res == "FAIL":
-        failed.append(k)
-    elif res == "SKIP" and not od:
-        degraded.append(k)
-    if run is None and r.get("run"):
-        run = r.get("run")
-if not rows:
-    print("null"); print("null"); print("null"); sys.exit(0)
-archive = None
-if run:
-    rel = "outputs/gate/fails/" + run
-    if os.path.isdir(os.path.join(root, rel)):
-        archive = rel
-print(json.dumps(failed, ensure_ascii=False))
-print(json.dumps(degraded, ensure_ascii=False))
-print(json.dumps(archive, ensure_ascii=False))
-PYG0RUN
+    "$_PY_SHA" "$ROOT/scripts/lib/g0_derive.py" \
+      "$HITS_LOG" "$HITS_BEFORE" "$GATE_RUN_ID" "$ROOT" 2>/dev/null || true
   )"
   if [ -n "$_g0_derive" ]; then
     mapfile -t _g0_lines <<< "$_g0_derive"

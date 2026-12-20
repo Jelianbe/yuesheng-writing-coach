@@ -300,7 +300,11 @@ degraded=0   # 因环境缺失而**未真正执行**的门禁数（fail-closed�
 # 【失败策略】记录装置**永不影响门禁结论**：写失败一律 `|| true`。
 #   记录坏了不该让门禁变红（那是假红），更不该让它变绿。
 HITS_LOG="$OUT_DIR/hits.jsonl"
-GATE_RUN_ID="$(date '+%Y%m%d-%H%M%S')-$$"
+# ★ T-20261220-01 判据退化①：run id 优先取**入口（gate-run.sh）下发的值**。
+#   为什么：run id 是「这一轮」的身份，runs.jsonl 的 failed_gates 反推要用它过滤
+#   hits 行。若 gate.sh 自己再造一个，入口那边就不知道本轮的真实 run id，
+#   只能退回按字节窗口猜（= 并发串台的根因）。直跑 gate.sh 时该变量为空 ⇒ 行为不变。
+GATE_RUN_ID="${GATE_RUN_ID:-$(date '+%Y%m%d-%H%M%S')-$$}"
 # profile 默认 full；经 gate-run.sh 调用时由 GATE_PROFILE_OVERRIDE 透传（quick / fast），
 # 使 hits.jsonl 与 runs.jsonl **同一套标签**，否则两份流水的 profile 对不上、无法互相校验。
 GATE_PROFILE="full"
