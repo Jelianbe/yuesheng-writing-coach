@@ -153,7 +153,8 @@ CrossPieceReviewOutcome parseCrossPieceReview(
   required List<String> expectedIds,
 }) {
   final verdicts = <String, ReviewVerdict>{};
-  final json = _extractJsonObject(raw);
+  // T-20261220-05 切换：字符串感知 span 配对（首个 `{` 到配对 `}`）+ 截断补全。
+  final json = decodeFirstJsonMap(raw);
   final list = json?['verdicts'];
   if (list is List) {
     for (final entry in list) {
@@ -200,11 +201,3 @@ ReviewDecision? _decisionOf(String value) {
   }
   return null;
 }
-
-/// 从模型输出里抠出 JSON 对象（容忍 ```json 围栏与前后缀说明）。
-///
-/// T-20261220-05 ②：改成**字符串感知的 span 配对**——首个 `{` 到它的配对 `}`
-/// （原实现配 `lastIndexOf('}')`，`{` 在段 A、`}` 在段 B 时必失败，而跨段是
-/// 分块输出的固有条纹）。不扩窗口、不把整段拼回去。
-/// 解析失败一律返回 null ⇒ 上层把全部条目记 `unjudged`（不猜、不默认维持）。
-Map<String, Object?>? _extractJsonObject(String raw) => decodeFirstJsonMap(raw);

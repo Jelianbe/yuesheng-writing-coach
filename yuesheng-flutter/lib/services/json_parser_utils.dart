@@ -33,21 +33,28 @@ Object? parseJsonLenient(String jsonStr) {
   }
 }
 
-/// 取首个 `[` 到末个 `]` 的整段子串（模型常包代码围栏或加一句前言）。
-/// 抽不出 ⇒ null。**不校验括号平衡、不做启发式**——极端形态（两段数组 / 括号
-/// 在字符串里）会给出不合法 JSON，由调用方 decode 失败兜底。
+/// 数组语义适配：取 JSON 里的**数组**候选文本；抽不出 ⇒ null。
 ///
-/// T-20261220-04 B1：本函数是 `setting_assertion_extractor._extractJsonArray`（:118）
-/// 与 `verification_gate._extractJsonArray`（:264）的**逐字节等价合并体**
-/// （两处原名实现只差一个冗余的 `end < 0` 判断，语义相同）。
-/// 与 `llm_output_guard.extractJsonObject` 的组合关系见
-/// `test/services/json_extract_diff_test.dart` 的差分对拍表 —— 那一套**不等价**
-/// （字符串感知括号平衡 / 围栏标签 / trailing comma 处理），故本函数不并进它。
+/// T-20261220-05 切换：旧的「首个 `[` 到末个 `]`」已并入统一扫描核——
+///   · 根是数组 ⇒ 交给 `extractFirstJsonSpan`（字符串感知 + 尾逗号）；
+///   · 根是对象 ⇒ 退到对象内第一个数组（旧实现能容错的「对象里包着数组」不丢）；
+///   · 抽出的必须真能解成 JSON（正文里的 `[YS_…]` 不再当成候选）。
+///
+/// **不启用截断补全**（`allowRepair: false`）：数组消费方
+/// （`setting_assertion_extractor` / `verification_gate`）的既有契约把
+/// 「没有闭合方括号」定义为「抽取失败、不取半条清单」——模型中途被切时，
+/// 补全只能拿到残缺清单，而这两条链要的是「要么整批、要么没有」。
+/// 该契约由 `setting_assertion_extractor_test #4` 钉住，本批不动判据面。
 String? extractJsonArraySpan(String raw) {
-  final start = raw.indexOf('[');
-  final end = raw.lastIndexOf(']');
-  if (start < 0 || end <= start) return null;
-  return raw.substring(start, end + 1);
+  final span = extractFirstJsonSpan(raw, allowRepair: false);
+  if (span == null) return null;
+  if (span.startsWith('[')) return span;
+  final start = span.indexOf('[');
+  if (start < 0) return null;
+  final end = _matchingEnd(span, start);
+  if (end < 0) return null;
+  final candidate = _stripTrailingComma(span.substring(start, end + 1));
+  return _decodesToValue(candidate) ? candidate : null;
 }
 
 /// 从 LLM 输出抽取**第一个顶层 JSON 值**（对象或数组）的原始文本。
@@ -63,7 +70,11 @@ String? extractJsonArraySpan(String raw) {
 /// [requireDecodable] = false 时，解不出的候选也原样返回（调用方自己分辨
 /// 「压根没有 JSON」与「有坐标但格式坏」两种失败——如 progressive 的
 /// `chunk_json_invalid` / `notes_missing` 两码分流）；默认 true = 只给能解的。
-String? extractFirstJsonSpan(String raw, {bool requireDecodable = true}) {
+String? extractFirstJsonSpan(
+  String raw, {
+  bool requireDecodable = true,
+  bool allowRepair = true,
+}) {
   // 1. 代码块围栏优先（json / 任意语言标签）
   final fence = RegExp(
     r'```[a-zA-Z0-9_]*\s*\n?([\[{][\s\S]*?[\]}])\s*\n?```',
@@ -71,7 +82,7 @@ String? extractFirstJsonSpan(String raw, {bool requireDecodable = true}) {
   if (fence != null) {
     final candidate = fence.group(1);
     if (candidate != null) {
-      final ok = _acceptJson(candidate);
+      final ok = _acceptJson(candidate, allowRepair: allowRepair);
       if (ok != null) return ok;
       if (!requireDecodable) return _stripTrailingComma(candidate);
     }
@@ -84,7 +95,7 @@ String? extractFirstJsonSpan(String raw, {bool requireDecodable = true}) {
   final candidate = end == -1
       ? raw.substring(start)
       : raw.substring(start, end + 1);
-  final ok = _acceptJson(candidate);
+  final ok = _acceptJson(candidate, allowRepair: allowRepair);
   if (ok != null) return ok;
   return requireDecodable ? null : _stripTrailingComma(candidate);
 }
@@ -124,10 +135,11 @@ int _indexOfCharFrom(String s, String ch, int from) {
 }
 
 /// 候选能解 ⇒ 返回可解文本（必要时为全角引号归一后的文本）；否则 null
-String? _acceptJson(String candidate) {
+String? _acceptJson(String candidate, {required bool allowRepair}) {
   final trimmed = _stripTrailingComma(candidate);
   final direct = _tryAcceptJson(trimmed);
   if (direct != null) return direct;
+  if (!allowRepair) return null;
   final repaired = repairTruncatedJson(trimmed);
   return repaired == null ? null : _tryAcceptJson(repaired);
 }

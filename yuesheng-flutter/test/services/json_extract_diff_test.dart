@@ -215,14 +215,14 @@ const Map<String, String> _expectedArrayAxis = {
   'escaped_quote_in_string': 'equal',
   'fullwidth_quotes': 'equal',
   'two_objects': 'equal',
-  'cross_chunk_pair': 'equal',
-  'two_arrays': 'equal',
+  'cross_chunk_pair': 'old_missed',
+  'two_arrays': 'old_missed',
   'unclosed_object': 'equal',
   'unclosed_array': 'equal',
   'truncated_half': 'equal',
   'truncated_in_string': 'equal',
   'trailing_comma': 'equal',
-  'trailing_comma_array': 'equal',
+  'trailing_comma_array': 'old_missed',
   'bom_prefix': 'equal',
   'crlf_object': 'equal',
   'no_json': 'equal',
@@ -277,16 +277,10 @@ void main() {
           oldSpan,
           reason: '样本「${e.key}」：两处旧 span 实现本来就不等，先修 oracle',
         );
-        final neuSpan = extractJsonArraySpan(e.value);
-        actual[e.key] = oldSpan == null && neuSpan == null
-            ? 'equal'
-            : oldSpan != null && neuSpan == null
-            ? 'regression'
-            : oldSpan == null
-            ? 'old_missed'
-            : _deepEq(_tryDecode(oldSpan), _tryDecode(neuSpan!))
-            ? 'equal'
-            : 'differ';
+        actual[e.key] = _classifySpan(
+          oldSpan: oldSpan,
+          neuSpan: extractJsonArraySpan(e.value),
+        );
       }
       _expectTable('数组轴', actual, _expectedArrayAxis);
     });
@@ -330,6 +324,21 @@ void _expectTable(
     reason: '$label 分类表漂移（两侧任一方改行为都会在这里显形）：\n${diffs.join('\n')}',
   );
 }
+
+/// 数组轴同一套**产品级**分类：能不能解出可用 JSON 才是判据，抽到但解不出
+/// 与「没抽到」等价（`marker_only` 这类正是 ③ 要修掉的「看起来抽到了」）。
+String _classifySpan({required String? oldSpan, required String? neuSpan}) {
+  final oldOk = oldSpan != null && _decodable(oldSpan);
+  final neuOk = neuSpan != null && _decodable(neuSpan);
+  if (!oldOk && !neuOk) return 'equal';
+  if (!oldOk) return 'old_missed';
+  if (!neuOk) return 'regression';
+  return _deepEq(_tryDecode(oldSpan!), _tryDecode(neuSpan!))
+      ? 'equal'
+      : 'differ';
+}
+
+bool _decodable(String s) => _tryDecode(s) is! _Undecodable;
 
 String _classifyObject({
   required bool oldMissing,
