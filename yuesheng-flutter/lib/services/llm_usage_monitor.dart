@@ -126,4 +126,28 @@ class LlmUsageMonitor {
 /// `llm_client.dart:169` 的缺省回落，且被 `llm_client_usage_sink_test.dart:277`
 /// 与 `llm_usage_monitor_test.dart:81` 锁定行为。销它 = 改缺省记账语义（行为变更）。
 /// 复活条件：单独裁定「无 sink 即不记账」并完成 R-027 面评估。不进夜班队列。
+///
+/// ★ 2026-12-20 Tier 1 B4 解冻口径更新：它不再是「被注入 sink 顶掉的另一路」，
+///   而是 [resolveUsageSink] 里的**恒定第一站**（见下）。
 final LlmUsageMonitor kSharedLlmUsageMonitor = LlmUsageMonitor();
+
+/// **用量出口的唯一解析链**（T-20261220-04 B4）。
+///
+/// 归一前的问题（口径歧义，不是 bug）：`llm_client.dart` 写的是
+/// `usageSink ?? kSharedLlmUsageMonitor.record`，而生产 `session_providers.dart`
+/// **恒注入** `LlmCallLogSink().call` ⇒ 进程内累计器在生产**永远空转**，
+/// 「这一轮花了多少」只能从 `error_logs` 反查，dev 下 kDebugMode 的读数行也不见了。
+/// 两路出口是「二选一」还是「叠加」，取决于谁读代码，没人能答。
+///
+/// 归一后（本函数是唯一答案）：
+///   · 共享累计器**恒收**一笔（进程内读数 / kDebugMode 留痕）；
+///   · 注入的 sink（生产 = 落库埋点）**收到同一笔**（持久化 / 按链路归因）；
+///   · 谁都不吞谁的异常（两个实现都自带「永不抛出」纪律）。
+LlmUsageSink resolveUsageSink({LlmUsageSink? injected}) {
+  final shared = kSharedLlmUsageMonitor.record;
+  if (injected == null) return shared;
+  return (usage, kind) {
+    shared(usage, kind);
+    injected(usage, kind);
+  };
+}

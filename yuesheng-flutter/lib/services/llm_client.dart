@@ -166,7 +166,7 @@ class LlmClient {
        _dio = dio ?? Dio(),
        _breaker = circuitBreaker ?? LlmCircuitBreaker(),
        _gate = gate ?? kSharedLlmGate,
-       _usageSink = usageSink ?? kSharedLlmUsageMonitor.record,
+       _usageSink = resolveUsageSink(injected: usageSink),
        _injectedPlatform = platformChannel;
 
   /// 解析平台通道（仅「无 key」分支会调用；结果缓存，避免重复建 client）。

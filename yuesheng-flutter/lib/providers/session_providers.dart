@@ -106,6 +106,9 @@ final diagnosisServiceProvider = Provider<DiagnosisService>((ref) {
 /// （进程内计数、重启清零、无链路标识）⇒ 「Teacher 是否被调用 / 该轮花了
 /// 多少」事后不可查。改为写 error_logs（info 级 / api 类，无 UI 暴露面），
 /// 结构化字段在 context JSON。**零业务判据改动**：sink 只读不写决策。
+/// T-20261220-04 B4：注入**不再顶掉**进程内累计器 —— `LlmClient` 改走
+/// `resolveUsageSink()`，共享累计器恒收一笔、这里注入的落库出口另收同一笔
+/// （此前「二选一」导致生产侧累计器永远空转）。
 final llmClientProvider = Provider<LlmClient>((ref) {
   final db = ref.watch(appDatabaseProvider);
   return LlmClient(
