@@ -264,7 +264,7 @@ class VerificationGate {
   /// parseFail；**不做「猜哪段像 JSON」的启发式**。
   ///
   /// T-20261220-04 B1：实现移入 `json_parser_utils.extractJsonArraySpan`
-  /// （与 `setting_assertion_extractor` 同名实现逐字节等价，两处合并为一份）。
+  /// （与 `setting_assertion_extractor` 同名实现完全等价，两处合并为一份）。
   String? _extractJsonArray(String text) => extractJsonArraySpan(text);
 
   VerificationRecord _emit(
