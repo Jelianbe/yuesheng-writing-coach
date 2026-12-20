@@ -18,7 +18,6 @@
 //     本文件不新建通道、不连网）。
 // ─────────────────────────────────────────────────────────────
 
-import '../data/database/database.dart';
 import '../types/llm_types.dart';
 import 'diagnosis_fingerprint.dart';
 import 'progressive_diagnosis.dart' show kDiagnosisChunkThreshold;
