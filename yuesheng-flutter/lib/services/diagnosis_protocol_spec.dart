@@ -31,23 +31,27 @@ class ProtocolField {
 
 /// 症候对象字段（`syndromes` 数组元素，顺序与现网样板一致）。
 const List<ProtocolField> kSyndromeFields = [
-  ProtocolField(key: 'syndrome_id', sample: '"P001"'),
-  ProtocolField(key: 'name', sample: '"症候名称"'),
-  ProtocolField(key: 'severity', sample: '"L2"'),
-  ProtocolField(key: 'evidence', sample: '["原文片段"]'),
-  ProtocolField(key: 'explanation', sample: '"判定理由"'),
-  ProtocolField(key: 'reader_impact', sample: '"可选：对读者的影响"', required: false),
+  ProtocolField(key: DiagnosisFields.syndromeId, sample: '"P001"'),
+  ProtocolField(key: DiagnosisFields.name, sample: '"症候名称"'),
+  ProtocolField(key: DiagnosisFields.severity, sample: '"L2"'),
+  ProtocolField(key: DiagnosisFields.evidence, sample: '["原文片段"]'),
+  ProtocolField(key: DiagnosisFields.explanation, sample: '"判定理由"'),
   ProtocolField(
-    key: 'intervention_value',
+    key: DiagnosisFields.readerImpact,
+    sample: '"可选：对读者的影响"',
+    required: false,
+  ),
+  ProtocolField(
+    key: DiagnosisFields.interventionValue,
     sample: '"high|medium|low（与 severity 独立，按干预价值三判据评定，缺省 low）"',
   ),
   ProtocolField(
-    key: 'form_fact_count',
+    key: DiagnosisFields.formFactCount,
     sample: '"可选：整数（仅量形式症候，如 P002）"',
     required: false,
   ),
   ProtocolField(
-    key: 'form_structure',
+    key: DiagnosisFields.formStructure,
     sample: '"可选：expository|interruption|narrative（仅量形式症候）"',
     required: false,
   ),
@@ -55,20 +59,24 @@ const List<ProtocolField> kSyndromeFields = [
 
 /// 排除对象字段（`excluded` 数组元素，顺序与现网样板一致）。
 const List<ProtocolField> kExcludedFields = [
-  ProtocolField(key: 'syndrome_id', sample: '"P017"'),
-  ProtocolField(key: 'reason', sample: '"排除理由（可选）"', required: false),
+  ProtocolField(key: DiagnosisFields.syndromeId, sample: '"P017"'),
+  ProtocolField(
+    key: DiagnosisFields.reason,
+    sample: '"排除理由（可选）"',
+    required: false,
+  ),
 ];
 
 /// 教学计划嵌套对象字段（`teaching_plan`，顺序与现网样板一致）。
 const List<ProtocolField> kTeachingPlanFields = [
-  ProtocolField(key: 'current_teaching_focus_id', sample: '"P001"'),
+  ProtocolField(key: DiagnosisFields.currentTeachingFocusId, sample: '"P001"'),
   ProtocolField(
-    key: 'focus_reason',
+    key: DiagnosisFields.focusReason,
     sample: '"可选：为什么选它（一句话）"',
     required: false,
   ),
   ProtocolField(
-    key: 'next_step',
+    key: DiagnosisFields.nextStep,
     sample: '"可选：识别出症候时的训练目标，如把情绪词换成具体动作（可观测：下一轮情绪词减少、细节增多）"',
     required: false,
   ),
@@ -76,11 +84,11 @@ const List<ProtocolField> kTeachingPlanFields = [
 
 /// 总评嵌套对象字段（`overall`，顺序与现网样板一致）。
 const List<ProtocolField> kOverallFields = [
-  ProtocolField(key: 'verdict', sample: '"结构完整|基本完整|存在结构性缺口"'),
-  ProtocolField(key: 'reasons', sample: '["理由"]'),
-  ProtocolField(key: 'keep', sample: '"最值得保持的一点"'),
-  ProtocolField(key: 'priority', sample: '["先改项"]'),
-  ProtocolField(key: 'coverage', sample: '"基于已诊断 3/20 章"'),
+  ProtocolField(key: DiagnosisFields.verdict, sample: '"结构完整|基本完整|存在结构性缺口"'),
+  ProtocolField(key: DiagnosisFields.reasons, sample: '["理由"]'),
+  ProtocolField(key: DiagnosisFields.keep, sample: '"最值得保持的一点"'),
+  ProtocolField(key: DiagnosisFields.priority, sample: '["先改项"]'),
+  ProtocolField(key: DiagnosisFields.coverage, sample: '"基于已诊断 3/20 章"'),
 ];
 
 /// `blocking_layer` 取值域（其余键无登记枚举域，记 null）。
@@ -93,81 +101,87 @@ const List<String> _kBlockingLayerDomain = [
   'none',
 ];
 
-/// 顶层帧字段（顺序、样例值与现网样板一致）。嵌套组的 [ProtocolField.sample]
-/// 直接给出整段嵌套文本；其内部字段清单见上方四组，可由对应渲染器独立派生。
+/// 顶层帧里的**嵌套组**键：其样板文本一律由对应子组渲染器派生，
+/// [ProtocolField.sample] 必须为空串 —— 本文件不保存第二份嵌套样板文本。
+///
+/// 为什么写成硬约束：C-1 第一版把嵌套样板抄进 `sample` 当字面量，负控
+/// 「改声明里的 `evidence`」时 prompt 没跟着变（子组渲染器变了、顶层仍取
+/// 字面量）⇒ 单一真源是假的。顶层样板现在只由 [renderDiagnosisProtocolExample]
+/// 拼装，嵌套文本一律来自 `renderSyndromesArray` / `renderExcludedArray` /
+/// `renderTeachingPlanObject` / `renderOverallObject`。
+const Set<String> kDiagnosisGroupKeys = {
+  DiagnosisFields.syndromes,
+  DiagnosisFields.excluded,
+  DiagnosisFields.teachingPlan,
+  DiagnosisFields.overall,
+};
+
+/// 顶层帧字段（顺序与现网样板一致）。嵌套组的 `sample` 为空串，
+/// 文本由 [kDiagnosisGroupKeys] 对应的渲染器提供。
 const List<ProtocolField> kDiagnosisTopFields = [
+  ProtocolField(key: DiagnosisFields.syndromes, sample: ''),
+  ProtocolField(key: DiagnosisFields.excluded, sample: ''),
+  ProtocolField(key: DiagnosisFields.suggestedActions, sample: '["A009"]'),
+  ProtocolField(key: DiagnosisFields.confidence, sample: '0.8'),
   ProtocolField(
-    key: 'syndromes',
-    sample:
-        '[{"syndrome_id": "P001", "name": "症候名称", "severity": "L2", '
-        '"evidence": ["原文片段"], "explanation": "判定理由", '
-        '"reader_impact": "可选：对读者的影响", '
-        '"intervention_value": "high|medium|low（与 severity 独立，按干预价值三判据评定，缺省 low）", '
-        '"form_fact_count": "可选：整数（仅量形式症候，如 P002）", '
-        '"form_structure": "可选：expository|interruption|narrative（仅量形式症候）"}]',
-  ),
-  ProtocolField(
-    key: 'excluded',
-    sample: '[{"syndrome_id": "P017", "reason": "排除理由（可选）"}]',
-  ),
-  ProtocolField(key: 'suggested_actions', sample: '["A009"]'),
-  ProtocolField(key: 'confidence', sample: '0.8'),
-  ProtocolField(
-    key: 'root_cause_analysis',
+    key: DiagnosisFields.rootCauseAnalysis,
     sample: '"根因（可选）"',
     required: false,
   ),
-  ProtocolField(key: 'next_focus', sample: '"下步焦点（可选）"', required: false),
   ProtocolField(
-    key: 'teaching_plan',
-    sample:
-        '{"current_teaching_focus_id": "P001", "focus_reason": "可选：为什么选它（一句话）", "next_step": "可选：识别出症候时的训练目标，如把情绪词换成具体动作（可观测：下一轮情绪词减少、细节增多）"}',
+    key: DiagnosisFields.nextFocus,
+    sample: '"下步焦点（可选）"',
+    required: false,
   ),
-  ProtocolField(key: 'feedback_summary', sample: '"反馈总结（可选）"', required: false),
-  ProtocolField(key: 'suggested_phase', sample: '"阶段（可选）"', required: false),
+  ProtocolField(key: DiagnosisFields.teachingPlan, sample: ''),
   ProtocolField(
-    key: 'blocking_layer',
+    key: DiagnosisFields.feedbackSummary,
+    sample: '"反馈总结（可选）"',
+    required: false,
+  ),
+  ProtocolField(
+    key: DiagnosisFields.suggestedPhase,
+    sample: '"阶段（可选）"',
+    required: false,
+  ),
+  ProtocolField(
+    key: DiagnosisFields.blockingLayer,
     sample:
         '"cognitive|text|structure|character|plot|none（必填枚举：本轮最高优先级卡点层；cognitive=作者对写作的理解本身有偏差）"',
     enumDomain: _kBlockingLayerDomain,
   ),
-  ProtocolField(
-    key: 'overall',
-    sample:
-        '{"verdict": "结构完整|基本完整|存在结构性缺口", "reasons": ["理由"], '
-        '"keep": "最值得保持的一点", "priority": ["先改项"], "coverage": "基于已诊断 3/20 章"}',
-  ),
+  ProtocolField(key: DiagnosisFields.overall, sample: ''),
 ];
 
 /// 枚举域登记表：仅登记取值域，不做判定；未登记的键值为 null。
 const Map<String, List<String>?> kDiagnosisEnumDomains = {
-  'syndrome_id': null,
-  'name': null,
-  'severity': null,
-  'evidence': null,
-  'explanation': null,
-  'reader_impact': null,
-  'intervention_value': null,
-  'form_fact_count': null,
-  'form_structure': null,
-  'reason': null,
-  'current_teaching_focus_id': null,
-  'focus_reason': null,
-  'next_step': null,
-  'verdict': null,
-  'reasons': null,
-  'keep': null,
-  'priority': null,
-  'coverage': null,
-  'suggested_actions': null,
-  'confidence': null,
-  'root_cause_analysis': null,
-  'next_focus': null,
-  'teaching_plan': null,
-  'feedback_summary': null,
-  'suggested_phase': null,
-  'blocking_layer': _kBlockingLayerDomain,
-  'overall': null,
+  DiagnosisFields.syndromeId: null,
+  DiagnosisFields.name: null,
+  DiagnosisFields.severity: null,
+  DiagnosisFields.evidence: null,
+  DiagnosisFields.explanation: null,
+  DiagnosisFields.readerImpact: null,
+  DiagnosisFields.interventionValue: null,
+  DiagnosisFields.formFactCount: null,
+  DiagnosisFields.formStructure: null,
+  DiagnosisFields.reason: null,
+  DiagnosisFields.currentTeachingFocusId: null,
+  DiagnosisFields.focusReason: null,
+  DiagnosisFields.nextStep: null,
+  DiagnosisFields.verdict: null,
+  DiagnosisFields.reasons: null,
+  DiagnosisFields.keep: null,
+  DiagnosisFields.priority: null,
+  DiagnosisFields.coverage: null,
+  DiagnosisFields.suggestedActions: null,
+  DiagnosisFields.confidence: null,
+  DiagnosisFields.rootCauseAnalysis: null,
+  DiagnosisFields.nextFocus: null,
+  DiagnosisFields.teachingPlan: null,
+  DiagnosisFields.feedbackSummary: null,
+  DiagnosisFields.suggestedPhase: null,
+  DiagnosisFields.blockingLayer: _kBlockingLayerDomain,
+  DiagnosisFields.overall: null,
 };
 
 /// 各键名常量，供后续 parser / validator 引用；本步生产侧暂不使用。
@@ -266,11 +280,26 @@ String renderSyndromesArray() => '[${renderSyndromeObject()}]';
 /// 排除数组样板：单个排除对象外包 `[ ]`。
 String renderExcludedArray() => '[${renderExcludedObject()}]';
 
+/// 顶层字段的样板文本：嵌套组走子组渲染器（唯一来源），其余取 `sample`。
+///
+/// 断言：嵌套组的 `sample` 必须为空串（由 [kDiagnosisGroupKeys] 约束，
+/// 差分测试与护栏测试各查一遍），否则等于在同文件里存第二份嵌套样板。
+String _sampleForTopField(ProtocolField f) {
+  if (!kDiagnosisGroupKeys.contains(f.key)) return f.sample;
+  return switch (f.key) {
+    DiagnosisFields.syndromes => renderSyndromesArray(),
+    DiagnosisFields.excluded => renderExcludedArray(),
+    DiagnosisFields.teachingPlan => renderTeachingPlanObject(),
+    DiagnosisFields.overall => renderOverallObject(),
+    _ => throw StateError('嵌套组键未登记渲染器：${f.key}'),
+  };
+}
+
 /// 渲染整段 DIAGNOSIS 样板 JSON：顶层对象字段间用 `', '` 分隔，
-/// 顺序与现网样板一致；嵌套组文本取自顶层字段的 sample。
+/// 顺序与现网样板一致；嵌套组文本由子组渲染器派生（见 [_sampleForTopField]）。
 String renderDiagnosisProtocolExample() {
   final body = kDiagnosisTopFields
-      .map((f) => '"${f.key}": ${f.sample}')
+      .map((f) => '"${f.key}": ${_sampleForTopField(f)}')
       .join(', ');
   return '{$body}';
 }

@@ -186,39 +186,34 @@ void main() {
       }
     });
 
-    test('嵌套组可由字段清单独立派生，且与顶层 sample 逐字符相同', () {
-      expect(
-        renderSyndromesArray(),
-        equals(
-          kDiagnosisTopFields
-              .firstWhere((f) => f.key == DiagnosisFields.syndromes)
-              .sample,
-        ),
-      );
-      expect(
-        renderExcludedArray(),
-        equals(
-          kDiagnosisTopFields
-              .firstWhere((f) => f.key == DiagnosisFields.excluded)
-              .sample,
-        ),
-      );
-      expect(
-        renderTeachingPlanObject(),
-        equals(
-          kDiagnosisTopFields
-              .firstWhere((f) => f.key == DiagnosisFields.teachingPlan)
-              .sample,
-        ),
-      );
-      expect(
-        renderOverallObject(),
-        equals(
-          kDiagnosisTopFields
-              .firstWhere((f) => f.key == DiagnosisFields.overall)
-              .sample,
-        ),
-      );
+    test('嵌套组的 sample 必须为空串（禁止同文件存第二份嵌套样板）', () {
+      for (final key in kDiagnosisGroupKeys) {
+        final field = kDiagnosisTopFields.firstWhere((f) => f.key == key);
+        expect(
+          field.sample,
+          isEmpty,
+          reason:
+              '嵌套组 `${key}` 的 sample 非空 = 同文件出现第二份嵌套样板，'
+              '改声明时 prompt 不会跟着变（负控 N1 实证过）。',
+        );
+      }
+    });
+
+    test('嵌套组渲染器非空，且已被顶层渲染真正消费', () {
+      final rendered = <String, String>{
+        DiagnosisFields.syndromes: renderSyndromesArray(),
+        DiagnosisFields.excluded: renderExcludedArray(),
+        DiagnosisFields.teachingPlan: renderTeachingPlanObject(),
+        DiagnosisFields.overall: renderOverallObject(),
+      };
+      rendered.forEach((key, text) {
+        expect(text.trim(), isNotEmpty, reason: '`$key` 渲染器产出空串。');
+        expect(
+          example.contains('"$key": $text'),
+          isTrue,
+          reason: '`$key` 的渲染器产出没有被顶层样板消费（顶层仍在用别的来源）。',
+        );
+      });
     });
   });
 
