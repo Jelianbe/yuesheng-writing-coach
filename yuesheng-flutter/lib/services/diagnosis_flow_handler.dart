@@ -54,7 +54,7 @@ import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/services/chat_message_types.dart'
     show SendMessageCallbacks, SendMessageOptions;
 import 'package:writingcoach/services/chat_training_parser.dart'
-    show parseTrainingProtocol, stripTrainingBlock;
+    show parseTrainingProtocol;
 import 'package:writingcoach/services/diagnosis_card_persistence.dart';
 import 'package:writingcoach/services/diagnosis_committer.dart';
 import 'package:writingcoach/services/diagnosis_attribution_key.dart';
@@ -78,8 +78,8 @@ import 'package:writingcoach/services/diagnosis_outcome.dart';
 import 'package:writingcoach/services/discovery_card_payload.dart';
 // V3 埋点（ADR-0005）：出块事件 = 假报判读口径的分母，必须在解析成功处登记
 import 'package:writingcoach/services/diagnosis_signal_monitor.dart';
-import 'package:writingcoach/services/fact_parser.dart' show stripFactBlock;
-import 'package:writingcoach/services/genui_parser.dart' show stripGenuiBlock;
+import 'package:writingcoach/services/protocol_block_strip.dart'
+    show stripAllProtocolBlocks;
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/cross_piece_review_gate.dart';
 import 'package:writingcoach/services/blocking_layer_gate.dart'
@@ -90,8 +90,6 @@ import 'package:writingcoach/services/summary_observation_reader.dart'
     show SummaryObservationReader, SummaryObservationSnapshot;
 import 'package:writingcoach/services/mastery_gate.dart';
 import 'package:writingcoach/services/message_injector.dart';
-import 'package:writingcoach/services/outline_parser.dart'
-    show stripOutlineBlock;
 import 'package:writingcoach/services/outline_service.dart';
 import 'package:writingcoach/services/p0_verify/anchor_probe.dart';
 import 'package:writingcoach/services/reply_receipt_guard.dart';
@@ -668,17 +666,10 @@ class DiagnosisFlowHandler {
       sessionId: sessionId,
       fullContent: fullContent,
     );
-    // 批次74：剥离 [YS_ENTITY] 协议块（防原始 JSON 落库）
-    var cleaned = stripOutlineBlock(displayContent);
-    // A6：剥离 [YS_FACT] 协议块
-    cleaned = stripFactBlock(cleaned);
-    // ADR-C105 A1/N6：本链路（长文/分块）此前**只剥 OUTLINE+FACT** ——
-    // 既漏 TRAINING，也漏 GENUI（而 commitDiagnosisFromContent 会 parseGenuiBlock
-    // 插卡 ⇒ 卡插了、原文块没剥，用户可见原始 JSON）。两处一并补齐。
-    cleaned = stripGenuiBlock(cleaned);
-    cleaned = stripTrainingBlock(cleaned);
-    // T-20261208-03：诊断协议块兜底剥离（教师段串味 / 残留第二块等场景）。
-    cleaned = stripDiagnosisBlock(cleaned);
+    // 批次74/A6/ADR-C105 A1/T-20261208-03 的五步剥离序
+    // （OUTLINE→FACT→GENUI→TRAINING→DIAGNOSIS）
+    // T-20261220-04 B2：与 `_stripProtocolBlocks` 归一为同一实现，此链不再自带副本。
+    final cleaned = stripAllProtocolBlocks(displayContent);
     return (
       cleaned: cleaned,
       factCount: outcome.count,
@@ -1089,17 +1080,12 @@ class DiagnosisFlowHandler {
 
   /// 协议块剥离（R-019 真分解：协议块剥离聚合为一处）。
   ///
-  /// ADR-C105 A1：新增 `[YS_TRAINING]`（此前完全未剥 ⇒ 模型协议块的原始 JSON
-  /// 会直接进用户可见文本）。注意**另有一条落库链路**走
-  /// `_persistOutlineAndStrip`（长文/分块），两处必须同步，否则只堵一个口。
-  String _stripProtocolBlocks(String content) {
-    var cleaned = stripOutlineBlock(content);
-    cleaned = stripFactBlock(cleaned);
-    cleaned = stripGenuiBlock(cleaned);
-    cleaned = stripTrainingBlock(cleaned);
-    // T-20261208-03：诊断协议块兜底剥离（与 _persistOutlineAndStrip 同步）。
-    return stripDiagnosisBlock(cleaned);
-  }
+  /// **T-20261220-04 B2 归一**：五步链真源移到
+  /// `services/protocol_block_strip.dart` 的 [stripAllProtocolBlocks]，
+  /// 本方法与长文链路 `_persistOutlineAndStrip` 同时改为委托它 ——
+  /// 此前两份同构链靠"手工同步"，ADR-C105 A1 就是漏同步漏出原始 JSON 的。
+  String _stripProtocolBlocks(String content) =>
+      stripAllProtocolBlocks(content);
 
   /// 诊断展示内容 + Teacher 展示内容拼接（空段不加换行）。
   String _combineDisplayContent(_ParsedOutput parsed, _TeacherOutcome teacher) {
