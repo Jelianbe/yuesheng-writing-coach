@@ -22,6 +22,7 @@ import 'package:flutter/foundation.dart';
 import '../config/shared_constants.dart';
 import 'decode_guard.dart';
 import 'diagnosis_outcome.dart';
+import 'json_parser_utils.dart';
 // S-5（ADR-0013）：发现层唯一装配点 —— 独立帧出站 → 三出口 → 只把出口一交给验证层。
 import 'discovery_call.dart';
 import 'discovery_note.dart';
@@ -351,31 +352,17 @@ void _mergeSmallLastChunk(
 
 // ── JSON 提取（对齐 RN extractJson：优先 code block，否则按括号平衡）──
 
-/// 从 LLM 返回的文本中提取第一个顶层 JSON 对象字符串。
-/// 返回 '{}' 表示未找到。
+/// 从 LLM 返回的文本中提取第一个顶层 JSON 值字符串。
+/// 返回 `'{}'` 表示未找到（哨兵沿用既有契约，调用方 `_parseChunkNotes` 依赖它）。
+///
+/// T-20261220-05 ①：扫描实现归一到 `json_parser_utils.extractFirstJsonSpan`，
+/// 四类容错缺陷一并修掉：
+///   · 根为数组不再被截成内层对象（旧实现只认 `{}`，数组根会**静默少给一半**）；
+///   · 字符串内的 `}` 不再提前收口；
+///   · 尾逗号剥除、截断走 `outline_parser.repairTruncatedJson` 补全；
+///   · 正文里的 `[YS_DIAGNOSIS]` 这类非 JSON 方括号不再被当成 JSON 返回。
 String extractJson(String text) {
-  // 优先匹配 markdown 代码块内的 JSON
-  final codeBlock = RegExp(
-    r'```(?:json)?\s*\n?(\{[\s\S]*?\})\s*\n?```',
-  ).firstMatch(text);
-  if (codeBlock != null && codeBlock.groupCount >= 1) {
-    return codeBlock.group(1)!;
-  }
-  // 按括号平衡匹配第一个顶层 {}
-  var depth = 0;
-  var start = -1;
-  for (var i = 0; i < text.length; i++) {
-    if (text[i] == '{') {
-      if (depth == 0) start = i;
-      depth++;
-    } else if (text[i] == '}') {
-      depth--;
-      if (depth == 0 && start != -1) {
-        return text.substring(start, i + 1);
-      }
-    }
-  }
-  return '{}';
+  return extractFirstJsonSpan(text, requireDecodable: false) ?? '{}';
 }
 
 /// 症候 ID 的连续范围说明，形如 `P001-P029`。

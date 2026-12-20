@@ -60,7 +60,10 @@ String? extractJsonArraySpan(String raw) {
 ///   · 尾逗号清理；全角引号归一后能解也算命中（返回归一后的文本）；
 ///   · 截断（括号不配对）走 `outline_parser.repairTruncatedJson` 补全，
 ///     **不另写恢复实现**；仍解不出 ⇒ null。
-String? extractFirstJsonSpan(String raw) {
+/// [requireDecodable] = false 时，解不出的候选也原样返回（调用方自己分辨
+/// 「压根没有 JSON」与「有坐标但格式坏」两种失败——如 progressive 的
+/// `chunk_json_invalid` / `notes_missing` 两码分流）；默认 true = 只给能解的。
+String? extractFirstJsonSpan(String raw, {bool requireDecodable = true}) {
   // 1. 代码块围栏优先（json / 任意语言标签）
   final fence = RegExp(
     r'```[a-zA-Z0-9_]*\s*\n?([\[{][\s\S]*?[\]}])\s*\n?```',
@@ -70,6 +73,7 @@ String? extractFirstJsonSpan(String raw) {
     if (candidate != null) {
       final ok = _acceptJson(candidate);
       if (ok != null) return ok;
+      if (!requireDecodable) return _stripTrailingComma(candidate);
     }
   }
 
@@ -80,7 +84,9 @@ String? extractFirstJsonSpan(String raw) {
   final candidate = end == -1
       ? raw.substring(start)
       : raw.substring(start, end + 1);
-  return _acceptJson(candidate);
+  final ok = _acceptJson(candidate);
+  if (ok != null) return ok;
+  return requireDecodable ? null : _stripTrailingComma(candidate);
 }
 
 /// 从 LLM 输出抽取第一个顶层 JSON **对象**并解码（Map 语义消费者用）。

@@ -18,6 +18,12 @@
 //
 // ★ 保留理由（勿删）：这是三族提取的唯一对照台。**改期望分类表 ≡ 声明行为变更**，
 //   不许把分类表改成「实测是什么就写什么」来当修 bug 用。
+//
+// ★ ① 轴的口径（2026-12-20 修完）：`progressive_diagnosis.extractJson` 走
+//   `extractFirstJsonSpan(requireDecodable: false)` —— 它保留「有坐标但格式坏」
+//   也要返回候选的义务，好让下游把 `chunk_json_invalid`（有坐标、格式坏）与
+//   `notes_missing`（压根没坐标）两码分开记；候选 `extractJsonObject` 仍严格要求
+//   能解，两条 API 的差别就是这一次参数，不是两套实现。
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:convert';
@@ -132,29 +138,29 @@ const Map<String, String> _expectedProgressive = {
   'fence_json': 'equal',
   'fence_bare': 'equal',
   'fence_with_prose': 'equal',
-  'fence_array': 'equal',
-  'array_root': 'equal',
-  'root_array_three': 'equal',
-  'array_in_prose': 'equal',
-  'array_of_arrays': 'equal',
-  'brace_in_string': 'equal',
+  'fence_array': 'differ',
+  'array_root': 'differ',
+  'root_array_three': 'differ',
+  'array_in_prose': 'differ',
+  'array_of_arrays': 'old_missed',
+  'brace_in_string': 'differ',
   'escaped_quote_in_string': 'equal',
-  'fullwidth_quotes': 'equal',
+  'fullwidth_quotes': 'differ',
   'two_objects': 'equal',
   'cross_chunk_pair': 'equal',
-  'two_arrays': 'equal',
-  'unclosed_object': 'equal',
-  'unclosed_array': 'equal',
-  'truncated_half': 'equal',
-  'truncated_in_string': 'equal',
-  'trailing_comma': 'equal',
-  'trailing_comma_array': 'equal',
+  'two_arrays': 'old_missed',
+  'unclosed_object': 'old_missed',
+  'unclosed_array': 'differ',
+  'truncated_half': 'old_missed',
+  'truncated_in_string': 'old_missed',
+  'trailing_comma': 'differ',
+  'trailing_comma_array': 'differ',
   'bom_prefix': 'equal',
   'crlf_object': 'equal',
   'no_json': 'equal',
   'empty': 'equal',
-  'marker_only': 'equal',
-  'marker_word_in_prose': 'equal',
+  'marker_only': 'old_missed',
+  'marker_word_in_prose': 'old_missed',
   'nested_braces': 'equal',
   'json_word_in_prose': 'equal',
 };
