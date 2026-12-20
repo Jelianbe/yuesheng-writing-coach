@@ -55,6 +55,7 @@
 | v0.6.5 | 4030 | `ea7ede0` | rc=0/924s/head=ea7ede02/dirty=0 | 2026-12-18 14:08:37 | 准出轮 clean-tree full（T-20261218-03 收口，17通过0失败/6728例） |
 | v0.6.5 | 4031 | `1d182ba` | rc=0/950s/head=1d182ba7/dirty=0 | 2026-12-20 13:11:14 | T-20261220-01 断线三条处置 + 判据退化三修 + 例集重钉 |
 | v0.6.5 | 4034 | `60df82f` | rc=0/805s/head=60df82fc/dirty=0 | 2026-12-20 17:59:59 | T-20261220-03 摘要层接线（六项）+ 三件收尾：chapter_recap/chapter_recap_meta 两 key 落库并登记进 chapterScopedKeys、诊断后 unawaited 触发、写作页上一章摘要只读条 + stale 灰态、两条禁令 guard 可红、不做 backfill 反向验收；build 号 +4031→+4034 补齐三笔（1f5ad2c2/21f437df/66ab98bb）；例数基线 6773→6792（+19 例）；真机 AVD 绿/灰双态截图；真实模型 1 次 417 token |
+| v0.6.5 | 4039 | `2a9d510` | rc=0/1034s/head=2a9d5102/dirty=0 | 2026-12-20 19:05:57 | T-20261220-04：A 销 buildRecaps(272→155 行) + B4 sink 一条链 + B3 severity 单真源 + B2 剥离单实现 + B1 仅合并数组提取（统一 extractJsonObject 被对拍否掉）；例数 6821；analyze 0/0 |
 
 ## 三、文件名规则（0.6.4 及以前 = 历史命名，不改）
 
