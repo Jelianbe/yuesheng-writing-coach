@@ -16,15 +16,40 @@ import '../../config/app_palette.dart';
 import '../../providers/recap_providers.dart';
 import '../../services/chapter_recap_wiring.dart';
 
-class ChapterRecapStrip extends ConsumerWidget {
+class ChapterRecapStrip extends ConsumerStatefulWidget {
   const ChapterRecapStrip({super.key, required this.chapterId});
 
   /// 当前章节 id（读的是它的**上一章**摘要）。
   final String chapterId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final view = ref.watch(previousChapterRecapProvider(chapterId)).valueOrNull;
+  ConsumerState<ChapterRecapStrip> createState() => _ChapterRecapStripState();
+}
+
+class _ChapterRecapStripState extends ConsumerState<ChapterRecapStrip> {
+  bool _invalidatedOnce = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // ★ 挂载即作废旧结果（T-20261220-04 舰长裁 A.3）。
+    // 现在的形态是「关面板 ⇒ provider autoDispose ⇒ 重开重算」，本来就刷新；
+    // 这一句是给**将来把面板改成常驻**留的保险：那种形态下 provider 不会被
+    // dispose，没有这句就会退回「改完前章仍显绿态」的永久缓存缺陷（真机实测过）。
+    // 幂等：invalidate 只标记失效，若本就没有缓存则等价空操作。
+    // 位置说明：不能在 initState 里调（届时 InheritedWidget 依赖尚未建立，
+    // 实测抛 `dependOnInheritedWidgetOfExactType ... before initState() completed`）；
+    // didChangeDependencies 首次回调即「依赖已就绪且尚未 build」，是唯一合法点。
+    if (_invalidatedOnce) return;
+    _invalidatedOnce = true;
+    ref.invalidate(previousChapterRecapProvider(widget.chapterId));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final view = ref
+        .watch(previousChapterRecapProvider(widget.chapterId))
+        .valueOrNull;
     if (view == null || view.isBlank) return const SizedBox.shrink();
     return _RecapCard(view: view);
   }

@@ -18,11 +18,10 @@
 //     本文件不新建通道、不连网）。
 // ─────────────────────────────────────────────────────────────
 
-import '../config/shared_constants.dart';
 import '../data/database/database.dart';
 import '../types/llm_types.dart';
 import 'diagnosis_fingerprint.dart';
-import 'progressive_diagnosis.dart' show kDiagnosisChunkThreshold, splitContent;
+import 'progressive_diagnosis.dart' show kDiagnosisChunkThreshold;
 
 /// 一次补全的可注入回调（单测用假实现；不连网、不烧额度）。
 typedef RecapCompleter =
@@ -69,112 +68,37 @@ class ChapterRecap {
   /// 本章梗概（滚动摘要文本）。
   final String text;
 
-  /// 正文相对建摘要时是否已变（hash 同源比对，见 [refreshStaleFlags]）。
+  /// 正文相对建摘要时是否已变（hash 同源比对；stale 判定唯一真源在
+  /// `ChapterRecapWiring.readRecap`，本类不再自带第二套）。
   final bool isStale;
 
   /// 可观测性：喂给本章之前拼接的滚动上下文（前序累计梗概），
   /// 供断言与调试；不参与落库。
   final String priorContextText;
-
-  ChapterRecap copyWith({bool? isStale}) => ChapterRecap(
-    chapterId: chapterId,
-    sortOrder: sortOrder,
-    contentHash: contentHash,
-    text: text,
-    isStale: isStale ?? this.isStale,
-    priorContextText: priorContextText,
-  );
 }
 
-/// 摘要构建结果状态。超限是**显式失败**，不是静默截断。
-enum RecapStatus { ok, budgetExceeded }
-
-/// 摘要构建结果。超限即停：[status] = [RecapStatus.budgetExceeded]，
-/// 已攒下的部分结果不被当成成功返回。
-class RecapResult {
-  const RecapResult.ok({required this.recaps})
-    : status = RecapStatus.ok,
-      reason = null;
-
-  const RecapResult.budgetExceeded({required this.reason, required this.recaps})
-    : status = RecapStatus.budgetExceeded;
-
-  final RecapStatus status;
-  final List<ChapterRecap> recaps;
-
-  /// 显式失败原因（budgetExceeded 时非空）。
-  final String? reason;
-
-  bool get isOk => status == RecapStatus.ok;
-}
-
-/// 摘要层 v1 服务：Refine 顺序滚动，超长正文按既有分块常量顺序切块喂。
+/// 摘要层 v1 服务：**单章单次调用**；本类不提供任何多章 / 分块 API。
+///
+/// ★ T-20261220-04（舰长裁 A.1）：多章滚动入口 `buildRecaps` 连同
+///   `maxChapters` / `maxInputTokens` / `_chunksOf` / `_inputBudgetReason`
+///   及其 5 例测试**一并删除**。理由不是「代码干净」，而是**反向验收的强度**：
+///   留着一个被 guard 禁掉的实现，等于把「禁止 backfill」寄托在一条名字扫描上；
+///   删掉之后，绕过它只能靠有人**重新写一个循环实现**，那时 review 会看见。
+///   ⇒ **本类不存在多章循环 API 才是唯一保证**；guard 绿 ≠ 无 backfill 实现。
 class ChapterRecapService {
   ChapterRecapService({
     required this.completer,
-    this.maxChapters,
-    this.maxInputTokens,
     this.maxOutputTokens = 512,
     this.targetSummaryChars = 150,
   });
 
   final RecapCompleter completer;
 
-  /// 章节数硬上限；null = 不限制。超限即停，不静默截断。
-  final int? maxChapters;
-
-  /// 单次喂入上下文的 token 估算上限；null = 不限制。
-  final int? maxInputTokens;
-
   /// 单章梗概输出预留 token。
   final int maxOutputTokens;
 
   /// 单章梗概目标字数（写进用户提示，供模型压缩口径）。
   final int targetSummaryChars;
-
-  /// 顺序滚动建摘要。预算超限即停并返回 [RecapStatus.budgetExceeded]。
-  Future<RecapResult> buildRecaps(List<Chapter> chapters) async {
-    final ordered = [...chapters]
-      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
-
-    if (maxChapters != null && ordered.length > maxChapters!) {
-      return RecapResult.budgetExceeded(
-        reason: 'maxChapters=$maxChapters 上限，实际 ${ordered.length} 章；未静默截断',
-        recaps: const [],
-      );
-    }
-
-    final recaps = <ChapterRecap>[];
-    for (final chapter in ordered) {
-      final prior = recaps.map((r) => r.text).join('\n');
-      final overBudget = _inputBudgetReason(prior, chapter.content);
-      if (overBudget != null) {
-        return RecapResult.budgetExceeded(reason: overBudget, recaps: recaps);
-      }
-
-      var running = '';
-      for (final chunk in _chunksOf(chapter.content)) {
-        final messages = _messagesFor(
-          prior: prior,
-          running: running,
-          chunk: chunk,
-        );
-        running = await completer(messages, maxTokens: maxOutputTokens);
-      }
-
-      recaps.add(
-        ChapterRecap(
-          chapterId: chapter.id,
-          sortOrder: chapter.sortOrder,
-          contentHash: _hashOf(chapter.content),
-          text: running,
-          isStale: false,
-          priorContextText: prior,
-        ),
-      );
-    }
-    return RecapResult.ok(recaps: recaps);
-  }
 
   /// 单章**单次**调用建摘要（接线层唯一入口）。
   ///
@@ -196,7 +120,7 @@ class ChapterRecapService {
         '$kDiagnosisChunkThreshold 字）：调用方应 skip，不许拆块/降级截断',
       );
     }
-    final messages = _messagesFor(prior: prior, running: '', chunk: content);
+    final messages = _messagesFor(prior: prior, chunk: content);
     final text = await completer(messages, maxTokens: maxOutputTokens);
     return ChapterRecap(
       chapterId: chapterId,
@@ -208,51 +132,14 @@ class ChapterRecapService {
     );
   }
 
-  /// 用当前章节正文复核已有梗概的过期标记：正文一变即 `isStale=true`。
-  /// 章节缺失（已删）也判为过期。
-  List<ChapterRecap> refreshStaleFlags(
-    List<ChapterRecap> recaps,
-    List<Chapter> chapters,
-  ) {
-    final byId = {for (final c in chapters) c.id: c};
-    return [
-      for (final r in recaps)
-        r.copyWith(isStale: _isStale(r, byId[r.chapterId])),
-    ];
-  }
-
-  bool _isStale(ChapterRecap recap, Chapter? chapter) {
-    if (chapter == null) return true;
-    return recap.contentHash != _hashOf(chapter.content);
-  }
-
-  List<String> _chunksOf(String content) {
-    if (content.length <= kDiagnosisChunkThreshold) return [content];
-    return splitContent(content);
-  }
-
-  String? _inputBudgetReason(String prior, String content) {
-    if (maxInputTokens == null) return null;
-    final estimate = _estimateTokens('$prior\n$content');
-    if (estimate > maxInputTokens!) {
-      return '输入上下文估算 $estimate tokens 超上限 $maxInputTokens；未静默截断';
-    }
-    return null;
-  }
-
   List<ChatMessage> _messagesFor({
     required String prior,
-    required String running,
     required String chunk,
   }) {
     final userPrompt = StringBuffer();
     if (prior.trim().isNotEmpty) {
       userPrompt.writeln('【前序梗概】');
       userPrompt.writeln(prior);
-    }
-    if (running.trim().isNotEmpty) {
-      userPrompt.writeln('【本章进行中的梗概】');
-      userPrompt.writeln(running);
     }
     userPrompt.writeln('【本章正文】');
     userPrompt.writeln(chunk);
@@ -263,9 +150,6 @@ class ChapterRecapService {
       ChatMessage(role: 'user', content: userPrompt.toString()),
     ];
   }
-
-  int _estimateTokens(String text) =>
-      (text.length * TokenEstimate.charToTokenRatio).round();
 
   String _hashOf(String content) =>
       buildDiagnosisFingerprint(chapterText: content).chapterHash;
