@@ -47,6 +47,7 @@ import contextlib
 import fnmatch
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -70,7 +71,7 @@ VERBOSE = "-v" in sys.argv or "--verbose" in sys.argv
 #   `_probe_can_report_failure()` 里也有一行 `probe("__SANITY__", …)`（且它故意
 #   不计入条数）⇒ 那个 grep 现在回 **36**，与实跑的 35 差 1。用错的判据去核这个
 #   常量，会得出「常量写错了」的假结论 —— 这正是本仓反复踩的那类坑。
-EXPECTED_PROBE_COUNT = 49
+EXPECTED_PROBE_COUNT = 53
 EXPECTED_PROBE_NAMES = (
     "S0-green",
     "S1-no-summary",
@@ -78,6 +79,12 @@ EXPECTED_PROBE_NAMES = (
     "S1b2-no-tilde",
     "S1c-failed",
     "S1d-trailing-noise",
+    # T-20261220-02：P1 三分支 + github reporter 形态（CI run 50420810391 上测试真绿
+    # 却被判红的那一族）—— 四条探针把三种结论各自钉住，并断言互不冒充。
+    "S1e-red-named",
+    "S1f-evidence-missing",
+    "S1g-github-reporter",
+    "S1h-verdict-split",
     "S2b-higher",
     "S2-lower",
     "S2c-equal",
@@ -138,6 +145,33 @@ PROGRESS = (
 results = []  # [(name, ok, detail)]
 
 
+def _resolve_shell():
+    """把 bash（退而求其次 sh）解析成**绝对路径**。返回 (路径, 空串) 或 (None, 说明)。
+
+    ★ 为什么要绝对路径（2026-12-20 · T-20261220-02，CI run 50420810391 实证）：
+      S2l 探针用 `env={"PATH": <空目录>}` 遮蔽 python，验「无 python ⇒ 指纹返空串」。
+      但 `subprocess.run(["bash", "-c", …], env=…)` 在 **POSIX** 上按**子进程 env 的 PATH**
+      解析 `argv[0]` ⇒ PATH 被遮蔽后连 bash 都找不到 ⇒ `FileNotFoundError: 'bash'`，
+      自测整段崩掉 ⇒ S5 恒报 WARN（WARN 级、不阻断）⇒ 证据链在 CI 上**从未真正跑过**。
+      Windows 的 `CreateProcess` 先按**父进程**搜索路径解析可执行文件 ⇒ 本机不暴露该 bug，
+      这也是「本机绿 / CI 红」的成因。
+      ⇒ 启动前一次性解析成绝对路径：子进程 env 再遮蔽 PATH，也打断不了「启动 bash」这件事，
+        而被遮蔽的 PATH 仍然照原位生效（python 解析不到 ⇒ S2l 原意完整保留）。
+
+    ★ 解析不到时**必须指名退出**：静默跳过 = 把「探针不可执行」降级成「自测通过」，
+      正是哨兵要防的事（`main()` 里 rc=2 + 指名报错）。
+    """
+    path = os.environ.get("PATH", "")
+    for name in ("bash", "sh"):
+        found = shutil.which(name)
+        if found:
+            return found, ""
+    return None, "PATH=%s" % (path if path else "<未设置>")
+
+
+SHELL_BIN, SHELL_MISSING_WHY = _resolve_shell()
+
+
 def run_ev(func, *args, env=None):
     """在 bash 里 source 判据库后调用一个判据函数。返回 (rc, stdout, stderr)。
 
@@ -157,7 +191,7 @@ def run_ev(func, *args, env=None):
     cmd = ". %s; %s %s" % (shell_quote(LIB), func,
                            " ".join(shell_quote(str(a)) for a in args))
     p = subprocess.run(
-        ["bash", "-c", cmd],
+        [SHELL_BIN, "-c", cmd],
         cwd=ROOT, capture_output=True, text=True,
         encoding="utf-8", errors="replace",
         env={**base_env, **(env or {})},
@@ -176,7 +210,7 @@ def run_shell(cmd):
     `EV_P4B_MISSING` 标志位 —— 而 gate.sh 的分支正是按那个标志位走的
     （「文件在但为空」判 FAIL，「文件缺失」判 WARN）。只测打印值会漏掉这条分叉。
     """
-    p = subprocess.run(["bash", "-c", cmd], cwd=ROOT, capture_output=True, text=True,
+    p = subprocess.run([SHELL_BIN, "-c", cmd], cwd=ROOT, capture_output=True, text=True,
                        encoding="utf-8", errors="replace")
     return p.returncode, (p.stdout or "").strip()
 
@@ -265,6 +299,16 @@ def main():
         print("FATAL 找不到判据库：%s" % LIB)
         return 1
 
+    # ★ 缺 shell ⇒ **指名报错 + rc=2**，绝不静默通过（2026-12-20 · T-20261220-02）。
+    #   既有实证：CI run 50420810391 上这段自测抛 `FileNotFoundError: 'bash'`，
+    #   而 gate.sh 侧 S5 是 WARN 级 ⇒ 整支证据链的元层**在 CI 上从未真正跑过**。
+    #   那种失败形态（裸 traceback + WARN）读起来像「环境噪声」，实际是「判据层无人看守」。
+    if SHELL_BIN is None:
+        print("FATAL 本机/CI 缺 bash（也缺 sh）：%s" % SHELL_MISSING_WHY)
+        print("      ⇒ 探针不可执行 ⇒ 证据链判据自测失守（**不许**当通过，也不许当 WARN 略过）")
+        print("      ⇒ 装 bash（CI: ubuntu 自带 /bin/bash）或把 bash 放回 PATH 后重跑")
+        return 2
+
     d = tempfile.mkdtemp(prefix="gate_evidence_selftest_")
 
     # ---------------- P1 汇总行 ----------------
@@ -297,6 +341,48 @@ def main():
     rc, out, _ = run_ev("ev_p1_summary", noisy)
     probe("S1d-trailing-noise", rc == 0,
           "汇总行后跟写失败诊断时 P1 必须仍判绿（任意行口径；末行口径会假红，rc=%d）" % rc)
+
+    # ---------------- P1 三分支（T-20261220-02）----------------
+    # 【为什么这四个探针是这批的核心】旧 P1 只有「找到 / 没找到」两态 ⇒
+    #   「测试真红」与「输出被吞」打出**同一条**报错，归因只能靠人猜。
+    #   这里把三分支各自钉住，且断言**不许互相冒充**（红样本里不许出现「证据缺失」判词，
+    #   反之亦然）—— 只测 rc 会漏掉「rc 都对但判词说反」这种最坏形态。
+    real_red = write(
+        os.path.join(d, "real_red.txt"),
+        PROGRESS
+        + "04:31 +5293 -1: test/widgets/writing_page_test.dart: 批次96 一键排版失败 [E]\n"
+        + "══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞══\n"
+        + "The following TestFailure was thrown running a test:\n"
+        + "04:31 +5293 -1: Some tests failed.\n",
+    )
+    rc, out, _ = run_ev("ev_p1_summary", real_red)
+    probe("S1e-red-named",
+          rc == 1 and "测试真红" in out and "证据缺失" not in out and "writing_page_test" in out,
+          "有失败标记 ⇒ 判「测试真红」并附首个失败用例名，且不许冒充证据缺失（rc=%d）" % rc)
+
+    truncated = write(os.path.join(d, "truncated.txt"), PROGRESS)
+    rc, out, _ = run_ev("ev_p1_summary", truncated)
+    probe("S1f-evidence-missing",
+          rc == 1 and "证据缺失" in out and "字节" in out and "测试真红" not in out
+          and "不能判定测试是否通过" in out,
+          "无汇总行、无失败标记 ⇒ 判「证据缺失」并报字节数 + 明写不能判定（rc=%d）" % rc)
+
+    gh_summary = write(os.path.join(d, "gh_summary.txt"), PROGRESS + "🎉 1100 tests passed, 8 skipped.\n")
+    rc, out, _ = run_ev("ev_p1_summary", gh_summary)
+    probe("S1g-github-reporter",
+          rc == 0 and "github reporter" in out,
+          "github reporter 形态（🎉 N tests passed, M skipped.）必须判绿（CI 50420810391 实形态，rc=%d）" % rc)
+
+    # 决定性命词 ev_test_verdict：同一对样本必须给出**互斥的两句话**。
+    rc_a, out_a = run_shell(". %s; ev_test_verdict %s" % (shell_quote(LIB), shell_quote(real_red)))
+    rc_b, out_b = run_shell(". %s; ev_test_verdict %s" % (shell_quote(LIB), shell_quote(truncated)))
+    probe("S1h-verdict-split",
+          "测试真红" in out_a and "证据缺失" not in out_a
+          and "证据缺失" in out_b and "测试真红" not in out_b
+          and len([l for l in out_a.strip().splitlines() if l.strip()]) == 1
+          and len([l for l in out_b.strip().splitlines() if l.strip()]) == 1,
+          "ev_test_verdict：红样本报真红、吞样本报证据缺失，判词互不冒充且各恰一行（rc=%d/%d）"
+          % (rc_a, rc_b))
 
     # ---------------- P2 例数下限 ----------------
     base100 = make_baseline(d, 100)

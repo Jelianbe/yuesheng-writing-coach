@@ -36,6 +36,25 @@
 #      但会把「环境挂起」误报成「测试红」，归因直接跑偏。秒位仍固定两位。
 EV_RE_P1='^[0-9]+:[0-9]{2} \+[0-9]+( ~[0-9]+)?: All tests passed!$'
 
+# 汇总行的**第二种形态**：GitHub reporter（`🎉 N tests passed[, M skipped].`）。
+#
+# 【为什么要认它（T-20261220-02，CI run 50420810391 实证）】
+#   flutter test 的 reporter 选择是环境自适应（reporters.dart：github 上下文→github、
+#   TTY→compact、否则→expanded）。README 里那句 `All tests passed!` 只属于 expanded。
+#   实测：head `5efe4863` 的 CI 轮末行为 `🎉 6765 tests passed, 8 skipped.`，
+#   测试**全绿**，而旧 P1 只认 expanded ⇒ 报「未找到汇总行」⇒ 门禁 2 假红。
+#   ⇒ 同一语义（「跑完了、全过、N 例」）的两种写法都必须认，否则「CI 形态不同」
+#     会被读成「测试红」——这正是舰长说的「红要红对」。
+#   ⚠️ 认形态**不放宽判据**：仍然要求「有汇总行」，且仍然做唯一性检查。
+EV_RE_P1G='^🎉 [0-9]+ tests? passed(, [0-9]+ skipped)?\.$'
+
+# 失败标记族：**只在「没有汇总行」时**用于区分「测试真红」与「输出被吞」。
+#   【为什么不用裸 `[E]`】expanded 的断言详情里也可能出现该词面 ⇒ 会把正常输出判成红。
+#   【为什么这四条足够】expanded 失败汇总 `Some tests failed.`、断言异常组
+#   `══╡ EXCEPTION CAUGHT BY …`、github reporter 的 `::error::` 与 `❌ <name>`。
+#   实测锚（50420810391 的 15.9 MB 日志）：`Some tests failed` 0 处 ⇒ 不会被误判成红。
+EV_RE_FAIL='(^| )Some tests failed\.?$|══╡ EXCEPTION CAUGHT BY|^::error::|^❌ |\[E\]$'
+
 # P3 的日志可信性正则。**必须带 bash 诊断锚**：
 #   bash 的写失败格式固定为 `<脚本>: line N: <命令>: <errno 文案>`，
 #   业务文案打印不出 `line N: …: write error` 这一形态。
@@ -70,34 +89,75 @@ EV_RE_P3='^(scripts/_run_flutter_test\.sh|bash): line [0-9]+: .*: (write error|B
 #
 # 【首条诊断为什么不在 awk 里截断】`substr` 在 UTF-8 locale 下按字符、在 C locale 下按
 #   字节，同一个表达式两种语义。截断交给 bash 的 `cut -c1-160`（跟随 locale）更稳。
-_ev_facts() { # $1=log ; 副作用：设 EV_F_SRC / EV_F_SUMMARY / EV_F_P3_HITS / EV_F_P3_FIRST / EV_F_N1
+_ev_facts() { # $1=log ; 副作用：设 EV_F_SRC / EV_F_SUMMARY / EV_F_SUMMARY_FORM / EV_F_N1 /
+              #                EV_F_P3_HITS / EV_F_P3_FIRST / EV_F_FAIL_HITS / EV_F_FAIL_FIRST /
+              #                EV_F_LAST / EV_F_BYTES
   local f="${1:-}" out
   if [ "${EV_F_SRC:-}" = "$f" ] && [ "${EV_F_READY:-0}" = "1" ]; then
     return 0
   fi
   EV_F_SRC="$f"; EV_F_READY=1
-  EV_F_SUMMARY=""; EV_F_P3_HITS=0; EV_F_P3_FIRST=""; EV_F_N1=""
+  EV_F_SUMMARY=""; EV_F_SUMMARY_FORM=""; EV_F_P3_HITS=0; EV_F_P3_FIRST=""; EV_F_N1=""
+  EV_F_FAIL_HITS=0; EV_F_FAIL_FIRST=""; EV_F_LAST=""; EV_F_BYTES=0
   [ -f "$f" ] || return 0
-  out="$(EV_RE1="$EV_RE_P1" EV_RE3="$EV_RE_P3" awk '
-    BEGIN { re1 = ENVIRON["EV_RE1"]; re3 = ENVIRON["EV_RE3"]; hits = 0; n1 = 0 }
-    $0 ~ re1 { summary = $0; n1++ }
+  out="$(EV_RE1="$EV_RE_P1" EV_RE1G="$EV_RE_P1G" EV_RE3="$EV_RE_P3" EV_REF="$EV_RE_FAIL" awk '
+    BEGIN { re1 = ENVIRON["EV_RE1"]; re1g = ENVIRON["EV_RE1G"]; re3 = ENVIRON["EV_RE3"]
+            ref = ENVIRON["EV_REF"]; hits = 0; n1 = 0; fh = 0; form = ""; last = "" }
+    # ★ 两种形态**各自独立计数** n1：混写日志（S12a/S13-G2b）测的正是「命中 2 条」，
+    #   若用 `form == ""` 作门，第二条同类汇总行会被门挡掉 ⇒ n1 恒为 1 ⇒ 混写检测失效
+    #   （实测：S12a/S12b/S13-G2b/S13-G1b 四条探针同时假失败）。
+    $0 ~ re1  { summary = $0; if (form == "") form = "expanded"; n1++ }
+    $0 ~ re1g { summary = $0; if (form == "") form = "github";   n1++ }
     $0 ~ re3 { hits++; if (hits == 1) first = $0 }
-    END { printf "%d\n%s\n%s\n%d\n", hits, summary, first, n1 }
+    $0 ~ ref { fh++; if (fh == 1) ff = $0 }
+    NF > 0 { last = $0 }
+    END { printf "%d\n%s\n%s\n%d\n%d\n%s\n%s\n%s\n", hits, first, summary, n1, fh, ff, form, last }
   ' "$f" 2>/dev/null)"
-  EV_F_P3_HITS=""; EV_F_SUMMARY=""; EV_F_P3_FIRST=""
-  # 用内建 `read` 拆四行，不用 `printf | sed`：本机（MSYS/Git Bash）每 fork 一次约 60-100 ms，
+  EV_F_P3_HITS=""; EV_F_SUMMARY=""; EV_F_P3_FIRST=""; EV_F_SUMMARY_FORM=""
+  EV_F_FAIL_FIRST=""; EV_F_LAST=""
+  # 用内建 `read` 拆八行，不用 `printf | sed`：本机（MSYS/Git Bash）每 fork 一次约 60-100 ms，
   # 三次 sed 就是三次 fork。实测这一处占掉约 200 ms（第 2 笔报告里有前后读数）。
-  { IFS= read -r EV_F_P3_HITS; IFS= read -r EV_F_SUMMARY; IFS= read -r EV_F_P3_FIRST; IFS= read -r EV_F_N1; } <<< "$out"
+  {
+    IFS= read -r EV_F_P3_HITS
+    IFS= read -r EV_F_P3_FIRST
+    IFS= read -r EV_F_SUMMARY
+    IFS= read -r EV_F_N1
+    IFS= read -r EV_F_FAIL_HITS
+    IFS= read -r EV_F_FAIL_FIRST
+    IFS= read -r EV_F_SUMMARY_FORM
+    IFS= read -r EV_F_LAST
+  } <<< "$out"
   [ -n "$EV_F_P3_HITS" ] || EV_F_P3_HITS=0
   [ -n "$EV_F_N1" ] || EV_F_N1=0
+  [ -n "$EV_F_FAIL_HITS" ] || EV_F_FAIL_HITS=0
+  # 字节数：只在「证据缺失」分支才会被引用，但取值本身是常数开销（wc 一次）。
+  EV_F_BYTES="$(wc -c < "$f" 2>/dev/null || printf '0')"
+  case "$EV_F_BYTES" in ''|*[!0-9]*) EV_F_BYTES=0 ;; esac
 }
 
 # 从汇总行取 +N / ~N（取不到 ⇒ 空串，**不要**猜 0）
+# 两种形态都要取：expanded 的 `NN:SS +N ~M:` 与 github 的 `🎉 N tests passed, M skipped.`
 _ev_field() { # $1=行 $2=passed|skipped
   local line="${1:-}"
   case "$2" in
-    passed)  printf '%s' "$line" | sed -nE 's/^[0-9]+:[0-9]{2} \+([0-9]+)( ~[0-9]+)?: All tests passed!$/\1/p' ;;
-    skipped) printf '%s' "$line" | sed -nE 's/^[0-9]+:[0-9]{2} \+[0-9]+ ~([0-9]+): All tests passed!$/\1/p' ;;
+    passed)
+      # 形态判别按 **`🎉` 前缀**，不按子串「tests passed」——
+      #   反例（本批实测踩过）：expanded 的 `…: All tests passed!` **也**含「tests passed」，
+      #   用子串判别会把 expanded 行送进 github 的正则 ⇒ 取不到 N ⇒ 连带 P2 全变 [N/A]、
+      #   15 条老探针集体假失败。判形态只能用**互斥**的特征。
+      case "$line" in
+        🎉*)
+          printf '%s' "$line" | sed -nE 's/^🎉 ([0-9]+) tests? passed.*$/\1/p' ;;
+        *)
+          printf '%s' "$line" | sed -nE 's/^[0-9]+:[0-9]{2} \+([0-9]+)( ~[0-9]+)?: All tests passed!$/\1/p' ;;
+      esac ;;
+    skipped)
+      case "$line" in
+        🎉*)
+          printf '%s' "$line" | sed -nE 's/^🎉 [0-9]+ tests? passed, ([0-9]+) skipped\.$/\1/p' ;;
+        *)
+          printf '%s' "$line" | sed -nE 's/^[0-9]+:[0-9]{2} \+[0-9]+ ~([0-9]+): All tests passed!$/\1/p' ;;
+      esac ;;
   esac
 }
 
@@ -348,17 +408,32 @@ ev_p2_stale_hint() { # $1=baseline_json
 }
 
 # ---------- P1 汇总行 ----------
-# 判据：test.txt 里存在 `^\d\d:\d\d \+\d+( ~\d+)?: All tests passed!$` 的行；缺失 ⇒ FAIL。
+# 判据：日志里存在**任一种**汇总行（expanded `NN:SS +N( ~M)?: All tests passed!` 或
+#   github `🎉 N tests passed[, M skipped].`）；缺失时不笼统判「无证据」，而是**分两支**：
+#     · 有失败标记 ⇒ **测试真红**（附首个失败用例名）
+#     · 无失败标记 ⇒ **证据缺失（输出被吞/截断）**，报日志字节数 + 末行 + 末 20 行落盘位置
+#   ⇒ 舰长 2026-12-20 的口径：红要红对、绿要绿得住、不跑要报「没跑」。
+#   【为什么必须在同一个函数里分支】三行输出契约（S10/S12/S13 断言恰好 3 行）与单点归因
+#   `grep -c '[FAIL] P1'` = 1 都要求「P1 只说话一次」——多开一个函数就多一行、归因就废。
 ev_p1_summary() { # $1=test_log
-  local f="${1:-}" line
+  local f="${1:-}" line tailf last ffirst
   if [ ! -f "$f" ]; then
-    echo "[FAIL] P1 汇总行：日志文件不存在（$f）⇒ 无证据"
+    echo "[FAIL] P1 汇总行：日志文件不存在（$f）⇒ 证据缺失：连日志都没有，不能判定测试是否通过"
     return 1
   fi
   # 不用 `line="$(...)"`：那会起子 shell，把 _ev_facts 的缓存丢掉 ⇒ 同一份日志被重复扫。
   _ev_facts "$f"; line="$EV_F_SUMMARY"
   if [ -z "$line" ]; then
-    echo "[FAIL] P1 汇总行：未找到 All tests passed! 汇总行 ⇒ PASS 无例数证据"
+    if [ "${EV_F_FAIL_HITS:-0}" -gt 0 ]; then
+      ffirst="$(printf '%s' "$EV_F_FAIL_FIRST" | cut -c1-120)"
+      echo "[FAIL] P1 汇总行：日志含失败标记 $EV_F_FAIL_HITS 处（首个：$ffirst）⇒ 测试真红（不是输出被吞）"
+      return 1
+    fi
+    # 末 20 行落盘而不打进 stdout：三行契约不许被 20 行尾巴撑破，但证据必须留得下来。
+    tailf="${f%.txt}.tail20.txt"
+    tail -n 20 "$f" > "$tailf" 2>/dev/null || true
+    last="$(printf '%s' "$EV_F_LAST" | cut -c1-100)"
+    echo "[FAIL] P1 汇总行：未找到汇总行 ⇒ 证据缺失（日志 $EV_F_BYTES 字节；无失败标记；末行：${last:-<空>}；末 20 行见 $tailf）⇒ 不能判定测试是否通过"
     return 1
   fi
   # ★ 唯一性：混写日志（并发两轮写同一份 test.txt）里，summary 取的是**最后一条**。
@@ -368,7 +443,11 @@ ev_p1_summary() { # $1=test_log
     echo "[FAIL] P1 汇总行：命中 $EV_F_N1 条汇总行（日志混写/并发）⇒ 无法确认本条结论对应哪一轮"
     return 1
   fi
-  echo "[PASS] P1 汇总行：命中「$line」"
+  if [ "${EV_F_SUMMARY_FORM:-}" = "github" ]; then
+    echo "[PASS] P1 汇总行：命中「$line」（github reporter 形态）"
+  else
+    echo "[PASS] P1 汇总行：命中「$line」"
+  fi
   return 0
 }
 
@@ -394,7 +473,13 @@ ev_p2_count() { # $1=test_log $2=baseline_json
   fi
   n="$(_ev_field "$line" passed)"
   if [ -z "$n" ]; then
-    echo "[N/A] P2 例数下限：无法从日志解析 +N ⇒ 本条不判（归因 P1）"
+    # 归因分支名（T-20261220-02）：三行之间必须对得上，否则「P1 说真红、P2 说解析不出」
+    # 读起来像两个问题，实际是同一个病因。
+    if [ "${EV_F_FAIL_HITS:-0}" -gt 0 ]; then
+      echo "[N/A] P2 例数下限：无法从日志解析 +N ⇒ 本条不判（归因 P1：测试真红）"
+    else
+      echo "[N/A] P2 例数下限：无法从日志解析 +N ⇒ 本条不判（归因 P1：证据缺失·输出被吞）"
+    fi
     return 0
   fi
 
@@ -615,6 +700,33 @@ ev_check_p123() { # $1=test_log $2=baseline_json
   if ! ev_p2_count "$f" "$base";         then rc=1; fi
   if ! ev_p3_log_integrity "$f";         then rc=1; fi
   return "$rc"
+}
+
+# ---------- 门禁 2 的决定性归因（rc≠0 时由 gate.sh 调用 · T-20261220-02）----------
+# 【它治什么】gate.sh 原来在 rc≠0 时只 `tail -n 40`，归因靠人从 40 行里猜：
+#   「测试真红」「wrapper/环境坏了」「输出被吞」三种情况在同一段尾巴上长得差不多。
+#   本函数把这三类压成**一行结论**（前缀 `[FAIL] 门禁 2 判定：`，与 P1 前缀不同 ⇒ 不污染
+#   `grep -c '[FAIL] P1'` 的单点归因），tail 仍由 gate.sh 附在后面当证据。
+# 【为什么它也认「有汇总行」】rc≠0 却出现汇总行 ⇒ 说明测试跑完并全过，红来自门禁 2 自身
+#   （或 wrapper 收尾），这时把「测试真红」报给舰长就是**归错**。
+ev_test_verdict() { # $1=test_log ; stdout 恰好一行 ; return 0（判词已给出，非判定通过）
+  local f="${1:-}" ffirst
+  if [ ! -f "$f" ]; then
+    echo "[FAIL] 门禁 2 判定：测试日志不存在（$f）⇒ 证据缺失：不能判定测试是否通过"
+    return 0
+  fi
+  _ev_facts "$f"
+  if [ -n "$EV_F_SUMMARY" ]; then
+    echo "[FAIL] 门禁 2 判定：rc≠0 但日志末已有汇总行「$EV_F_SUMMARY」⇒ 归因门禁 2 自身（解析/收尾），不是测试本体红"
+    return 0
+  fi
+  if [ "${EV_F_FAIL_HITS:-0}" -gt 0 ]; then
+    ffirst="$(printf '%s' "$EV_F_FAIL_FIRST" | cut -c1-120)"
+    echo "[FAIL] 门禁 2 判定：测试真红（失败标记 $EV_F_FAIL_HITS 处；首个：$ffirst）"
+    return 0
+  fi
+  echo "[FAIL] 门禁 2 判定：证据缺失（日志 $EV_F_BYTES 字节；无汇总行、无失败标记）⇒ 不能判定测试是否通过"
+  return 0
 }
 
 # ---------- P4a 覆盖率新鲜度 ----------

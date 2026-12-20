@@ -452,6 +452,13 @@ else
     # 不截断任何日志：截断会摧毁正在持锁那一轮的日志 —— 那正是 T-20261027-04 要治的混写。
     echo "  [NOTE] 门禁 2 未执行：另一轮 flutter test 持锁（rc=75）⇒ 本轮无测试日志（不展示上一轮内容）"
   else
+    # ★ T-20261220-02：先给**决定性归因**（真红 / 门禁 2 自身 / 证据缺失），再附 tail 当证据。
+    #   旧写法只有 `tail -n 40`：三种病因长得差不多，读日志的人只能猜。
+    if [ "$EV_LIB_OK" = "1" ]; then
+      ev_test_verdict "$TEST_LOG"
+    else
+      echo "  [FAIL] 门禁 2 判定：判据库不可读 ⇒ 无法归因（fail-closed）"
+    fi
     tail -n 40 "$TEST_LOG"
   fi
 fi
@@ -1126,7 +1133,9 @@ elif [ ! -f "$ROOT/scripts/_selftest_gate_evidence.py" ]; then
   echo "  [WARN] 自测脚本缺失（scripts/_selftest_gate_evidence.py），跳过"
   echo "SKIP: (NOT EXECUTED) selftest script missing" > "$SELFTEST_EVID_LOG"
 else
-  if "$PY_BIN" scripts/_selftest_gate_evidence.py > "$SELFTEST_EVID_LOG" 2>&1; then
+  "$PY_BIN" scripts/_selftest_gate_evidence.py > "$SELFTEST_EVID_LOG" 2>&1
+  SELFTEST_EVID_RC=$?
+  if [ "$SELFTEST_EVID_RC" = "0" ]; then
     SELFTEST_EVID_VERDICT="PASS"          # ← 变量不动：`:1121` 汇总行读它，表达的是 rc 判定
     # ★★ 前缀是 `[INFO]` 而不是 `[PASS]`（2026-10-25 改判，主理人裁定 + 独立复核机器侧核查）：
     #   ① `[PASS]` 在全套判据里的既定含义是「**该道判据判定通过并计入 tally**」
@@ -1144,6 +1153,21 @@ else
     echo "         单点恒红」；P2/P3/P4a/P4b/P5 **没有**对应元探针。"
     echo "         自测层自身的兜底是脚本内 _probe_can_report_failure() 哨兵（probe() 恒真 ⇒ rc=1）；"
     echo "         残余风险由此降级为「**必须同时改坏 probe() 与哨兵**才会静默」，见脚本头部 R2。"
+  elif [ "$SELFTEST_EVID_RC" = "2" ]; then
+    # ★ rc=2 = **没跑**（T-20261220-02）。它与「判据退化」是两件不同的事，必须分开喊：
+    #   退化 ⇒ 判据坏了；没跑 ⇒ 判据**本轮零覆盖**。旧写法把两者压进同一行
+    #   「自测失败」，CI run 50420810391 上就是这样：bash 找不到 ⇒ 裸 traceback ⇒
+    #   一行 WARN ⇒ 门禁全绿，而证据链的元层**从未真正跑过**。
+    #   ⚠️ 为什么仍是 WARN 不是 FAIL：约定层守卫按设计不阻断产品交付（见本节开头），
+    #      把它升成 FAIL 等于新增断道判据，属判据面决策，得舰长批。这里的义务是
+    #      **不许让它看起来像通过**——所以打的是「未执行」而不是「失败 / 通过」。
+    SELFTEST_EVID_VERDICT="NOTRUN"
+    echo "  [WARN] 证据链判据自测**未执行**（rc=2）：本机/CI 找不到 bash 也找不到 sh"
+    echo "         ⇒ 判据层本轮**零覆盖**。这是「没跑」，既不许当通过，也不许读成「判据退化」。"
+    echo "         CI 侧根因已实证（run 50420810391）：S2l 探针用 PATH=<空目录> 起子进程，"
+    echo "         POSIX 上 bash 按**子进程** env 的 PATH 解析 argv[0] ⇒ 旧写法直接 FileNotFoundError。"
+    echo "         现写法解析 bash 绝对路径；仍报这一行 ⇒ runner 真的没有 bash（ubuntu 自带 /bin/bash）。"
+    tail -n 20 "$SELFTEST_EVID_LOG"
   else
     SELFTEST_EVID_VERDICT="WARN"
     # 各类失败分开喊，因为它们的处置完全不同（不得共用同一个输出位置）：
