@@ -57,6 +57,7 @@
 | v0.6.5 | 4034 | `60df82f` | rc=0/805s/head=60df82fc/dirty=0 | 2026-12-20 17:59:59 | T-20261220-03 摘要层接线（六项）+ 三件收尾：chapter_recap/chapter_recap_meta 两 key 落库并登记进 chapterScopedKeys、诊断后 unawaited 触发、写作页上一章摘要只读条 + stale 灰态、两条禁令 guard 可红、不做 backfill 反向验收；build 号 +4031→+4034 补齐三笔（1f5ad2c2/21f437df/66ab98bb）；例数基线 6773→6792（+19 例）；真机 AVD 绿/灰双态截图；真实模型 1 次 417 token |
 | v0.6.5 | 4039 | `2a9d510` | rc=0/1034s/head=2a9d5102/dirty=0 | 2026-12-20 19:05:57 | T-20261220-04：A 销 buildRecaps(272→155 行) + B4 sink 一条链 + B3 severity 单真源 + B2 剥离单实现 + B1 仅合并数组提取（统一 extractJsonObject 被对拍否掉）；例数 6821；analyze 0/0 |
 | v0.6.5 | 4040 | `7fbeff6` | rc=0/1104s/head=81eeab9d/dirty=0 | 2026-12-20 20:22:19 | T-20261220-05：JSON 提取 4 入口归一为 1 扫描核（①②③ 修 + 切换，对拍 30 样本 0 regression，既有夹具 191 例绿；④ 冻结） |
+| v0.6.5 | 4041 | `577bfff` | rc=0/1000s/head=577bfff9/dirty=0 | 2026-12-20 22:40:31 | T-20261220-07：C-1 协议字段单一真源（DIAGNOSIS 帧），协议串 sha256 不变 46d39e55…/1282，blocking_layer 字面量 4→1 文件 |
 
 ## 三、文件名规则（0.6.4 及以前 = 历史命名，不改）
 
