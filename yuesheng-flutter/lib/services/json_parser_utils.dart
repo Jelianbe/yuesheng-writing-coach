@@ -40,11 +40,16 @@ Object? parseJsonLenient(String jsonStr) {
 ///   · 根是对象 ⇒ 退到对象内第一个数组（旧实现能容错的「对象里包着数组」不丢）；
 ///   · 抽出的必须真能解成 JSON（正文里的 `[YS_…]` 不再当成候选）。
 ///
-/// **不启用截断补全**（`allowRepair: false`）：数组消费方
-/// （`setting_assertion_extractor` / `verification_gate`）的既有契约把
-/// 「没有闭合方括号」定义为「抽取失败、不取半条清单」——模型中途被切时，
-/// 补全只能拿到残缺清单，而这两条链要的是「要么整批、要么没有」。
-/// 该契约由 `setting_assertion_extractor_test #4` 钉住，本批不动判据面。
+/// **不启用截断补全**（`allowRepair: false`）—— 这是**设计选择，不是待修缺陷**
+/// （舰长 2026-12-20 裁定）：数组消费方（`setting_assertion_extractor` /
+/// `verification_gate`）的既有契约把「没有闭合方括号」定义为「抽取失败、不取半条清单」。
+/// 理由：**从截断点往后补齐，等于造出模型没写过的条目**；而设定断言的用途是判矛盾，
+/// 假断言比没断言坏得多——它会报出根本不存在的「设定冲突」。宁可整批丢弃。
+/// 该契约由 `setting_assertion_extractor_test #4` 钉住。
+///
+/// ★ 方向禁令：将来若要回收，**只能是「前缀回收」**——丢弃残缺尾元素、保留其前
+/// 已完整的对象；**禁止向尾部补 `}` 或补引号**（那是编造，前缀回收只是少要）。
+/// 触发条件：真实读数里出现「截断数组导致归章/断言缺失」的实例再谈，现在没有证据。
 String? extractJsonArraySpan(String raw) {
   final span = extractFirstJsonSpan(raw, allowRepair: false);
   if (span == null) return null;
