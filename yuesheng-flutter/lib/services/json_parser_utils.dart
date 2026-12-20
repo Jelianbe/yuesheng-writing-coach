@@ -31,6 +31,23 @@ Object? parseJsonLenient(String jsonStr) {
   }
 }
 
+/// 取首个 `[` 到末个 `]` 的整段子串（模型常包代码围栏或加一句前言）。
+/// 抽不出 ⇒ null。**不校验括号平衡、不做启发式**——极端形态（两段数组 / 括号
+/// 在字符串里）会给出不合法 JSON，由调用方 decode 失败兜底。
+///
+/// T-20261220-04 B1：本函数是 `setting_assertion_extractor._extractJsonArray`（:118）
+/// 与 `verification_gate._extractJsonArray`（:264）的**逐字节等价合并体**
+/// （两处原名实现只差一个冗余的 `end < 0` 判断，语义相同）。
+/// 与 `llm_output_guard.extractJsonObject` 的组合关系见
+/// `test/services/json_extract_diff_test.dart` 的差分对拍表 —— 那一套**不等价**
+/// （字符串感知括号平衡 / 围栏标签 / trailing comma 处理），故本函数不并进它。
+String? extractJsonArraySpan(String raw) {
+  final start = raw.indexOf('[');
+  final end = raw.lastIndexOf(']');
+  if (start < 0 || end <= start) return null;
+  return raw.substring(start, end + 1);
+}
+
 /// 去除 markdown 代码块标记（```json ... ``` 或 ``` ... ```）
 ///
 /// 复刻 editor-parser.ts / reviewer-parser.ts 中的去 fence 逻辑

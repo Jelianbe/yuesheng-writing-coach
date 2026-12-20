@@ -19,6 +19,7 @@ import 'dart:convert';
 
 import '../types/character_types.dart';
 import 'llm_client.dart';
+import 'json_parser_utils.dart' show extractJsonArraySpan;
 import 'llm_usage.dart';
 
 /// 提炼服务：正文 → 断言（pending）。
@@ -115,9 +116,7 @@ List<CharacterAssertion> parseExtractedAssertions(
 }
 
 /// 从 LLM 输出中截取 JSON 数组子串（容错围栏与前导文本）。
-String? _extractJsonArray(String raw) {
-  final start = raw.indexOf('[');
-  final end = raw.lastIndexOf(']');
-  if (start < 0 || end < 0 || end <= start) return null;
-  return raw.substring(start, end + 1);
-}
+///
+/// T-20261220-04 B1：实现移入 `json_parser_utils.extractJsonArraySpan`
+/// （与 `verification_gate` 同名实现逐字节等价，两处合并为一份）。
+String? _extractJsonArray(String raw) => extractJsonArraySpan(raw);

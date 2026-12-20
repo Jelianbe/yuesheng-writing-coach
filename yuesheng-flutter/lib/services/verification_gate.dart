@@ -11,6 +11,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../config/shared_constants.dart';
 import 'llm_circuit_breaker.dart';
+import 'json_parser_utils.dart' show extractJsonArraySpan;
 import 'llm_client.dart';
 import 'llm_concurrency_gate.dart';
 import 'llm_config_storage.dart';
@@ -261,12 +262,10 @@ class VerificationGate {
 
   /// 取首个 `[` 到末个 `]`（模型常包代码围栏或加一句前言）；抽不出 ⇒ null ⇒
   /// parseFail；**不做「猜哪段像 JSON」的启发式**。
-  String? _extractJsonArray(String text) {
-    final start = text.indexOf('[');
-    final end = text.lastIndexOf(']');
-    if (start < 0 || end <= start) return null;
-    return text.substring(start, end + 1);
-  }
+  ///
+  /// T-20261220-04 B1：实现移入 `json_parser_utils.extractJsonArraySpan`
+  /// （与 `setting_assertion_extractor` 同名实现逐字节等价，两处合并为一份）。
+  String? _extractJsonArray(String text) => extractJsonArraySpan(text);
 
   VerificationRecord _emit(
     VerificationOutcome outcome,
