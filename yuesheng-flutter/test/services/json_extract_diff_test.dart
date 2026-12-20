@@ -333,9 +333,7 @@ String _classifySpan({required String? oldSpan, required String? neuSpan}) {
   if (!oldOk && !neuOk) return 'equal';
   if (!oldOk) return 'old_missed';
   if (!neuOk) return 'regression';
-  return _deepEq(_tryDecode(oldSpan!), _tryDecode(neuSpan!))
-      ? 'equal'
-      : 'differ';
+  return _deepEq(_tryDecode(oldSpan), _tryDecode(neuSpan)) ? 'equal' : 'differ';
 }
 
 bool _decodable(String s) => _tryDecode(s) is! _Undecodable;
