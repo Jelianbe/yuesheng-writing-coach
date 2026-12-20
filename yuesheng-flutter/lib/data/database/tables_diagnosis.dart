@@ -1,6 +1,8 @@
 // drift 表定义 · tables_diagnosis（结构债 `T-20261209-05` C1-2 从 tables.dart 按域拆出，纯位移）
 
 import 'package:drift/drift.dart';
+
+import '../../config/teaching_labels.dart' show kValidSeverities;
 import 'tables_session.dart';
 
 /// ============================================================
@@ -125,7 +127,7 @@ class ActiveProblems extends Table {
   TextColumn get syndromeName => text().withDefault(const Constant(''))();
   TextColumn get severity => text()
       .withDefault(const Constant('L2'))
-      .check(severity.isIn(const ['L1', 'L2', 'L3']))();
+      .check(severity.isIn(kValidSeverities))();
   TextColumn get status => text()
       .withDefault(const Constant('active'))
       .check(status.isIn(const ['active', 'resolved']))();

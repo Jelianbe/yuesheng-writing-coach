@@ -9,6 +9,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import '../config/shared_constants.dart';
+import '../config/teaching_labels.dart' show kValidSeverities;
 import '../types/teaching_types.dart';
 import 'blocking_layer_gate.dart' show kBlockingLayers, normalizeBlockingLayer;
 import 'package:writingcoach/contracts/diagnosis_capability.dart';
@@ -246,7 +247,7 @@ void _validateSyndromeEntry(
     );
   }
   final sev = s['severity'];
-  if (sev is! String || !['L1', 'L2', 'L3'].contains(sev)) {
+  if (sev is! String || !kValidSeverities.contains(sev)) {
     errors.add(
       ValidationError(field: 'syndromes[$i].severity', message: '必须为 L1/L2/L3'),
     );

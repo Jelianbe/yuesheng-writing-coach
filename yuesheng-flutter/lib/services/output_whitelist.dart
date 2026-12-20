@@ -11,6 +11,8 @@
 // 本文件服务中间产物（如分块诊断 notes）——越界即剔除，诚实不伪造。
 // ─────────────────────────────────────────────────────────────
 
+import '../config/teaching_labels.dart' show kValidSeverities;
+
 /// 通用白名单归一化：raw 命中 [allowed] 之一（不区分大小写、
 /// 容忍首尾空白）→ 返回白名单中的规范形态；否则返回 null。
 String? whitelistNormalize(Object? raw, List<String> allowed) {
@@ -23,13 +25,13 @@ String? whitelistNormalize(Object? raw, List<String> allowed) {
   return null;
 }
 
-/// 严重度白名单（L1/L2/L3）。
-const List<String> _severityAllowed = ['L1', 'L2', 'L3'];
-
 /// 严重度归一化：`L1|L2|L3`（大小写不敏感）→ 大写规范形态；
 /// 越界（"L4"、"high"、"严重"）→ null。
+///
+/// 白名单真源 = `config/teaching_labels.dart` 的 [kValidSeverities]
+/// （T-20261220-04 B3 收口：本文件原另抄一份 `_severityAllowed`）。
 String? normalizeSeverity(Object? raw) =>
-    whitelistNormalize(raw, _severityAllowed);
+    whitelistNormalize(raw, kValidSeverities);
 
 /// 症候 ID 格式白名单：`P` + 至少 1 位数字（如 P001/P21）。
 /// 格式不符（注入形 ID、空串）→ null。

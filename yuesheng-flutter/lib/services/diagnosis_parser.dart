@@ -6,6 +6,7 @@
 
 import 'dart:convert';
 
+import '../config/teaching_labels.dart' show kValidSeverities;
 import '../types/teaching_types.dart';
 import 'fact_parser.dart';
 import 'outline_parser.dart';
@@ -28,17 +29,13 @@ const String kMarkdownDiagOpen = '```diagnosis';
 
 /// 解析结果（DTO 已上移至 contracts/diagnosis_capability.dart）
 
-/// 解析白名单 —— 枚举一致性（N19）的四份真源之一。
+/// 解析白名单 —— 枚举一致性（N19）的真源。
 ///
-/// 四份真源必须**双向相等**，由 test/services/enum_consistency_test.dart 守护：
-///   1. 本文件的解析白名单（下两处常量）
-///   2. types/teaching_types.dart 的 TeachingPhase / BeginnerLevel 枚举值
-///   3. data/database/tables.dart 的 DB CHECK 约束（表重建级变更）
-///   4. services/skills_*.dart 里全部注册 skill 正文的声明取值
-///
-/// 去掉下划线前缀是为了让护栏可引用（N19）；内部仍按只读常量使用，
-/// 不要在业务代码里就地增删元素——改枚举、改 DB、改 prompt 要四处同步。
-const List<String> _kValidSeverities = ['L1', 'L2', 'L3'];
+/// 2026-12-20（T-20261220-04 B3）收口：severity 白名单**不再在本文件另抄一份**，
+/// 唯一真源 = `config/teaching_labels.dart` 的 `kValidSeverities`（与
+/// `kSeverityLabels` 键集由 `test/services/severity_single_source_test.dart` 锁定）。
+/// 其余三面（types 枚举 / DB CHECK / prompt 声明）的对齐纪律不变：
+/// 改枚举、改 DB、改 prompt 需同步，别在业务代码里就地增删元素。
 
 /// 教学阶段取值白名单（P 系）。与 TeachingPhase / DB CHECK / prompt 声明四向一致。
 const List<String> kValidPhases = [
@@ -353,7 +350,7 @@ String? _validateSyndromes(
     final explanation = s['explanation'];
     if (syndromeId is! String) return 'syndrome_id_not_string';
     if (name is! String) return 'syndrome_name_not_string';
-    if (severity is! String || !_kValidSeverities.contains(severity)) {
+    if (severity is! String || !kValidSeverities.contains(severity)) {
       return 'syndrome_severity_invalid';
     }
     if (evidence is! List || evidence.any((e) => e is! String)) {
@@ -381,7 +378,7 @@ String? _validateSyndromes(
 ///
 /// 前置保证（调用方已逐字段校验，故此处 cast 安全）：
 /// `syndrome_id`/`name`/`explanation` 为 String、`severity` ∈
-/// `_kValidSeverities`、`evidence` 为 `List<String>`。
+/// `kValidSeverities`、`evidence` 为 `List<String>`。
 Syndrome _syndromeFromValidated(Map<String, dynamic> s, List<String> notes) {
   return Syndrome(
     syndromeId: s['syndrome_id'] as String,

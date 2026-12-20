@@ -13,6 +13,18 @@
 
 import '../types/teaching_types.dart';
 
+/// 严重度**协议值域**唯一真源（T-20261220-04 B3）。
+///
+/// 归一前四份手抄：`diagnosis_parser._kValidSeverities`、
+/// `output_whitelist._severityAllowed`、`diagnosis_validator` 的内联字面量、
+/// `tables_diagnosis` 的 drift CHECK。任一处漏改 = 解析/校验/落库三面对同一
+/// 取值给出三种判决。现统一引用本常量，并由
+/// `test/services/severity_single_source_test.dart` 双向锁定
+/// （本列表 ↔ [kSeverityLabels] 键集 ↔ lib/ 内零内联字面量）。
+///
+/// 增删档位 = 协议变更：须同步 prompt 声明与 DB CHECK（表重建级）。
+const List<String> kValidSeverities = ['L1', 'L2', 'L3'];
+
 /// 严重度 L1-L3 → 用户可见标签（唯一真源）。
 ///
 /// 历史漂移：diagnosis_card / growth_detail_widgets / syndrome_history_list /
