@@ -25,7 +25,7 @@ import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 
 import 'package:writingcoach/data/database/database.dart';
-import 'package:writingcoach/data/repositories/app_state_repository.dart';
+import 'package:writingcoach/data/repositories/ai_account_repository.dart';
 import 'package:writingcoach/data/repositories/chapter_repository.dart';
 import 'package:writingcoach/data/repositories/manuscript_repository.dart';
 import 'package:writingcoach/providers/app_providers.dart';
@@ -126,9 +126,16 @@ void main() {
     String discoveryResponse,
   ) async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    // C2 引导预跳过：nudge 判定 getApiConfigHintSeen()==false 且内存库无
-    // 账号 ⇒ showDialog await 用户点击 ⇒ 集成测试挂死。预置 seen=true 跳过。
-    await AppStateRepository(db).setApiConfigHintSeen(true);
+    // C2 引导预跳过（2026-12-20 T-20261220-01 OB-1 改口径）：nudge 判据是
+    // `isLlmConfigured`（默认账号 + key 表），无配置时 showDialog 会 await 用户
+    // 点击 ⇒ 集成测试挂死。原先靠 `setApiConfigHintSeen(true)`，该 flag 已删且
+    // 早已不是闸门 ⇒ 直接建真账号满足判据。
+    await AIAccountRepository(db).createAccount(
+      name: 's3',
+      baseUrl: 'https://api.example.com',
+      model: 'test-model',
+      apiKey: 'sk-s3-test',
+    );
     final msRepo = ManuscriptRepository(db);
     final chRepo = ChapterRepository(db);
     manuscriptId = await msRepo.createManuscript(title: 'S3 验收稿');

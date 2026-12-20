@@ -35,7 +35,6 @@ import 'package:go_router/go_router.dart';
 
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/ai_account_repository.dart';
-import 'package:writingcoach/data/repositories/app_state_repository.dart';
 import 'package:writingcoach/features/onboarding/api_config_nudge.dart';
 import 'package:writingcoach/router/app_routes.dart';
 import 'package:writingcoach/services/llm_config_storage.dart';
@@ -95,9 +94,13 @@ void main() {
     expect(find.text('稍后'), findsOneWidget);
     expect(find.text('去设置'), findsOneWidget);
     // 新口径：不再「先落 seen 再弹」——本 helper 对该 key 零写入
+    // 2026-12-20（T-20261220-01 OB-1）：该 key 的仓储 API 已删，直读表验「无该行」
+    final row = await (db.select(
+      db.appStates,
+    )..where((t) => t.key.equals('api_config_hint_seen'))).getSingleOrNull();
     expect(
-      await AppStateRepository(db).getApiConfigHintSeen(),
-      isFalse,
+      row,
+      isNull,
       reason: 'T-20261204-15 后本 helper 不得再写 api_config_hint_seen',
     );
   });
@@ -135,23 +138,18 @@ void main() {
     expect(find.text('SETTINGS_STUB'), findsOneWidget);
   });
 
-  testWidgets('#4 已看过（seen=true）→ 仍然弹（频次＝每次）★ 旧判据改口径', (tester) async {
-    await AppStateRepository(db).setApiConfigHintSeen(true);
-
+  testWidgets('#4 走过「跳过」路径后 → 仍然弹（频次＝每次）★ 旧判据改口径', (tester) async {
+    // 旧写法：先 setApiConfigHintSeen(true) 再断言「照弹」。
+    // 2026-12-20（T-20261220-01 OB-1）：flag 及其仓储 API 已删，「已看过」这个
+    // 前置态已无法构造、也不再存在 ⇒ 本条只留正向判据：无一次性闸门，必弹。
     await tester.pumpWidget(MaterialApp(home: triggerButton()));
     await trigger(tester);
 
-    // ★ 核心判据（本批改口径的唯一落点）：flag 不再是闸门
+    // ★ 核心判据（改口径后的唯一落点）：nudge 不读任何「已看过」标志
     expect(
       find.text('还未配置 AI 服务商 API'),
       findsOneWidget,
-      reason: '一次性闸门已摘：已看过也必须弹（T-20261204-15 舰长裁「每次」）',
-    );
-    // 反面对照：flag 没有被本 helper 来回翻转（新口径对它零写入、零读取）
-    expect(
-      await AppStateRepository(db).getApiConfigHintSeen(),
-      isTrue,
-      reason: 'flag 保持 true 而弹窗照弹 ⇒ 证明它确实不再是闸门',
+      reason: '一次性闸门已摘：任何前置态都必须弹（T-20261204-15 舰长裁「每次」）',
     );
   });
 

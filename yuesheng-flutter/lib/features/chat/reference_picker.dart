@@ -10,6 +10,7 @@
 // 说明：
 //   - session_reference.ref_type 支持 manuscript/chapter/file（批次7 D2：v21 CHECK 已扩）；
 //     素材文件（file）可作次引用，不可设主（setPrimaryReference 有 ArgumentError 防御）
+//   - ★ T-20261220-01：卷不是 default 模式的可引用项（详见 _buildVolumeSelectArea）
 //   - mention 模式（@作品标题/章节标题 插入输入框，批次71 文字格式）
 // ─────────────────────────────────────────────────────────────
 
@@ -432,15 +433,21 @@ class _ReferencePickerState extends ConsumerState<ReferencePicker> {
     );
   }
 
-  /// 卷行选中区（点击 → 引用整卷 @作品/卷）
+  /// 卷行选中区。★ T-20261220-01（断线 B-01 · 删入口）：default 模式不再把卷当可引用项。
+  /// 原实现点按即 `_handleSelect('volume', …)`，而 DB CHECK 只许 manuscript/chapter/file
+  /// （`database.dart:627`）⇒ 写库必被拒；读侧三段 UNION 也无 volume 分支 ⇒ 零消费 ⇒ 删入口。
+  /// 零消费入口抬 CHECK（DDL+迁移+ADR）不值得；mention 模式不受影响，default 下点按改为展开/收起。
   Widget _buildVolumeSelectArea(Manuscript m, Volume v) {
+    final isMention = widget.mode == 'mention';
     return InkWell(
-      onTap: () => _handleSelect(
-        'volume',
-        v.id,
-        '${m.title} · ${v.title}',
-        buildMentionPath(m.title, subTitle: v.title),
-      ),
+      onTap: isMention
+          ? () => _handleSelect(
+              'volume',
+              v.id,
+              '${m.title} · ${v.title}',
+              buildMentionPath(m.title, subTitle: v.title),
+            )
+          : () => _toggleVolume(v.id),
       child: Padding(
         padding: const EdgeInsets.only(
           left: AppSpacing.lg + AppSpacing.sm,

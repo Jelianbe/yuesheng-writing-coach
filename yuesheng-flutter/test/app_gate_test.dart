@@ -25,6 +25,17 @@ import 'package:writingcoach/features/writing/writing_page.dart';
 
 import 'helpers/mock_secure_storage.dart';
 
+/// 直读 `app_state` 单键值（null = 该行不存在）。
+///
+/// T-20261220-01 OB-1 之后 `api_config_hint_seen` 已无仓储 API，验「有没有被写」
+/// 只能直读表 —— 这也正是本条要钉的事实（库内无该行 = 死写入已清）。
+Future<String?> _appStateValue(AppDatabase db, String key) async {
+  final row = await (db.select(
+    db.appStates,
+  )..where((t) => t.key.equals(key))).getSingleOrNull();
+  return row?.value;
+}
+
 void main() {
   late AppDatabase db;
 
@@ -103,16 +114,20 @@ void main() {
   // ─────────────────────────────────────────────────────────────
   // P3（T-20261126-06 · R-027 批号「2026-11-26 四项全批 A」· R3 补测）
   //
-  // 缺陷：`onboarding_flow_test.dart` 的 P3/P3b 两条**只断回调路由**
-  // （skipped==1 / completed==0）。回调被调用 ≠ 标志被写入。实测把
-  // `main.dart` 里 `await repo.setApiConfigHintSeen(true);` 注释掉，
-  // 那两条仍全绿 —— 整条「跳过写两标志」功能**零覆盖**。
+  // 缺陷（2026-11-26 当时）：`onboarding_flow_test.dart` 的 P3/P3b 两条**只断回调路由**
+  // （skipped==1 / completed==0）。回调被调用 ≠ 标志被写入。
   //
-  // 判据（落库结果，不是 mock 断言）：起 App 时两标志均为 false（不预置）
-  // → 点「跳过」→ **getApiConfigHintSeen() 必须为 true**。
-  // 变红条件：`main.dart` 的 `setApiConfigHintSeen(true)` 被删/被绕开。
+  // ★ 2026-12-20 口径变更（T-20261220-01 断线 OB-1 · 舰长裁「删写入，不留等消费」）：
+  // 本条原先钉的是「跳过把 `api_config_hint_seen` 落库为 true」。该 flag 自
+  // T-20261204-15（nudge 改「每次」）起**零消费者**，写入是死写入；仓储的
+  // getter/setter 已整体删除 ⇒ 判据改为：
+  //   ① 「跳过」必须把 `onboarding_completed` 落库为 true（真消费者：启动分流）；
+  //   ② 「跳过」**不得**再产生 `api_config_hint_seen` 行（死写入已清，反面对照）。
+  // 变红条件：main.dart 恢复写该 key ⇒ ② 红；跳过不落 onboarding_completed ⇒ ① 红。
   // ─────────────────────────────────────────────────────────────
-  testWidgets('P3 端到端：跳过 → 两标志均已落库（回调被调 ≠ 标志被写）', (tester) async {
+  testWidgets('P3 端到端：跳过 → onboarding 落库 + 不再产生 api_config_hint_seen 行', (
+    tester,
+  ) async {
     final repo = AppStateRepository(db);
     // 前置：不预置任何标志，复现真实首启态
     expect(
@@ -121,9 +136,9 @@ void main() {
       reason: '前置：本用例要求 onboarding_completed 未被预置',
     );
     expect(
-      await repo.getApiConfigHintSeen(),
-      isFalse,
-      reason: '前置：本用例要求 api_config_hint_seen 未被预置',
+      await _appStateValue(db, 'api_config_hint_seen'),
+      isNull,
+      reason: '前置：本用例要求 api_config_hint_seen 在库内不存在',
     );
 
     await tester.pumpWidget(buildApp());
@@ -135,19 +150,19 @@ void main() {
     await tester.tap(find.text('跳过'));
     await tester.pumpAndSettle();
 
-    // ★ 核心判据（本用例存在的唯一理由）：标志落库。
-    //   删掉 main.dart 的 setApiConfigHintSeen(true) ⇒ 此断言立刻红。
-    expect(
-      await repo.getApiConfigHintSeen(),
-      isTrue,
-      reason:
-          '「跳过」必须把 api_config_hint_seen 落库为 true；'
-          '只验证回调被调用是假绿（T-20261126-06 R3）',
-    );
+    // ★ 核心判据①（本用例存在的主要理由）：onboarding_completed 落库。
     expect(
       await repo.getOnboardingCompleted(),
       isTrue,
-      reason: '「跳过」必须把 onboarding_completed 落库为 true',
+      reason: '「跳过」必须把 onboarding_completed 落库为 true（只验证回调被调用是假绿）',
+    );
+    // ★ 核心判据②（T-20261220-01 OB-1）：死写入已清 ⇒ 库内不得出现该行。
+    expect(
+      await _appStateValue(db, 'api_config_hint_seen'),
+      isNull,
+      reason:
+          '「跳过」不得再写 api_config_hint_seen（零消费者 ⇒ 死写入，'
+          'T-20261220-01 已删；恢复写入 ⇒ 本例红）',
     );
 
     // 跳过也须进主壳（不能被隐私弹窗或标志写入阻断）
@@ -169,14 +184,13 @@ void main() {
   });
 
   // ─────────────────────────────────────────────────────────────
-  // P3 端到端（后半段）：跳过写下的 flag 必须**真的对下游生效** ——
-  // 0 字章节点「诊断本章」时不得弹「还未配置 AI 服务商 API」。
+  // P3 端到端（后半段）：跳过之后的**用户可见终态** —— 0 字章节点「诊断本章」
+  // 时不得弹「还未配置 AI 服务商 API」。
   //
   // ⚠️ 诚实标注：本条**单独看无鉴别力**。P2（T-20261126-05）已把字数校验
-  //   上移到 nudge 之前 ⇒ 0 字时 nudge 根本不执行，flag 写没写都不弹。
-  //   变异实测：注释掉 main.dart:228 后本条仍绿（见回执 §1.3 第三段）。
-  //   ⇒ 保留它是为了钉住**用户可见终态**（回归护栏），真正的鉴别力在
-  //     上一条的 `getApiConfigHintSeen() == true`。不要被它的绿误导。
+  //   上移到 nudge 之前 ⇒ 0 字时 nudge 根本不执行，无论 flag 写没写都不弹。
+  //   ⇒ 保留它是为了钉住用户可见终态（回归护栏），真正的鉴别力在上一条
+  //     的「库内无 api_config_hint_seen 行」这条反面对照。不要被它的绿误导。
   // ─────────────────────────────────────────────────────────────
   testWidgets('P3 端到端（终态）：跳过之后 0 字诊断不弹 API 引导', (tester) async {
     final msRepo = ManuscriptRepository(db);
@@ -216,7 +230,7 @@ void main() {
     expect(
       find.text('还未配置 AI 服务商 API'),
       findsNothing,
-      reason: '跳过已写 api_config_hint_seen ⇒ 首次诊断不应再弹 API 引导',
+      reason: '0 字应先报字数不足（P2 顺序）；nudge 现为每次口径，本路径根本不执行 nudge',
     );
     expect(
       find.text('请至少输入 100 字后再提交诊断'),
@@ -226,16 +240,15 @@ void main() {
   });
 
   // ─────────────────────────────────────────────────────────────
-  // P3 端到端（下游消费）：跳过写下的 flag 必须被**真实消费者**读到 ——
-  // 直接调用生产代码 `maybeShowApiConfigNudge`（诊断/对话三个入口共用的
-  // 唯一 helper），断言它被 flag 短路：不弹对话框、也不触碰 secure storage。
+  // P3 端到端（下游消费）：越过「跳过」之后，诊断/对话入口共用的唯一 helper
+  // `maybeShowApiConfigNudge` **仍然弹**（频次＝每次，T-20261204-15 舰长裁）。
   //
-  // 与上一条的区别：上一条用 0 字路径，nudge 根本不执行 ⇒ 无鉴别力；
-  // 本条直接测 nudge 本身，flag 写没写**直接决定**弹不弹：
-  // 注释掉 main.dart 的 setApiConfigHintSeen(true) ⇒ flag=false ⇒ 弹 → 红。
+  // ★ 2026-12-20（T-20261220-01 OB-1）：原先前置断言「flag 已由跳过写下」连同
+  //   flag 本身一并删除（该 key 零消费者）。本条保留的价值是**反面**的：
+  //   若有人把一次性闸门加回来（读某个 flag 就不弹），本例必红。
   // 不用 LLM、不依赖真实网络。
   // ─────────────────────────────────────────────────────────────
-  testWidgets('P3 端到端（下游消费）：跳过之后 nudge 不再被 flag 短路（每次照弹）', (tester) async {
+  testWidgets('P3 端到端（下游消费）：跳过之后 nudge 仍照弹（无一次性闸门）', (tester) async {
     final storage = MockSecureStorage()..install();
     addTearDown(storage.uninstall);
 
@@ -247,10 +260,6 @@ void main() {
       await tester.tap(find.text('我知道了'));
       await tester.pumpAndSettle();
     }
-
-    // 前置确认：flag 确由「跳过」写下（此断言由上一条已钉，这里再核一次
-    // 以免本条的失败原因被误读成「nudge 逻辑本身坏了」）
-    expect(await AppStateRepository(db).getApiConfigHintSeen(), isTrue);
 
     storage.reads.clear();
     await tester.pumpWidget(
@@ -272,19 +281,13 @@ void main() {
     await tester.tap(find.text('触发 nudge'));
     await tester.pumpAndSettle();
 
-    // ★ 2026-12-04 口径变更（T-20261204-15 · 舰长裁「甲案 + 删」）：
-    //   本用例原判据是「跳过写了 flag ⇒ nudge 短路不弹」，守护的是**一次性**语义。
-    //   舰长裁「每次」后该判据守护的正是被推翻的旧行为 ⇒ 按新口径反转：
-    //   flag 仍为 true，但 nudge **必须照弹**（flag 不再是闸门）。
-    expect(
-      await AppStateRepository(db).getApiConfigHintSeen(),
-      isTrue,
-      reason: '前置：flag 仍由「跳过」写下（本 helper 已不读它）',
-    );
+    // ★ 2026-12-04 口径（T-20261204-15 · 舰长裁「甲案 + 删」）：
+    //   一次性语义已被推翻 ⇒ nudge 必须**每次照弹**，不读任何「已看过」标志。
+    //   2026-12-20 起该标志已被彻底删除（T-20261220-01 OB-1），本条只留正向判据。
     expect(
       find.text('还未配置 AI 服务商 API'),
       findsOneWidget,
-      reason: 'frequency=每次 ⇒ 已写过 flag 也必须弹（把一次性闸门加回 ⇒ 本例必红）',
+      reason: 'frequency=每次 ⇒ 走过「跳过」也必须弹（把一次性闸门加回 ⇒ 本例必红）',
     );
   });
 }

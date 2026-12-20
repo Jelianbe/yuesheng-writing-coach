@@ -502,6 +502,53 @@ void main() {
     expect(gotTitle, '长篇 · 第一卷');
   });
 
+  // ─────────────────────────────────────────────────────────────
+  // T-20261220-01 断线 B-01：default 模式**不得**产生 'volume' 引用
+  //
+  // 缺陷：卷行点按 → `_handleSelect('volume', …)` → addReference(refType='volume')，
+  // 而 session_reference.ref_type 的 CHECK 只允许 manuscript/chapter/file
+  // ⇒ 写库必被拒（用户可见异常）；读侧 UNION 也无 volume 分支 ⇒ 纯断线。
+  // 处置（舰长裁「删入口，不抬 schemaVersion」）：default 模式卷行只做展开/收起。
+  //
+  // 变红条件：回调收到 'volume'，或卷内章节未展开（说明点按是死区）。
+  // ─────────────────────────────────────────────────────────────
+  testWidgets('T-20261220-01 default 模式点卷行 → 不回调 volume，改为展开卷内章节', (
+    tester,
+  ) async {
+    final msId3 = await msRepo.createManuscript(title: '卷作品');
+    final volRepo = VolumeRepository(db);
+    final volId = await volRepo.createVolume(msId3, title: '上卷');
+    final chId3 = await chRepo.createChapter(msId3, title: '首章');
+    await volRepo.setChapterVolume(chId3, volId);
+
+    final gotTypes = <String>[];
+    await tester.pumpWidget(
+      buildHost((refType, refId, title) {
+        gotTypes.add(refType);
+      }),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('卷作品'));
+    await tester.pumpAndSettle();
+    expect(find.text('上卷'), findsOneWidget);
+
+    await tester.tap(find.text('上卷'));
+    await tester.pumpAndSettle();
+
+    expect(
+      gotTypes.where((t) => t == 'volume').toList(),
+      isEmpty,
+      reason: 'default 模式卷不可引用（DB CHECK 无 volume）⇒ 不得回调 volume',
+    );
+    expect(
+      find.text('首章'),
+      findsOneWidget,
+      reason: '点卷行应等价于展开箭头，而不是留一个点了没反应的死区',
+    );
+  });
+
   test('契约：default 模式 onSelect 回调不得重复 pop（picker 已负责关闭）', () {
     // 2026-09-07 实证：某消费点的 onSelect 回调曾执行 Navigator.pop(sheetCtx)，
     // 与 reference_picker._handleSelect 内的 pop 构成 double-pop，损坏

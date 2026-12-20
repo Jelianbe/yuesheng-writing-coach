@@ -28,7 +28,6 @@ import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
 import 'package:writingcoach/data/repositories/manuscript_repository.dart';
 import 'package:writingcoach/data/repositories/reference_repository.dart';
-import 'package:writingcoach/data/repositories/app_state_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/data/repositories/student_model_repository.dart';
 import 'package:writingcoach/data/repositories/teacher_suggestion_repository.dart';
@@ -388,16 +387,10 @@ void main() {
     // 变红条件：出现「还未配置 AI 服务商 API」即红。
     // ─────────────────────────────────────────────────────────────
     testWidgets('P2 0 字 + 未配 API → 只报字数不足，不先弹 API 配置对话框', (tester) async {
-      // 反向预置：撤回 setUp 的「已展示」标记（否则 nudge 本就静默，测不出顺序）
-      await AppStateRepository(db).setApiConfigHintSeen(false);
+      // 2026-12-20（T-20261220-01 OB-1）：`api_config_hint_seen` 已彻底删除
+      // ⇒ 本用例不再需要「撤回已展示标记」的预置（nudge 无一次性闸门）。
       final storage = MockSecureStorage()..install();
       addTearDown(storage.uninstall);
-
-      expect(
-        await AppStateRepository(db).getApiConfigHintSeen(),
-        isFalse,
-        reason: '前置：本用例要求「未看过提示」的初始态',
-      );
 
       final chRepo = ChapterRepository(db);
       final emptyChapterId = await chRepo.createChapter(
@@ -425,12 +418,14 @@ void main() {
         findsNothing,
         reason: '0 字就弹 API 配置 ⇒ 校验顺序回退（P2 缺陷复现）',
       );
-      // 附带收益：字数不足时 nudge 根本没执行（T-20261204-15 后该 helper
-      // 已对 api_config_hint_seen 零写入，本断言退化为「零副作用」核对）
+      // 附带核对：字数不足时 nudge 根本没执行 ⇒ 库内无任何「已看过」残留
+      // （该 key 已于 T-20261220-01 删除，此处直读表验不存在）
       expect(
-        await AppStateRepository(db).getApiConfigHintSeen(),
-        isFalse,
-        reason: '字数不足时 nudge 未执行；helper 现已不写该 key，仍须保持 false',
+        await (db.select(db.appStates)
+              ..where((t) => t.key.equals('api_config_hint_seen')))
+            .getSingleOrNull(),
+        isNull,
+        reason: '字数不足时 nudge 未执行；helper 零副作用，库内不得出现该行',
       );
     });
 

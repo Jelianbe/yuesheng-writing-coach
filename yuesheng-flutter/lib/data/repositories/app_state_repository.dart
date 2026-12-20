@@ -79,29 +79,15 @@ class AppStateRepository {
       });
 
   // ════════════ API 配置教学（A3 + 首启/首次使用，2026-09-25） ════════════
-
-  /// 获取「首次使用 API 配置提示」是否已展示（一次性）
-  /// key='api_config_hint_seen'；与 onboarding_completed / questionnaire_completed 区分
-  Future<bool> getApiConfigHintSeen() async {
-    final row = await (_db.select(
-      _db.appStates,
-    )..where((t) => t.key.equals('api_config_hint_seen'))).getSingleOrNull();
-    return row?.value == 'true';
-  }
-
-  /// 设置「首次使用 API 配置提示」已展示
-  Future<void> setApiConfigHintSeen(bool seen) =>
-      guardRepoWrite('app_state', 'setApiConfigHintSeen', () async {
-        await _db
-            .into(_db.appStates)
-            .insertOnConflictUpdate(
-              AppStatesCompanion.insert(
-                key: 'api_config_hint_seen',
-                value: Value(seen ? 'true' : 'false'),
-                updatedAt: Value(nowSec()),
-              ),
-            );
-      });
+  //
+  // ★ T-20261220-01（断线 OB-1 · 删写入，不留等消费）：
+  // `getApiConfigHintSeen()` / `setApiConfigHintSeen(bool)` 已整体删除（key 名
+  // `api_config_hint_seen`）。历史：2026-09-25 首启 nudge 用该 flag 做一次性闸门；
+  // T-20261204-15 舰长裁「每次弹」后闸门已摘（`features/onboarding/api_config_nudge.dart`
+  // 首部注释同此口径），于是 setter 的死写入仍留在 `main._completeIntroBySkip`，
+  // getter 生产代码零调用 ⇒ 写入无人读、读取无人写，纯双向断线。
+  // 处置：成对删除（不留「等消费」的 API 面）。若未来真要恢复一次性频次，
+  // 应按新 ADR 重新设计（含迁移与埋点），不要靠恢复本 key 了事。
 
   /// 获取「写作页首次情境提示」是否已展示（一次性，与 onboarding_completed 解耦）
   /// key='writing_intro_seen'

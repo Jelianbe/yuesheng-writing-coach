@@ -28,7 +28,7 @@ import 'package:writingcoach/data/repositories/manuscript_repository.dart';
 import 'package:writingcoach/providers/app_providers.dart';
 import 'package:writingcoach/providers/session_providers.dart';
 import 'package:writingcoach/providers/writing_providers.dart';
-import 'package:writingcoach/data/repositories/app_state_repository.dart';
+import 'package:writingcoach/data/repositories/ai_account_repository.dart';
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/widgets/diagnosis_card.dart';
 import 'package:writingcoach/widgets/evaluation_report_panel.dart';
@@ -121,11 +121,17 @@ void main() {
     await container
         .read(writingStoreProvider(chapterId).notifier)
         .loadChapter();
-    // ★ 预置「API 引导已看过」：否则 `maybeShowApiConfigNudge` 会 await
-    //   showDialog 挂住整条诊断链（无人点按钮 ⇒ await 永不返回 ⇒ 永远没有
-    //   DiagnosisCard）。这不是产品缺陷，是「一次性引导」与「无人值守测试」的
-    //   天然冲突；测试侧须显式跳过它。
-    await AppStateRepository(db).setApiConfigHintSeen(true);
+    // ★ 预置「API 已配置」：否则 `maybeShowApiConfigNudge` 会 await showDialog
+    //   挂住整条诊断链（无人点按钮 ⇒ await 永不返回 ⇒ 永远没有 DiagnosisCard）。
+    //   2026-12-20（T-20261220-01 OB-1）：原先靠 `setApiConfigHintSeen(true)` 短路，
+    //   该 flag 已删除且自 T-20261204-15 起就不再是闸门 ⇒ 改按真判据
+    //   （`isLlmConfigured` = 默认账号行 + secure storage key 表齐全）建账号。
+    await AIAccountRepository(db).createAccount(
+      name: 'smoke',
+      baseUrl: 'https://api.example.com',
+      model: 'test-model',
+      apiKey: 'sk-smoke-test',
+    );
   });
 
   tearDown(() {

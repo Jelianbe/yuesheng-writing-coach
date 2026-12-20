@@ -221,13 +221,19 @@ class _YueshengAppState extends ConsumerState<YueshengApp> {
   /// 改为只靠「设置 → API」入口。onboarding 5 页文案一字未动。
   ///
   /// 只挂在「跳过」上；末页「开始使用」仍走 `_completeIntro`（值得看引导的人
-  /// 也可能值得看一眼 Key 提示）。`api_config_hint_seen` 写失败不影响进主壳。
+  /// 也可能值得看一眼 Key 提示）。
+  ///
+  /// ★ T-20261220-01（断线 OB-1 · 删写入，不留等消费）：原 `setApiConfigHintSeen(true)`
+  /// 已删。该 key 自 T-20261204-15 起**零消费者**——`api_config_nudge.dart` 的一次性
+  /// 闸门已摘（nudge 改「每次」），`AppStateRepository.getApiConfigHintSeen` 在生产
+  /// 代码零调用 ⇒ 写进去没人读，是死写入，还让「跳过不再收到 API 提示」这条口径
+  /// 留下假象。删除后**行为不变**（无人读 ⇒ 写与不写等价）。上文的「3→2 次打断」
+  /// 保留为历史记录，实际生效机制已是 nudge 频次口径（每次弹），不再靠本 flag。
   Future<void> _completeIntroBySkip() async {
     try {
       final db = ref.read(appDatabaseProvider);
       final repo = AppStateRepository(db);
       await repo.setOnboardingCompleted(true);
-      await repo.setApiConfigHintSeen(true);
     } catch (e) {
       debugPrint('[Intro] 跳过时标志写入失败（不阻断进主壳）: $e');
     }
