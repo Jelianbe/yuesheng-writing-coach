@@ -70,6 +70,7 @@ import 'package:writingcoach/services/genui_parser.dart';
 import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 import 'package:writingcoach/services/diagnosis_flow_handler.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart';
+import 'package:writingcoach/services/diagnosis_protocol_spec.dart';
 import 'package:writingcoach/services/diagnosis_outcome.dart';
 import 'package:writingcoach/services/discovery_card_payload.dart';
 import 'package:writingcoach/services/message_injector.dart';
@@ -226,26 +227,17 @@ class ChatService {
   ///   在 class 体内不可见），而 Dart 允许 extension 读宿主 static
   ///   （已实测）⇒ 测试侧 `ChatServiceSend.kX` 调用形态不变。
   /// 实验验证：user 侧注入后 deepseek-v4-flash 稳定输出 [YS_DIAGNOSIS] 块。
-  static const String kDiagnosisProtocolSuffix =
+  /// 协议样板段之前的说明文字（逐字保留自原 suffix 字面量；样板 JSON 本体由
+  /// `diagnosis_protocol_spec.dart` 派生，本文件不复制第二份）。
+  static const String _kSuffixPrefix =
       '\n\n[输出要求·最高优先级]\n'
       '用户明确请求诊断。除正文回复外，必须在回复**最末尾**附加结构化诊断块，'
       '严格使用协议标记：\n'
-      '[YS_DIAGNOSIS]\n'
-      '{"syndromes": [{"syndrome_id": "P001", "name": "症候名称", "severity": "L2", '
-      '"evidence": ["原文片段"], "explanation": "判定理由", '
-      '"reader_impact": "可选：对读者的影响", '
-      '"intervention_value": "high|medium|low（与 severity 独立，按干预价值三判据评定，缺省 low）", '
-      '"form_fact_count": "可选：整数（仅量形式症候，如 P002）", '
-      '"form_structure": "可选：expository|interruption|narrative（仅量形式症候）"}], '
-      '"excluded": [{"syndrome_id": "P017", "reason": "排除理由（可选）"}], '
-      '"suggested_actions": ["A009"], "confidence": 0.8, '
-      '"root_cause_analysis": "根因（可选）", "next_focus": "下步焦点（可选）", '
-      '"teaching_plan": {"current_teaching_focus_id": "P001", "focus_reason": "可选：为什么选它（一句话）", "next_step": "可选：识别出症候时的训练目标，如把情绪词换成具体动作（可观测：下一轮情绪词减少、细节增多）"}, '
-      '"feedback_summary": "反馈总结（可选）", "suggested_phase": "阶段（可选）", '
-      '"blocking_layer": "cognitive|text|structure|character|plot|none（必填枚举：本轮最高优先级卡点层；cognitive=作者对写作的理解本身有偏差）", '
-      '"overall": {"verdict": "结构完整|基本完整|存在结构性缺口", "reasons": ["理由"], '
-      '"keep": "最值得保持的一点", "priority": ["先改项"], "coverage": "基于已诊断 3/20 章"}}\n'
-      '[/YS_DIAGNOSIS]\n'
+      '[YS_DIAGNOSIS]\n';
+
+  /// 协议样板段之后的说明文字（逐字保留；首字符换行即样板段与尾标记之间的分隔）。
+  static const String _kSuffixPostfix =
+      '\n[/YS_DIAGNOSIS]\n'
       '块内容必须与正文结论一致，不得伪造症候。'
       '结构化卡只向学习者显示问题名称，编号是内部键；'
       '学习者若引用编号，按对应名称理解并自然衔接。'
@@ -253,6 +245,10 @@ class ChatService {
       '转为以引导为主：帮学习者补足材料，或直接进入教学；选段诊断不受100字限制（选段门槛为20字）。'
       '不要使用 markdown 代码块（```）包裹诊断 JSON；'
       '必须用 [YS_DIAGNOSIS] 与 [/YS_DIAGNOSIS] 标记，不要省略。';
+
+  /// 诊断协议后缀：说明文字 + 派生样板 JSON。函数调用不能进 const，故为 final。
+  static final String kDiagnosisProtocolSuffix =
+      _kSuffixPrefix + renderDiagnosisProtocolExample() + _kSuffixPostfix;
 
   ///
   /// **懒加载**（late final +惰性初始化）：构造期不建，因为其构造参数含两个

@@ -1,10 +1,10 @@
 // ignore_for_file: avoid_print
 // ─────────────────────────────────────────────────────────────────────────
-// 本测试是 C-1 第一步的等价判据：`diagnosis_protocol_spec.dart` 的派生渲染器
-// 必须与现网 `ChatService.kDiagnosisProtocolSuffix` 里的样板段逐字符相同。
+// 本测试是 C-1 第二步的等价判据：spec 派生渲染器与整条协议后缀都钉在
+// 切换前实测的 golden 上。切换后常量就是渲染器的产物，「渲染器 vs 常量切片」
+// 会变成自证，故 golden 是唯一判据；本文件不吃快照，UPDATE_SNAPSHOTS 不适用。
 // 改期望值 ≡ 声明行为变更：任何漂移都要先核现网协议，再回改本文件的判定。
 // 切片定位失败一律 throw（fail-closed），不许 fallback 到空串或跳过。
-// 生产调用点本步未改；既有 `prompt_const_anchor_test` 与快照不在本文件改动面内。
 // ─────────────────────────────────────────────────────────────────────────
 
 import 'dart:convert';
@@ -14,19 +14,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/chat_service.dart';
 import 'package:writingcoach/services/diagnosis_protocol_spec.dart';
 
+/// 样板 JSON 段 golden（切换前实测：长度 954）。
+const int kGoldenExampleLen = 954;
+const String kGoldenExampleSha256 =
+    '9d55d1d3cebd50bf82143e1be43c34f63f11f092cebb74c0d0aea1b06940fe7d';
+
+/// 整条诊断协议后缀 golden（切换前实测：长度 1282，含前后说明文字）。
+const int kGoldenSuffixLen = 1282;
+const String kGoldenSuffixSha256 =
+    '46d39e55d4e76c50d4b1eb88879fcc96fe50594c067e04458e44d3406a3f90cb';
+
 const String _startMark = '[YS_DIAGNOSIS]\n';
 const String _endMark = '\n[/YS_DIAGNOSIS]';
 
-/// 从现网 suffix 里切出样板 JSON 段：起点为 `[YS_DIAGNOSIS]\n` 之后，
+/// 从协议后缀里切出样板 JSON 段：起点为 `[YS_DIAGNOSIS]\n` 之后，
 /// 终点为 `\n[/YS_DIAGNOSIS]` 之前。定位失败即抛错，不静默降级。
-String _sliceLiveExample(String suffix) {
+String _sliceExample(String suffix) {
   final start = suffix.indexOf(_startMark);
   final bodyStart = start + _startMark.length;
   final end = suffix.indexOf(_endMark, bodyStart);
   if (start < 0 || end <= bodyStart) {
     throw StateError(
       '样板段切片定位失败：start=$start end=$end。'
-      '现网协议标记形态已变，须先核 chat_service.dart 的 kDiagnosisProtocolSuffix，'
+      '协议标记形态已变，须先核 chat_service.dart 的 kDiagnosisProtocolSuffix，'
       '不许 fallback 到空串继续比对。',
     );
   }
@@ -81,69 +91,84 @@ String _extractObject(String text, String key) {
   throw StateError('键 `$key` 的对象花括号未配对闭合。');
 }
 
-/// 找出两侧文本第一处不同的下标；等长时返回 -1。
-int _firstDiffIndex(String a, String b) {
-  final n = a.length < b.length ? a.length : b.length;
-  for (var i = 0; i < n; i++) {
-    if (a[i] != b[i]) return i;
+/// 按渲染展开顺序拼出声明键序：嵌套组展开为其内部键，其余顶层键单列。
+List<String> _declaredFlatKeys() {
+  final nested = <String, List<ProtocolField>>{
+    DiagnosisFields.syndromes: kSyndromeFields,
+    DiagnosisFields.excluded: kExcludedFields,
+    DiagnosisFields.teachingPlan: kTeachingPlanFields,
+    DiagnosisFields.overall: kOverallFields,
+  };
+  final out = <String>[];
+  for (final top in kDiagnosisTopFields) {
+    final inner = nested[top.key];
+    out.add(top.key);
+    if (inner != null) {
+      out.addAll(inner.map((f) => f.key));
+    }
   }
-  return a.length == b.length ? -1 : n;
-}
-
-String _window(String s, int index) {
-  final lo = index - 20 < 0 ? 0 : index - 20;
-  final hi = index + 20 > s.length ? s.length : index + 20;
-  return s.substring(lo, hi);
+  return out;
 }
 
 void main() {
-  late String liveExample;
-  late String rendered;
+  late String example;
+  late String suffix;
 
   setUp(() {
-    liveExample = _sliceLiveExample(ChatService.kDiagnosisProtocolSuffix);
-    rendered = renderDiagnosisProtocolExample();
+    example = renderDiagnosisProtocolExample();
+    suffix = ChatService.kDiagnosisProtocolSuffix;
   });
 
-  group('1 渲染器 vs 现网常量', () {
-    test('长度与摘要双证一致（不等时报第一处不同下标与窗口）', () {
+  group('1 渲染产物 golden（样板段 + 整条协议串）', () {
+    test('样板段长度与摘要钉在 golden', () {
       print(
-        '[protocol-spec] live   len=${liveExample.length} '
-        'sha256=${_sha256(liveExample)}',
+        '[protocol-spec] example len=${example.length} '
+        'sha256=${_sha256(example)}',
       );
-      print(
-        '[protocol-spec] render len=${rendered.length} '
-        'sha256=${_sha256(rendered)}',
-      );
-
-      expect(rendered.length, equals(liveExample.length), reason: '样板段长度不一致。');
       expect(
-        _sha256(rendered),
-        equals(_sha256(liveExample)),
-        reason: '样板段摘要不一致；长度见上方读数。',
+        example.length,
+        equals(kGoldenExampleLen),
+        reason: '样板段长度与 golden 不一致。',
       );
+      expect(
+        _sha256(example),
+        equals(kGoldenExampleSha256),
+        reason: '样板段摘要与 golden 不一致；长度见上方读数。',
+      );
+    });
 
-      final diffAt = _firstDiffIndex(rendered, liveExample);
-      if (diffAt >= 0) {
-        fail(
-          '第一处不同出现在下标 $diffAt：\n'
-          '  render 窗口：…${_window(rendered, diffAt)}…\n'
-          '  live   窗口：…${_window(liveExample, diffAt)}…',
-        );
-      }
+    test('整条协议后缀长度与摘要钉在 golden', () {
+      print(
+        '[protocol-spec] suffix  len=${suffix.length} '
+        'sha256=${_sha256(suffix)}',
+      );
+      expect(
+        suffix.length,
+        equals(kGoldenSuffixLen),
+        reason: '协议后缀长度与 golden 不一致。',
+      );
+      expect(
+        _sha256(suffix),
+        equals(kGoldenSuffixSha256),
+        reason: '协议后缀摘要与 golden 不一致；长度见上方读数。',
+      );
+    });
+
+    test('后缀内嵌的样板段与渲染产物逐字符相同（标记结构未坏）', () {
+      expect(_sliceExample(suffix), equals(example), reason: '后缀切片与渲染产物不一致。');
     });
   });
 
   group('2 字段声明自检', () {
-    test('扁平键序与现网样板逐个相等', () {
+    test('扁平键序与声明逐个相等', () {
       expect(
-        _keysIn(rendered),
-        equals(_keysIn(liveExample)),
-        reason: '扁平键集合或顺序与现网样板不一致。',
+        _keysIn(example),
+        equals(_declaredFlatKeys()),
+        reason: '扁平键集合或顺序与声明不一致。',
       );
     });
 
-    test('四组嵌套字段的键序与现网子段逐个相等', () {
+    test('四组嵌套字段的键序与各自子段逐个相等', () {
       final groups = <String, List<ProtocolField>>{
         DiagnosisFields.syndromes: kSyndromeFields,
         DiagnosisFields.excluded: kExcludedFields,
@@ -151,10 +176,10 @@ void main() {
         DiagnosisFields.overall: kOverallFields,
       };
       for (final entry in groups.entries) {
-        final liveBody = _extractObject(liveExample, entry.key);
+        final body = _extractObject(example, entry.key);
         final declared = entry.value.map((f) => f.key).toList();
         expect(
-          _keysIn(liveBody),
+          _keysIn(body),
           equals(declared),
           reason: '`${entry.key}` 子段键序与声明不一致。',
         );
@@ -198,7 +223,7 @@ void main() {
   });
 
   group('3 元断言（防删字段让测试变空）', () {
-    test('各组条数与现网样板一致', () {
+    test('各组条数与 golden 声明一致', () {
       expect(kDiagnosisTopFields.length, equals(11));
       expect(kSyndromeFields.length, equals(9));
       expect(kExcludedFields.length, equals(2));

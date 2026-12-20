@@ -19,6 +19,7 @@ import 'skill_registry.dart';
 import 'syndrome_id_pattern.dart';
 import 'syndrome_registry.dart';
 import 'technique_knowledge_base.dart';
+import 'diagnosis_protocol_spec.dart';
 
 export 'package:writingcoach/contracts/diagnosis_capability.dart';
 
@@ -118,13 +119,13 @@ List<String> validateExcludedWarnings(
   List<String> parsedSyndromeIds,
 ) {
   final notes = <String>[];
-  final excludedRaw = raw['excluded'];
+  final excludedRaw = raw[kExcludedKey];
   if (excludedRaw is! List) return notes; // 缺失/非列表：无可观测项
   final syndromeIdSet = parsedSyndromeIds.toSet();
   final candidateSet = _buildExcludedCandidateSet(syndromeIdSet);
   for (final item in excludedRaw) {
     if (item is! Map) continue;
-    final id = item['syndrome_id'];
+    final id = item[kSyndromeIdKey];
     if (id is! String) continue; // 非字符串：parser 侧已按空串缺失，这里不观测
     // ① ID 格式（复用公开真源锚定正则，非 parser 私有别名）
     if (!kAnchoredSyndromeIdRe.hasMatch(id)) {
@@ -166,8 +167,8 @@ List<String> validateNextFocusWarnings(
 /// 纯函数、不改注册表与 ID。[notes] 可空：parser 链传 notes 记账，
 /// validator 链传 null 只回填（避免同一 mismatch 被记两次）。
 String canonicalSyndromeName(Map<String, dynamic> s, List<String>? notes) {
-  final id = s['syndrome_id'] as String;
-  final modelName = s['name'] as String;
+  final id = s[kSyndromeIdKey] as String;
+  final modelName = s[kNameKey] as String;
   final canonical = syndromeNameOf(id);
   if (canonical == null || canonical == modelName) return modelName;
   notes?.add('syndrome_name_mismatch:$id');
@@ -214,7 +215,7 @@ void _validateSyndromesField(
 ) {
   if (syndromes is! List) {
     errors.add(
-      const ValidationError(field: 'syndromes', message: 'syndromes 必须为数组'),
+      const ValidationError(field: kSyndromesKey, message: 'syndromes 必须为数组'),
     );
     return;
   }
@@ -234,30 +235,30 @@ void _validateSyndromeEntry(
     errors.add(ValidationError(field: 'syndromes[$i]', message: '必须为对象'));
     return;
   }
-  if (s['syndrome_id'] is! String || (s['syndrome_id'] as String).isEmpty) {
+  if (s[kSyndromeIdKey] is! String || (s[kSyndromeIdKey] as String).isEmpty) {
     errors.add(
       ValidationError(field: 'syndromes[$i].syndrome_id', message: '必须为非空字符串'),
     );
   } else {
-    parsedSyndromeIds.add(s['syndrome_id'] as String);
+    parsedSyndromeIds.add(s[kSyndromeIdKey] as String);
   }
-  if (s['name'] is! String || (s['name'] as String).isEmpty) {
+  if (s[kNameKey] is! String || (s[kNameKey] as String).isEmpty) {
     errors.add(
       ValidationError(field: 'syndromes[$i].name', message: '必须为非空字符串'),
     );
   }
-  final sev = s['severity'];
+  final sev = s[kSeverityKey];
   if (sev is! String || !kValidSeverities.contains(sev)) {
     errors.add(
       ValidationError(field: 'syndromes[$i].severity', message: '必须为 L1/L2/L3'),
     );
   }
-  if (s['evidence'] is! List) {
+  if (s[kEvidenceKey] is! List) {
     errors.add(
       ValidationError(field: 'syndromes[$i].evidence', message: '必须为数组'),
     );
   }
-  if (s['explanation'] is! String) {
+  if (s[kExplanationKey] is! String) {
     errors.add(
       ValidationError(field: 'syndromes[$i].explanation', message: '必须为字符串'),
     );
@@ -277,21 +278,21 @@ DiagnosisValidationResult validateDiagnosisSchema(dynamic raw) {
   final parsedSyndromeIds = <String>[];
 
   // syndromes: 数组（允许为空，零症候合法；逐项校验拆至 _validateSyndromesField）
-  _validateSyndromesField(raw['syndromes'], errors, parsedSyndromeIds);
+  _validateSyndromesField(raw[kSyndromesKey], errors, parsedSyndromeIds);
 
   // suggested_actions: string[]
-  if (raw['suggested_actions'] is! List ||
-      (raw['suggested_actions'] as List).any((a) => a is! String)) {
+  if (raw[kSuggestedActionsKey] is! List ||
+      (raw[kSuggestedActionsKey] as List).any((a) => a is! String)) {
     errors.add(
-      const ValidationError(field: 'suggested_actions', message: '必须为字符串数组'),
+      const ValidationError(field: kSuggestedActionsKey, message: '必须为字符串数组'),
     );
   }
 
-  final conf = raw['confidence'];
+  final conf = raw[kConfidenceKey];
   final confidenceMissing = conf == null;
   if (!confidenceMissing && (conf is! num || conf < 0 || conf > 1)) {
     errors.add(
-      const ValidationError(field: 'confidence', message: '必须为 0-1 之间的数字'),
+      const ValidationError(field: kConfidenceKey, message: '必须为 0-1 之间的数字'),
     );
   }
 
@@ -483,7 +484,7 @@ FullValidationResult validateDiagnosisOutput(
 ParsedDiagnosis _mapToParsedDiagnosis(Map<String, dynamic> data) {
   final syndromes = _parseSyndromes(data);
 
-  final suggestedActions = (data['suggested_actions'] as List).cast<String>();
+  final suggestedActions = (data[kSuggestedActionsKey] as List).cast<String>();
 
   final teaching = _resolveTeachingPlan(data);
 
@@ -497,7 +498,7 @@ ParsedDiagnosis _mapToParsedDiagnosis(Map<String, dynamic> data) {
   // 这是 prompt 自己声明的既有行为，不是新造路径。
   final focusId = _resolveFocusId(syndromes, raw.focusIdRaw);
   // AC-1：confidence 已降级为可选，缺失按 0.0（坏值已在 schema 处拒）；不得裸 cast。
-  final conf = data['confidence'];
+  final conf = data[kConfidenceKey];
   return ParsedDiagnosis(
     syndromes: syndromes,
     suggestedActions: suggestedActions,
@@ -524,7 +525,7 @@ ParsedDiagnosis _mapToParsedDiagnosis(Map<String, dynamic> data) {
     // T-20261024-05 批2：轮次级排除列表安全读（生产链由本装配覆盖 parser 结果，
     // 故 excluded 必须在此同型读取；无键 ⇒ const []，零行为变更）。详 _parseExcluded doc。
     excluded: _parseExcluded(data),
-    blockingLayer: normalizeBlockingLayer(data['blocking_layer']),
+    blockingLayer: normalizeBlockingLayer(data[kBlockingLayerKey]),
   );
 }
 
@@ -553,14 +554,14 @@ _readOptionalRawFields(
 ) {
   String? asText(Object? v) => v is String ? v : null;
   return (
-    nextFocusRaw: asText(data['next_focus']),
-    rootCauseRaw: asText(data['root_cause_analysis']),
-    feedbackRaw: asText(data['feedback_summary']),
-    phaseRaw: asText(data['suggested_phase']),
+    nextFocusRaw: asText(data[kNextFocusKey]),
+    rootCauseRaw: asText(data[kRootCauseAnalysisKey]),
+    feedbackRaw: asText(data[kFeedbackSummaryKey]),
+    phaseRaw: asText(data[kSuggestedPhaseKey]),
     levelRaw: asText(data['suggested_beginner_level']),
     modeRaw: asText(data['teaching_mode']),
-    focusIdRaw: asText(teachingPlan?['current_teaching_focus_id']),
-    focusReasonRaw: asText(teachingPlan?['focus_reason']),
+    focusIdRaw: asText(teachingPlan?[kCurrentTeachingFocusIdKey]),
+    focusReasonRaw: asText(teachingPlan?[kFocusReasonKey]),
   );
 }
 
@@ -576,34 +577,34 @@ String? _resolveFocusId(List<Syndrome> syndromes, dynamic focusIdRaw) {
 ({Map<String, dynamic>? plan, String? nextStep}) _resolveTeachingPlan(
   Map<String, dynamic> data,
 ) {
-  final plan = data['teaching_plan'] is Map<String, dynamic>
-      ? data['teaching_plan'] as Map<String, dynamic>
+  final plan = data[kTeachingPlanKey] is Map<String, dynamic>
+      ? data[kTeachingPlanKey] as Map<String, dynamic>
       : null;
   return (plan: plan, nextStep: _resolveNextStep(plan));
 }
 
 /// syndromes 列表解析（R-019 拆出：_mapToParsedDiagnosis）。
 List<Syndrome> _parseSyndromes(Map<String, dynamic> data) {
-  final syndromesRaw = data['syndromes'] as List;
+  final syndromesRaw = data[kSyndromesKey] as List;
   return syndromesRaw.map((s) {
     final m = s as Map<String, dynamic>;
-    return Syndrome.fromJson({...m, 'name': canonicalSyndromeName(m, null)});
+    return Syndrome.fromJson({...m, kNameKey: canonicalSyndromeName(m, null)});
   }).toList();
 }
 
 /// T-20261024-05 批2：excluded 轮次级列表安全读（与 parser 链同型三件套：
 /// null/非 List 按缺失 ⇒ const []；类型守卫；空串按缺失）。
 List<ParsedExclusion> _parseExcluded(Map<String, dynamic> data) {
-  final raw = data['excluded'];
+  final raw = data[kExcludedKey];
   if (raw is! List) return const <ParsedExclusion>[];
   return raw
       .whereType<Map<String, dynamic>>()
       .map(
         (e) => ParsedExclusion(
-          syndromeId: e['syndrome_id'] is String
-              ? e['syndrome_id'] as String
+          syndromeId: e[kSyndromeIdKey] is String
+              ? e[kSyndromeIdKey] as String
               : '',
-          reason: e['reason'] is String ? e['reason'] as String : '',
+          reason: e[kReasonKey] is String ? e[kReasonKey] as String : '',
         ),
       )
       .toList();
@@ -611,8 +612,10 @@ List<ParsedExclusion> _parseExcluded(Map<String, dynamic> data) {
 
 /// teaching_plan.next_step 安全读取（R-019 拆出：_mapToParsedDiagnosis）。
 String? _resolveNextStep(Map<String, dynamic>? teachingPlan) {
-  if (teachingPlan == null || teachingPlan['next_step'] is! String) return null;
-  return teachingPlan['next_step'] as String;
+  if (teachingPlan == null || teachingPlan[kNextStepKey] is! String) {
+    return null;
+  }
+  return teachingPlan[kNextStepKey] as String;
 }
 
 /// 可选字段类型漂移检测（ADR-C64）
@@ -639,14 +642,14 @@ List<String> _collectOptionalFieldDrifts(Map<String, dynamic> data) {
     }
   }
 
-  check('next_focus');
-  check('root_cause_analysis');
-  check('feedback_summary');
-  check('suggested_phase');
+  check(kNextFocusKey);
+  check(kRootCauseAnalysisKey);
+  check(kFeedbackSummaryKey);
+  check(kSuggestedPhaseKey);
   check('suggested_beginner_level');
   check('teaching_mode');
-  check('blocking_layer');
-  final blRaw = data['blocking_layer'];
+  check(kBlockingLayerKey);
+  final blRaw = data[kBlockingLayerKey];
   if (blRaw is String && !kBlockingLayers.contains(blRaw)) {
     drifts.add('可选字段 blocking_layer 取值漂移（$blRaw），已按 none 处理');
   }
@@ -664,14 +667,14 @@ Set<String> _collectSyndromeDrifts(
   List<String> drifts,
 ) {
   final syndromeIdSet = <String>{};
-  final syndromesRaw = data['syndromes'];
+  final syndromesRaw = data[kSyndromesKey];
   if (syndromesRaw is! List) return syndromeIdSet;
   for (var i = 0; i < syndromesRaw.length; i++) {
     if (syndromesRaw[i] is! Map<String, dynamic>) continue;
     final syndrome = syndromesRaw[i] as Map<String, dynamic>;
-    final sid = syndrome['syndrome_id'];
+    final sid = syndrome[kSyndromeIdKey];
     if (sid is String) syndromeIdSet.add(sid);
-    final ri = syndrome['reader_impact'];
+    final ri = syndrome[kReaderImpactKey];
     if (ri != null && ri is! String) {
       drifts.add(
         '可选字段 syndromes[$i].reader_impact 类型漂移'
@@ -681,14 +684,14 @@ Set<String> _collectSyndromeDrifts(
     // ★ 治理续批第二批（2026-10-20 · R-027 批准）：形态两要素的类型漂移留痕。
     //   解析侧按缺失处理（归一化为 null）⇒ 该条无形态证据 ⇒ 资格闸按 v1 行为。
     //   ⚠️ 「按缺失处理」若不留痕就成了静默丢弃（与 N3-a 同款纪律）。
-    final ffc = syndrome['form_fact_count'];
+    final ffc = syndrome[kFormFactCountKey];
     if (ffc != null && normalizeFormFactCount(ffc) == null) {
       drifts.add(
         '可选字段 syndromes[$i].form_fact_count 类型漂移'
         '（${ffc.runtimeType}），已按缺失处理',
       );
     }
-    final fs = syndrome['form_structure'];
+    final fs = syndrome[kFormStructureKey];
     if (fs != null && normalizeFormStructure(fs) == null) {
       drifts.add(
         '可选字段 syndromes[$i].form_structure 类型漂移'
@@ -705,7 +708,7 @@ void _collectTeachingPlanDrifts(
   List<String> drifts,
   Set<String> syndromeIdSet,
 ) {
-  final teachingPlan = data['teaching_plan'];
+  final teachingPlan = data[kTeachingPlanKey];
   if (teachingPlan is! Map<String, dynamic>) return;
 
   void checkPlan(String field) {
@@ -718,13 +721,13 @@ void _collectTeachingPlanDrifts(
     }
   }
 
-  checkPlan('current_teaching_focus_id');
-  checkPlan('focus_reason');
+  checkPlan(kCurrentTeachingFocusIdKey);
+  checkPlan(kFocusReasonKey);
 
   // N3-a（ADR-C65）：类型合法但**越界**（不在本轮 syndromes 中）是另一类
   // 违规——checkPlan 只管类型，管不了成员关系。越界值会被置 null 走向
   // focus-resolver fallback，必须留痕，否则又是「静默丢弃且不留痕」。
-  final ctf = teachingPlan['current_teaching_focus_id'];
+  final ctf = teachingPlan[kCurrentTeachingFocusIdKey];
   if (ctf is String && !syndromeIdSet.contains(ctf)) {
     drifts.add(
       'teaching_plan.current_teaching_focus_id = $ctf 不在本轮 syndromes 中，'
@@ -748,7 +751,7 @@ WritingStyleProfile? _parseStyleProfile(Map<String, dynamic> data) {
 /// 解析整体判定（ADR-0006；与 parser 侧 `_parseOverall` 同规则）。
 /// H-3：coverage 缺失/空串或 verdict 非三档 ⇒ 置 null（不阻断其余字段）。
 OverallDiagnosis? _parseOverall(Map<String, dynamic> data) {
-  final raw = data['overall'];
+  final raw = data[kOverallKey];
   if (raw is! Map<String, dynamic>) return null;
   final parsed = OverallDiagnosis.fromJson(raw);
   if (parsed.coverage.trim().isEmpty) return null;

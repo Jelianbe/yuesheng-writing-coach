@@ -15,6 +15,7 @@ import 'syndrome_id_pattern.dart';
 import 'chat_training_parser.dart';
 import 'decode_guard.dart';
 import 'blocking_layer_gate.dart' show parseBlockingLayer;
+import 'diagnosis_protocol_spec.dart';
 
 export 'package:writingcoach/contracts/diagnosis_capability.dart';
 
@@ -319,7 +320,7 @@ typedef _TeachingPlanFields = ({
 /// 档位合法（high/medium/low）→ 透传；越界/非字符串 → null 并记 note
 /// （观测不拦截，对齐 N5「格式只观测不拦截」同款纪律）。
 String? _parseInterventionValue(Map<String, dynamic> s, List<String> notes) {
-  final raw = s['intervention_value'];
+  final raw = s[kInterventionValueKey];
   final normalized = normalizeInterventionValue(raw);
   if (raw != null && normalized == null) {
     notes.add('syndrome_intervention_value_invalid');
@@ -343,11 +344,11 @@ String? _validateSyndromes(
   if (raw is! List) return 'syndromes_not_list';
   for (final s in raw) {
     if (s is! Map<String, dynamic>) return 'syndrome_item_not_object';
-    final syndromeId = s['syndrome_id'];
-    final name = s['name'];
-    final severity = s['severity'];
-    final evidence = s['evidence'];
-    final explanation = s['explanation'];
+    final syndromeId = s[kSyndromeIdKey];
+    final name = s[kNameKey];
+    final severity = s[kSeverityKey];
+    final evidence = s[kEvidenceKey];
+    final explanation = s[kExplanationKey];
     if (syndromeId is! String) return 'syndrome_id_not_string';
     if (name is! String) return 'syndrome_name_not_string';
     if (severity is! String || !kValidSeverities.contains(severity)) {
@@ -381,15 +382,15 @@ String? _validateSyndromes(
 /// `kValidSeverities`、`evidence` 为 `List<String>`。
 Syndrome _syndromeFromValidated(Map<String, dynamic> s, List<String> notes) {
   return Syndrome(
-    syndromeId: s['syndrome_id'] as String,
+    syndromeId: s[kSyndromeIdKey] as String,
     name: canonicalSyndromeName(s, notes),
-    severity: Severity.fromString(s['severity'] as String)!,
-    evidence: (s['evidence'] as List).cast<String>(),
-    explanation: s['explanation'] as String,
+    severity: Severity.fromString(s[kSeverityKey] as String)!,
+    evidence: (s[kEvidenceKey] as List).cast<String>(),
+    explanation: s[kExplanationKey] as String,
     // N40：原为 `as String?` 硬 cast，模型填非字符串即抛 TypeError。
     // 改成安全读取——非 String 一律当缺失，与其余可选字段的处理一致。
-    readerImpact: s['reader_impact'] is String
-        ? s['reader_impact'] as String
+    readerImpact: s[kReaderImpactKey] is String
+        ? s[kReaderImpactKey] as String
         : null,
     interventionValue: _parseInterventionValue(s, notes),
     // W-15-B：跨块因果缺口标记（引导 LLM 自标），此处只透传，非 bool 按缺失。
@@ -399,8 +400,8 @@ Syndrome _syndromeFromValidated(Map<String, dynamic> s, List<String> notes) {
     // 走本构造不走 fromJson ⇒ 字段被静默丢弃（卡 §2.2 断点）。
     // 归一化复用 teaching_types.dart 既有函数（唯一定义源纪律，不新建
     // 逻辑）；非法值（负数/非数值/越界枚举）按缺失处理，不静默纠偏。
-    formFactCount: normalizeFormFactCount(s['form_fact_count']),
-    formStructure: normalizeFormStructure(s['form_structure']),
+    formFactCount: normalizeFormFactCount(s[kFormFactCountKey]),
+    formStructure: normalizeFormStructure(s[kFormStructureKey]),
   );
 }
 
@@ -416,16 +417,16 @@ _DiagnosisValidation _validateDiagnosis(dynamic raw) {
   final notes = <String>[];
 
   final syndromes = <Syndrome>[];
-  final syndromeErr = _validateSyndromes(obj['syndromes'], syndromes, notes);
+  final syndromeErr = _validateSyndromes(obj[kSyndromesKey], syndromes, notes);
   if (syndromeErr != null) return _DiagnosisValidation.reject(syndromeErr);
 
-  final suggestedActions = _validateStringList(obj['suggested_actions']);
+  final suggestedActions = _validateStringList(obj[kSuggestedActionsKey]);
   if (suggestedActions == null) {
     return const _DiagnosisValidation.reject('suggested_actions_invalid');
   }
 
   // ★ §1-20 / 活性审查 D1（§4-215 裁7②）：confidence 降级可选，校验拆出（R-019）。
-  final confidenceResult = _validateConfidence(obj['confidence']);
+  final confidenceResult = _validateConfidence(obj[kConfidenceKey]);
   if (confidenceResult.err != null) {
     return _DiagnosisValidation.reject(confidenceResult.err!);
   }
@@ -438,7 +439,7 @@ _DiagnosisValidation _validateDiagnosis(dynamic raw) {
   final overall = _parseOverall(obj, notes); // ADR-0006：H-3 判据在 helper 内落地
   // T-20261024-05 批2：轮次级排除列表（R-019 拆出 _parseExcludedList，同型三件套）
   final excluded = _parseExcludedList(obj);
-  final blockingLayer = parseBlockingLayer(obj['blocking_layer'], notes);
+  final blockingLayer = parseBlockingLayer(obj[kBlockingLayerKey], notes);
   final finalNextFocus = texts.nextFocus ?? plan.teachingPlanNextStep;
   notes.addAll(validateNextFocusWarnings(syndromes, texts.nextFocus));
   return _DiagnosisValidation.ok(
@@ -480,7 +481,7 @@ _DiagnosisValidation _validateDiagnosis(dynamic raw) {
 /// ——**失配即丢该字段**、不丢整条排除记录（merge 面不留痕：留痕由分片侧写进
 /// note description）。本函数只做「读」，与分片侧同一套净化口径。
 List<ParsedExclusion> _parseExcludedList(Map<String, dynamic> obj) {
-  final raw = obj['excluded'];
+  final raw = obj[kExcludedKey];
   if (raw is! List) return const <ParsedExclusion>[];
   return raw
       .whereType<Map<String, dynamic>>()
@@ -531,15 +532,15 @@ ParsedDiagnosis _buildParsedDiagnosis(
 /// 解析可选文本字段（root_cause_analysis / next_focus / feedback_summary，R-019 拆出）。
 _OptionalTextFields _parseOptionalTextFields(Map<String, dynamic> obj) {
   String? rootCauseAnalysis;
-  final rca = obj['root_cause_analysis'];
+  final rca = obj[kRootCauseAnalysisKey];
   if (rca is String) rootCauseAnalysis = rca;
 
   String? nextFocus;
-  final nf = obj['next_focus'];
+  final nf = obj[kNextFocusKey];
   if (nf is String) nextFocus = nf;
 
   String? feedbackSummary;
-  final fs = obj['feedback_summary'];
+  final fs = obj[kFeedbackSummaryKey];
   if (fs is String) feedbackSummary = fs;
   return (
     rootCauseAnalysis: rootCauseAnalysis,
@@ -555,7 +556,7 @@ _WhitelistFields _parseWhitelistFields(
   List<String> notes,
 ) {
   TeachingPhase? suggestedPhase;
-  final sp = obj['suggested_phase'];
+  final sp = obj[kSuggestedPhaseKey];
   if (sp is String && kValidPhases.contains(sp)) {
     suggestedPhase = TeachingPhase.fromString(sp);
   } else if (sp != null) {
@@ -590,7 +591,7 @@ _TeachingPlanFields _parseTeachingPlan(
   List<Syndrome> syndromes,
   List<String> notes,
 ) {
-  final teachingPlan = obj['teaching_plan'];
+  final teachingPlan = obj[kTeachingPlanKey];
   if (teachingPlan is! Map<String, dynamic>) {
     return (
       currentTeachingFocusId: null,
@@ -599,7 +600,7 @@ _TeachingPlanFields _parseTeachingPlan(
     );
   }
   String? currentTeachingFocusId;
-  final ctf = teachingPlan['current_teaching_focus_id'];
+  final ctf = teachingPlan[kCurrentTeachingFocusIdKey];
   if (ctf is String) {
     // N3-a（ADR-C65）：越界 id 置 null → 走 focus-resolver fallback。
     // 为什么必须拦：越界 id 会绕过诊断锁定。落库后下轮
@@ -614,11 +615,11 @@ _TeachingPlanFields _parseTeachingPlan(
   }
 
   String? focusReason;
-  final fr = teachingPlan['focus_reason'];
+  final fr = teachingPlan[kFocusReasonKey];
   if (fr is String) focusReason = fr;
 
   String? teachingPlanNextStep;
-  final ns = teachingPlan['next_step'];
+  final ns = teachingPlan[kNextStepKey];
   if (ns is String) teachingPlanNextStep = ns;
   return (
     currentTeachingFocusId: currentTeachingFocusId,
@@ -653,7 +654,7 @@ WritingStyleProfile? _parseStyleProfile(Map<String, dynamic> obj) {
 ///
 /// **为何不整块 reject**：同 style_profile 降级形态。
 OverallDiagnosis? _parseOverall(Map<String, dynamic> obj, List<String> notes) {
-  final raw = obj['overall'];
+  final raw = obj[kOverallKey];
   if (raw is! Map<String, dynamic>) return null;
   final parsed = OverallDiagnosis.fromJson(raw);
   if (parsed.coverage.trim().isEmpty ||

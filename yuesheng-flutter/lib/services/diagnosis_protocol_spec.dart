@@ -212,6 +212,35 @@ abstract class DiagnosisFields {
   static const String coverage = 'coverage';
 }
 
+/// 短名别名：供 parser / validator 在紧凑表达式里取键，避免长前缀造成无谓
+/// 折行。右值就是 [DiagnosisFields] 声明本体，单一真源不变；改值必须先改
+/// 声明，别名与声明的一致性由护栏测试逐条断言。
+const String kSyndromesKey = DiagnosisFields.syndromes;
+const String kExcludedKey = DiagnosisFields.excluded;
+const String kSuggestedActionsKey = DiagnosisFields.suggestedActions;
+const String kConfidenceKey = DiagnosisFields.confidence;
+const String kRootCauseAnalysisKey = DiagnosisFields.rootCauseAnalysis;
+const String kNextFocusKey = DiagnosisFields.nextFocus;
+const String kTeachingPlanKey = DiagnosisFields.teachingPlan;
+const String kFeedbackSummaryKey = DiagnosisFields.feedbackSummary;
+const String kSuggestedPhaseKey = DiagnosisFields.suggestedPhase;
+const String kBlockingLayerKey = DiagnosisFields.blockingLayer;
+const String kOverallKey = DiagnosisFields.overall;
+const String kSyndromeIdKey = DiagnosisFields.syndromeId;
+const String kNameKey = DiagnosisFields.name;
+const String kSeverityKey = DiagnosisFields.severity;
+const String kEvidenceKey = DiagnosisFields.evidence;
+const String kExplanationKey = DiagnosisFields.explanation;
+const String kReaderImpactKey = DiagnosisFields.readerImpact;
+const String kInterventionValueKey = DiagnosisFields.interventionValue;
+const String kFormFactCountKey = DiagnosisFields.formFactCount;
+const String kFormStructureKey = DiagnosisFields.formStructure;
+const String kReasonKey = DiagnosisFields.reason;
+const String kCurrentTeachingFocusIdKey =
+    DiagnosisFields.currentTeachingFocusId;
+const String kFocusReasonKey = DiagnosisFields.focusReason;
+const String kNextStepKey = DiagnosisFields.nextStep;
+
 /// 把一组字段渲染成一个 JSON 对象文本：键名加引号，值取 [ProtocolField.sample]，
 /// 字段间用 `', '` 分隔（与现网样板同一份分隔符）。
 String _renderObject(List<ProtocolField> fields) {
