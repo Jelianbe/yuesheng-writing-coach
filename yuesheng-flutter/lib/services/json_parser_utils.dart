@@ -14,6 +14,8 @@
 
 import 'dart:convert';
 
+import 'outline_parser.dart' show repairTruncatedJson;
+
 /// 容错 JSON 解析
 ///
 /// 复刻 parseJsonLenient
@@ -46,6 +48,188 @@ String? extractJsonArraySpan(String raw) {
   final end = raw.lastIndexOf(']');
   if (start < 0 || end <= start) return null;
   return raw.substring(start, end + 1);
+}
+
+/// 从 LLM 输出抽取**第一个顶层 JSON 值**（对象或数组）的原始文本。
+/// 抽不出、或抽出的东西不是合法 JSON（如正文里的 `[YS_DIAGNOSIS]`）⇒ null。
+///
+/// 这是 `lib/` 内 JSON 提取的唯一实现（T-20261220-05 归一）：
+///   · 字符串感知：字符串内的 `{}[]` 与 `\"` 转义不参与配对；
+///   · 围栏优先：` ```json ` / 任意语言标签块内的候选优先；
+///   · 根为数组就返回**完整数组**（不再截成内层对象）；
+///   · 尾逗号清理；全角引号归一后能解也算命中（返回归一后的文本）；
+///   · 截断（括号不配对）走 `outline_parser.repairTruncatedJson` 补全，
+///     **不另写恢复实现**；仍解不出 ⇒ null。
+String? extractFirstJsonSpan(String raw) {
+  // 1. 代码块围栏优先（json / 任意语言标签）
+  final fence = RegExp(
+    r'```[a-zA-Z0-9_]*\s*\n?([\[{][\s\S]*?[\]}])\s*\n?```',
+  ).firstMatch(raw);
+  if (fence != null) {
+    final candidate = fence.group(1);
+    if (candidate != null) {
+      final ok = _acceptJson(candidate);
+      if (ok != null) return ok;
+    }
+  }
+
+  // 2. 首个 { 或 [ 起，字符串感知配对；配对不到尾部 ⇒ 截断，尾巴全交恢复层
+  final start = _firstJsonStart(raw);
+  if (start == -1) return null;
+  final end = _matchingEnd(raw, start);
+  final candidate = end == -1
+      ? raw.substring(start)
+      : raw.substring(start, end + 1);
+  return _acceptJson(candidate);
+}
+
+/// 从 LLM 输出抽取第一个顶层 JSON **对象**并解码（Map 语义消费者用）。
+/// 根为数组时取数组内第一个对象（沿用既有行为）；解不出 ⇒ null。
+Map<String, Object?>? decodeFirstJsonMap(String raw) {
+  final start = _firstJsonStart(raw);
+  if (start == -1) return null;
+  // 数组根 / 畸形起点：逐个找 { 起配对，能解成对象就用
+  var cursor = start;
+  while (cursor != -1 && cursor < raw.length) {
+    final objStart = _indexOfCharFrom(raw, '{', cursor);
+    if (objStart == -1) return null;
+    final objEnd = _matchingEnd(raw, objStart);
+    final candidate = objEnd == -1
+        ? raw.substring(objStart)
+        : raw.substring(objStart, objEnd + 1);
+    final direct = _acceptMap(candidate);
+    if (direct != null) return direct;
+    final repaired = repairTruncatedJson(candidate);
+    if (repaired != null) {
+      final rec = _acceptMap(repaired);
+      if (rec != null) return rec;
+    }
+    if (objEnd == -1) return null;
+    cursor = objEnd + 1;
+  }
+  return null;
+}
+
+int _indexOfCharFrom(String s, String ch, int from) {
+  for (var i = from; i < s.length; i++) {
+    if (s[i] == ch) return i;
+  }
+  return -1;
+}
+
+/// 候选能解 ⇒ 返回可解文本（必要时为全角引号归一后的文本）；否则 null
+String? _acceptJson(String candidate) {
+  final trimmed = _stripTrailingComma(candidate);
+  final direct = _tryAcceptJson(trimmed);
+  if (direct != null) return direct;
+  final repaired = repairTruncatedJson(trimmed);
+  return repaired == null ? null : _tryAcceptJson(repaired);
+}
+
+Map<String, Object?>? _acceptMap(String candidate) {
+  final direct = _tryDecodeMap(_stripTrailingComma(candidate));
+  if (direct != null) return direct;
+  return null;
+}
+
+String? _tryAcceptJson(String s) {
+  if (_decodesToValue(s)) return s;
+  final fixed = s.replaceAll('\u201C', '"').replaceAll('\u201D', '"');
+  if (fixed != s && _decodesToValue(fixed)) return fixed;
+  return null;
+}
+
+bool _decodesToValue(String s) {
+  try {
+    final v = jsonDecode(s);
+    return v is Map || v is List;
+  } catch (_) {
+    return false;
+  }
+}
+
+Map<String, Object?>? _tryDecodeMap(String s) {
+  for (final candidate in [
+    s,
+    s.replaceAll('\u201C', '"').replaceAll('\u201D', '"'),
+  ]) {
+    try {
+      final v = jsonDecode(candidate);
+      if (v is Map<String, Object?>) return v;
+      if (v is Map) return v.cast<String, Object?>();
+    } catch (_) {
+      // 换下一个候选
+    }
+  }
+  return null;
+}
+
+/// 首个 JSON 起点（`{` 或 `[`，字符串感知）
+int _firstJsonStart(String s) {
+  var inString = false;
+  var escape = false;
+  for (var i = 0; i < s.length; i++) {
+    final ch = s[i];
+    if (inString) {
+      if (escape) {
+        escape = false;
+      } else if (ch == r'\') {
+        escape = true;
+      } else if (ch == '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch == '"') {
+      inString = true;
+    } else if (ch == '{' || ch == '[') {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/// 从 [start]（必须是 `{` 或 `[`）找匹配的结束下标；字符串内括号不计
+int _matchingEnd(String s, int start) {
+  final open = s[start];
+  final close = open == '{' ? '}' : ']';
+  var depth = 0;
+  var inString = false;
+  var escape = false;
+  for (var i = start; i < s.length; i++) {
+    final ch = s[i];
+    if (inString) {
+      if (escape) {
+        escape = false;
+      } else if (ch == r'\') {
+        escape = true;
+      } else if (ch == '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch == '"') {
+      inString = true;
+    } else if (ch == open) {
+      depth++;
+    } else if (ch == close) {
+      depth--;
+      if (depth == 0) return i;
+    }
+  }
+  return -1;
+}
+
+/// 剥尾逗号（对象/数组最后一个元素后的逗号，JSON5 常见）
+String _stripTrailingComma(String s) {
+  final trimmed = s.trim();
+  if (trimmed.length < 2) return trimmed;
+  final beforeClose = trimmed[trimmed.length - 2];
+  if (beforeClose == ',') {
+    return trimmed.substring(0, trimmed.length - 2) +
+        trimmed[trimmed.length - 1];
+  }
+  return trimmed;
 }
 
 /// 去除 markdown 代码块标记（```json ... ``` 或 ``` ... ```）

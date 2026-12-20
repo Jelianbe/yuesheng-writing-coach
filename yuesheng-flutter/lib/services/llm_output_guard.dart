@@ -13,12 +13,15 @@
 //   - 元文本：模型身份声明短语白名单（精确匹配，不泛化）
 //
 // 二、extractJsonObject：从任意 LLM 输出提取第一个顶层 JSON
-//   （对象或数组）。比 progressive_diagnosis 既有 extractJson 更强：
+//   （对象或数组）。扫描实现已归一到 `json_parser_utils.extractFirstJsonSpan`：
 //   - 代码块围栏支持 json / 任意语言标签
 //   - 括号平衡支持嵌套 + 字符串内括号（\ " 转义）
-//   - 顶层数组（[]）与对象（{}）都支持
-//   - 尾逗号清理
+//   - 顶层数组（[]）与对象（{}）都支持（数组根返回完整数组）
+//   - 尾逗号清理 / 全角引号归一 / 截断补全（复用 outline_parser 的恢复栈）
+//   - **抽出的东西必须真能解成 JSON**：正文里的 `[YS_DIAGNOSIS]` 一律 null
 // ─────────────────────────────────────────────────────────────
+
+import 'json_parser_utils.dart';
 
 /// 模型身份声明短语（命中即元文本，精确包含匹配，不泛化防误拦）
 const List<String> _kModelMetaPhrases = [
@@ -101,99 +104,11 @@ LlmOutputAssessment assessLlmOutput(String content, {int minRepeatLines = 5}) {
 }
 
 /// 从 LLM 输出提取第一个顶层 JSON（对象或数组）的原始文本。
-/// 提取失败返回 null（不抛异常）。
+/// 提取失败、或抽出的东西不是合法 JSON（如正文里的 `[YS_DIAGNOSIS]`）⇒ null。
 ///
-/// 冻结（2026-12-20 · Tier 0 裁定）：lib 内零调用，但它是 Tier 1「JSON 提取归一」
-/// 唯一具备字符串感知括号平衡的实现。复活条件：归一裁定以它为唯一实现并接线；
-/// 若另择实现则按零调用销。不进夜班队列。
-String? extractJsonObject(String raw) {
-  // 1. 优先代码块围栏（json / 任意语言标签）
-  final fence = RegExp(
-    r'```[a-zA-Z0-9_]*\s*\n?([\[{][\s\S]*?[\]}])\s*\n?```',
-  ).firstMatch(raw);
-  if (fence != null && fence.groupCount >= 1) {
-    final candidate = fence.group(1)!;
-    if (_isBalanced(candidate)) return candidate;
-  }
-
-  // 2. 括号平衡：从第一个 { 或 [ 到匹配的结束括号
-  final start = _firstJsonStart(raw);
-  if (start == -1) return null;
-  final end = _matchingEnd(raw, start);
-  if (end == -1) return null;
-  return _stripTrailingComma(raw.substring(start, end + 1));
-}
-
-bool _isBalanced(String s) {
-  return _matchingEnd(s, 0) == s.length - 1;
-}
-
-int _firstJsonStart(String s) {
-  var inString = false;
-  var escape = false;
-  for (var i = 0; i < s.length; i++) {
-    final ch = s[i];
-    if (inString) {
-      if (escape) {
-        escape = false;
-      } else if (ch == r'\') {
-        escape = true;
-      } else if (ch == '"') {
-        inString = false;
-      }
-      continue;
-    }
-    if (ch == '"') {
-      inString = true;
-    } else if (ch == '{' || ch == '[') {
-      return i;
-    }
-  }
-  return -1;
-}
-
-/// 从 [start]（必须是 { 或 [）找匹配结束下标；字符串内括号不计。
-int _matchingEnd(String s, int start) {
-  final open = s[start];
-  final close = open == '{' ? '}' : ']';
-  var depth = 0;
-  var inString = false;
-  var escape = false;
-  for (var i = start; i < s.length; i++) {
-    final ch = s[i];
-    if (inString) {
-      if (escape) {
-        escape = false;
-      } else if (ch == r'\') {
-        escape = true;
-      } else if (ch == '"') {
-        inString = false;
-      }
-      continue;
-    }
-    if (ch == '"') {
-      inString = true;
-    } else if (ch == open) {
-      depth++;
-    } else if (ch == close) {
-      depth--;
-      if (depth == 0) return i;
-    }
-  }
-  return -1;
-}
-
-/// 剥尾逗号（对象/数组最后一个元素后的逗号，JSON5 常见）
-String _stripTrailingComma(String s) {
-  final trimmed = s.trim();
-  if (trimmed.length < 2) return trimmed;
-  final beforeClose = trimmed[trimmed.length - 2];
-  if (beforeClose == ',') {
-    return trimmed.substring(0, trimmed.length - 2) +
-        trimmed[trimmed.length - 1];
-  }
-  return trimmed;
-}
+/// 实现已归一到 `json_parser_utils.extractFirstJsonSpan`（T-20261220-05）：
+/// 本函数只是兼容别名，不再自带扫描逻辑，避免两套实现漂移。
+String? extractJsonObject(String raw) => extractFirstJsonSpan(raw);
 
 String _clip(String s) {
   if (s.length <= 24) return s;

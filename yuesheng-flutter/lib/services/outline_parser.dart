@@ -102,7 +102,24 @@ dynamic tryParseJsonWithRecovery(String jsonStr) {
     // 继续尝试容错恢复
   }
 
-  // 用栈跟踪未闭合的括号（记录需要的闭合符号）
+  final repaired = repairTruncatedJson(jsonStr);
+  if (repaired == null) return null;
+
+  try {
+    return jsonDecode(repaired);
+  } catch (e, st) {
+    logDecodeFailure(field: 'outline', error: e, stack: st, category: 'api');
+    return null;
+  }
+}
+
+/// 截断补全：按嵌套逆序补齐未闭合的 `"` / `}` / `]`，返回补全后的文本。
+///
+/// 只处理"截断"（缺尾部闭合符号）——未补全任何符号（非截断性语法错误）返回 null。
+/// 与 [tryParseJsonWithRecovery] 是同一套栈逻辑：需要"拿到可解文本"而不只是
+/// 解码结果的调用方（如 `json_parser_utils.extractFirstJsonSpan`）走这里，
+/// 不另写第三套恢复实现。字符串感知，不误判字符串内的 `{}[]"`。
+String? repairTruncatedJson(String jsonStr) {
   final stack = <String>[];
   bool inString = false;
   bool escape = false;
@@ -140,11 +157,5 @@ dynamic tryParseJsonWithRecovery(String jsonStr) {
 
   // 未补全任何符号 → 非截断性错误，不强行恢复
   if (buffer.length == jsonStr.length) return null;
-
-  try {
-    return jsonDecode(buffer.toString());
-  } catch (e, st) {
-    logDecodeFailure(field: 'outline', error: e, stack: st, category: 'api');
-    return null;
-  }
+  return buffer.toString();
 }
