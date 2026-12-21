@@ -1589,6 +1589,70 @@ def _check_merge_requirement(out):
             % (fnv, fnv_frozen))
 
 
+# ─────────────────────────────────────────────────────────────────────────
+# protocolSuffix 浮动余量（T-20261219-21 · 舰长 2026-12-21「按推荐走」）
+#
+# 现行判据是「上限 1282 / 余量 +0」——上限贴着实测值钉死。它的后果不是「防灌水」，
+# 而是「给顶层加一个字段就必然破线」，于是每次加字段都得动 approved_baseline.json，
+# 而那份文件一改，**任何**增量（含不该给的散文膨胀）都跟着白拿额度。
+#
+# 改法：上限随**字段数**浮动 ——
+#     上限(N) = 批准基线值 + PER × (N − FROZEN_N)
+#     N       = 协议示例的顶层字段数（从**运行期产物**数，不读源码）
+#     FROZEN_N= 11   （改造时批准基线所对应的字段数）
+#     PER     = 110  （= ceil(历史单字段最大实测增量 107 / 10) × 10；107 见
+#                      approved_baseline.json 的 kDiagnosisProtocolSuffix basis
+#                      「新增 blocking_layer（+107）」）
+#
+# 基值为什么仍取 `approved_baseline.json` 的 1282（不写死在代码里）：
+#   · 保留「人是批准者」这条链 —— 基值仍须人批，代码只加**与字段数挂钩**的那部分；
+#   · N == FROZEN_N 时上限 == 批准基线值 == 1282 ⇒ 本改造**不产生任何新预算**，
+#     现行四条常量（含另三块）读数一字不动（`python tool/check_prompt_volume.py` 可核）。
+#
+# 为什么这样算而不是「抬绝对上限」（舰长 2026-12-21 批的方向）：
+#   · 抬到 1400 ⇒ 永久给所有增量 +118 的缝，判据退化成「小于某个更大的数」，
+#     下一次加字段还得再抬 ⇒ 同一条债每加一个字段复发一次；
+#   · 浮动 ⇒ 只有**字段数真涨**才开口子，散文膨胀（N 不变）一分额度都拿不到。
+#
+# 三个负控（报批稿 §四，实测读数见 .ai/reports/2026-12-21-报批稿-T21-…）：
+#   ① 超浮动上限 ⇒ 红  ② 回落 ⇒ 绿  ③ 正常新增 1 字段 ⇒ **不许误红**
+# ─────────────────────────────────────────────────────────────────────────
+SUFFIX_KEY = 'kDiagnosisProtocolSuffix'
+SUFFIX_SNAPSHOT = os.path.join(
+    ROOT, 'test', 'snapshots', 'protocol_suffix_runtime.txt')
+_SUFFIX_LIMIT_PER_FIELD = 110
+_SUFFIX_FROZEN_N = 11
+
+
+def _suffix_runtime_text():
+    """运行期协议后缀全文（`ChatService.kDiagnosisProtocolSuffix`），缺则 None。"""
+    if not os.path.exists(SUFFIX_SNAPSHOT):
+        return None
+    return io.open(SUFFIX_SNAPSHOT, encoding='utf-8').read()
+
+
+def _suffix_top_field_count(text):
+    """从运行期后缀里数协议示例的顶层字段数；解析失败返回 None（fail-closed）。
+
+    为什么用 JSON 解析而不是正则数 `"key":`：示例是**一行**合法 JSON，
+    解析能同时挡住「格式坏了但恰好长得像」与「嵌套键被误数成顶层」。
+    """
+    if text is None:
+        return None
+    i = text.find('[YS_DIAGNOSIS]')
+    j = text.find('[/YS_DIAGNOSIS]')
+    if i < 0 or j < 0 or j < i:
+        return None
+    body = text[i + len('[YS_DIAGNOSIS]'):j].strip()
+    try:
+        obj = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(obj, dict) or not obj:
+        return None
+    return len(obj)
+
+
 def _check_consts(out):
     """常量级体积：逐键比上限 + 比字节指纹 + 下限自检。"""
     print('\n=== 常量级 prompt 体积（buildSystemPromptV2 之外 · B3b-0）===')
@@ -1601,6 +1665,24 @@ def _check_consts(out):
             'prompt_const_anchor 快照缺失 ⇒ 常量级读数面不可判')
         return
     d = json.load(io.open(CONST_ANCHOR, encoding='utf-8'))
+
+    # 浮动余量的 N（只在需要判 protocolSuffix 时取；取不到 ⇒ fail-closed）
+    suffix_text = None
+    suffix_n = None
+    if SUFFIX_KEY in CONST_REDLINE:
+        suffix_text = _suffix_runtime_text()
+        if suffix_text is None:
+            print('  ★运行期快照缺失：%s' % SUFFIX_SNAPSHOT)
+            print('     先跑 FREEZE_SUFFIX_PROMPT=1 flutter test '
+                  'test/services/protocol_suffix_runtime_snapshot_test.dart')
+            out['violations'].append(
+                '%s: 运行期快照缺失 ⇒ 浮动余量不可判（fail-closed）' % SUFFIX_KEY)
+        else:
+            suffix_n = _suffix_top_field_count(suffix_text)
+            if suffix_n is None:
+                out['violations'].append(
+                    '%s: 快照里 [YS_DIAGNOSIS] 块不是合法 JSON 对象 ⇒ '
+                    '顶层字段数不可数（fail-closed）' % SUFFIX_KEY)
 
     for key in sorted(CONST_REDLINE):
         lim, fnv_frozen = CONST_REDLINE[key]
@@ -1617,13 +1699,33 @@ def _check_consts(out):
             out['violations'].append('%s: 缺 int 型 len（%r）' % (key, act))
             continue
         out.setdefault('const_actual', {})[key] = act
+
+        floating = key == SUFFIX_KEY and suffix_n is not None
+        if floating:
+            # 上限 = 批准基线值（人批的基）+ PER × (N − 冻结时的 N)
+            lim = lim + _SUFFIX_LIMIT_PER_FIELD * (suffix_n - _SUFFIX_FROZEN_N)
+            # 两观测面互证：运行期快照长度必须等于锚点 len（同一产物量两次）
+            snap_len = len(suffix_text)
+            if snap_len != act:
+                print('  %-26s ★快照 %d ≠ 锚点 %d' % (key, snap_len, act))
+                out['violations'].append(
+                    '%s: 运行期快照 %d ≠ prompt_const 锚点 %d ⇒ '
+                    '两观测面不一致（重冻漏了一边）' % (key, snap_len, act))
+
         _, tag = _baseline_pair_verdict(
             out, key, act, (lim, fnv_frozen), (pin_lim, pin_fnv), '上限')
-        print('  %-26s %6d  上限 %6d  余量 %+6d  %s'
-              % (key, act, lim, lim - act, tag))
+        extra = ' [浮动 N=%d]' % suffix_n if floating else ''
+        print('  %-26s %6d  上限 %6d  余量 %+6d  %s%s'
+              % (key, act, lim, lim - act, tag, extra))
         # fnv 一条专治「等长替换」与「重冻快照但没重钉上限」
         # —— 只比 len 的话，删 3 字加 3 字就能静默过关。
-        if fnv != fnv_frozen:
+        if floating and suffix_n != _SUFFIX_FROZEN_N:
+            # 字段数变了 ⇒ 字节必然变；此处的「漂移」由运行期快照逐字符测试承担
+            # （产物 ≠ 快照即红），不再重复判死。
+            print('  %-26s fnv %s ≠ 冻结 %s（N=%d ≠ %d ⇒ 按设计重算，'
+                  '漂移由快照逐字符测试承担）'
+                  % (key, fnv, fnv_frozen, suffix_n, _SUFFIX_FROZEN_N))
+        elif fnv != fnv_frozen:
             print('  %-26s ★fnv %s ≠ 冻结 %s' % (key, fnv, fnv_frozen))
             out['violations'].append(
                 '%s: fnv %s ≠ 冻结 %s ⇒ 字节变了（等长替换或重冻未重钉红线）'
