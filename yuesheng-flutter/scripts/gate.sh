@@ -230,6 +230,13 @@ MEMORY_ADMISSION_LOG="$OUT_DIR/memory_admission.txt"
 #   ★ 存量行内容一改 ⇒ 指纹变 ⇒ 豁免失效 ⇒ 报红（fail-closed）。
 ANCHOR_VERIFY_LOG="$OUT_DIR/anchor_verify.txt"
 
+# 判据体内嵌样本守卫的日志（WARN 级守卫，不计入二十二道）。2026-12-22 舰长裁定「只挂 WARN 层」。
+# ★ 判据在本仓：`tool/check_criteria_no_embedded_sample.py`（不是 `.ai/tools/`，故不适用跨仓 SKIP 条件）。
+# ★ 判什么：`lib/services/*.dart` 判据体里若**逐字**含某盲判样本的整句 ⇒ 该样本不得再作盲判样本
+#   （判据对着样本自答 = 循环证明）。已裁定保留的 2 条走白名单（无行号签名），只卡新增。
+# ★ 只报**新增**：白名单 + `--strict` 为零容忍终局模式（另跑，不在此处）。
+CRITERIA_GUARD_LOG="$OUT_DIR/criteria_guard.txt"
+
 # 结构声明闸（T-20261215-03；2026-12-18 R-027 升阻断为门禁 20/22、21/22）的日志。
 # check A 判据-消费闸 · check B 不可逆声明闸，两道共用一份基线 structure_declarations_baseline.json。
 STRUCT_CONSUMPTION_LOG="$OUT_DIR/structure_criterion_consumption.txt"
@@ -1281,6 +1288,53 @@ else
   fi
 fi
 
+# ---------- 约定层守卫：判据体不得内嵌盲判样本（S8 · 2026-12-22 起接，WARN 级）----------
+#
+# 【为什么必须挂进来】`check_criteria_no_embedded_sample.py` 建成后只能**手工跑**（S1 落码当批）。
+#   它守的是**判据的独立性**：判据体里若逐字含某条盲判样本的整句，该样本的读数就是
+#   「判据对着样本自答」，是循环证明 —— 这种读数会反过来污染「判据改好没改好」的结论。
+#   与 S6/S7 同一条病根：不挂载的判据等于零覆盖。
+#
+# 【为什么是 WARN 不是 FAIL（第 23 道）】与前六项同理：它守的是**判据/样本库的卫生**，
+#   不是产品行为。让它挡住产品交付，代价与收益不对称。
+#   但**必须喊出来且必须进报告**：静默的 WARN 等于没跑。
+#   ★ 升阻断须舰长另裁 —— 加道 = 改门禁语义 = R-027 面二。**舰长 2026-12-22 裁定：只挂 WARN 层。**
+#
+# 【为什么不适用跨仓 SKIP】判据在本仓 `tool/`（不像 S6/S7 在 `.ai/tools/`）。
+#   ⇒ 脚本缺失**不是**「台账仓未挂载」的正常态，而是接线漂移 ⇒ 报 WARN 不报 SKIP。
+#   python 缺失则照 S6/S7 记 SKIP（那是环境差异，不是缺陷）。
+#
+# 【判据自身失败（rc=2：样本面/源面找不到）】归 WARN 不当 SKIP —— 空扫等于没检查。
+#
+# 【口径边界（必须一起读）】默认档只报**新增**（已裁定保留的 2 条走白名单、无行号签名）；
+#   `--strict` 是零容忍终局模式，**不在此处跑**（会让存量 2 条直接把报告刷红）。
+#   ⇒ 本守卫「PASS」只说明没有新增，不说明存量 2 条是对的。
+#
+# 【归因】前缀 `[WARN] 判据内嵌样本` 且不带 `[FAIL] P<n>` ⇒ 不污染门禁 2 的单点归因。
+echo "--> 约定层守卫: 判据体内嵌样本（S8，WARN 级，2026-12-22 起接）"
+CRITERIA_GUARD_VERDICT="SKIP"
+CRITERIA_GUARD_SCRIPT="$ROOT/tool/check_criteria_no_embedded_sample.py"
+if [ -z "$PY_BIN" ]; then
+  echo "  [WARN] 未找到 python3 / python，跳过判据内嵌样本守卫"
+  echo "SKIP: (NOT EXECUTED) python not available" > "$CRITERIA_GUARD_LOG"
+elif [ ! -f "$CRITERIA_GUARD_SCRIPT" ]; then
+  CRITERIA_GUARD_VERDICT="WARN"
+  echo "  [WARN] 判据内嵌样本守卫脚本不在（$CRITERIA_GUARD_SCRIPT）——接线漂移，不是环境差异"
+  echo "WARN: (MISSING) check_criteria_no_embedded_sample.py not found" > "$CRITERIA_GUARD_LOG"
+else
+  if "$PY_BIN" "$CRITERIA_GUARD_SCRIPT" > "$CRITERIA_GUARD_LOG" 2>&1; then
+    CRITERIA_GUARD_VERDICT="PASS"
+    echo "  [INFO] 判据内嵌样本 rc=0（只证明本次无**新增**内嵌样本，不证明存量 2 条是对的）"
+    sed -n 's/^\[OK\]/         /p' "$CRITERIA_GUARD_LOG" | head -n 1
+  else
+    CRITERIA_GUARD_VERDICT="WARN"
+    echo "  [WARN] 判据内嵌样本失败——详见 $CRITERIA_GUARD_LOG"
+    echo "         处置：把该逐字句从判据体移出（改判据措辞或换样本），或移出盲判样本池（见 .ai 排除清单）"
+    echo "         命令：python tool/check_criteria_no_embedded_sample.py（--strict 为零容忍终局）"
+    tail -n 12 "$CRITERIA_GUARD_LOG"
+  fi
+fi
+
 # ---------- 汇总报告 ----------
 #
 # 判定一律以**退出码**为准（2026-09-03 实证）：旧版对循环依赖用
@@ -1366,8 +1420,9 @@ ${DEGRADED_BANNER}- 时间: $(date '+%Y-%m-%d %H:%M:%S')
 | S5 证据链判据自测 | ${SELFTEST_EVID_VERDICT} | outputs/gate/selftest_gate_evidence.txt |
 | S6 记忆准入（用户级记忆包） | ${MEMORY_ADMISSION_VERDICT} | outputs/gate/memory_admission.txt |
 | S7 锚点可核验（报批稿引文真伪） | ${ANCHOR_VERIFY_VERDICT} | outputs/gate/anchor_verify.txt |
+| S8 判据体内嵌盲判样本（只报新增） | ${CRITERIA_GUARD_VERDICT} | outputs/gate/criteria_guard.txt |
 
-> 这 6 项**不是**二十二道之一，**不进**上方「汇总」的 pass/fail/SKIP 计数。
+> 这 7 项**不是**二十二道之一，**不进**上方「汇总」的 pass/fail/SKIP 计数。
 > 「不进道数」不等于「不用看」：任一「WARN」都表示对应守卫当场要处置（补读侧 / 登记豁免 / 查判据是否退化）。
 > 「SKIP」表示**未真正执行**（缺 python 或基线），与门禁道数里的 SKIP 同义。
 >
