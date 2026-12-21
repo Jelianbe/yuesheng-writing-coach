@@ -146,6 +146,11 @@ def make_copy(tmp: Path) -> Path:
                 "lib/services/message_card_service.dart",
                 "lib/types/teaching_types.dart",
                 "lib/widgets/diagnosis_card.dart",
+                # 2026-12-21（T-20261219-21 · 舰长批 A′）：摘要卡 payload 也是 L2
+                # ⇒ 副本树必须带上它的声明文件与渲染块，否则 L2 文件缺失 ⇒ rc=2
+                # （不可判），自测会把 12 项探针全部判成「真源缺文件」而非探针失败。
+                "lib/services/payloads/diagnosis_summary_card_payload.dart",
+                "lib/widgets/diagnosis_summary",
                 "lib/features",
                 # 2026-12-21（舰长批 A · 判据转运行时通道）：merge prompt 产出字段
                 # 改从运行期快照读 ⇒ 副本树必须带上它，否则守卫 rc=2（不可判）。

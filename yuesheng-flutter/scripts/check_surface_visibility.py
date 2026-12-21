@@ -46,7 +46,7 @@ few-shot 头注「让 **LLM** …」`training_few_shot_library.dart:8-11`；
 | 级 | 名称 | 权威来源 | 查法 |
 |:--|:--|:--|:--|
 | **L1** | 产出 | `lib/services/progressive_diagnosis.dart`（**运行期快照**：`test/snapshots/merge_prompt_runtime.txt`） | prompt 输出格式声明行 `- xxx (type):` |
-| **L2** | 卡片 payload | `lib/services/message_card_service.dart` | DTO 类 `final T xxx;`（含 `toJson` 键） |
+| **L2** | 卡片 payload | `lib/services/message_card_service.dart`（诊断结果卡）· `lib/services/payloads/diagnosis_summary_card_payload.dart`（**摘要卡**） | DTO 类 `final T xxx;`（含 `toJson` 键） |
 | **L3** | 呈现面 | 引用了 DTO 的 widget 文件 | **有效读点**（见下） |
 
 ★ **L3 为什么要「有效读点」而不是「grep 到字段名就算」**：
@@ -61,8 +61,8 @@ few-shot 头注「让 **LLM** …」`training_few_shot_library.dart:8-11`；
 守卫**自动**多判一行 ⇒ 无需改脚本 ⇒ 清单不会腐化。
 
 ★ **呈现面文件怎么定**：不硬编码文件名，而是**反向查**——凡产品面里引用了
-DTO 类名（`DiagnosisSyndromeCard` / `DiagnosisResultCardPayload` / `OverallDiagnosis`）
-的文件即呈现面 ⇒ 换了 widget 文件名不会漏判，也不会误扫无关文件。
+DTO 类名（`DiagnosisSyndromeCard` / `DiagnosisResultCardPayload` / `OverallDiagnosis` /
+`DiagnosisSummaryCardPayload`）的文件即呈现面 ⇒ 换了 widget 文件名不会漏判，也不会误扫无关文件。
 
 判据（五条）
 ---------
@@ -120,6 +120,29 @@ CARD_DTO_CLASSES = [
     "DiagnosisSyndromeCard",        # 卡内单条症候
     "OverallDiagnosis",             # 整体判定
 ]
+
+# ── 摘要卡 DTO（T-20261219-21 · 舰长 2026-12-21 批 A′「守卫漏认出口」）──
+# 为什么要认它：`diagnosis_summary` 类型消息的卡片载荷类是
+#   `DiagnosisSummaryCardPayload`（`lib/services/payloads/diagnosis_summary_card_payload.dart`），
+#   真源产出里有些字段的**唯一出口就是这张摘要卡**（实例：`current_goals` ——
+#   原型提示词产出 → builder 装配进摘要卡 payload → 摘要卡渲染成「本章练习项」）。
+#   旧清单只认 `DiagnosisResultCardPayload`（诊断结果卡）⇒ 这类字段被判成
+#   「L2 卡片断（没进诊断卡 payload）」，报的是一个**不存在的出口**。
+# ★ 为什么不并入 `CARD_DTO_CLASSES`：本列表同时供 **S1-2（清单外对象）** 用，
+#   而摘要卡 payload 是**装配层视图模型**（builder 从 `ParsedDiagnosis` 拼出，
+#   含 `keepCount` / `observationStatus` / `advice` 等派生量），不是模型输出 schema
+#   的镜像 ⇒ 并进去会让 S1-2 把每个派生量都报成「须先写进真源输出格式」，
+#   等于逼模型输出计数与状态（**判据反向驱动架构劣化**，本轮实测 25 条）。
+# ⇒ 只点名**这一个类**（不写「payloads/ 目录整体放行」），且只给它两件权利：
+#   ① 参与 L2 字段索引（该 DTO 声明的字段 ⇒ L2 视为已贯通）
+#   ② 其声明文件与引用它的 widget 文件属于**呈现面**
+SUMMARY_CARD_DTO_CLASSES = [
+    "DiagnosisSummaryCardPayload",  # 诊断摘要卡（上一章摘要 / 详情面板）
+]
+SUMMARY_CARD_DTO_SRC = "lib/services/payloads/diagnosis_summary_card_payload.dart"
+
+# 呈现面「引用了卡片 DTO 类名」的类清单 = 上面两组之和
+SURFACE_CLASSES = CARD_DTO_CLASSES + SUMMARY_CARD_DTO_CLASSES
 
 # ── 非「诊断链产出」的 DTO 结构性字段（不参与可见性判断）──
 # ★ 这些是「卡的结构」不是「诊断链产出」：判它们露不露出没有意义。
@@ -302,7 +325,7 @@ def l1_produced_fields() -> dict:
 def l2_dto_fields() -> dict:
     """类名 → 该类声明的字段名列表（`OverallDiagnosis` 在 teaching_types.dart）。"""
     out = {}
-    for rel in (SRC_DTO, "lib/types/teaching_types.dart"):
+    for rel in (SRC_DTO, "lib/types/teaching_types.dart", SUMMARY_CARD_DTO_SRC):
         t = strip_comments(read(rel))
         cur = None
         buf = []
@@ -337,7 +360,7 @@ def surface_files() -> list:
                 t = strip_comments(fp.read_text(encoding="utf-8", errors="ignore"))
             except OSError:
                 continue
-            if any(re.search(r"\b%s\b" % c, t) for c in CARD_DTO_CLASSES):
+            if any(re.search(r"\b%s\b" % c, t) for c in SURFACE_CLASSES):
                 out.append((fp, t))
     return out
 
@@ -379,7 +402,8 @@ def build_chain() -> list:
         # ★ 只认**卡片 DTO 类**：其余类（Syndrome / ParsedDiagnosis /
         #   FocusProblem / WritingStyleProfile …）是链路中间层，
         #   出现在那里只说明「解析层有」，**不能**说明「用户看得见」。
-        if cls not in CARD_DTO_CLASSES:
+        #   摘要卡 payload（`SUMMARY_CARD_DTO_CLASSES`）是**卡片**载荷之一，同属 L2。
+        if cls not in CARD_DTO_CLASSES and cls not in SUMMARY_CARD_DTO_CLASSES:
             continue
         for f in flds:
             dto_field_index.setdefault(f, []).append(cls)
@@ -387,7 +411,7 @@ def build_chain() -> list:
     rows = []
     dto_all = l2_dto_fields()
     card_fields = set()
-    for cls in CARD_DTO_CLASSES:
+    for cls in CARD_DTO_CLASSES + SUMMARY_CARD_DTO_CLASSES:
         card_fields.update(dto_all.get(cls, []))
 
     for snake, meta in produced.items():
@@ -551,6 +575,11 @@ def main() -> int:
               % (exempt_due, -days_left))
 
     # ── S1-2 清单外对象检出：DTO 里出现但 L1 真源未声明的字段 ──
+    # ★ 只扫 `CARD_DTO_CLASSES`（诊断卡/症候/整体判定）：它们的字段应当**镜像**
+    #   真源 schema ⇒ 多出来的字段就是「绕过真源直接塞进 DTO」。
+    #   摘要卡 payload（`SUMMARY_CARD_DTO_CLASSES`）**刻意不在本判据内**：它是
+    #   装配层视图模型，字段含计数 / 状态 / 派生文案，本就不该由模型输出
+    #   （并进来会把「判据对象」误扩成「装配层字段表」，实测一进就 25 条假红）。
     produced_camel = {snake_to_camel(s) for s in l1_produced_fields()}
     dto = l2_dto_fields()
     for cls in CARD_DTO_CLASSES:
