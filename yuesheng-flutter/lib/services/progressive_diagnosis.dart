@@ -400,6 +400,7 @@ const String _kMergeOutputRequirement = '''输出结构说明（下面两部分�
 - confidence (number): 0-1 置信度——★ §1-20：模型自报 confidence 已废除（禁止重新引入）；
   本字段为协议兼容保留（活性审查 D1 / §4-215 裁7②），可省略；解析侧缺省 0.0
 - root_cause_analysis / next_focus / feedback_summary: 可选
+- current_goals (string[]): 可选——诊断后给学员的 1-3 条**本章练习项**：短句、可执行、可核对（如「把这段的情绪词换成具体动作」）；与上面的 next_focus / teaching_plan.next_step 互补、不重复；没有则省略
 - excluded (object[]): 可选——透传各分片笔记里的排除记录（每条 {"syndrome_id","reason"[,"redirect"]}；redirect 可选，形状 {"syndrome_id" 或 "action_id" 择一,"text"}），按分片原样保留、不重判、不跨片二选一；没有则省略
 - overall (object): 整体判定（结构完整度诊断，非文学打分、不给分数），仅当已诊断章节覆盖度足够时输出：
   - verdict (string): 三档之一「结构完整」「基本完整」「存在结构性缺口」

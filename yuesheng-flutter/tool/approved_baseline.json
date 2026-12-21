@@ -50,10 +50,10 @@
   },
   "merge": {
     "_kMergeOutputRequirement": {
-      "value": 970,
-      "fnv": "1259224ae28b2f99",
-      "approved_at": "2026-12-05",
-      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+      "value": 1109,
+      "fnv": "3113ae4380ac7f06",
+      "approved_at": "2026-12-21",
+      "basis": "T-20261219-21 卡 §五：merge 输出要求新增 current_goals（本章练习项）说明一行（+139 字）；舰长 2026-12-21 批主体开工，幂等重钉"
     }
   },
   "ceiling": {

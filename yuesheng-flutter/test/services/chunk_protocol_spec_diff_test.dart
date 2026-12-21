@@ -28,10 +28,11 @@ const int kGoldenChunkLen = 8896;
 const String kGoldenChunkSha256 =
     '13f0c41bfcc9cc9ae62da514b6dbb8614d420f7abe736089f9ab195ce521be1c';
 
-/// `buildMergePrompt(const [])` 默认产物 golden（切换前实测：长度 3477）。
-const int kGoldenMergeLen = 3477;
+/// `buildMergePrompt(const [])` 默认产物 golden
+/// （T-20261219-21 重钉：3477 → 3616，merge 输出要求新增 current_goals 一行）。
+const int kGoldenMergeLen = 3616;
 const String kGoldenMergeSha256 =
-    '1b1f3167497fe101ca813a5ecc05b60ddc6e8b5a9c7ec8ccd8a41708313e57af';
+    '670113117728e639a0a2230be76fa90d3b5ac3abeffd09bb30cda239bd0b204b';
 
 const String _startMark = '只输出纯JSON对象：\n';
 const String _endMark = '\n\nuncertain 字段说明';

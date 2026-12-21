@@ -14,15 +14,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/chat_service.dart';
 import 'package:writingcoach/services/diagnosis_protocol_spec.dart';
 
-/// 样板 JSON 段 golden（切换前实测：长度 954）。
-const int kGoldenExampleLen = 954;
+/// 样板 JSON 段 golden（T-20261219-21 重钉：954 → 1003，新增 current_goals 样例）。
+const int kGoldenExampleLen = 1003;
 const String kGoldenExampleSha256 =
-    '9d55d1d3cebd50bf82143e1be43c34f63f11f092cebb74c0d0aea1b06940fe7d';
+    '4adaa3903bf98867dde55f35b6ac16dea240aefb4b78c5373c48715cd3e5eee3';
 
-/// 整条诊断协议后缀 golden（切换前实测：长度 1282，含前后说明文字）。
-const int kGoldenSuffixLen = 1282;
+/// 整条诊断协议后缀 golden（T-20261219-21 重钉：1282 → 1331，含前后说明文字）。
+const int kGoldenSuffixLen = 1331;
 const String kGoldenSuffixSha256 =
-    '46d39e55d4e76c50d4b1eb88879fcc96fe50594c067e04458e44d3406a3f90cb';
+    '30f945d65533e8d693d4bb671d5dd798787b36cf9d46e9e52cb9d8118bd32b07';
 
 const String _startMark = '[YS_DIAGNOSIS]\n';
 const String _endMark = '\n[/YS_DIAGNOSIS]';
@@ -215,11 +215,31 @@ void main() {
         );
       });
     });
+
+    /// T-20261219-21：新增字段一律插在 `overall` **之前**。
+    ///
+    /// 为什么单列一条：装配渲染器按 `kDiagnosisTopFields` 顺序拼根对象，
+    /// 若只比「渲染产物 vs 声明顺序」，把新字段挪到 `overall` 之后两边会
+    /// 同步挪动 ⇒ 断言恒绿（必红② 因此失效）。这一条把「末键 = overall」
+    /// 显式钉死，挪位即红。
+    test('overall 必须是根对象末键（新字段不得追加在它之后）', () {
+      expect(
+        kDiagnosisTopFields.last.key,
+        equals(DiagnosisFields.overall),
+        reason: '根对象末键必须是 overall；新增字段请插在它之前。',
+      );
+      // 渲染产物同向核对：`overall` 段必须出现在它之前那个顶层字段之后。
+      expect(
+        example.indexOf('"${DiagnosisFields.overall}":'),
+        greaterThan(example.lastIndexOf('"${DiagnosisFields.blockingLayer}":')),
+        reason: '渲染产物的 overall 段未排在 blocking_layer 之后 ⇒ 顺序被打乱。',
+      );
+    });
   });
 
   group('3 元断言（防删字段让测试变空）', () {
     test('各组条数与 golden 声明一致', () {
-      expect(kDiagnosisTopFields.length, equals(11));
+      expect(kDiagnosisTopFields.length, equals(12));
       expect(kSyndromeFields.length, equals(9));
       expect(kExcludedFields.length, equals(2));
       expect(kTeachingPlanFields.length, equals(3));

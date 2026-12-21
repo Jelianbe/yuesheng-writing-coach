@@ -134,6 +134,16 @@ const List<ProtocolField> kDiagnosisTopFields = [
     required: false,
   ),
   ProtocolField(key: DiagnosisFields.teachingPlan, sample: ''),
+  // T-20261219-21（舰长 2026-12-21 批「按推荐走」后续 · 主体开工）：
+  // 本章练习项 = 诊断时给出的 1-3 条可勾选、可执行、可核对的短句。
+  // 插在 teaching_plan 与 feedback_summary 之间（卡面 §五 定死），
+  // `overall` 仍由列表顺序保证末键。可选字段，与 `GoalDialog`（目标字数）**无关**：
+  // 那是作品规划面的字数设定，本字段是诊断轮次给学员的练习项。
+  ProtocolField(
+    key: DiagnosisFields.currentGoals,
+    sample: '["可选：本章练习项 1-3 条（短句、可执行、可核对）"]',
+    required: false,
+  ),
   ProtocolField(
     key: DiagnosisFields.feedbackSummary,
     sample: '"反馈总结（可选）"',
@@ -178,6 +188,7 @@ const Map<String, List<String>?> kDiagnosisEnumDomains = {
   DiagnosisFields.rootCauseAnalysis: null,
   DiagnosisFields.nextFocus: null,
   DiagnosisFields.teachingPlan: null,
+  DiagnosisFields.currentGoals: null,
   DiagnosisFields.feedbackSummary: null,
   DiagnosisFields.suggestedPhase: null,
   DiagnosisFields.blockingLayer: _kBlockingLayerDomain,
@@ -194,6 +205,10 @@ abstract class DiagnosisFields {
   static const String rootCauseAnalysis = 'root_cause_analysis';
   static const String nextFocus = 'next_focus';
   static const String teachingPlan = 'teaching_plan';
+
+  /// T-20261219-21：本章练习项（1-3 条可勾选短句，可选）。与 `GoalDialog`
+  /// 的「目标字数」是两件事，命名刻意不共用 `goal` 字根以外的语义。
+  static const String currentGoals = 'current_goals';
   static const String feedbackSummary = 'feedback_summary';
   static const String suggestedPhase = 'suggested_phase';
   static const String blockingLayer = 'blocking_layer';
@@ -236,6 +251,7 @@ const String kConfidenceKey = DiagnosisFields.confidence;
 const String kRootCauseAnalysisKey = DiagnosisFields.rootCauseAnalysis;
 const String kNextFocusKey = DiagnosisFields.nextFocus;
 const String kTeachingPlanKey = DiagnosisFields.teachingPlan;
+const String kCurrentGoalsKey = DiagnosisFields.currentGoals;
 const String kFeedbackSummaryKey = DiagnosisFields.feedbackSummary;
 const String kSuggestedPhaseKey = DiagnosisFields.suggestedPhase;
 const String kBlockingLayerKey = DiagnosisFields.blockingLayer;

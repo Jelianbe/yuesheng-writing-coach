@@ -6,7 +6,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "3749a03b7ecb80b"
+      "pins_keys_fnv": "1d56cf38df6683fb"
     }
   },
   "prompt": {
