@@ -14,6 +14,7 @@ import '../types/teaching_types.dart';
 import 'blocking_layer_gate.dart' show kBlockingLayers, normalizeBlockingLayer;
 import 'package:writingcoach/contracts/diagnosis_capability.dart';
 import 'decode_guard.dart';
+import 'diagnosis_optional_field_reader.dart' show parseOptionalStringList;
 import 'diagnosis_ghost_guard.dart';
 import 'skill_registry.dart';
 import 'syndrome_id_pattern.dart';
@@ -526,6 +527,8 @@ ParsedDiagnosis _mapToParsedDiagnosis(Map<String, dynamic> data) {
     // 故 excluded 必须在此同型读取；无键 ⇒ const []，零行为变更）。详 _parseExcluded doc。
     excluded: _parseExcluded(data),
     blockingLayer: normalizeBlockingLayer(data[kBlockingLayerKey]),
+    // T-20261219-21：可选 string[]（本章练习项），口径与 parser 侧共用唯一定义源。
+    currentGoals: parseOptionalStringList(data, kCurrentGoalsKey),
   );
 }
 

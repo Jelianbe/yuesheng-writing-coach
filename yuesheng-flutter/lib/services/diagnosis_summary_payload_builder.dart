@@ -62,6 +62,8 @@ class DiagnosisSummaryPayloadBuilder {
       rootCauseAnalysis: diagnosis.rootCauseAnalysis,
       feedbackSummary: diagnosis.feedbackSummary,
       nextFocus: diagnosis.nextFocus,
+      // T-20261219-21：本章练习项（可选 string[]）原样透传，不在此层判活。
+      currentGoals: diagnosis.currentGoals,
       failedChunks: failedChunks,
       diagnosisOutcome: outcome,
     );

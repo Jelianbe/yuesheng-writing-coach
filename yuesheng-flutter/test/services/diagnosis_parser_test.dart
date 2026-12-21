@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart';
 import 'package:writingcoach/services/diagnosis_validator.dart';
+import 'package:writingcoach/types/teaching_types.dart';
 
 void main() {
   group('parseDiagnosis', () {
@@ -328,6 +329,79 @@ void main() {
         sentence,
         reason: '逐字相等：任何 trim / 截断 / 改写 / 转义差异都会红',
       );
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────
+  // T-20261219-21：本章练习项 current_goals 解析夹具（可选 string[]）
+  //
+  // 口径：缺键 / 非 List / 空 List / 含非 String ⇒ **整块 null**（一坏即不出，
+  // 不挑好的留下）；trim 后全空 ⇒ null。其余块必须照常解析。
+  // ─────────────────────────────────────────────────────────────
+  group('current_goals 可选块（T-20261219-21）', () {
+    const stem = '前缀说明\n[YS_DIAGNOSIS]\n';
+    const tail = '\n[/YS_DIAGNOSIS]\n后缀说明';
+    const body =
+        '"syndromes":[{"syndrome_id":"P001","name":"情绪标签化",'
+        '"severity":"L1","evidence":["x"],"explanation":"y",'
+        '"reader_impact":"z"}],'
+        '"suggested_actions":["A002"],"confidence":0.75,'
+        '"feedback_summary":"ok","root_cause_analysis":"r","next_focus":"P001",'
+        '"teaching_plan":{"current_teaching_focus_id":"P001",'
+        '"focus_reason":"a","next_step":"b"}';
+
+    String raw([String? goals]) => goals == null
+        ? '$stem{$body}$tail'
+        : '$stem{$body,"current_goals":$goals}$tail';
+
+    void expectRestIntact(ParsedDiagnosis? d, String label) {
+      expect(d, isNotNull, reason: '$label：整块诊断不应被练习项连坐');
+      expect(d!.syndromes.length, 1, reason: '$label：症候块照常');
+      expect(d.feedbackSummary, 'ok', reason: '$label：feedback_summary 照常');
+      expect(d.nextFocus, 'P001', reason: '$label：next_focus 照常');
+      expect(
+        d.currentTeachingFocusId,
+        'P001',
+        reason: '$label：teaching_plan 照常',
+      );
+    }
+
+    test('有值：逐条读出（正控，证明该键确实被读）', () {
+      final d = parseDiagnosis(raw('["把第二段对话拆成两拍","删掉解释性独白"]')).diagnosis;
+      expectRestIntact(d, '有值');
+      expect(d!.currentGoals, ['把第二段对话拆成两拍', '删掉解释性独白']);
+    });
+
+    test('夹具 1 缺键 ⇒ currentGoals 为 null，其余块照常', () {
+      final d = parseDiagnosis(raw()).diagnosis;
+      expectRestIntact(d, '缺键');
+      expect(d!.currentGoals, isNull, reason: '缺键不得造空列表（不落 key 口径）');
+    });
+
+    test('夹具 2 空数组 ⇒ null（块不出），其余块照常', () {
+      final d = parseDiagnosis(raw('[]')).diagnosis;
+      expectRestIntact(d, '空数组');
+      expect(d!.currentGoals, isNull);
+    });
+
+    test('夹具 3a 畸形：非数组 ⇒ null，其余块照常', () {
+      for (final bad in <String>['"把对话拆开"', '{"a":1}', '3', 'true']) {
+        final d = parseDiagnosis(raw(bad)).diagnosis;
+        expectRestIntact(d, '非数组 $bad');
+        expect(d!.currentGoals, isNull, reason: '非数组形态 $bad 必须按缺失处理');
+      }
+    });
+
+    test('夹具 3b 畸形：含非 String 元素 ⇒ 整块 null（不挑好的留下）', () {
+      final d = parseDiagnosis(raw('["把对话拆开",3]')).diagnosis;
+      expectRestIntact(d, '元素非 String');
+      expect(d!.currentGoals, isNull, reason: '一坏即整块不出：留一半会让模型以为「部分有效」也算数');
+    });
+
+    test('全空白项 ⇒ null（trim 后不剩内容即等于没给）', () {
+      final d = parseDiagnosis(raw('["   ","  "]')).diagnosis;
+      expectRestIntact(d, '全空白');
+      expect(d!.currentGoals, isNull);
     });
   });
 }

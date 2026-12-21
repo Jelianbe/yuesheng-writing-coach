@@ -405,6 +405,13 @@ class ParsedDiagnosis {
   /// structure / character / plot / none；认知层命中跳过落库转 teacher，不落 DB 列）。
   final String blockingLayer;
 
+  /// T-20261219-21：本章练习项（1-3 条可勾选短句，可选）。
+  ///
+  /// null = 模型没给 / 给了畸形值（见 `_parseOptionalStringList` 的「一坏即整块不出」）
+  /// ⇒ 呈现面不造空区。**不落库**（不占 DB 列，勾选态亦不持久，卡面 §六 边界 3）。
+  /// 与 `GoalDialog` 的「目标字数」无关：那是作品规划面的字数设定。
+  final List<String>? currentGoals;
+
   const ParsedDiagnosis({
     required this.syndromes,
     required this.suggestedActions,
@@ -421,6 +428,7 @@ class ParsedDiagnosis {
     this.overall,
     this.excluded = const [],
     this.blockingLayer = 'none',
+    this.currentGoals,
   });
 }
 

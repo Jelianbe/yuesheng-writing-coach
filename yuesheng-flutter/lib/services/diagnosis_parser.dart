@@ -16,6 +16,7 @@ import 'chat_training_parser.dart';
 import 'decode_guard.dart';
 import 'blocking_layer_gate.dart' show parseBlockingLayer;
 import 'diagnosis_protocol_spec.dart';
+import 'diagnosis_optional_field_reader.dart' show parseOptionalStringList;
 
 export 'package:writingcoach/contracts/diagnosis_capability.dart';
 
@@ -413,8 +414,7 @@ _DiagnosisValidation _validateDiagnosis(dynamic raw) {
   if (raw is! Map<String, dynamic>) {
     return const _DiagnosisValidation.reject('root_not_object');
   }
-  final obj = raw;
-  final notes = <String>[];
+  final obj = raw, notes = <String>[];
 
   final syndromes = <Syndrome>[];
   final syndromeErr = _validateSyndromes(obj[kSyndromesKey], syndromes, notes);
@@ -455,6 +455,7 @@ _DiagnosisValidation _validateDiagnosis(dynamic raw) {
       overall,
       excluded,
       blockingLayer,
+      parseOptionalStringList(obj, kCurrentGoalsKey),
     ),
     notes,
   );
@@ -509,6 +510,7 @@ ParsedDiagnosis _buildParsedDiagnosis(
   OverallDiagnosis? overall,
   List<ParsedExclusion> excluded,
   String blockingLayer,
+  List<String>? currentGoals,
 ) {
   return ParsedDiagnosis(
     syndromes: syndromes,
@@ -517,6 +519,7 @@ ParsedDiagnosis _buildParsedDiagnosis(
     rootCauseAnalysis: texts.rootCauseAnalysis,
     nextFocus: finalNextFocus,
     feedbackSummary: texts.feedbackSummary,
+    currentGoals: currentGoals,
     suggestedPhase: whitelist.suggestedPhase,
     suggestedBeginnerLevel: whitelist.suggestedBeginnerLevel,
     teachingMode: whitelist.teachingMode,

@@ -19,6 +19,19 @@ String? _firstNonEmpty(Object? primary, Object? fallback) {
   return null;
 }
 
+/// `string[]` 容错读取（T-20261219-21）：非数组 / 元素含非 String ⇒ null；
+/// 逐条 trim、丢空串后为空 ⇒ null（空列表与缺键同义，渲染面不造空区）。
+List<String>? _stringListOrNull(Object? raw) {
+  if (raw is! List) return null;
+  if (raw.any((e) => e is! String)) return null;
+  final items = raw
+      .cast<String>()
+      .map((e) => e.trim())
+      .where((e) => e.isNotEmpty)
+      .toList();
+  return items.isEmpty ? null : items;
+}
+
 /// 解析观察数据状态：**只认显式值，缺键 / 未知值一律 [kObservationStatusUnknown]**。
 ///
 /// T-20261210-11（舰长 2026-12-10 裁）：此前缺键时按条目数回推
@@ -221,6 +234,14 @@ class DiagnosisSummaryCardPayload {
   /// 下一步重点；null / 空串 ⇒ 不渲染。
   final String? nextFocus;
 
+  /// T-20261219-21：本章练习项（1-3 条可勾选短句）。
+  ///
+  /// null / 空列表 ⇒ 不渲染该块（不造空区）。勾选态**不进本 DTO**：勾选是会话内
+  /// 渲染层状态（卡面 §六 边界 3：不落库、重启即失、换章即清），写进 payload
+  /// 就等于落库，与「每章重设」的产品含义冲突。
+  /// 命名与 `GoalDialog`（目标字数）无关。
+  final List<String>? currentGoals;
+
   /// 本轮被「可数事实」硬拦挡下的观察条数（T-20261210-08）。
   /// 剧情层空态显示「本章 N 条观察未通过可数校验」；N=0 走既有空态。
   final int rejectedObservationCount;
@@ -289,6 +310,7 @@ class DiagnosisSummaryCardPayload {
     this.rootCauseAnalysis,
     this.feedbackSummary,
     this.nextFocus,
+    this.currentGoals,
   });
 
   /// 本轮窗口内是否有观察记录（false = 无数据；区别于「有数据但无条目」）。
@@ -362,6 +384,9 @@ class DiagnosisSummaryCardPayload {
         json['feedback_summary'],
       ),
       nextFocus: _firstNonEmpty(json['nextFocus'], json['next_focus']),
+      currentGoals: _stringListOrNull(
+        json['currentGoals'] ?? json['current_goals'],
+      ),
     );
   }
 
@@ -412,7 +437,20 @@ class DiagnosisSummaryCardPayload {
         'feedbackSummary': trimmedFeedback,
       if (trimmedNextFocus != null && trimmedNextFocus.isNotEmpty)
         'nextFocus': trimmedNextFocus,
+      if (goals.isNotEmpty) 'currentGoals': goals,
     };
+  }
+
+  /// 本章练习项写侧净化（T-20261219-21）：逐条 trim、丢空串、丢非 String；
+  /// 全空 ⇒ 不落 key（与 `nextFocus` 的「空串不落 key」同口径，往返稳定）。
+  List<String> get goals {
+    final raw = currentGoals;
+    if (raw == null) return const [];
+    return raw
+        .whereType<String>()
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
   }
 }
 

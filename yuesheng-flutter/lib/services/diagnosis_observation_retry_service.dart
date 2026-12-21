@@ -252,6 +252,9 @@ class DiagnosisObservationRetryService {
       rootCauseAnalysis: current.rootCauseAnalysis,
       feedbackSummary: current.feedbackSummary,
       nextFocus: current.nextFocus,
+      // T-20261219-21：逐字段重建时**必须**同抄 currentGoals，否则「再观察一次」
+      // 会把本章练习项整块抹掉（与下方 diagnosisOutcome 同一条纪律）。
+      currentGoals: current.currentGoals,
       rejectedObservationCount: forceUnavailable ? 0 : snapshot.rejectedCount,
       unbackedObservationCount: forceUnavailable ? 0 : snapshot.unbackedCount,
       outlineSourcedCount: forceUnavailable ? 0 : snapshot.outlineSourcedCount,
