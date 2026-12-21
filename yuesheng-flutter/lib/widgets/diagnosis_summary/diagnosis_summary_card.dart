@@ -28,6 +28,11 @@ import '../../providers/session_providers.dart'
     show llmClientProvider, sessionRepositoryProvider;
 import '../../services/diagnosis_observation_retry_service.dart';
 import '../../services/payloads/diagnosis_summary_card_payload.dart';
+// T-20261219-21：本章练习项区块拆到 `user_goal_block.dart`（R-019 文件级 ≤500 行）；
+// export 保持「摘要卡 = 单一导入点」，测试与调用方不必改 import。
+export 'user_goal_block.dart';
+
+import 'user_goal_block.dart';
 import '../../services/observation_tier.dart';
 import '../../theme/app_typography.dart';
 import '../diagnosis_detail_sheet.dart';
@@ -231,6 +236,13 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
               ),
             ),
           _buildPlotBlock(context, payload),
+          // T-20261219-21：本章练习项（B 系统推荐 + A 就地勾选）；作用域键 =
+          // 本轮诊断 id + 章名 —— 换章即清、同章重建保留（见 UserGoalBlock）。
+          UserGoalBlock(
+            items: payload.goals,
+            scopeKey:
+                '${payload.diagnosisId}\u0000${payload.chapterTitle ?? ''}',
+          ),
           const SizedBox(height: AppSpacing.sm),
           _buildEntry(context),
         ],
