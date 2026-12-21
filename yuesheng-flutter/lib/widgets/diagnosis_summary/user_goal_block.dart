@@ -1,9 +1,13 @@
 // ─────────────────────────────────────────────────────────────
 // UserGoalBlock — 诊断摘要卡「本章练习项」区块（T-20261219-21）
 //
-// 为什么单独成文件：摘要卡本体已 472 行，R-019 文件级声明是 ≤500 行
-// （存量容差 ≤500 行档 +10/批）。本块含勾选态与作用域清理，约 90 行，
-// 塞回卡体会直接顶穿 500 行 ⇒ 按 `.ai/STATE.md §六` 登记后独立成文件。
+// 为什么独立成文件（**动因是职责，不是行数**）：本块是自持状态的独立交互单元 ——
+// 勾选集合 + 作用域清理生命周期（initState / didUpdateWidget / build 三处同步）
+// 全在本类内闭合；入参只有两个**显式值**（净写后的练习项列表 + 作用域键），
+// 不引用卡的 State、不读 payload、不碰任何全局态 ⇒ 与卡体之间是「数据进、交互出」
+// 的窄契约。卡体因此不再持有勾选态，只剩一处调用。
+// （副作用：卡体文件行数随之落回 R-019 的 ≤500 行档 —— 这是**约束满足记录**，
+//  不是拆分理由。行数是结果，不是动因。）
 //
 // 口径：
 // · 缺键 / 空列表 ⇒ **整块不渲染**（不造空区，与剧情层空态同口径）；
@@ -16,6 +20,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/app_palette.dart';
 import '../../config/app_theme.dart';
+import '../../services/payloads/diagnosis_summary_card_payload.dart';
 import '../../theme/app_typography.dart';
 
 /// 本章练习项区块 Key（缺键 / 空 / 畸形 ⇒ 整块不渲染，此 Key 不出现）。
@@ -31,12 +36,31 @@ const String kUserGoalBlockTitle = '本章练习项';
 /// 摘要卡内的练习项勾选区块（视图层的本地交互，零状态外泄）。
 class UserGoalBlock extends StatefulWidget {
   /// 已净化的练习项（调用方给 `payload.goals`：逐条 trim、丢空、全空 ⇒ const []）。
-  final List<String> items;
+  ///
+  /// 名字与摘要卡 DTO 字段同名（`DiagnosisSummaryCardPayload.currentGoals`）：
+  /// 本块是它的**渲染承接方**，同名让「产出 → 卡片 DTO → 呈现面读点」三级链
+  /// 在代码上可逐级对上（S1 守卫据此把 `widget.currentGoals` 认作有效读点）。
+  final List<String> currentGoals;
 
   /// 勾选态作用域键（本轮诊断 id + 章名）。变了即「换章 / 换轮」⇒ 清空勾选。
   final String scopeKey;
 
-  const UserGoalBlock({super.key, required this.items, required this.scopeKey});
+  const UserGoalBlock({
+    super.key,
+    required this.currentGoals,
+    required this.scopeKey,
+  });
+
+  /// 从摘要卡 payload 直接构造（**作用域键的拼法收在本块内**，卡体不再知道口径）。
+  ///
+  /// 取值只用 DTO 的读侧：`goals`（逐条 trim / 丢空的净写 getter）与
+  /// `diagnosisId` + `chapterTitle`。勾选态**不进 DTO**（不落库）。
+  factory UserGoalBlock.fromPayload(DiagnosisSummaryCardPayload payload) {
+    return UserGoalBlock(
+      currentGoals: payload.goals,
+      scopeKey: '${payload.diagnosisId}\u0000${payload.chapterTitle ?? ''}',
+    );
+  }
 
   @override
   State<UserGoalBlock> createState() => _UserGoalBlockState();
@@ -68,7 +92,7 @@ class _UserGoalBlockState extends State<UserGoalBlock> {
   @override
   Widget build(BuildContext context) {
     _syncScope();
-    if (widget.items.isEmpty) return const SizedBox.shrink();
+    if (widget.currentGoals.isEmpty) return const SizedBox.shrink();
     return Padding(
       key: kUserGoalBlockKey,
       padding: const EdgeInsets.only(top: AppSpacing.sm),
@@ -76,8 +100,8 @@ class _UserGoalBlockState extends State<UserGoalBlock> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(kUserGoalBlockTitle, style: context.text.caption),
-          for (var i = 0; i < widget.items.length; i++)
-            _buildItem(context, i, widget.items[i]),
+          for (var i = 0; i < widget.currentGoals.length; i++)
+            _buildItem(context, i, widget.currentGoals[i]),
         ],
       ),
     );

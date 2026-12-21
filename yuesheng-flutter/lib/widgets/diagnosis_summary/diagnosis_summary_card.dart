@@ -236,13 +236,9 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
               ),
             ),
           _buildPlotBlock(context, payload),
-          // T-20261219-21：本章练习项（B 系统推荐 + A 就地勾选）；作用域键 =
-          // 本轮诊断 id + 章名 —— 换章即清、同章重建保留（见 UserGoalBlock）。
-          UserGoalBlock(
-            items: payload.goals,
-            scopeKey:
-                '${payload.diagnosisId}\u0000${payload.chapterTitle ?? ''}',
-          ),
+          // T-20261219-21：本章练习项（B 系统推荐 + A 就地勾选）。作用域键的口径
+          // 收在 UserGoalBlock.fromPayload 内（诊断 id + 章名 ⇒ 换章即清）。
+          UserGoalBlock.fromPayload(payload),
           const SizedBox(height: AppSpacing.sm),
           _buildEntry(context),
         ],
