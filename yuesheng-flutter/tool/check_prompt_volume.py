@@ -810,8 +810,14 @@ def _baseline_verdict(out, key, act, approved, pin, word):
     return True, 'OK'
 
 
-def _baseline_pair_verdict(out, key, act, approved_pair, pin_pair, word):
-    """成对表（len+fnv）的基线判据：len 比基线，pair 整体比对 pin 出 WARN。"""
+def _baseline_pair_verdict(out, key, act, approved_pair, pin_pair, word,
+                           design_note=''):
+    """成对表（len+fnv）的基线判据：len 比基线，pair 整体比对 pin 出 WARN。
+
+    [design_note] 只拼进 WARN 提示串，**不参与任何判定**（2026-12-21 舰长令：
+      浮动基座下「approved 留 N=11 基座值、pin 记新值」是设计内输出，
+      须在行文里标出 `[浮动基座·设计内]`，好和真异常（真的漏补批）一眼分开）。
+    """
     approved_lim, approved_fnv = approved_pair
     pin_lim, pin_fnv = pin_pair
     if act > approved_lim:
@@ -819,8 +825,9 @@ def _baseline_pair_verdict(out, key, act, approved_pair, pin_pair, word):
                                  % (key, act, approved_lim, act - approved_lim))
         return False, '★超%s' % word
     if (approved_lim, approved_fnv) != (pin_lim, pin_fnv):
-        msg = ('%s: 基线滞后：approved(%d/%s) ≠ pin(%d/%s)，待人工补批（不阻断）'
-               % (key, approved_lim, approved_fnv, pin_lim, pin_fnv))
+        msg = ('%s: 基线滞后：approved(%d/%s) ≠ pin(%d/%s)，待人工补批（不阻断）%s'
+               % (key, approved_lim, approved_fnv, pin_lim, pin_fnv,
+                  (' ' + design_note) if design_note else ''))
         out.setdefault('warnings', []).append(msg)
         print('  ⚠ ' + msg)
     return True, 'OK'
@@ -1713,7 +1720,10 @@ def _check_consts(out):
                     '两观测面不一致（重冻漏了一边）' % (key, snap_len, act))
 
         _, tag = _baseline_pair_verdict(
-            out, key, act, (lim, fnv_frozen), (pin_lim, pin_fnv), '上限')
+            out, key, act, (lim, fnv_frozen), (pin_lim, pin_fnv), '上限',
+            design_note=(
+                '[浮动基座·设计内]' if floating and suffix_n != _SUFFIX_FROZEN_N
+                else ''))
         extra = ' [浮动 N=%d]' % suffix_n if floating else ''
         print('  %-26s %6d  上限 %6d  余量 %+6d  %s%s'
               % (key, act, lim, lim - act, tag, extra))
