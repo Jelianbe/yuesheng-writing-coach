@@ -1,7 +1,15 @@
 {
   "version": "v2",
   "created_at": "2026-12-19",
-  "note": "U2 未解：本批全部条目为 AI 候选标注，labeler=ai-unverified，不计入一致率分母，须舰长终审后方可计分。",
+  "role": "ai-candidate",
+  "role_changed_at": "2026-12-21",
+  "role_basis": "2026-12-21 舰长批：金标尺子审查（.ai/reports/2026-12-21-金标尺子审查.md）判本批非金标——①全部条目为 AI 按症候库对网文原文自判，未继承任何真实编辑口径；②7 条 P002 中 5 条被两路独立判定\"连 P002 都不该报\"；③evidence 为句级锚点，装不下 P002/P017 的段级病灶。依据 DECISIONS §4-652、§4-653。",
+  "note": "非金标、永不进一致率分母；仅作 AI 候选基线与重标样本。原注：本批全部条目为 AI 候选标注，labeler=ai-unverified，不计入一致率分母，须舰长终审后方可计分。",
+  "resample_candidates": [
+    "goat_01",
+    "elder_02"
+  ],
+  "resample_basis": "这两条病灶真实存在（goat_01 段 6–8 魔物清单+物理抗性规则旁白；elder_02 整章 9 段生平年表平铺），仅 evidence 锚在必要前史句上，可作重标样本；其余 10 条标注整体弃用，语料保留。",
   "items": [
     {
       "id": "rev_01",

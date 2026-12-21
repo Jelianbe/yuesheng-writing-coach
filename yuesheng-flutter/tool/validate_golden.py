@@ -43,6 +43,67 @@ REQUIRED_FIELDS = (
     'labeled_at',
 )
 
+# ── 终审态契约（2026-12-21 舰长批 · DECISIONS §4-653）──────────────────────────
+# 只有「人终审过」的条目才有资格进一致率分母；AI 候选一律不是终审态。
+# 白名单而非黑名单：认出谁算终审，而不是只排除 'ai-unverified' ——
+# 后者只要把 labeler 改个名就能混进分母（这正是 2026-12-21 翻车的形态）。
+TERMINAL_LABELER_RE = re.compile(r'^(舰长|human|编辑)[-－]\d{4}-\d{2}-\d{2}$')
+
+# 段级病灶症候：判据本体要求「成段 / 连续多段」才能成立，句级锚点装不下。
+# 每条都挂判据原文行号；改这张表等于改判据语义 ⇒ 须走 R-027 报批。
+SEGMENT_LEVEL_SYNDROMES = {
+    'P002': 'manual_1.dart:149(a)「≥3 条设定/背景信息成段出现（非单句带过）」',
+    'P004': 'manual_1.dart:283「连续 8 句没有任何事件推进」',
+    'P017': 'manual_3.dart:177「本该展开的事件/情绪/场景被一句总结带过」',
+}
+
+EVIDENCE_SCOPES = ('句', '段', '整章')
+
+
+def is_terminal_labeler(labeler: object) -> bool:
+    return bool(TERMINAL_LABELER_RE.match(str(labeler or '').strip()))
+
+
+def split_paragraphs(body: str) -> list[str]:
+    return [p for p in re.split(r'\n\s*\n', body) if p.strip()]
+
+
+def contract_errors(tag: str, item: dict, body: str, ev_norm: str) -> list[str]:
+    """终审条目的锚点契约：粒度必须与病灶粒度一致（只对终审条目生效）。"""
+    scope = item.get('evidence_scope')
+    if scope is None:
+        return [f'{tag}: 契约不满足 —— 终审条目缺 evidence_scope（须声明 句/段/整章）']
+    if scope not in EVIDENCE_SCOPES:
+        return [f'{tag}: 契约不满足 —— evidence_scope={scope!r} 非法（只收 句/段/整章）']
+
+    errs: list[str] = []
+    sids = [s for s in (item.get('syndrome_ids') or []) if s in SEGMENT_LEVEL_SYNDROMES]
+    if sids and scope == '句':
+        why = '；'.join(f'{s} = {SEGMENT_LEVEL_SYNDROMES[s]}' for s in sids)
+        errs.append(
+            f'{tag}: 契约不满足 —— {sids} 属段级病灶（{why}），'
+            f'但 evidence 是句级锚点（{item.get("evidence")!r}）'
+        )
+
+    paras = [p for p in split_paragraphs(body) if normalize(p)]
+    contained = [p for p in paras if ev_norm and ev_norm in normalize(p)]
+    covered = [p for p in paras if normalize(p) and normalize(p) in ev_norm]
+
+    if scope == '段':
+        if not contained:
+            errs.append(f'{tag}: 契约不满足 —— 声明段级锚点，但 evidence 不在任何一整段内')
+        else:
+            ratio = len(ev_norm) / max(len(normalize(p)) for p in contained)
+            if ratio < 0.9:
+                errs.append(
+                    f'{tag}: 契约不满足 —— 声明段级锚点，但 evidence 只覆盖该段 {ratio:.0%}'
+                )
+    if scope == '整章' and len(covered) < 2:
+        errs.append(
+            f'{tag}: 契约不满足 —— 声明整章锚点，但 evidence 只整段覆盖 {len(covered)} 段（须 ≥2）'
+        )
+    return errs
+
 
 def load_registry_ids() -> set[str]:
     """从注册表 part 分片解析现行症候 ID（不硬编码 P001–P039 区间）。"""
@@ -76,6 +137,9 @@ def validate(golden_path: Path) -> tuple[list[str], dict]:
     registry = load_registry_ids()
     golden_dir = golden_path.parent
     bands = {'long_ge100': 0, 'short_20_99': 0, 'other': 0}
+    bands_scope: dict[str, int] = {}
+    term_count = {'terminal': 0}
+    role = payload.get('role') if isinstance(payload, dict) else None
 
     for idx, item in enumerate(items):
         tag = f'#{idx} {item.get("id", "<无 id>")}'
@@ -111,12 +175,22 @@ def validate(golden_path: Path) -> tuple[list[str], dict]:
 
         evidence = item.get('evidence') or ''
         ev_norm = normalize(evidence)
-        if not (5 <= len(ev_norm) <= 20):
+        terminal = is_terminal_labeler(item.get('labeler'))
+        seg_scope = item.get('evidence_scope') in ('段', '整章')
+        if seg_scope:
+            bands_scope['段级锚点'] = bands_scope.get('段级锚点', 0) + 1
+        if not (5 <= len(ev_norm) <= 20) and not seg_scope:
             errors.append(
                 f'{tag}: evidence 长度 {len(ev_norm)} 不在 5–20 字区间: {evidence!r}'
             )
-        elif body and ev_norm not in normalize(body):
+        elif not seg_scope and body and ev_norm not in normalize(body):
             errors.append(f'{tag}: evidence 不是正文逐字子串: {evidence!r}')
+
+        if terminal:
+            term_count['terminal'] += 1
+            if body and ev_norm not in normalize(body):
+                errors.append(f'{tag}: 契约不满足 —— evidence 不是正文逐字子串: {evidence!r}')
+            errors.extend(contract_errors(tag, item, body, ev_norm))
 
         n = len(normalize(body))
         if n >= 100:
@@ -126,7 +200,9 @@ def validate(golden_path: Path) -> tuple[list[str], dict]:
         else:
             bands['other'] += 1
 
-    meta = {'count': len(items), 'bands': bands, 'registry_size': len(registry)}
+    meta = {'count': len(items), 'bands': bands, 'registry_size': len(registry),
+            'role': role, 'terminal': term_count['terminal'],
+            'scopes': bands_scope}
     return errors, meta
 
 
@@ -145,12 +221,15 @@ def main() -> int:
     errors, meta = validate(golden_path)
 
     if meta:
-        print(f"n 条 = {meta['count']}；注册表症候数 = {meta['registry_size']}")
+        print(f"n 条 = {meta['count']}；注册表症候数 = {meta['registry_size']}；"
+              f"role = {meta['role'] or '<未声明>'}；终审条目 = {meta['terminal']}")
         b = meta['bands']
         print(
             f"分布：≥100 字 {b['long_ge100']} 条 / 20–99 字 {b['short_20_99']} 条 "
             f"/ 其他 {b['other']} 条"
         )
+        if meta['role'] == 'ai-candidate':
+            print('注：role=ai-candidate —— 非金标、永不进一致率分母，只能作候选基线与重标样本。')
 
     if errors:
         print(f'\n[FAIL] {len(errors)} 条校验不符：')

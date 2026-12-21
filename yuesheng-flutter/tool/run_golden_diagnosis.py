@@ -18,10 +18,14 @@
   · 证据命中：标签 evidence 逐字出现在该条正文里，**且**出现在模型作答引用的证据中；
     模型作答无证据字段 / 证据为空 ⇒ 该条证据率记「不可算」，剔出证据分母，不当 0 分。
 
-判据分母（U2）
+判据分母（U2 · 2026-12-21 舰长批，白名单化）
 --------------
-只统计 `labeler != 'ai-unverified'` 的条目（舰长终审过的才进分母）。本批全部
-`ai-unverified` ⇒ 可计分数必为 0 ⇒ 脚本 rc≠0 并显式打印「可计分 0 条 < 8，判据不生效」，
+只统计 **终审态** `labeler`（形如 `舰长-2026-12-21` / `human-2026-12-21` / `编辑-2026-12-21`）
+的条目。原先是「排除 `ai-unverified`」的黑名单 —— 只要把 labeler 改个名字就能混进分母；
+现改为**白名单**：认不出是终审态的一律不计分，并把被排除的 labeler 逐个打出来。
+另加一道 role 闸：金标文件 `role != 'gold'`（如 v2 已降级为 `ai-candidate`）⇒ **在调用模型之前**就以
+`rc=2 / GOLDEN_NOT_GOLD` 退出，一分钱不花。
+本批全部 `ai-unverified` ⇒ 可计分数必为 0 ⇒ 脚本 rc≠0 并显式打印「可计分 0 条 < 8，判据不生效」，
 **禁止**输出「0 条 = 通过」或「一致率 100%」。另打印一份参考读数（ai-unverified 标签
 vs 本次作答），标注「参考口径 · 不计分 · 不算通过」。
 
@@ -60,6 +64,33 @@ SET_MATCH_THRESHOLD = 0.80
 PRIMARY_MATCH_THRESHOLD = 0.70
 EVIDENCE_HIT_THRESHOLD = 0.90
 SCOREABLE_MIN = 8  # 卡面：可计分 0 条 < 8 判据不生效
+
+# 终审态白名单（2026-12-21 舰长批 · DECISIONS §4-653）：认得出谁算人终审，
+# 其余一律不计分。与 validate_golden.TERMINAL_LABELER_RE 同一口径。
+TERMINAL_LABELER_RE = re.compile(r'^(舰长|human|编辑)[-－]\d{4}-\d{2}-\d{2}$')
+
+
+def is_terminal_labeler(labeler: object) -> bool:
+    return bool(TERMINAL_LABELER_RE.match(str(labeler or '').strip()))
+
+
+def golden_role(payload: dict) -> str:
+    return str(payload.get('role') or '')
+
+
+def select_scoreable(per_item: list[dict]) -> list[dict]:
+    """分母只收终审态条目；认不出的一律剔出（白名单，不是黑名单）。"""
+    return [x for x in per_item if is_terminal_labeler(x.get('labeler'))]
+
+
+def excluded_breakdown(per_item: list[dict]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for x in per_item:
+        if is_terminal_labeler(x.get('labeler')):
+            continue
+        out[str(x.get('labeler'))] = out.get(str(x.get('labeler')), 0) + 1
+    return out
+
 
 ENV_PATH = Path(r'C:\Users\NewName\.yuesheng\llm_env.json')
 USAGE_LOG = ROOT / 'outputs' / 'llm_usage.jsonl'
@@ -304,6 +335,16 @@ def main() -> int:
             print('  - ' + e)
         return 2
 
+    payload = json.loads(golden_path.read_text(encoding='utf-8'))
+    items = payload['items']
+    role = golden_role(payload)
+    if role != 'gold':
+        print(f'[GOLDEN_NOT_GOLD] 金标文件 role={role!r} —— 非金标，本次**不跑**、零花费。')
+        if role == 'ai-candidate':
+            print('  该文件已降级为 AI 候选基线（DECISIONS §4-653）：永不进一致率分母，只作重标样本。')
+        print('  要计分须先有终审态金标：role="gold" 且条目 labeler 形如 舰长-YYYY-MM-DD。')
+        return 2
+
     if not args.allow_live:
         print('[NO_FLAG] 未设 --allow-live，本次**未跑**真模型（fail-closed，不静默跳过）。')
         print('  复跑：python tool/run_golden_diagnosis.py --allow-live')
@@ -315,8 +356,6 @@ def main() -> int:
     # 导出产品 system prompt（复用真源，脚本不代写判据）
     system_prompt = dump_system_prompt()
 
-    payload = json.loads(golden_path.read_text(encoding='utf-8'))
-    items = payload['items']
     ANSWER_DIR.mkdir(parents=True, exist_ok=True)
 
     lines_before = usage_log_lines()
@@ -387,8 +426,9 @@ def main() -> int:
     lines_after = usage_log_lines()
     calls_delta = lines_after - lines_before
 
-    # ── 判据分母：只计 labeler != ai-unverified ──
-    scoreable = [x for x in per_item if x['labeler'] != 'ai-unverified']
+    # ── 判据分母：只计终审态 labeler（白名单）──
+    scoreable = select_scoreable(per_item)
+    excluded = excluded_breakdown(per_item)
 
     def _rates(rows: list[dict]) -> dict:
         if not rows:
@@ -419,6 +459,7 @@ def main() -> int:
         },
         'scoreable': score_rates,
         'reference': ref_rates,
+        'excluded_by_labeler': excluded,
         'calls': {
             'planned': len(per_item),
             'actual': calls,
@@ -435,7 +476,9 @@ def main() -> int:
     print(f"n 条 = {summary['n']}")
     print(f"本次调用 = {calls} 发（usage 账 {lines_before} → {lines_after}，增量 {calls_delta}）")
 
-    print('\n── 判据口径（分母 = 终审过的条目；本批 ai-unverified 不计分）──')
+    print('\n── 判据口径（分母 = 终审态条目；AI 候选 / 未终审一律不计分）──')
+    if excluded:
+        print('  被剔出分母的 labeler：' + '、'.join(f'{k}×{v}' for k, v in sorted(excluded.items())))
     if score_rates['n'] == 0:
         print(f"可计分 0 条 < {SCOREABLE_MIN}，判据不生效。")
         print('  （U2 未解：金标须舰长终审；未终审条目标 ai-unverified，不进一致率分母。）')
