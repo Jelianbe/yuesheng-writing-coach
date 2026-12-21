@@ -1496,13 +1496,24 @@ CONST_FLOOR = {k.split('.')[-1]: v['limit']
 #   ★ 为什么必须改这一行：merge 协议原文只写「每条 {"syndrome_id","reason"}」⇒
 #   merge 模型会把 redirect 归一化丢掉 ⇒ 改道在**合并边界**被吞掉（声明≠生效）。
 #   不改这一行的后果 = ① 的三字段到不了学员面，整个包不成立。
-#   值来源 = python 源码字面量提取（len=970 fnv=1259224ae28b2f99），
+#   值来源 = **运行期** merge prompt 快照切片（len=970 fnv=1259224ae28b2f99；
+#   2026-12-21 转通道前实测与源码字面量逐字符相同），
 #   与 Dart 运行时同实现（`_fnv1a64_dart`）。
 # T-20261204-10 甲案：成对表上限取批准基线；pin 仍取 _DERIVED 作滞后 WARN 对照。
 MERGE_REDLINE = {_MERGE_KEY: _approved_pair('merge', _MERGE_KEY)}
 MERGE_SRC = os.path.join(ROOT, _DERIVED[_MERGE_KEY]['derived_from'])
 _MERGE_LITERAL_RE = re.compile(
     r"const String _kMergeOutputRequirement = '''(.*?)'''", re.S)
+
+# ── 2026-12-21（舰长批 A · 判据转运行时通道）────────────────────────────────
+# 看守改读**运行期产物**：`buildMergePrompt(const [])` 的默认输出，由
+# `test/services/merge_prompt_runtime_snapshot_test.dart` 逐字符比对（fail-closed）。
+# 值不变：运行期切片与源码字面量在 S2-1 前实测逐字符相同
+# （len=970 / fnv=1259224ae28b2f99，2026-12-21 本机复验）。
+MERGE_PROMPT_SNAPSHOT = os.path.join(
+    ROOT, 'test', 'snapshots', 'merge_prompt_runtime.txt')
+_MERGE_SECTION_HEAD = '输出结构说明（下面两部分缺任一，合并解析会失败）：'
+_MERGE_SECTION_TAIL = '请输出标准诊断格式，包含 [YS_DIAGNOSIS] 和 [/YS_DIAGNOSIS] 标记。'
 
 
 def _fnv1a64_dart(s):
@@ -1525,23 +1536,39 @@ def _fnv1a64_dart(s):
     return hex(h & 0x7FFFFFFFFFFFFFFF)[2:]
 
 
+def _merge_requirement_runtime_text():
+    """从**运行期** merge prompt 快照切出「输出结构说明」段，返回该常量在产物里的原样。
+
+    ★ 2026-12-21（舰长批 A · 判据转运行时通道）：本看守原先用正则从
+    `progressive_diagnosis.dart` 抠 `const String _kMergeOutputRequirement = '''...'''`
+    的**源码字面量**。S2-1 把该常量内部的字段名改成声明插值后，源码字面量 ≠ 运行期串，
+    看守会读到一个「没人见过」的中间态（脚本头注早已写明该失效条件）。
+    ⇒ 改为读**产物**：快照由 `test/services/merge_prompt_runtime_snapshot_test.dart`
+    每次 `flutter test` 逐字符校验（fail-closed），本看守只做切段计量。
+
+    返回 None 表示不可判（缺快照 / 段头段尾锚点不命中）——调用方按事故处理。
+    """
+    if not os.path.exists(MERGE_PROMPT_SNAPSHOT):
+        return None
+    s = io.open(MERGE_PROMPT_SNAPSHOT, encoding='utf-8').read()
+    i = s.find(_MERGE_SECTION_HEAD)
+    j = s.find(_MERGE_SECTION_TAIL)
+    if i < 0 or j < 0 or j < i:
+        return None
+    return s[i:j + len(_MERGE_SECTION_TAIL)]
+
+
 def _check_merge_requirement(out):
-    """merge 输出要求常量：源码字面量 len+fnv 双钉（T-20261030-03）。"""
-    print('\n=== merge 输出要求常量看守（T-20261030-03 · 源码字面量双钉）===')
-    if not os.path.exists(MERGE_SRC):
-        print('  ★源码缺失：%s' % MERGE_SRC)
+    """merge 输出要求：运行期切片 len+fnv 双钉（T-20261030-03 口径，2026-12-21 转通道）。"""
+    print('\n=== merge 输出要求看守（T-20261030-03 · 运行期切片双钉）===')
+    body = _merge_requirement_runtime_text()
+    if body is None:
+        print('  ★运行期快照缺失或锚点未命中：%s' % MERGE_PROMPT_SNAPSHOT)
+        print('     先跑 FREEZE_MERGE_PROMPT=1 flutter test '
+              'test/services/merge_prompt_runtime_snapshot_test.dart')
         out['violations'].append(
-            'progressive_diagnosis.dart 缺失 ⇒ merge 常量看守不可判')
+            '_kMergeOutputRequirement 运行期快照不可用 ⇒ 该看守不可判（fail-closed）')
         return
-    src = io.open(MERGE_SRC, encoding='utf-8').read()
-    m = _MERGE_LITERAL_RE.search(src)
-    if not m:
-        print('  ★抽取失败：_kMergeOutputRequirement 字面量锚点未命中')
-        out['violations'].append(
-            '_kMergeOutputRequirement 源码字面量锚点未命中 ⇒ '
-            '改名/改形态（含加插值），须重核本看守口径')
-        return
-    body = m.group(1)
     lim, fnv_frozen = MERGE_REDLINE['_kMergeOutputRequirement']
     pin_lim = _DERIVED[_MERGE_KEY]['len']
     pin_fnv = _DERIVED[_MERGE_KEY]['fnv']

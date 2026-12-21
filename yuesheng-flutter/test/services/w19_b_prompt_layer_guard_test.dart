@@ -24,6 +24,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:writingcoach/services/progressive_diagnosis.dart';
 
 Directory _findPackageRoot() {
   var dir = Directory.current;
@@ -138,28 +139,36 @@ void main() {
   });
 
   group('② 字段行在输出格式段且晚于 S3 判据', () {
-    test('intervention_value 字段行在位', () {
-      final src = _readSrc(kEffectiveHost);
+    // ★ 2026-12-21（舰长批 A · 判据转运行时通道）：本组两例原断言 `_readSrc`
+    //   的**源码文本**。S2-1 把 merge 输出格式段的字段清单改成声明插值后，
+    //   源码里再无该字面行 ⇒ 判据失锚（产物逐字符未变，见
+    //   test/services/chunk_protocol_spec_diff_test.dart 的 merge golden）。
+    //   ⇒ 断言对象换成**运行时渲染串** `buildMergePrompt(const [])`。
+    //   语义一字未改：仍是「字段行恰好 1 条」（反重复）与「S3 段先于字段行」。
+    test('intervention_value 字段行在位（运行期渲染串恰好 1 条）', () {
+      final rendered = buildMergePrompt(const []);
       expect(
-        _count(src, kFieldLine),
+        _count(rendered, kFieldLine),
         1,
-        reason: '输出格式段应恰好 1 条 intervention_value 字段说明行（W-19-B ②）',
+        reason:
+            '渲染后的 merge prompt 应恰好 1 条 intervention_value 字段说明行（W-19-B ②）。\n'
+            '（0 = 字段契约丢失 ⇒ 模型不会输出该字段；>1 = 重复声明 ⇒ 漂移/复制）',
       );
     });
 
     test('S3 判据先于字段行（先给判据再给字段契约）', () {
-      final src = _readSrc(kEffectiveHost);
-      // ★ 2026-10-20：判据正文已迁到唯一定义源 ⇒ 宿主内比较「常量引用位置」
-      //   与「字段行位置」二者先后（宿主内仍是先插值判据、后声明字段契约）。
-      final iS3 = src.indexOf(kS3ConstName);
-      final iField = src.indexOf(kFieldLine);
-      expect(iS3, isNot(-1), reason: '找不到 S3 常量引用');
-      expect(iField, isNot(-1), reason: '找不到字段行');
+      final rendered = buildMergePrompt(const []);
+      // 判据正文由 `kInterventionValueS3Criteria` 插值进渲染串 ⇒ 直接在**产物**里
+      // 比较「判据块头位置」与「字段行位置」（原断言的源码行号比较已随通道切换失效）。
+      final iS3 = rendered.indexOf(kS3Header);
+      final iField = rendered.indexOf(kFieldLine);
+      expect(iS3, isNot(-1), reason: '渲染串里找不到 S3 判据块头（插值未生效）');
+      expect(iField, isNot(-1), reason: '渲染串里找不到字段行');
       expect(
         iS3,
         lessThan(iField),
         reason:
-            'S3 判据引用（_kMergeGuidanceBlock 内）必须先于输出格式段的字段行，'
+            'S3 判据（_kMergeGuidanceBlock 插值段）必须先于输出格式段的字段行，'
             '否则「按上述三判据」无所指',
       );
     });

@@ -54,7 +54,7 @@ RAN = []  # 实跑的 check() 名清单（清单自断言用；哨兵自己那�
 #   「全过」外观一字不差 —— 「覆盖变少」与「覆盖完好」同形（旧版实测：删 P5 两条
 #   仍 rc=0 且照样印 6/6）。条数 + 名称集合双比对，删一条、或「删一加一」都能被抓。
 # 【增删/改名任何一条 check() 调用，必须同笔改这里】这是有意的：让它红，好过静默少测。
-EXPECTED_CHECK_COUNT = 13
+EXPECTED_CHECK_COUNT = 16
 EXPECTED_CHECK_NAMES = (
     "P0 原状 rc=0",
     "P0 全字段贯通（nextFocus 已接线、豁免已回收）",
@@ -68,6 +68,10 @@ EXPECTED_CHECK_NAMES = (
     "P4 报红指出违反设计性不露正典",
     "P5 豁免到期 ⇒ rc=1",
     "P5 报红点名逾期天数",
+    # 2026-12-21（舰长批 A · 判据转运行时通道）新增两条通道负控
+    "P7 快照字段改名 ⇒ rc=1",
+    "P7 报红点名 selftestProbeField",
+    "P8 源码加伪声明行 ⇒ 产物清单看不见它（读产物不读源码）",
     "P6 复原后 rc=0",
 )
 
@@ -142,7 +146,10 @@ def make_copy(tmp: Path) -> Path:
                 "lib/services/message_card_service.dart",
                 "lib/types/teaching_types.dart",
                 "lib/widgets/diagnosis_card.dart",
-                "lib/features"):
+                "lib/features",
+                # 2026-12-21（舰长批 A · 判据转运行时通道）：merge prompt 产出字段
+                # 改从运行期快照读 ⇒ 副本树必须带上它，否则守卫 rc=2（不可判）。
+                "test/snapshots/merge_prompt_runtime.txt"):
         s = REPO / rel
         d = root / rel
         d.parent.mkdir(parents=True, exist_ok=True)
@@ -285,6 +292,36 @@ def main() -> int:
         check("P5 豁免到期 ⇒ rc=1", rc == 1, "rc=%d\n%s" % (rc, out[-600:]))
         check("P5 报红点名逾期天数", "逾期" in out, out[-400:])
 
+        # ── P7 快照（产物）字段改名 ⇒ S1-1 报红 ──
+        # 2026-12-21（舰长批 A · 判据转运行时通道）：merge prompt 产出字段取自
+        # 运行期快照而非源码 ⇒ 负控必须打在**快照**上；打源码不再触发（见 P8）。
+        root7 = make_copy(tmp / "p7")
+        snap = root7 / "test/snapshots/merge_prompt_runtime.txt"
+        t7 = snap.read_text(encoding="utf-8")
+        assert "- severity (" in t7, "P7 前置：快照里找不到 - severity 声明行"
+        t7 = t7.replace("- severity (", "- selftest_probe_field (", 1)
+        snap.write_text(t7, encoding="utf-8")
+        rc, out = run_on(root7, base_text)
+        check("P7 快照字段改名 ⇒ rc=1", rc == 1, "rc=%d\n%s" % (rc, out[-600:]))
+        check("P7 报红点名 selftestProbeField", "selftestProbeField" in out, out[-400:])
+
+        # ── P8 源码加伪声明行 ⇒ 产物清单看不见它（证明断言对象是产物，不是源码文本）──
+        # 反证「渠道切换生效」：progressive_diagnosis.dart 源码里凭空插一条
+        # `- selftest_ghost_probe (string):` 声明行，若守卫还读源码就会把它当
+        # 真源字段（点名 selftestGhostProbe 报未贯通）；读产物则看不见它。
+        # ★ 不断言 rc==0：副本树本身只带部分 L3 文件（`lib/features` 之外的呈现
+        #   面不全），原状就有既有断点 ⇒ 只断言「伪声明行不可见」这一件事。
+        root8 = make_copy(tmp / "p8")
+        pd = root8 / "lib/services/progressive_diagnosis.dart"
+        t8 = pd.read_text(encoding="utf-8")
+        t8 = ("// selftest：伪声明行（只进源码、不进产物，守卫不应看见）\n"
+              "// - selftest_ghost_probe (string): 自测探针\n" + t8)
+        pd.write_text(t8, encoding="utf-8")
+        rc, out = run_on(root8, base_text)
+        check("P8 源码加伪声明行 ⇒ 产物清单看不见它（读产物不读源码）",
+              "selftestGhostProbe" not in out and rc in (0, 1),
+              "rc=%d\n%s" % (rc, out[-600:]))
+
         # ── P6 复原仍绿（探针无污染）──
         rc, out = run(BASELINE)
         check("P6 复原后 rc=0", rc == 0, "rc=%d\n%s" % (rc, out[-400:]))
@@ -315,7 +352,7 @@ def main() -> int:
         print("SELFTEST_FAIL（%d 项）：%s" % (len(FAILS), ", ".join(FAILS)))
         return 1
     n = len(RAN)
-    print("SELFTEST_OK：%d/%d 检查全过（守卫对 6 类输入有反应；自测层是否可静默不在本行证明范围）"
+    print("SELFTEST_OK：%d/%d 检查全过（守卫对 8 类输入有反应；自测层是否可静默不在本行证明范围）"
           % (n - len(FAILS), n))
     return 0
 

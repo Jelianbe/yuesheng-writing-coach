@@ -45,7 +45,7 @@ few-shot 头注「让 **LLM** …」`training_few_shot_library.dart:8-11`；
 ----------------------------------------------
 | 级 | 名称 | 权威来源 | 查法 |
 |:--|:--|:--|:--|
-| **L1** | 产出 | `lib/services/progressive_diagnosis.dart` | prompt 输出格式声明行 `- xxx (type):` |
+| **L1** | 产出 | `lib/services/progressive_diagnosis.dart`（**运行期快照**：`test/snapshots/merge_prompt_runtime.txt`） | prompt 输出格式声明行 `- xxx (type):` |
 | **L2** | 卡片 payload | `lib/services/message_card_service.dart` | DTO 类 `final T xxx;`（含 `toJson` 键） |
 | **L3** | 呈现面 | 引用了 DTO 的 widget 文件 | **有效读点**（见下） |
 
@@ -223,6 +223,31 @@ def read(rel: str) -> str:
     return p.read_text(encoding="utf-8", errors="ignore")
 
 
+# ── 2026-12-21（舰长批 A · 判据转运行时通道）──
+# 分块链 merge prompt 的产出字段，**不再从源码抠**：S2-1 把 syndrome 对象字段清单
+# 改成声明插值后，源码里已无 `- xxx (type):` 字面行 ⇒ 从源码扫会报「基线腐烂」，
+# 而运行期产物逐字符未变（`chunk_protocol_spec_diff_test` golden 绿）。
+# 快照由 `test/services/merge_prompt_runtime_snapshot_test.dart` 每次跑批逐字符
+# 校验（fail-closed），本脚本只读它。
+MERGE_PROMPT_REL = "progressive_diagnosis.dart"
+MERGE_PROMPT_SNAPSHOT = REPO / "test" / "snapshots" / "merge_prompt_runtime.txt"
+
+
+def read_product(rel: str) -> str:
+    """真源字段的**取数通道**：merge prompt 取运行期快照，其余取源文件。"""
+    if rel.endswith(MERGE_PROMPT_REL):
+        if not MERGE_PROMPT_SNAPSHOT.exists():
+            print(
+                "缺少运行期 merge prompt 快照：%s（先跑 FREEZE_MERGE_PROMPT=1 "
+                "flutter test test/services/merge_prompt_runtime_snapshot_test.dart）"
+                % MERGE_PROMPT_SNAPSHOT,
+                file=sys.stderr,
+            )
+            sys.exit(2)
+        return MERGE_PROMPT_SNAPSHOT.read_text(encoding="utf-8", errors="ignore")
+    return read(rel)
+
+
 # ── L1：真源 prompt 声明的产出字段 ──
 def l1_produced_fields() -> dict:
     """全部真源 prompt 输出格式段声明的字段 → {type, level, src}。
@@ -240,7 +265,7 @@ def l1_produced_fields() -> dict:
     out = {}
     containers = set()
     for rel in SRC_PROMPTS:
-        t = read(rel)
+        t = read_product(rel)
         parent = "top"          # 当前父对象
         for line in t.split("\n"):
             m = RE_SCHEMA_LINE.match(line)
