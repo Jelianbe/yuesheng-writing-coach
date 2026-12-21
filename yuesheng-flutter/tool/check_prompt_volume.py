@@ -1501,9 +1501,10 @@ CONST_FLOOR = {k.split('.')[-1]: v['limit']
 #   与 Dart 运行时同实现（`_fnv1a64_dart`）。
 # T-20261204-10 甲案：成对表上限取批准基线；pin 仍取 _DERIVED 作滞后 WARN 对照。
 MERGE_REDLINE = {_MERGE_KEY: _approved_pair('merge', _MERGE_KEY)}
-MERGE_SRC = os.path.join(ROOT, _DERIVED[_MERGE_KEY]['derived_from'])
-_MERGE_LITERAL_RE = re.compile(
-    r"const String _kMergeOutputRequirement = '''(.*?)'''", re.S)
+# ★ 2026-12-21（舰长批 A 裁定 ③）：原 `MERGE_SRC` 与 `_MERGE_LITERAL_RE`
+#   （从源码抠 `const String _kMergeOutputRequirement = '''…'''`）**已删除**。
+#   删除理由：转运行期通道后二者零引用；留死码会让后来人误以为源码通道还在用。
+#   回退锚由 git 历史承担（`git log -p -- tool/check_prompt_volume.py`）。
 
 # ── 2026-12-21（舰长批 A · 判据转运行时通道）────────────────────────────────
 # 看守改读**运行期产物**：`buildMergePrompt(const [])` 的默认输出，由
