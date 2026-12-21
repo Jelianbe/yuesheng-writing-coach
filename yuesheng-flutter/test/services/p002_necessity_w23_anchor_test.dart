@@ -14,13 +14,24 @@
 //   data/w23/w23_cells.json）：X01|t03|r2（检测器自述「这些信息本身必要」
 //   仍开报 = 执行缺口）；X22|t03|r1（GT=P002 真阳性，成段多事实 + 论文式
 //   结构）。两个锚点原文逐字入库。
+//
+// 【2026-12-21 S1 装置清理】X01|t03|r2 过敏型锚点已从判据体移出至
+//   test/fixtures/p002_carrier_anchor_moved.md（内嵌样本逐字句 = 循环证明）。
+//   本文件对 X01 的断言由「判据体在场」改为「归档在场 + 判据体不得回嵌」；
+//   X22|t03|r1 真阳型锚点保留在判据体，断言不变。缺席方向另由
+//   tool/check_criteria_no_embedded_sample.py 兜底。
 // ─────────────────────────────────────────────────────────────
+
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/syndrome_knowledge_base.dart';
 
 void main() {
   final p002 = getSyndromeCriteriaSections(['P002']);
+  final archive = File(
+    'test/fixtures/p002_carrier_anchor_moved.md',
+  ).readAsStringSync();
 
   setUpAll(() {
     expect(
@@ -78,12 +89,15 @@ void main() {
   });
 
   group('P002 真伪锚点（W-23 同库对照）', () {
-    test('❌ 过敏型锚点：X01|t03|r2 原文逐字 + 不触发判定', () {
-      expect(p002, contains('韩佑为了脱离他那个好管事的妈，大学一毕业就四处找租房'));
-      expect(p002, contains('W-23 实证锚点 X01|t03|r2'));
+    test('❌ 过敏型锚点：X01|t03|r2 已归档 fixture，判据体不得回嵌', () {
+      expect(archive, contains('韩佑为了脱离他那个好管事的妈，大学一毕业就四处找租房'));
+      expect(archive, contains('W-23 实证锚点 X01|t03|r2'));
       // 该锚点必须判「不触发」——若被改成开报，锚点即失效
-      final anchorBlock = p002.substring(p002.indexOf('W-23 实证锚点 X01|t03|r2'));
+      final anchorBlock = archive.substring(
+        archive.indexOf('W-23 实证锚点 X01|t03|r2'),
+      );
       expect(anchorBlock, contains('不触发 P002'));
+      expect(p002, isNot(contains('韩佑为了脱离他那个好管事的妈，大学一毕业就四处找租房')));
     });
 
     test('✅ 真阳型锚点：X22|t03|r1 原文逐字 + L2 判定', () {
@@ -95,8 +109,8 @@ void main() {
       expect(anchorBlock, contains('P002 L2'));
     });
 
-    test('两个锚点必须同时在库（同库对照缺一即红）', () {
-      expect(p002, contains('W-23 实证锚点 X01|t03|r2'));
+    test('X01 锚点归档 + X22 锚点在库（同库对照缺一即红）', () {
+      expect(archive, contains('W-23 实证锚点 X01|t03|r2'));
       expect(p002, contains('W-23 GT 验证锚点 X22|t03|r1'));
     });
   });
