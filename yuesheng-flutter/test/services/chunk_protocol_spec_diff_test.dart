@@ -23,10 +23,11 @@ const int kGoldenExampleLen = 425;
 const String kGoldenExampleSha256 =
     'bf5661231fbc65744406899faff0c1bdedaa545b18af32b2806e46b518c7f2f4';
 
-/// `kChunkSystemPrompt` 默认产物 golden（切换前实测：长度 8896）。
-const int kGoldenChunkLen = 8896;
+/// `kChunkSystemPrompt` 默认产物 golden（2026-12-21 P002 批重钉：8896 → 9041，
+/// 输出格式说明新增「P002 量的自述」辅助字段一段）。
+const int kGoldenChunkLen = 9041;
 const String kGoldenChunkSha256 =
-    '13f0c41bfcc9cc9ae62da514b6dbb8614d420f7abe736089f9ab195ce521be1c';
+    '53489e2b7f646d98ac990d638ad6bca2c93ae6eea0a223f34614156e121852f1';
 
 /// `buildMergePrompt(const [])` 默认产物 golden
 /// （T-20261219-21 重钉：3477 → 3616，merge 输出要求新增 current_goals 一行）。

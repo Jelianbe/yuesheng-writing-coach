@@ -60,9 +60,12 @@ void main() {
       expect(s, contains('组合⑤'));
     });
 
-    test('D6 position_sensitivity: beginning 未被改动', () {
-      expect(_p002(), contains('position_sensitivity**: beginning'));
-    });
+    test(
+      'D6 position_sensitivity: global（2026-12-21 P002 position 由 beginning 改 global）',
+      () {
+        expect(_p002(), contains('position_sensitivity**: global'));
+      },
+    );
   });
 
   group('W-45 窄改③ · P002 vs P017 互斥规则', () {

@@ -4,7 +4,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "1d56cf38df6683fb"
+      "pins_keys_fnv": "d8714686b997172f"
     }
   },
   "p2_yuesheng_diagnosis_fulltext": {

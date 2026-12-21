@@ -1,11 +1,11 @@
 {
   "kChunkSystemPrompt": {
-    "len": 8896,
-    "fnv": "4832f2f7e473f5ad"
+    "len": 9041,
+    "fnv": "2d4c41444f6cb0e0"
   },
   "chunkExceptionGuideBlock": {
-    "len": 2998,
-    "fnv": "61a70ef48a35c708"
+    "len": 3040,
+    "fnv": "3a8b77f146be09ce"
   },
   "kDiagnosisProtocolSuffix": {
     "len": 1331,
@@ -74,7 +74,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "1d56cf38df6683fb"
+      "pins_keys_fnv": "d8714686b997172f"
     }
   }
 }

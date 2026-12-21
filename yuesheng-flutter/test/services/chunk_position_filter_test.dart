@@ -98,7 +98,8 @@ void main() {
   group('P3–P5 三个方向的成对过滤', () {
     test('P3 中段块去开篇判据，保留中段与通配/规模轴判据', () {
       final p = _promptFor('middle');
-      expect(p, isNot(contains('- P002 ')));
+      // P002 自 2026-12-21 起 position=global（通配），中段块保留，不再被当开篇判据滤掉。
+      expect(p, contains('- P002 '));
       expect(p, contains('- P004 '));
       expect(p, contains('- P019 '));
       expect(p, contains('- P020 '));
@@ -112,9 +113,10 @@ void main() {
       expect(p, contains('- P011 '));
     });
 
-    test('P5 结尾块去掉两端（开篇 + 中段），保留结尾判据', () {
+    test('P5 结尾块去掉两端（开篇 + 中段），保留结尾与通配/规模轴判据', () {
       final p = _promptFor('end');
-      expect(p, isNot(contains('- P002 ')));
+      // P002 自 2026-12-21 起 position=global（通配），结尾块保留。
+      expect(p, contains('- P002 '));
       expect(p, isNot(contains('- P004 ')));
       expect(p, isNot(contains('- P013 ')));
       expect(p, contains('- P012 '));
@@ -150,7 +152,8 @@ void main() {
       expect(client.chatMessages, isNotEmpty);
       final system = client.chatMessages.first;
       expect(system.role, 'system');
-      expect(system.content, isNot(contains('- P002 ')));
+      // P002 自 2026-12-21 起 position=global（通配），中段链路透传仍保留。
+      expect(system.content, contains('- P002 '));
       expect(system.content, contains('- P004 '));
     });
 

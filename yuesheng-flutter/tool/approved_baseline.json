@@ -7,14 +7,14 @@
   },
   "redline": {
     "diagnosis_yuesheng": {
-      "value": 58836,
-      "approved_at": "2026-12-20",
-      "basis": "T-20261219-20（D 项首批三条，舰长 2026-12-19 批）：携带 coaching-actions-v2 +48（58788→58836），第二十九次沿革；等值钉随批改"
+      "value": 58838,
+      "approved_at": "2026-12-21",
+      "basis": "P002 判据一次落（舰长 2026-12-21「四件全裁」一次落·一次重钉）：短链索引 P002 行去通道化 +2（6374→6376）⇒ 携带该索引的 diagnosis 两组各 +2（57053→57055 / 58836→58838），第三十次沿革；等值钉随批改"
     },
     "diagnosis_p1_yuesheng": {
-      "value": 57053,
-      "approved_at": "2026-12-20",
-      "basis": "T-20261219-20（D 项首批三条，舰长 2026-12-19 批）：携带 coaching-actions-v2 +48（57005→57053），第二十九次沿革；等值钉随批改"
+      "value": 57055,
+      "approved_at": "2026-12-21",
+      "basis": "P002 判据一次落（舰长 2026-12-21「四件全裁」一次落·一次重钉）：短链索引 P002 行去通道化 +2（6374→6376）⇒ 携带该索引的 diagnosis 两组各 +2（57053→57055 / 58836→58838），第三十次沿革；等值钉随批改"
     },
     "beginner_p3_yuesheng_forceSceneFirst": {
       "value": 66427,
@@ -24,16 +24,16 @@
   },
   "const": {
     "kChunkSystemPrompt": {
-      "value": 8896,
-      "fnv": "4832f2f7e473f5ad",
-      "approved_at": "2026-12-05",
-      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+      "value": 9041,
+      "fnv": "2d4c41444f6cb0e0",
+      "approved_at": "2026-12-21",
+      "basis": "舰长 2026-12-21 批 P002 判据一次落：分块 system prompt 插入 P002 量的自述辅助字段（8896→9041，+145；辅助证据，不作门槛），第三十次沿革"
     },
     "chunkExceptionGuideBlock": {
-      "value": 2998,
-      "fnv": "61a70ef48a35c708",
-      "approved_at": "2026-12-05",
-      "basis": "舰长2026-12-05 甲案 + 报批稿T10"
+      "value": 3040,
+      "fnv": "3a8b77f146be09ce",
+      "approved_at": "2026-12-21",
+      "basis": "舰长 2026-12-21 批 P002 判据一次落：P002 例外行加「限单条、场景在推进」限定（2998→3040，+42），第三十次沿革"
     },
     "kDiagnosisProtocolSuffix": {
       "value": 1282,
