@@ -20,8 +20,10 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../config/shared_constants.dart';
+import 'chunk_protocol_spec.dart';
 import 'decode_guard.dart';
 import 'diagnosis_outcome.dart';
+import 'diagnosis_protocol_spec.dart';
 import 'json_parser_utils.dart';
 // S-5（ADR-0013）：发现层唯一装配点 —— 独立帧出站 → 三出口 → 只把出口一交给验证层。
 import 'discovery_call.dart';
@@ -383,6 +385,11 @@ String _syndromeIdRange([Set<String> disabled = const {}]) {
 /// FIX-1（2026-09-23）：分块合并输出约束——自然语言正文 + 顶层字段格式。
 /// 根因：旧 prompt 结尾只要求协议标记，模型可省略自然语言正文且 suggested_actions
 /// 无格式约束 → 整块被拒（suggested_actions_invalid）→ 空输出兜底「诊断完成」。
+// 注：本常量是 check_prompt_volume.py 的**源码字面量双钉**（MERGE_REDLINE），
+// 必须保持纯 '''...''' 字面量、不加 `$` 插值——一加插值，源码字面量 ≠ 运行时串，
+// 该看守读数即失真（看守头注失效条件）。顶层字段名的声明收口见
+// chunk_protocol_spec.dart / diagnosis_protocol_spec.dart；本散文段键名暂留字面量，
+// 若要插值须先报批把本看守转快照通道（扩 dart 测试 + 快照键），不在本批范围。
 const String _kMergeOutputRequirement = '''输出结构说明（下面两部分缺任一，合并解析会失败）：
 1. 先输出面向学员的自然语言诊断正文——直接可读的诊断总结与教学建议（核心结论、最值得先改的一点、鼓励性收尾），不得省略；
 2. 再输出 [YS_DIAGNOSIS] 和 [/YS_DIAGNOSIS] 包裹的标准诊断 JSON 块。
@@ -435,19 +442,20 @@ const String _kMergeRelevanceGate = '''叙事合理性判定（最终裁决步�
 /// 单条分片笔记 → 合并面 JSON（R-019：从 `_buildChunkNotesBlocks` 拆出）。
 Map<String, dynamic> _chunkNoteJson(ChunkNote n) {
   return {
-    'syndromeId': n.syndromeId,
-    'description': n.description,
-    'evidence': n.evidence,
-    'severity': n.severity,
+    ChunkNoteFields.syndromeId: n.syndromeId,
+    ChunkNoteFields.description: n.description,
+    ChunkNoteFields.evidence: n.evidence,
+    ChunkNoteFields.severity: n.severity,
     // ★ 必须带进 merge（ADR-C153 §3）：不带则 merge 读到的仍是一堆
     // 肯定结论，分片侧的「我判不了」就在这一步丢失 ⇒ 又一个声明≠生效。
-    'uncertain': n.uncertain,
+    ChunkNoteFields.uncertain: n.uncertain,
     // ★ 必须带进 merge（T-20261024-06 形态甲，对位 uncertain ADR-C153 §3）：
     // 不带则分片侧的「判了否」在这一步丢失 ⇒ 长期视图拿不到「本轮还考虑过什么」。
-    'excluded': n.excluded.map(_excludedEntryJson).toList(),
+    ChunkNoteFields.excluded: n.excluded.map(_excludedEntryJson).toList(),
     // ★ 例外指认随 notes 透传（T-20261025-10 Q2 丙）：merge 不重判、
     // 不去重，只让长期视图拿得到「例外成立在本块哪几句」。
-    if (n.exceptionQuotes.isNotEmpty) 'exception_quotes': n.exceptionQuotes,
+    if (n.exceptionQuotes.isNotEmpty)
+      ChunkNoteFields.exceptionQuotes: n.exceptionQuotes,
   };
 }
 
@@ -461,11 +469,13 @@ Map<String, dynamic> _excludedEntryJson(ParsedExclusion e) {
       e.redirectActionId != null ||
       e.redirectText != null;
   return {
-    'syndrome_id': e.syndromeId,
-    'reason': e.reason,
+    DiagnosisFields.syndromeId: e.syndromeId,
+    DiagnosisFields.reason: e.reason,
+    // redirect 对象三字段归 syndrome_redirect 净化域，键名随净化器成对维护。
     if (hasRedirect)
       'redirect': {
-        if (e.redirectSyndromeId != null) 'syndrome_id': e.redirectSyndromeId,
+        if (e.redirectSyndromeId != null)
+          DiagnosisFields.syndromeId: e.redirectSyndromeId,
         if (e.redirectActionId != null) 'action_id': e.redirectActionId,
         if (e.redirectText != null) 'text': e.redirectText,
       },
@@ -500,7 +510,7 @@ List<String> _buildChunkNotesBlocks(
       final notes = r.notes.map(_chunkNoteJson).toList();
       // 用自研 _encodeJson 序列化分片笔记（对齐 JSON.stringify 语义；
       // 不用 toString()——其对中文/引号/换行会产生非 JSON 输出）。
-      final encoded = '{"notes": ${_encodeJson(notes)}}';
+      final encoded = '{"${ChunkNoteFields.notes}": ${_encodeJson(notes)}}';
       allNotesJson.add('${header(i)}\n```json\n$encoded\n```');
     }
   }
@@ -524,13 +534,13 @@ final String _kMergeGuidanceBlock =
 
 $_kMergeRelevanceGate
 
-数量原则（按判据收敛报出）：只有当某症候的成立条件能够逐条满足、且你能为它引用可指认的原文证据时，才报出该症候；判据未满足或证据不足时不报（宁缺勿滥，不凑数）。报出的条目按严重度与证据把握排序；若合格条目超过 5 条，保留排序最前的 5 条，其余在 feedback_summary 中一句话概括。
+数量原则（按判据收敛报出）：只有当某症候的成立条件能够逐条满足、且你能为它引用可指认的原文证据时，才报出该症候；判据未满足或证据不足时不报（宁缺勿滥，不凑数）。报出的条目按严重度与证据把握排序；若合格条目超过 5 条，保留排序最前的 5 条，其余在 ${DiagnosisFields.feedbackSummary} 中一句话概括。
 
-跨片因果提示：若某条线索的成立与否依赖未包含在任何分片中的信息（如前文伏笔、后文解释、分片外的人物关系），该条须标记 pending_context=true，并把结论写为「暂时无法判断」——不得强行下结论。pending_context 缺省 false。
+跨片因果提示：若某条线索的成立与否依赖未包含在任何分片中的信息（如前文伏笔、后文解释、分片外的人物关系），该条须标记 ${MergeFrameFields.pendingContext}=true，并把结论写为「暂时无法判断」——不得强行下结论。${MergeFrameFields.pendingContext} 缺省 false。
 
 分片不确定标记的处置：上面每条笔记的 uncertain=true 表示**该分片阶段因看不到片段外信息而无法判定**。处置规则：
-- 你现在能看到**全部分片**，对该条重判：能靠跨片信息确认成立 → 输出该条并把 pending_context 置 false；确认不成立 → 丢弃；
-- 重判后**仍**需要片段外信息（本批分片之外的前文/后文）→ 输出该条并置 pending_context=true，结论写「暂时无法判断」，**不得**按 L1/L2/L3 给确定严重度；
+- 你现在能看到**全部分片**，对该条重判：能靠跨片信息确认成立 → 输出该条并把 ${MergeFrameFields.pendingContext} 置 false；确认不成立 → 丢弃；
+- 重判后**仍**需要片段外信息（本批分片之外的前文/后文）→ 输出该条并置 ${MergeFrameFields.pendingContext}=true，结论写「暂时无法判断」，**不得**按 L1/L2/L3 给确定严重度；
 - 不得把 uncertain=true 的笔记原样当作已确认结论输出。
 
 ## 干预价值（S3）三判据
@@ -585,16 +595,16 @@ ${allNotesJson.join('\n\n')}
 
 $_kMergeGuidanceBlock
 syndrome 对象格式要求：
-- syndrome_id (string): 症候编号 ${_syndromeIdRange(disabledSyndromeIds)}（由注册表派生，ADR-C69）
-- name (string): 症候名称
-- severity (L1|L2|L3): 严重度
-- evidence (string[]): 原文证据片段，每条症候至少 1 条证据
-- explanation (string): 诊断解释
-- reader_impact (string): 一句话说明"不改这段，读者会有什么体验影响"。须结合本条证据**具体**说明该段文本对读者的影响，**不得照抄示例措辞**。示例（仅示意句式）："这一段把结论直接摆出来，读者没有被说服的过程，情感落点会显得突兀"
-- intervention_value (high|medium|low): 按上述「干预价值（S3）三判据」评定的档位，缺省 low
-- form_fact_count (int): 可选；仅量形式症候——成段设定/背景事实条数（单句带过=1）
-- form_structure (string): 可选；仅量形式症候——expository=论文式/说明书结构 / interruption=读者关切时刻被打断 / narrative=叙事流内
-- pending_context (bool): 缺省 false；见「跨片因果提示」
+- ${DiagnosisFields.syndromeId} (string): 症候编号 ${_syndromeIdRange(disabledSyndromeIds)}（由注册表派生，ADR-C69）
+- ${DiagnosisFields.name} (string): 症候名称
+- ${DiagnosisFields.severity} (L1|L2|L3): 严重度
+- ${DiagnosisFields.evidence} (string[]): 原文证据片段，每条症候至少 1 条证据
+- ${DiagnosisFields.explanation} (string): 诊断解释
+- ${DiagnosisFields.readerImpact} (string): 一句话说明"不改这段，读者会有什么体验影响"。须结合本条证据**具体**说明该段文本对读者的影响，**不得照抄示例措辞**。示例（仅示意句式）："这一段把结论直接摆出来，读者没有被说服的过程，情感落点会显得突兀"
+- ${DiagnosisFields.interventionValue} (high|medium|low): 按上述「干预价值（S3）三判据」评定的档位，缺省 low
+- ${DiagnosisFields.formFactCount} (int): 可选；仅量形式症候——成段设定/背景事实条数（单句带过=1）
+- ${DiagnosisFields.formStructure} (string): 可选；仅量形式症候——expository=论文式/说明书结构 / interruption=读者关切时刻被打断 / narrative=叙事流内
+- ${MergeFrameFields.pendingContext} (bool): 缺省 false；见「跨片因果提示」
 
 $_kMergeOutputRequirement${kTeachingModeChunkInstruction(teachingMode)}''';
 }
@@ -1148,12 +1158,16 @@ _ChunkExcluded _parseChunkExcludedList(Object? raw) {
   }
   final traces = <String>[];
   final items = raw.whereType<Map<String, dynamic>>().map((e) {
-    final sid = e['syndrome_id'] is String ? e['syndrome_id'] as String : '';
+    final sid = e[DiagnosisFields.syndromeId] is String
+        ? e[DiagnosisFields.syndromeId] as String
+        : '';
     final f = sanitizeRedirect(e['redirect'], ownerSyndromeId: sid);
     traces.addAll(f.traces);
     return ParsedExclusion(
       syndromeId: sid,
-      reason: e['reason'] is String ? e['reason'] as String : '',
+      reason: e[DiagnosisFields.reason] is String
+          ? e[DiagnosisFields.reason] as String
+          : '',
       redirectSyndromeId: f.syndromeId,
       redirectActionId: f.actionId,
       redirectText: f.text,
@@ -1191,10 +1205,11 @@ List<String> _parseExceptionQuotes(Object? raw) {
 ) {
   try {
     final decoded = jsonDecode(jsonStr);
-    if (decoded is! Map<String, dynamic> || decoded['notes'] is! List) {
+    if (decoded is! Map<String, dynamic> ||
+        decoded[ChunkNoteFields.notes] is! List) {
       return (notes: const [], failureReason: kChunkFailureNotesMissing);
     }
-    final notes = (decoded['notes'] as List)
+    final notes = (decoded[ChunkNoteFields.notes] as List)
         .whereType<Map<String, dynamic>>()
         .map((n) => _normalizeChunkNote(n, chunk))
         .where((n) {
@@ -1224,26 +1239,29 @@ List<String> _parseExceptionQuotes(Object? raw) {
 
 /// 单条 note 归一化（字段清洗 + 失配留痕）；引文不成立只丢该条并留痕，不丢整条 note。
 ChunkNote _normalizeChunkNote(Map<String, dynamic> n, String chunk) {
-  final rawQuotes = _parseExceptionQuotes(n['exception_quotes']);
+  final rawQuotes = _parseExceptionQuotes(n[ChunkNoteFields.exceptionQuotes]);
   final quotes = rawQuotes.where(chunk.contains).toList();
-  var description = n['description'] as String? ?? '';
+  var description = n[ChunkNoteFields.description] as String? ?? '';
   if (quotes.length != rawQuotes.length) {
     description =
         '$description（例外引文未在本片原文找到，已剔除 '
         '${rawQuotes.length - quotes.length} 条）';
   }
   // 撤销改道失配留痕（T-20261031-12）：只丢字段、不丢整条 note。
-  final excluded = _parseChunkExcludedList(n['excluded']);
+  final excluded = _parseChunkExcludedList(n[ChunkNoteFields.excluded]);
   if (excluded.traces.isNotEmpty) {
     description = '$description（改道字段失配已剔除：${excluded.traces.join('；')}）';
   }
   return ChunkNote(
-    syndromeId: n['syndromeId'] as String? ?? '',
+    syndromeId: n[ChunkNoteFields.syndromeId] as String? ?? '',
     description: description,
     evidence:
-        (n['evidence'] as List?)?.map((e) => e.toString()).toList() ?? const [],
-    severity: n['severity'] as String? ?? 'L1',
-    uncertain: _parseUncertainFlag(n['uncertain']),
+        (n[ChunkNoteFields.evidence] as List?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        const [],
+    severity: n[ChunkNoteFields.severity] as String? ?? 'L1',
+    uncertain: _parseUncertainFlag(n[ChunkNoteFields.uncertain]),
     excluded: excluded.items,
     exceptionQuotes: quotes,
   );

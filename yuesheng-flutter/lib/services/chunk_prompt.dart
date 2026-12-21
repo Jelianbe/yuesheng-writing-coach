@@ -18,6 +18,7 @@
 
 import '../types/teaching_types.dart';
 import 'chunk_exception_guide_data.dart';
+import 'chunk_protocol_spec.dart';
 import 'position_semantics.dart';
 import 'syndrome_redirect.dart';
 import 'syndrome_registry.dart';
@@ -71,33 +72,15 @@ const Set<String> kChunkDegradedCriteriaIds = {
 /// `kChunkExceptionGuideLines`；装配模板仍以本名插值，注入文本 Δ = 0。
 final String _kChunkExceptionGuide = buildChunkExceptionGuide();
 
-/// 单块输出格式（纯静态，与症候清单分离）。
-const String _kChunkOutputFormat = '''请输出JSON格式的笔记，不要包含markdown代码块标记，只输出纯JSON对象：
-{
-  "notes": [
-    {
-      "syndromeId": "P001",
-      "description": "简要描述观察到的问题，在原文中的位置",
-      "evidence": ["具体例句1", "具体例句2"],
-      "severity": "L1",
-      "uncertain": false,
-      "excluded": [{"syndrome_id": "P0XX", "reason": "本片查过但判定不成立的一句话理由",
-                        "redirect": {"syndrome_id": "P0XX", "action_id": "AXXX", "text": "撤销后改道句（逐字取自该症候改道行）"}}],
-      "exception_quotes": ["例外依据句1", "例外依据句2"]
-    }
-  ]
-}
-
-uncertain 字段说明：按上面「片段窗口边界」一节，该条判据的成立与否依赖片段外信息时置 true，并在 description 里简述缺哪类信息（缺前文铺垫 / 缺后文解释 / 缺片段外人物关系 / 缺全文节奏比例 / 缺角色长期状态）。缺省 false。
-
-excluded 字段说明：本片诊断时考虑过、但在本片证据下判定不成立的相近症候（同类型、共用判定要点的近邻），逐条列你**查过却不报**的，每条一句话理由（≤40字）；没有则输出空数组 []。它记录的是「判了否」，与 uncertain「判不了」是两回事——缺片段外信息而判不了的仍标 uncertain，不得写进 excluded。
-
-exception_quotes 字段说明：仅当该条命中判据原文的「例外情况」条款、且该条例外要求指出原文依据时填写——逐字摘引本片段中支撑该例外成立的句子，一句一条；例外要求两句就摘两句（如「切换前一条、切换后一条」），并逐句对应各自的归属。必须是本片段原文的逐字子串，不得改写或拼接；不得取自引号内的人物台词（该条例外另有说明的除外）。未援引例外时省略此字段或输出空数组 []，二者同义。
-
-redirect 字段说明：仅当被排除症候的改道行给出了可转向出口时填写——syndrome_id 与 action_id **择一**
-（转另一症候的训练填 syndrome_id；转同域动作填 action_id），text 逐字取自该症候改道行的对应分支句，
-不得改写、不得自拟、不得超出该行登记的指向集合。改道行未给出出口、或撤销理由不含任何已登记分支时，
-省略 redirect（缺省 = 无改道，与现行为同义）。redirect 是给学习者的指路句，不是任务派发——是否照做由学员决定。''';
+/// 单块输出格式：前缀散文 + 派生样板段 [renderChunkNoteExample] + 后缀字段说明散文。
+/// 四段中文说明为散文，逐字保留（不属键名声明）；注入文本 Δ=0 由差分护栏测试钉住。
+final String _kChunkOutputFormat =
+    '请输出JSON格式的笔记，不要包含markdown代码块标记，只输出纯JSON对象：\n'
+    '${renderChunkNoteExample()}\n\n'
+    'uncertain 字段说明：按上面「片段窗口边界」一节，该条判据的成立与否依赖片段外信息时置 true，并在 description 里简述缺哪类信息（缺前文铺垫 / 缺后文解释 / 缺片段外人物关系 / 缺全文节奏比例 / 缺角色长期状态）。缺省 false。\n\n'
+    'excluded 字段说明：本片诊断时考虑过、但在本片证据下判定不成立的相近症候（同类型、共用判定要点的近邻），逐条列你**查过却不报**的，每条一句话理由（≤40字）；没有则输出空数组 []。它记录的是「判了否」，与 uncertain「判不了」是两回事——缺片段外信息而判不了的仍标 uncertain，不得写进 excluded。\n\n'
+    'exception_quotes 字段说明：仅当该条命中判据原文的「例外情况」条款、且该条例外要求指出原文依据时填写——逐字摘引本片段中支撑该例外成立的句子，一句一条；例外要求两句就摘两句（如「切换前一条、切换后一条」），并逐句对应各自的归属。必须是本片段原文的逐字子串，不得改写或拼接；不得取自引号内的人物台词（该条例外另有说明的除外）。未援引例外时省略此字段或输出空数组 []，二者同义。\n\n'
+    'redirect 字段说明：仅当被排除症候的改道行给出了可转向出口时填写——syndrome_id 与 action_id **择一**\n（转另一症候的训练填 syndrome_id；转同域动作填 action_id），text 逐字取自该症候改道行的对应分支句，\n不得改写、不得自拟、不得超出该行登记的指向集合。改道行未给出出口、或撤销理由不含任何已登记分支时，\n省略 redirect（缺省 = 无改道，与现行为同义）。redirect 是给学习者的指路句，不是任务派发——是否照做由学员决定。';
 
 /// ★ 窗口边界声明（2026-10-21，ADR-C153）：分片阶段的**前提**，不是例外清单。
 ///
