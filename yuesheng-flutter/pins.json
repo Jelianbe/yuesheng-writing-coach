@@ -3,24 +3,23 @@
  "meta": {
   "generator": "tool/pins_derive.py",
   "mode": "write",
-  "derive_wall_s": 6.8,
+  "derive_wall_s": 27.3,
   "threshold_s": 60.0,
   "source": "6 个 test/services/*_anchor_test.dart 写模式（乙案：从 lib 当次重算）",
   "non_equality_keys": 9,
   "check_face": 256,
   "last_write": {
-   "ts": "2026-12-21T22:47:22+0800",
-   "keys_changed": 9,
+   "ts": "2026-12-22T01:36:00+0800",
+   "keys_changed": 1,
    "derived_changed": 0,
    "non_equality_changed": 0,
    "changed_groups": {
-    "l3_entry": 4,
-    "message_sequence": 5
+    "l3_entry": 1
    },
-   "manifest": "outputs/pins_write/pinwrite-20261221-224722.jsonl",
-   "manifest_sha256": "fd7bcde99abb8cec712ae5e01707ec526fb3ff7c932343353d71bff5fe46d5b1"
+   "manifest": "outputs/pins_write/pinwrite-20261222-013600.jsonl",
+   "manifest_sha256": "2f4a96638319023f130ad73ba71cbca9c2e888350746035f39684a3e99b7b607"
   },
-  "pins_fnv": "2b5a6895cd4b08c"
+  "pins_fnv": "327ac1577d0dd039"
  },
  "pins": {
   "chunk_message.paragraphs_3x1199.user[0]": {
@@ -272,8 +271,8 @@
    "fnv": "3e05dd0921d2024d"
   },
   "l3_entry.syndrome.P028": {
-   "len": 1735,
-   "fnv": "780d6e1941995187"
+   "len": 2032,
+   "fnv": "6339c41c5e124c3d"
   },
   "l3_entry.syndrome.P029": {
    "len": 2807,

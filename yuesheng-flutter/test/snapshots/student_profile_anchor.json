@@ -18,7 +18,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "2b5a6895cd4b08c"
+      "pins_keys_fnv": "327ac1577d0dd039"
     }
   }
 }

@@ -57,7 +57,15 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB_SERVICES = os.path.join(ROOT, 'lib', 'services')
-SAMPLE_DIR = 'D:/ai-teacher/.ai/research/cross-validation'
+# 样本面根目录：库可迁（本地 D:\ 与云主机 /home/user 两套路径都实跑过），
+# 因此不再写死盘符 —— 先按「仓库同级 .ai」找，找不到再退回旧写死路径，
+# 两者都不在则 fail-closed（rc=2），绝不静默当成「零命中」。
+_SAMPLE_DIR_CANDIDATES = [
+    os.path.normpath(os.path.join(ROOT, '..', '.ai', 'research', 'cross-validation')),
+    'D:/ai-teacher/.ai/research/cross-validation',
+]
+SAMPLE_DIR = next((d for d in _SAMPLE_DIR_CANDIDATES if os.path.isdir(d)),
+                  _SAMPLE_DIR_CANDIDATES[0])
 
 SAMPLE_GLOBS = [
     'samples_pool*.md',
