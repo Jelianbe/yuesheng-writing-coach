@@ -14,6 +14,9 @@
 // 本测试为 headless `flutter test`（无需设备）：宿主已验证可出网到
 // api.deepseek.com，故直接在主机上发真实 HTTPS 请求。
 
+@Tags(['live'])
+library;
+
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';

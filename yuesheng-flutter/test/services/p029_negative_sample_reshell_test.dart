@@ -33,6 +33,9 @@
 // ⚠️ 不得修改/删除现有 `p029_negative_sample_test.dart`（本文件与之并存）。
 // ─────────────────────────────────────────────────────────────
 
+@Tags(['live'])
+library;
+
 import 'dart:io';
 
 import 'package:flutter/services.dart';

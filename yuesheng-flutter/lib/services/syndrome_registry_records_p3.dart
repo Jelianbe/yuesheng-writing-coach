@@ -41,6 +41,7 @@ const List<SyndromeRecord> _syndromeRegistryP3 = [
     chunkDualLayerClause: '〔局部接缝矛盾本片即判；跨卷历史矛盾不可判，标 uncertain〕',
     actions: ['A013', 'A012'],
     role: '结构',
+    evidenceStatus: kEvidenceZeroSamplePending,
   ),
   SyndromeRecord(
     id: 'P024',
@@ -147,6 +148,7 @@ const List<SyndromeRecord> _syndromeRegistryP3 = [
     techniques: ['T007', 'T005', 'T009'],
     actions: ['A003', 'A007'],
     role: '内容',
+    evidenceStatus: kEvidenceZeroSamplePending,
   ),
   SyndromeRecord(
     id: 'P030',

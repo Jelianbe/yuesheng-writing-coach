@@ -25,6 +25,7 @@ const List<SyndromeRecord> _syndromeRegistryP2 = [
     actions: ['A012', 'A007', 'A003', 'A013'],
     role: '情感', // 机械降神子形态留痕见稿B A013（U4 章）
     v2ActionName: '结尾乏力',
+    evidenceStatus: kEvidenceZeroSamplePending,
   ),
   SyndromeRecord(
     id: 'P013',
@@ -44,6 +45,7 @@ const List<SyndromeRecord> _syndromeRegistryP2 = [
     actions: ['A021', 'A007', 'A009', 'A005', 'A013'],
     role: '情感',
     v2ActionName: '高潮疲软',
+    evidenceStatus: kEvidenceZeroSamplePending,
   ),
   SyndromeRecord(
     id: 'P014',
@@ -63,6 +65,7 @@ const List<SyndromeRecord> _syndromeRegistryP2 = [
     actions: ['A013', 'A003'],
     role: '结构',
     v2ActionName: '情节巧合过多',
+    evidenceStatus: kEvidenceZeroSamplePending,
   ),
   // ── L3 角色塑造 ──────────────────────────────────────────
   SyndromeRecord(
@@ -82,6 +85,7 @@ const List<SyndromeRecord> _syndromeRegistryP2 = [
     actions: ['A015', 'A010'],
     role: '结构', // 跨面标注：不改值（U4 温）
     v2ActionName: '人设崩塌',
+    evidenceStatus: kEvidenceZeroSamplePending,
   ),
   // ── L2 叙事节奏 ──────────────────────────────────────────
   SyndromeRecord(
@@ -101,6 +105,7 @@ const List<SyndromeRecord> _syndromeRegistryP2 = [
     actions: ['A006', 'A009'],
     role: '结构',
     v2ActionName: '过渡生硬',
+    evidenceStatus: kEvidenceZeroSamplePending,
   ),
   SyndromeRecord(
     id: 'P017',
@@ -177,6 +182,7 @@ const List<SyndromeRecord> _syndromeRegistryP2 = [
     techniques: ['T026', 'T017'],
     actions: ['A012', 'A013'],
     role: '读者',
+    evidenceStatus: kEvidenceZeroSamplePending,
   ),
   SyndromeRecord(
     id: 'P021',

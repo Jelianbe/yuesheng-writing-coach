@@ -27,6 +27,9 @@
 //     --tags live,external
 // ─────────────────────────────────────────────────────────────
 
+@Tags(['live'])
+library;
+
 import 'dart:convert';
 import 'dart:io';
 

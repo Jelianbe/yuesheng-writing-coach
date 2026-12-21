@@ -30,6 +30,9 @@
 
 // ignore_for_file: avoid_print
 
+@Tags(['live'])
+library;
+
 import 'dart:convert';
 import 'dart:io';
 

@@ -41,6 +41,7 @@ const List<SyndromeRecord> _syndromeRegistryP4 = [
     techniques: ['T002', 'T003', 'T019'],
     actions: ['A019', 'A006', 'A011'],
     role: '内容',
+    evidenceStatus: kEvidenceZeroSamplePending,
   ),
   SyndromeRecord(
     id: 'P033',
@@ -60,6 +61,7 @@ const List<SyndromeRecord> _syndromeRegistryP4 = [
     techniques: ['T017', 'T008', 'T018'],
     actions: ['A026', 'A003', 'A007', 'A009'],
     role: '结构',
+    evidenceStatus: kEvidenceZeroSamplePending,
   ),
   SyndromeRecord(
     id: 'P034',
@@ -154,6 +156,7 @@ const List<SyndromeRecord> _syndromeRegistryP4 = [
     techniques: ['T001', 'T017', 'T030'],
     actions: ['A013', 'A001', 'A006'],
     role: '结构',
+    evidenceStatus: kEvidenceZeroSamplePending,
   ),
   // ── 需求 3 新增（2026-10-11）：描写顺序失序症 ──
   SyndromeRecord(
@@ -172,6 +175,7 @@ const List<SyndromeRecord> _syndromeRegistryP4 = [
     techniques: ['T027', 'T022'],
     actions: ['A018', 'A009', 'A006'],
     role: '结构', // 边界：观测方式（U4 温）；P003 为评的直接对象，防互推；跨面标注不改值
+    evidenceStatus: kEvidenceZeroSamplePending,
   ),
   // ── ADR-C150（E-7 拆分）：信息密度缺失症 ──
   // 自 P018 子情形 B「内容稀碎」拆出（P018 保留语言层重复/文法瑕疵）。

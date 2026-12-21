@@ -172,6 +172,14 @@ class SyndromeRecord {
   /// ⇒ 单侧改动，回滚 = 置 null。
   final String? chunkDualLayerClause;
 
+  /// 证据状态元数据（2026-12-21 舰长批）：仅元数据 / 报告打标用，
+  /// **任何 prompt 拼装面不得读取**（不进 system prompt、不进短链索引、
+  /// 不进诊断卡模型可见文案）。值见 [kEvidenceZeroSamplePending]；未填 = null。
+  ///
+  /// ⚠️ 加本字段不得改 `keyword/oneLine/typeLine/trainingLine/position/level`
+  ///   等任何判据面；本字段不影响诊断行为、训练动作与 AI 输出。
+  final String? evidenceStatus;
+
   const SyndromeRecord({
     required this.id,
     required this.name,
@@ -194,6 +202,7 @@ class SyndromeRecord {
     required this.role,
     this.chunkEvidenceClause,
     this.chunkDualLayerClause,
+    this.evidenceStatus,
   });
 
   /// v1 动作映射显示名（coaching-actions）
@@ -205,3 +214,7 @@ class SyndromeRecord {
 
 /// 作用维四值白名单（T-20261110-12 · R0 裁乙 · U4 双签 39/0 · 报批稿A §2.3）
 const Set<String> kSyndromeRoleValues = {'内容', '结构', '情感', '读者'};
+
+/// 证据状态：零样本·待证（该症候当前缺真实样本 /  few-shot 实证，仅元数据打标）。
+/// 口径：出现在用户面板上是我们自己的判断，不得对外表述为「编辑也这么说」。
+const String kEvidenceZeroSamplePending = 'zero-sample';
