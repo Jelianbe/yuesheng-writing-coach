@@ -1,0 +1,224 @@
+{
+  "meta": {
+    "contract": ".ai/adr/0026-层依赖方向契约-v1.md",
+    "version": 1,
+    "generated": "2026-12-22",
+    "policy": "棘轮：只卡基线外新增。(file, from, to) 未列于此 ⇒ rc=1；条数超过 count ⇒ rc=1；减少不报错。改基线须随批。",
+    "totals": {
+      "violating_import_lines": 45,
+      "violating_pairs": 35
+    }
+  },
+  "violations": [
+    {
+      "file": "lib/data/repositories/app_state_repository.dart",
+      "from": "data",
+      "to": "services",
+      "count": 2
+    },
+    {
+      "file": "lib/data/repositories/app_state_repository.dart",
+      "from": "data",
+      "to": "widgets",
+      "count": 1
+    },
+    {
+      "file": "lib/data/repositories/chapter_repository.dart",
+      "from": "data",
+      "to": "services",
+      "count": 2
+    },
+    {
+      "file": "lib/data/repositories/character_fact_repository.dart",
+      "from": "data",
+      "to": "services",
+      "count": 1
+    },
+    {
+      "file": "lib/data/repositories/diagnosis_input.dart",
+      "from": "data",
+      "to": "services",
+      "count": 1
+    },
+    {
+      "file": "lib/data/repositories/diagnosis_repository.dart",
+      "from": "data",
+      "to": "services",
+      "count": 6
+    },
+    {
+      "file": "lib/data/repositories/diagnosis_restore_ops.dart",
+      "from": "data",
+      "to": "services",
+      "count": 1
+    },
+    {
+      "file": "lib/data/repositories/diagnosis_row_support.dart",
+      "from": "data",
+      "to": "services",
+      "count": 1
+    },
+    {
+      "file": "lib/data/repositories/diagnosis_row_views.dart",
+      "from": "data",
+      "to": "services",
+      "count": 1
+    },
+    {
+      "file": "lib/data/repositories/editor_observation_repository.dart",
+      "from": "data",
+      "to": "services",
+      "count": 1
+    },
+    {
+      "file": "lib/data/repositories/manuscript_repository.dart",
+      "from": "data",
+      "to": "services",
+      "count": 1
+    },
+    {
+      "file": "lib/data/repositories/reflection_question_repository.dart",
+      "from": "data",
+      "to": "services",
+      "count": 1
+    },
+    {
+      "file": "lib/data/repositories/repository_write_guard.dart",
+      "from": "data",
+      "to": "services",
+      "count": 1
+    },
+    {
+      "file": "lib/data/repositories/session_repository.dart",
+      "from": "data",
+      "to": "services",
+      "count": 2
+    },
+    {
+      "file": "lib/data/repositories/student_model_repository.dart",
+      "from": "data",
+      "to": "services",
+      "count": 2
+    },
+    {
+      "file": "lib/data/repositories/training_result_repository.dart",
+      "from": "data",
+      "to": "services",
+      "count": 1
+    },
+    {
+      "file": "lib/data/repositories/volume_repository.dart",
+      "from": "data",
+      "to": "services",
+      "count": 1
+    },
+    {
+      "file": "lib/data/repositories/world_fact_repository.dart",
+      "from": "data",
+      "to": "services",
+      "count": 1
+    },
+    {
+      "file": "lib/providers/chat_store.dart",
+      "from": "providers",
+      "to": "features",
+      "count": 1
+    },
+    {
+      "file": "lib/services/message_history_filter.dart",
+      "from": "services",
+      "to": "features",
+      "count": 1
+    },
+    {
+      "file": "lib/services/prompt_assembly_service.dart",
+      "from": "services",
+      "to": "features",
+      "count": 1
+    },
+    {
+      "file": "lib/services/skill_load_context_builder.dart",
+      "from": "services",
+      "to": "features",
+      "count": 1
+    },
+    {
+      "file": "lib/services/suggestion_adoption_service.dart",
+      "from": "services",
+      "to": "widgets",
+      "count": 1
+    },
+    {
+      "file": "lib/theme/theme_controller.dart",
+      "from": "theme",
+      "to": "data",
+      "count": 1
+    },
+    {
+      "file": "lib/theme/theme_controller.dart",
+      "from": "theme",
+      "to": "providers",
+      "count": 1
+    },
+    {
+      "file": "lib/types/coach_persona.dart",
+      "from": "types",
+      "to": "config",
+      "count": 1
+    },
+    {
+      "file": "lib/types/display_types.dart",
+      "from": "types",
+      "to": "services",
+      "count": 2
+    },
+    {
+      "file": "lib/types/teaching_types.dart",
+      "from": "types",
+      "to": "services",
+      "count": 1
+    },
+    {
+      "file": "lib/utils/chapter_number.dart",
+      "from": "utils",
+      "to": "data",
+      "count": 1
+    },
+    {
+      "file": "lib/utils/chapter_title.dart",
+      "from": "utils",
+      "to": "data",
+      "count": 1
+    },
+    {
+      "file": "lib/utils/volume_group.dart",
+      "from": "utils",
+      "to": "data",
+      "count": 1
+    },
+    {
+      "file": "lib/widgets/append_chapters_page.dart",
+      "from": "widgets",
+      "to": "features",
+      "count": 1
+    },
+    {
+      "file": "lib/widgets/diagnosis_card_parts.dart",
+      "from": "widgets",
+      "to": "features",
+      "count": 1
+    },
+    {
+      "file": "lib/widgets/fact_batch_card.dart",
+      "from": "widgets",
+      "to": "router",
+      "count": 1
+    },
+    {
+      "file": "lib/widgets/message_card_dispatcher.dart",
+      "from": "widgets",
+      "to": "features",
+      "count": 1
+    }
+  ]
+}

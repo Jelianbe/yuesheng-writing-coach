@@ -237,6 +237,14 @@ ANCHOR_VERIFY_LOG="$OUT_DIR/anchor_verify.txt"
 # ★ 只报**新增**：白名单 + `--strict` 为零容忍终局模式（另跑，不在此处）。
 CRITERIA_GUARD_LOG="$OUT_DIR/criteria_guard.txt"
 
+# 层依赖方向契约 v1（ADR-0026）的日志（约定层守卫 S9，WARN 级，不计入二十二道）。2026-12-22 舰长批「可以」。
+# ★ 判据在本仓：`scripts/check_layer_direction.py`；存量豁免 `tool/layer_direction_baseline.json`（首批 35 组 / 45 条）。
+# ★ 判什么：`lib/` 下 import/export 跨层且目标层不在 ADR-0026 §2 允许矩阵内 ⇒ 违例；
+#   只卡**基线外新增**（棘轮：新组或条数超基线 ⇒ rc=1；减少不报错）。
+# ★ fail-closed：lib 缺 / 0 个 dart 文件 / 0 条 import 行 / 基线缺失或坏 / 未登记新层 ⇒ rc=2
+#   （当 WARN 喊出来，不当 SKIP）。
+LAYER_DIR_LOG="$OUT_DIR/layer_direction.txt"
+
 # 结构声明闸（T-20261215-03；2026-12-18 R-027 升阻断为门禁 20/22、21/22）的日志。
 # check A 判据-消费闸 · check B 不可逆声明闸，两道共用一份基线 structure_declarations_baseline.json。
 STRUCT_CONSUMPTION_LOG="$OUT_DIR/structure_criterion_consumption.txt"
@@ -1335,6 +1343,62 @@ else
   fi
 fi
 
+# ---------- 约定层守卫：层依赖方向契约 v1（S9 · 2026-12-22 舰长批「可以」起接，WARN 级）----------
+#
+# 【为什么挂进来】尺子（`scripts/check_layer_direction.py` + `.ai/adr/0026-层依赖方向契约-v1.md`）
+#   建成后只能**手工跑**；不挂载的判据等于零覆盖（同 S6/S7/S8 的病根）。
+#   它守的是**层依赖方向**：`lib/` 下 import/export 不得指向 ADR-0026 §2 允许矩阵之外的上层。
+#
+# 【为什么是 WARN 不是加道】与前七项同理：它守的是**代码结构的卫生**，不是产品行为；
+#   且存量已有违例（首批 35 组 / 45 条，见基线文件；基线豁免、零业务改动）⇒ 让它挡住产品交付不对称。
+#   但**必须喊出来且必须进报告**：静默的 WARN 等于没跑。
+#   ★ 升阻断须舰长另裁 —— 加道 = 改门禁语义 = R-027 面二。**舰长 2026-12-22 裁定：只挂 WARN 层。**
+#
+# 【为什么不适用跨仓 SKIP】判据与基线都在本仓（`scripts/` + `tool/`，不像 S6/S7 在 `.ai/tools/`）。
+#   ⇒ 脚本缺失**不是**「台账仓未挂载」的正常态，而是接线漂移 ⇒ 报 WARN 不报 SKIP。
+#   python 缺失则照 S6/S7/S8 记 SKIP（环境差异，不是缺陷）。
+#
+# 【判据自身失败（rc=2：lib 缺 / 0 个 dart 文件 / 0 条 import 行 / 基线缺失或坏 / 未登记新层）】
+#   归 WARN 不当 SKIP —— 空扫等于没检查（fail-closed）。
+#
+# 【口径边界（必须一起读）】默认档只卡**基线外新增**（棘轮：新组或条数超基线 ⇒ rc=1；减少不报错）；
+#   存量违例走 `tool/layer_direction_baseline.json` 豁免（首批 35 组 / 45 条）。
+#   ⇒ 本守卫「PASS」只说明没有基线外新增，不说明存量违例是对的。
+#   v1 只扫 `lib/` 下 `import`/`export` 的首个 URI（相对路径按 Dart URI 语义在 lib 根钳制；
+#   `package:writingcoach/` 映射到 `lib/`；`dart:` 与其它包不计；同层不计）。
+#
+# 【归因】前缀 `[WARN] 层依赖方向` 且不带 `[FAIL] P<n>` ⇒ 不污染门禁 2 的单点归因。
+echo "--> 约定层守卫: 层依赖方向契约 v1（S9，WARN 级，2026-12-22 起接）"
+LAYER_DIR_VERDICT="SKIP"
+LAYER_DIR_SCRIPT="$ROOT/scripts/check_layer_direction.py"
+if [ -z "$PY_BIN" ]; then
+  echo "  [WARN] 未找到 python3 / python，跳过层依赖方向契约守卫"
+  echo "SKIP: (NOT EXECUTED) python not available" > "$LAYER_DIR_LOG"
+elif [ ! -f "$LAYER_DIR_SCRIPT" ]; then
+  LAYER_DIR_VERDICT="WARN"
+  echo "  [WARN] 层依赖方向契约脚本不在（$LAYER_DIR_SCRIPT）——接线漂移，不是环境差异"
+  echo "WARN: (MISSING) check_layer_direction.py not found" > "$LAYER_DIR_LOG"
+else
+  if "$PY_BIN" "$LAYER_DIR_SCRIPT" > "$LAYER_DIR_LOG" 2>&1; then
+    LAYER_DIR_VERDICT="PASS"
+    echo "  [INFO] 层依赖方向契约 rc=0（只证明本次无**基线外新增**违例，不证明基线内的存量条目是对的）"
+    sed -n 's/^\[层依赖方向\] /         /p' "$LAYER_DIR_LOG" | head -n 1
+    sed -n 's/^  基线：/         基线：/p' "$LAYER_DIR_LOG" | head -n 1
+  else
+    _ld_rc=$?
+    LAYER_DIR_VERDICT="WARN"
+    if [ "$_ld_rc" -eq 2 ]; then
+      echo "  [WARN] 层依赖方向契约不可判定（rc=2，fail-closed）——详见 $LAYER_DIR_LOG"
+      echo "         处置：核 lib/ 是否在、基线 tool/layer_direction_baseline.json 是否可读、是否出现未登记的新层"
+    else
+      echo "  [WARN] 层依赖方向契约有基线外新增违例（rc=$_ld_rc）——详见 $LAYER_DIR_LOG"
+      echo "         处置：把反向依赖改掉；确属合理的新存量须另批改 .ai/adr/0026 §2 / MATRIX + tool/layer_direction_baseline.json"
+    fi
+    echo "         命令：python scripts/check_layer_direction.py（--list 逐条；--selftest 自测；--print-matrix 矩阵）"
+    tail -n 20 "$LAYER_DIR_LOG"
+  fi
+fi
+
 # ---------- 汇总报告 ----------
 #
 # 判定一律以**退出码**为准（2026-09-03 实证）：旧版对循环依赖用
@@ -1421,8 +1485,9 @@ ${DEGRADED_BANNER}- 时间: $(date '+%Y-%m-%d %H:%M:%S')
 | S6 记忆准入（用户级记忆包） | ${MEMORY_ADMISSION_VERDICT} | outputs/gate/memory_admission.txt |
 | S7 锚点可核验（报批稿引文真伪） | ${ANCHOR_VERIFY_VERDICT} | outputs/gate/anchor_verify.txt |
 | S8 判据体内嵌盲判样本（只报新增） | ${CRITERIA_GUARD_VERDICT} | outputs/gate/criteria_guard.txt |
+| S9 层依赖方向契约 v1（只报基线外新增） | ${LAYER_DIR_VERDICT} | outputs/gate/layer_direction.txt |
 
-> 这 7 项**不是**二十二道之一，**不进**上方「汇总」的 pass/fail/SKIP 计数。
+> 这 8 项**不是**二十二道之一，**不进**上方「汇总」的 pass/fail/SKIP 计数。
 > 「不进道数」不等于「不用看」：任一「WARN」都表示对应守卫当场要处置（补读侧 / 登记豁免 / 查判据是否退化）。
 > 「SKIP」表示**未真正执行**（缺 python 或基线），与门禁道数里的 SKIP 同义。
 >
