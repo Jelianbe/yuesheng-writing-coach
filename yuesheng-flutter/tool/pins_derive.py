@@ -74,7 +74,6 @@ import hashlib
 import io
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -126,6 +125,15 @@ NON_EQUALITY = {
 # §12-附注2：MERGE 是全脚本唯一「从源码算」的判据 ⇒ 进 pins 用 derived_from 指针。
 MERGE_KEY = '_kMergeOutputRequirement'
 MERGE_SRC = 'lib/services/progressive_diagnosis.dart'
+# T-20261221-01（2026-12-22）：`_kMergeOutputRequirement` 的顶层字段名改由
+# DiagnosisFields 声明插值后，**源码字面量 ≠ 运行期串** ⇒ derive_merge 改读
+# **运行期**产物快照的「输出结构说明」段（与 check_prompt_volume.py 的
+# MERGE_REDLINE 同一通道、同一对锚点）；快照由
+# test/services/merge_prompt_runtime_snapshot_test.dart 逐字符 fail-closed 校验。
+MERGE_PROMPT_SNAPSHOT = os.path.join(
+    ROOT, 'test', 'snapshots', 'merge_prompt_runtime.txt')
+_MERGE_SECTION_HEAD = '输出结构说明（下面两部分缺任一，合并解析会失败）：'
+_MERGE_SECTION_TAIL = '请输出标准诊断格式，包含 [YS_DIAGNOSIS] 和 [/YS_DIAGNOSIS] 标记。'
 
 
 def _kv(node, lk, fk):
@@ -234,19 +242,28 @@ def fnv1a64_dart(s):
 
 
 def derive_merge():
-    """MERGE 常量：全脚本唯一「从源码算」的判据（§12-附注2）。
+    """MERGE 常量：全脚本唯一的派生判据（§12-附注2）。
 
     存进 `derived` 的是**已批准读数 + derived_from 指针**：判据需要一个比较对象
     （上限 + 字节指纹），只存指针会让这一条**失去判据**（= 把门禁改松），
     而 `derived_from` 让「这个数从哪来」第一次可机器核对。
+
+    T-20261221-01：改读**运行期** merge prompt 快照的「输出结构说明」段
+    （旧实现用正则从源码抠 `const String _kMergeOutputRequirement = '''…'''`
+    字面量；字段名改为 `${DiagnosisFields.…}` 插值后源码串 ≠ 运行期串，
+    会算出错的 len/fnv）。缺快照 / 锚点不命中 ⇒ fail-closed。
     """
-    path = os.path.join(ROOT, MERGE_SRC)
-    with io.open(path, encoding='utf-8') as f:
-        src = f.read()
-    m = re.search(r"const String _kMergeOutputRequirement = '''(.*?)'''", src, re.S)
-    if not m:
-        raise SystemExit('[pins] MERGE 字面量锚点未命中 ⇒ 派生不可判（fail-closed）')
-    body = m.group(1)
+    if not os.path.exists(MERGE_PROMPT_SNAPSHOT):
+        raise SystemExit('[pins] MERGE 运行期快照缺失：%s ⇒ 派生不可判（fail-closed）'
+                         % MERGE_PROMPT_SNAPSHOT)
+    with io.open(MERGE_PROMPT_SNAPSHOT, encoding='utf-8') as f:
+        s = f.read()
+    i = s.find(_MERGE_SECTION_HEAD)
+    j = s.find(_MERGE_SECTION_TAIL)
+    if i < 0 or j < 0 or j < i:
+        raise SystemExit('[pins] MERGE 运行期快照锚点未命中（head=%d tail=%d）⇒ 派生不可判（fail-closed）'
+                         % (i, j))
+    body = s[i:j + len(_MERGE_SECTION_TAIL)]
     return {'derived_from': MERGE_SRC, 'len': len(body), 'fnv': fnv1a64_dart(body)}
 
 

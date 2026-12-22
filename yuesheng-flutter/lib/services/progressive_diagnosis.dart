@@ -385,29 +385,32 @@ String _syndromeIdRange([Set<String> disabled = const {}]) {
 /// FIX-1（2026-09-23）：分块合并输出约束——自然语言正文 + 顶层字段格式。
 /// 根因：旧 prompt 结尾只要求协议标记，模型可省略自然语言正文且 suggested_actions
 /// 无格式约束 → 整块被拒（suggested_actions_invalid）→ 空输出兜底「诊断完成」。
-// 注：本常量是 check_prompt_volume.py 的**源码字面量双钉**（MERGE_REDLINE），
-// 必须保持纯 '''...''' 字面量、不加 `$` 插值——一加插值，源码字面量 ≠ 运行时串，
-// 该看守读数即失真（看守头注失效条件）。顶层字段名的声明收口见
-// chunk_protocol_spec.dart / diagnosis_protocol_spec.dart；本散文段键名暂留字面量，
-// 若要插值须先报批把本看守转快照通道（扩 dart 测试 + 快照键），不在本批范围。
-const String _kMergeOutputRequirement = '''输出结构说明（下面两部分缺任一，合并解析会失败）：
+// 注：本常量是 check_prompt_volume.py 的 MERGE_REDLINE 计量对象。2026-12-21（舰长批 A）
+// 起该看守已转**运行期通道**（读 buildMergePrompt(const []) 产物快照
+// test/snapshots/merge_prompt_runtime.txt，逐字符比对由
+// merge_prompt_runtime_snapshot_test.dart 兜住），不再从源码抠字面量 ⇒ 允许插值。
+// T-20261221-01：顶层字段名改由 diagnosis_protocol_spec.dart 的 [DiagnosisFields]
+// 声明派生（单一声明真源，不新建第三份清单）；措辞 / 换行 / 顺序逐字节不变，
+// 运行时零变化由快照逐字符比对 + MERGE_REDLINE 双钉兜住。
+const String _kMergeOutputRequirement =
+    '''输出结构说明（下面两部分缺任一，合并解析会失败）：
 1. 先输出面向学员的自然语言诊断正文——直接可读的诊断总结与教学建议（核心结论、最值得先改的一点、鼓励性收尾），不得省略；
 2. 再输出 [YS_DIAGNOSIS] 和 [/YS_DIAGNOSIS] 包裹的标准诊断 JSON 块。
 
 [YS_DIAGNOSIS] 块顶层字段要求：
-- syndromes (object[]): 症候列表（格式见上），必填
-- suggested_actions (string[]): 建议动作编号数组（如 ["A009","A005"]），必填且必须为字符串数组
-- confidence (number): 0-1 置信度——★ §1-20：模型自报 confidence 已废除（禁止重新引入）；
+- ${DiagnosisFields.syndromes} (object[]): 症候列表（格式见上），必填
+- ${DiagnosisFields.suggestedActions} (string[]): 建议动作编号数组（如 ["A009","A005"]），必填且必须为字符串数组
+- ${DiagnosisFields.confidence} (number): 0-1 置信度——★ §1-20：模型自报 ${DiagnosisFields.confidence} 已废除（禁止重新引入）；
   本字段为协议兼容保留（活性审查 D1 / §4-215 裁7②），可省略；解析侧缺省 0.0
-- root_cause_analysis / next_focus / feedback_summary: 可选
-- current_goals (string[]): 可选——诊断后给学员的 1-3 条**本章练习项**：短句、可执行、可核对（如「把这段的情绪词换成具体动作」）；与上面的 next_focus / teaching_plan.next_step 互补、不重复；没有则省略
-- excluded (object[]): 可选——透传各分片笔记里的排除记录（每条 {"syndrome_id","reason"[,"redirect"]}；redirect 可选，形状 {"syndrome_id" 或 "action_id" 择一,"text"}），按分片原样保留、不重判、不跨片二选一；没有则省略
-- overall (object): 整体判定（结构完整度诊断，非文学打分、不给分数），仅当已诊断章节覆盖度足够时输出：
+- ${DiagnosisFields.rootCauseAnalysis} / ${DiagnosisFields.nextFocus} / ${DiagnosisFields.feedbackSummary}: 可选
+- ${DiagnosisFields.currentGoals} (string[]): 可选——诊断后给学员的 1-3 条**本章练习项**：短句、可执行、可核对（如「把这段的情绪词换成具体动作」）；与上面的 ${DiagnosisFields.nextFocus} / ${DiagnosisFields.teachingPlan}.next_step 互补、不重复；没有则省略
+- ${DiagnosisFields.excluded} (object[]): 可选——透传各分片笔记里的排除记录（每条 {"syndrome_id","reason"[,"redirect"]}；redirect 可选，形状 {"syndrome_id" 或 "action_id" 择一,"text"}），按分片原样保留、不重判、不跨片二选一；没有则省略
+- ${DiagnosisFields.overall} (object): 整体判定（结构完整度诊断，非文学打分、不给分数），仅当已诊断章节覆盖度足够时输出：
   - verdict (string): 三档之一「结构完整」「基本完整」「存在结构性缺口」
   - reasons (string[]): 1-3 条核心理由，须引用上面的结构画像或已报症候证据
   - keep (string): 最值得保持的一点（1 条）
   - priority (string[]): 建议先改的顺序（1-3 条）
-  - coverage (string): 复述覆盖度声明（如「基于已诊断 3/20 章」），必填；缺此项 overall 无效
+  - coverage (string): 复述覆盖度声明（如「基于已诊断 3/20 章」），必填；缺此项 ${DiagnosisFields.overall} 无效
 
 请输出标准诊断格式，包含 [YS_DIAGNOSIS] 和 [/YS_DIAGNOSIS] 标记。''';
 
