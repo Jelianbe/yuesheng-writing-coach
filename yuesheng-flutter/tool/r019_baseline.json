@@ -139,11 +139,11 @@
     },
     {
       "file": "lib/services/diagnosis_parser.dart",
-      "lines": 749
+      "lines": 757
     },
     {
       "file": "lib/services/diagnosis_validator.dart",
-      "lines": 775
+      "lines": 849
     },
     {
       "file": "lib/services/editor_validator.dart",

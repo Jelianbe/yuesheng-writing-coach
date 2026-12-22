@@ -124,5 +124,51 @@ void main() {
       expect(result.diagnosis!.excluded.single.syndromeId, 'P002');
       expect(result.diagnosis!.excluded.single.reason, '链覆盖必须两路径都读');
     });
+
+    test('E6 redirect 三字段：parser 与 validator 同保留、失配同净化（T-20261220-09 裁定A）', () {
+      const text = '角色空心化不成立时：动机本已立住而行为前后矛盾，转 P015 的训练';
+      final json = baseJson(
+        excluded: [
+          {
+            'syndrome_id': 'P007',
+            'reason': '动机已立住',
+            'redirect': {'syndrome_id': 'P015', 'text': text},
+          },
+        ],
+      );
+      final viaParser = parseOf(json)!;
+      final viaValidator = validateDiagnosisOutput('正文', json).diagnosis!;
+      for (final e in [
+        viaParser.excluded.single,
+        viaValidator.excluded.single,
+      ]) {
+        expect(e.redirectSyndromeId, 'P015');
+        expect(e.redirectActionId, isNull);
+        expect(e.redirectText, text);
+      }
+      // 失配：两侧同净化（丢字段不丢记录）；validator 侧 warning 面留痕。
+      final bad = baseJson(
+        excluded: [
+          {
+            'syndrome_id': 'P007',
+            'reason': '动机已立住',
+            'redirect': {'syndrome_id': 'P001', 'text': '不是该行逐字句'},
+          },
+        ],
+      );
+      final badParser = parseOf(bad)!;
+      final badValidator = validateDiagnosisOutput('正文', bad);
+      expect(
+        badParser.excluded.single.toJson(),
+        badValidator.diagnosis!.excluded.single.toJson(),
+      );
+      expect(badParser.excluded.single.redirectSyndromeId, isNull);
+      expect(badParser.excluded.single.redirectText, isNull);
+      expect(
+        badValidator.jsonValidation.warnings.any((w) => w.contains('redirect')),
+        isTrue,
+        reason: 'validator 失配须留痕（分块侧先例：traces 写进 description）',
+      );
+    });
   });
 }

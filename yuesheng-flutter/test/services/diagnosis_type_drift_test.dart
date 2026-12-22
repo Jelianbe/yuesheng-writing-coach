@@ -42,6 +42,13 @@ const List<String> _kTeachingPlanDriftFields = [
   'focus_reason',
 ];
 
+/// syndromes[] 可选子字段漂移点（T-20261220-09 裁定统一新增三处）
+const List<String> _kSyndromeDriftFields = [
+  'evidence',
+  'intervention_value',
+  'pending_context',
+];
+
 /// 通过 schema 校验的最小合法 payload
 Map<String, dynamic> _baseJson() => {
   'syndromes': [
@@ -57,16 +64,43 @@ Map<String, dynamic> _baseJson() => {
   'confidence': 0.8,
 };
 
+/// 给 syndromes[0] 注入指定字段的畸形值（T-20261220-09 三处统一）
+Map<String, dynamic> _withSyndromeDrift(String field) {
+  final j = _baseJson();
+  final s = (j['syndromes'] as List).first as Map<String, dynamic>;
+  if (field == 'evidence') s['evidence'] = ['原文', 123];
+  if (field == 'intervention_value') s['intervention_value'] = '满分';
+  if (field == 'pending_context') s['pending_context'] = 'yes';
+  return j;
+}
+
+/// excluded[].redirect 失配 payload（owner P007 无 P001 这一支）
+Map<String, dynamic> _withRedirectDrift() => _baseJson()
+  ..['excluded'] = [
+    {
+      'syndrome_id': 'P007',
+      'reason': '动机已立住',
+      'redirect': {'syndrome_id': 'P001', 'text': '不是该行逐字句'},
+    },
+  ];
+
 void main() {
   // ── 组 1：语料自检（置顶，防空集假绿）────────────────────────────
   group('组1 语料自检', () {
     test('漂移字段清单非空', () {
       expect(_kTopLevelDriftFields.length, 6);
       expect(_kTeachingPlanDriftFields.length, 2);
-      // 6 顶层 + 2 teaching_plan 子字段 + 1 syndromes[].reader_impact = 9 处
+      expect(_kSyndromeDriftFields.length, 3);
+      // 6 顶层 + 2 teaching_plan 子字段 + 1 syndromes[].reader_impact
+      // + 3 syndromes[] 可选子字段（evidence 元素 / intervention_value /
+      // pending_context）+ 1 excluded[].redirect 失配 = 13 处
       expect(
-        _kTopLevelDriftFields.length + _kTeachingPlanDriftFields.length + 1,
-        9,
+        _kTopLevelDriftFields.length +
+            _kTeachingPlanDriftFields.length +
+            1 +
+            _kSyndromeDriftFields.length +
+            1,
+        13,
       );
     });
 
@@ -120,6 +154,36 @@ void main() {
       }, returnsNormally);
       expect(r.diagnosis, isNotNull);
       expect(r.diagnosis!.syndromes.first.readerImpact, isNull);
+    });
+
+    for (final field in _kSyndromeDriftFields) {
+      test('syndromes[].$field 漂移 → 不抛异常且诊断不丢（T-20261220-09）', () {
+        final j = _withSyndromeDrift(field);
+        late FullValidationResult r;
+        expect(() {
+          r = validateDiagnosisOutput(_kLeakyText, j);
+        }, returnsNormally);
+        expect(r.diagnosis, isNotNull, reason: '$field 漂移不应丢弃整块诊断');
+        expect(r.jsonValidation.valid, isTrue);
+      });
+    }
+
+    test('evidence 非 String 元素被丢弃（与 parser 同判据，不改形为字符串）', () {
+      final r = validateDiagnosisOutput(
+        _kLeakyText,
+        _withSyndromeDrift('evidence'),
+      );
+      expect(r.diagnosis!.syndromes.first.evidence, ['原文']);
+    });
+
+    test('excluded[].redirect 失配 → 不抛异常且诊断不丢（T-20261220-09 裁定A）', () {
+      late FullValidationResult r;
+      expect(() {
+        r = validateDiagnosisOutput(_kLeakyText, _withRedirectDrift());
+      }, returnsNormally);
+      expect(r.diagnosis, isNotNull);
+      expect(r.diagnosis!.excluded.single.redirectSyndromeId, isNull);
+      expect(r.diagnosis!.excluded.single.redirectText, isNull);
     });
 
     test('teaching_plan 本身非 Map → 不抛异常（既有守卫，固化为回归）', () {
@@ -235,6 +299,38 @@ void main() {
       );
     });
 
+    for (final field in _kSyndromeDriftFields) {
+      test('syndromes[].$field 漂移 → warnings 记录该字段（T-20261220-09 留痕）', () {
+        final r = validateDiagnosisOutput(
+          _kLeakyText,
+          _withSyndromeDrift(field),
+        );
+        expect(
+          r.jsonValidation.warnings.any((w) => w.contains(field)),
+          isTrue,
+          reason: '$field 漂移必须留痕，不得静默丢弃',
+        );
+      });
+    }
+
+    test('evidence 非 String 元素 → 逐条留痕（每元素 1 条，与 parser note 一一对应）', () {
+      final j = _baseJson();
+      (j['syndromes'] as List)[0]['evidence'] = ['原文', 123, false];
+      final r = validateDiagnosisOutput(_kLeakyText, j);
+      expect(
+        r.jsonValidation.warnings.where((w) => w.contains('evidence[')).length,
+        2,
+      );
+    });
+
+    test('excluded[].redirect 失配 → warnings 留痕（与分块侧 traces 同源）', () {
+      final r = validateDiagnosisOutput(_kLeakyText, _withRedirectDrift());
+      expect(
+        r.jsonValidation.warnings.any((w) => w.contains('redirect')),
+        isTrue,
+      );
+    });
+
     test('warning 文本含实际类型，便于定位', () {
       final j = _baseJson();
       j['next_focus'] = 12345;
@@ -302,6 +398,20 @@ void main() {
       expect(r.jsonValidation.warnings, isEmpty);
       expect(r.diagnosis!.nextFocus, isNull);
     });
+
+    test('合法 evidence 元素 / intervention_value / pending_context 不被误判为漂移', () {
+      final j = _baseJson();
+      final s = (j['syndromes'] as List)[0] as Map<String, dynamic>;
+      s['evidence'] = ['证据一', '证据二'];
+      s['intervention_value'] = 'high';
+      s['pending_context'] = true;
+      final r = validateDiagnosisOutput(_kLeakyText, j);
+      expect(r.jsonValidation.warnings, isEmpty);
+      final d = r.diagnosis!.syndromes.first;
+      expect(d.evidence, ['证据一', '证据二']);
+      expect(d.interventionValue, 'high');
+      expect(d.pendingContext, isTrue);
+    });
   });
 
   // ── 组 6：漂移字段按缺失处理，语义与缺失一致 ──────────────────────
@@ -334,6 +444,22 @@ void main() {
       final j = _baseJson()..['suggested_beginner_level'] = <String>[];
       final r = validateDiagnosisOutput(_kLeakyText, j);
       expect(r.diagnosis!.suggestedBeginnerLevel, isNull);
+    });
+
+    test('intervention_value 越界 → 解析为 null（与 parser 同口径）', () {
+      final r = validateDiagnosisOutput(
+        _kLeakyText,
+        _withSyndromeDrift('intervention_value'),
+      );
+      expect(r.diagnosis!.syndromes.first.interventionValue, isNull);
+    });
+
+    test('pending_context 非 bool → 解析为 null（与 parser 同口径）', () {
+      final r = validateDiagnosisOutput(
+        _kLeakyText,
+        _withSyndromeDrift('pending_context'),
+      );
+      expect(r.diagnosis!.syndromes.first.pendingContext, isNull);
     });
   });
 

@@ -78,7 +78,7 @@ const List<String> kDiagnosisRejectReasons = [
   'syndrome_id_not_string', // syndrome_id 不是字符串
   'syndrome_name_not_string', // name 不是字符串
   'syndrome_severity_invalid', // severity 不在 L1/L2/L3
-  'syndrome_evidence_invalid', // evidence 不是字符串数组
+  'syndrome_evidence_invalid', // evidence 不是数组（元素级非 String 见裁定 C，不再整块拒）
   'syndrome_explanation_not_string', // explanation 不是字符串
   'suggested_actions_invalid', // suggested_actions 不是字符串数组
   'confidence_invalid', // confidence 不是 0-1 数字
@@ -95,6 +95,8 @@ const List<String> kDiagnosisParseNotes = [
   'syndrome_id_format', // syndrome_id 不是 P0xx 格式（N5，只观测不拦截）
   'overall_coverage_missing', // ADR-0006 H-3：overall 缺 coverage → 块作废
   'blocking_layer_dropped', // T-20261214-06：blocking_layer 出现但越界/非字符串 → 按 none
+  'syndrome_evidence_element_dropped', // T-20261220-09 裁定C：evidence 非 String 元素逐条丢弃
+  'syndrome_intervention_value_invalid', // W-19-A：intervention_value 越界/非字符串 → 按缺失（补登记）
 ];
 
 /// `syndrome_id` 的严格格式（N5）。
@@ -355,8 +357,12 @@ String? _validateSyndromes(
     if (severity is! String || !kValidSeverities.contains(severity)) {
       return 'syndrome_severity_invalid';
     }
-    if (evidence is! List || evidence.any((e) => e is! String)) {
-      return 'syndrome_evidence_invalid';
+    // T-20261220-09 裁定C：容器判据不变（非 List 仍整块拒）；元素级非 String
+    // 不再整块拒——逐条丢弃该元素并留痕（每元素 1 条 note），其余症候照常出卡，
+    // 与 validator 侧（element 过滤 + _collectSyndromeDrifts 留痕）同判据。
+    if (evidence is! List) return 'syndrome_evidence_invalid';
+    for (final e in evidence) {
+      if (e is! String) notes.add('syndrome_evidence_element_dropped');
     }
     if (explanation is! String) return 'syndrome_explanation_not_string';
 
@@ -380,13 +386,14 @@ String? _validateSyndromes(
 ///
 /// 前置保证（调用方已逐字段校验，故此处 cast 安全）：
 /// `syndrome_id`/`name`/`explanation` 为 String、`severity` ∈
-/// `kValidSeverities`、`evidence` 为 `List<String>`。
+/// `kValidSeverities`、`evidence` 为 `List`（非 String 元素已在
+/// [_validateSyndromes] 逐条丢弃并留痕，故此处 `whereType<String>()` 不再有损）。
 Syndrome _syndromeFromValidated(Map<String, dynamic> s, List<String> notes) {
   return Syndrome(
     syndromeId: s[kSyndromeIdKey] as String,
     name: canonicalSyndromeName(s, notes),
     severity: Severity.fromString(s[kSeverityKey] as String)!,
-    evidence: (s[kEvidenceKey] as List).cast<String>(),
+    evidence: (s[kEvidenceKey] as List).whereType<String>().toList(),
     explanation: s[kExplanationKey] as String,
     // N40：原为 `as String?` 硬 cast，模型填非字符串即抛 TypeError。
     // 改成安全读取——非 String 一律当缺失，与其余可选字段的处理一致。

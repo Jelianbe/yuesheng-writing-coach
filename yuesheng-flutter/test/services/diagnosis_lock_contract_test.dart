@@ -16,6 +16,8 @@
 
 // ignore_for_file: prefer_initializing_formals, unnecessary_underscores
 
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -433,4 +435,215 @@ void main() {
       expect(problems, isEmpty);
     });
   });
+
+  // ══════════════ T-20261220-09：全字段对拍（同一畸形输入喂两条链）══════════════
+  //
+  // 舰长闭卡条件：同一畸形输入喂 parseDiagnosis 与 validateDiagnosisOutput，
+  // 断言装配结论逐字段相同（至少三处分歧各 1 例 + 容器判据/整块拒不变处各 1 例）。
+
+  group('组6 全字段对拍（T-20261220-09 三处分歧统一）', () {
+    test('分歧1 evidence 混型元素：两侧装配逐字段一致，parser 记 note / validator 留痕', () {
+      final json = _cmpBaseJson();
+      ((json['syndromes'] as List)[0] as Map<String, dynamic>)['evidence'] = [
+        '原文',
+        123,
+      ];
+      final both = _runBothChains(json);
+      expect(both.viaParser.diagnosis, isNotNull);
+      expect(both.viaValidator.diagnosis, isNotNull);
+      expect(
+        _fullFingerprint(both.viaParser.diagnosis!),
+        _fullFingerprint(both.viaValidator.diagnosis!),
+        reason: '同一畸形输入两条链的装配结论必须逐字段相同',
+      );
+      expect(both.viaParser.diagnosis!.syndromes.first.evidence, ['原文']);
+      expect(
+        both.viaParser.notes,
+        contains('syndrome_evidence_element_dropped'),
+      );
+      expect(
+        both.viaValidator.jsonValidation.warnings.any(
+          (w) => w.contains('evidence['),
+        ),
+        isTrue,
+      );
+    });
+
+    test('分歧2 excluded.redirect：三字段两侧同保留；失配同净化、validator 留痕', () {
+      const text = '角色空心化不成立时：动机本已立住而行为前后矛盾，转 P015 的训练';
+      final json = _cmpBaseJson()
+        ..['excluded'] = [
+          {
+            'syndrome_id': 'P007',
+            'reason': '动机已立住',
+            'redirect': {'syndrome_id': 'P015', 'text': text},
+          },
+        ];
+      final both = _runBothChains(json);
+      expect(
+        _fullFingerprint(both.viaParser.diagnosis!),
+        _fullFingerprint(both.viaValidator.diagnosis!),
+      );
+      expect(
+        both.viaParser.diagnosis!.excluded.single.redirectSyndromeId,
+        'P015',
+      );
+      expect(
+        both.viaValidator.diagnosis!.excluded.single.redirectSyndromeId,
+        'P015',
+      );
+      expect(both.viaValidator.diagnosis!.excluded.single.redirectText, text);
+
+      final bad = _cmpBaseJson()
+        ..['excluded'] = [
+          {
+            'syndrome_id': 'P007',
+            'reason': '动机已立住',
+            'redirect': {'syndrome_id': 'P001', 'text': '不是该行逐字句'},
+          },
+        ];
+      final badBoth = _runBothChains(bad);
+      expect(
+        _fullFingerprint(badBoth.viaParser.diagnosis!),
+        _fullFingerprint(badBoth.viaValidator.diagnosis!),
+      );
+      expect(
+        badBoth.viaValidator.diagnosis!.excluded.single.redirectSyndromeId,
+        isNull,
+      );
+      expect(
+        badBoth.viaValidator.jsonValidation.warnings.any(
+          (w) => w.contains('redirect'),
+        ),
+        isTrue,
+      );
+    });
+
+    test(
+      '分歧3a intervention_value 越界：两侧同置 null，parser note / validator warning 各 1 条',
+      () {
+        final json = _cmpBaseJson();
+        ((json['syndromes'] as List)[0]
+                as Map<String, dynamic>)['intervention_value'] =
+            '满分';
+        final both = _runBothChains(json);
+        expect(
+          _fullFingerprint(both.viaParser.diagnosis!),
+          _fullFingerprint(both.viaValidator.diagnosis!),
+        );
+        expect(
+          both.viaParser.diagnosis!.syndromes.first.interventionValue,
+          isNull,
+        );
+        expect(
+          both.viaParser.notes,
+          contains('syndrome_intervention_value_invalid'),
+        );
+        expect(
+          both.viaValidator.jsonValidation.warnings.any(
+            (w) => w.contains('intervention_value'),
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test('分歧3b pending_context 非 bool：两侧同置 null，validator 留痕', () {
+      final json = _cmpBaseJson();
+      ((json['syndromes'] as List)[0]
+              as Map<String, dynamic>)['pending_context'] =
+          'yes';
+      final both = _runBothChains(json);
+      expect(
+        _fullFingerprint(both.viaParser.diagnosis!),
+        _fullFingerprint(both.viaValidator.diagnosis!),
+      );
+      expect(both.viaParser.diagnosis!.syndromes.first.pendingContext, isNull);
+      expect(
+        both.viaValidator.jsonValidation.warnings.any(
+          (w) => w.contains('pending_context'),
+        ),
+        isTrue,
+      );
+    });
+
+    test('容器判据不变①：evidence 非数组仍整块拒（两侧同拒）', () {
+      final json = _cmpBaseJson();
+      ((json['syndromes'] as List)[0] as Map<String, dynamic>)['evidence'] =
+          123;
+      final both = _runBothChains(json);
+      expect(both.viaParser.diagnosis, isNull);
+      expect(both.viaParser.rejectReason, 'syndrome_evidence_invalid');
+      expect(both.viaValidator.diagnosis, isNull);
+      expect(both.viaValidator.jsonValidation.valid, isFalse);
+    });
+
+    test('整块拒不变②：syndrome_id 非字符串仍整块拒（两侧同拒）', () {
+      final json = _cmpBaseJson();
+      ((json['syndromes'] as List)[0] as Map<String, dynamic>)['syndrome_id'] =
+          123;
+      final both = _runBothChains(json);
+      expect(both.viaParser.diagnosis, isNull);
+      expect(both.viaParser.rejectReason, 'syndrome_id_not_string');
+      expect(both.viaValidator.diagnosis, isNull);
+      expect(both.viaValidator.jsonValidation.valid, isFalse);
+    });
+
+    test('容器判据不变③：excluded 非数组两侧同按空列表（不拒、装配一致）', () {
+      final json = _cmpBaseJson()..['excluded'] = '不是数组';
+      final both = _runBothChains(json);
+      expect(both.viaParser.diagnosis!.excluded, isEmpty);
+      expect(both.viaValidator.diagnosis!.excluded, isEmpty);
+      expect(
+        _fullFingerprint(both.viaParser.diagnosis!),
+        _fullFingerprint(both.viaValidator.diagnosis!),
+      );
+    });
+  });
+}
+
+/// 全字段指纹：把 [ParsedDiagnosis] 每个字段展开为可比较的纯 JSON 值。
+Map<String, dynamic> _fullFingerprint(ParsedDiagnosis d) => {
+  'syndromes': d.syndromes.map((s) => s.toJson()).toList(),
+  'suggested_actions': d.suggestedActions,
+  'confidence': d.confidence,
+  'root_cause_analysis': d.rootCauseAnalysis,
+  'next_focus': d.nextFocus,
+  'feedback_summary': d.feedbackSummary,
+  'suggested_phase': d.suggestedPhase?.value,
+  'suggested_beginner_level': d.suggestedBeginnerLevel?.value,
+  'teaching_mode': d.teachingMode?.value,
+  'current_teaching_focus_id': d.currentTeachingFocusId,
+  'focus_reason': d.focusReason,
+  'style_profile': d.styleProfile?.toJson(),
+  'overall': d.overall?.toJson(),
+  'excluded': d.excluded.map((e) => e.toJson()).toList(),
+  'blocking_layer': d.blockingLayer,
+  'current_goals': d.currentGoals,
+};
+
+/// 对拍用最小合法 payload（可注入畸形字段）。
+Map<String, dynamic> _cmpBaseJson() => {
+  'syndromes': [
+    {
+      'syndrome_id': 'P010',
+      'name': '铺垫缺失',
+      'severity': 'L2',
+      'evidence': ['证据一'],
+      'explanation': '说明文字',
+    },
+  ],
+  'suggested_actions': ['A002'],
+  'confidence': 0.8,
+};
+
+/// 同一输入喂两条链：parser 走 [YS_DIAGNOSIS] 块，validator 走 validateDiagnosisOutput。
+({ParseResult viaParser, FullValidationResult viaValidator}) _runBothChains(
+  Map<String, dynamic> json,
+) {
+  final raw = '[YS_DIAGNOSIS]\n${jsonEncode(json)}\n[/YS_DIAGNOSIS]';
+  return (
+    viaParser: parseDiagnosis(raw),
+    viaValidator: validateDiagnosisOutput('正文', json),
+  );
 }

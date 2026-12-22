@@ -90,13 +90,9 @@ final List<(String, String)> _rejectCases = [
   ),
   (
     'syndrome_evidence_invalid',
-    _block(
-      _validDiagnosis(
-        syndromes: [
-          _oneSyndrome(evidence: [1, 2]),
-        ],
-      ),
-    ),
+    // T-20261220-09 裁定C：元素级非 String 改为逐条丢弃 + 留痕（见组 3），
+    // 容器判据不变（非数组仍整块拒）⇒ 触发语料改用非数组形态。
+    _block(_validDiagnosis(syndromes: [_oneSyndrome(evidence: 123)])),
   ),
   (
     'syndrome_explanation_not_string',
@@ -201,6 +197,44 @@ void main() {
         _block(_validDiagnosis(syndromes: [_oneSyndrome(id: 'XP003')])),
       );
       expect(r.notes, contains('syndrome_id_format'));
+    });
+
+    test(
+      'syndrome_evidence_element_dropped：evidence 含非 String 元素 → 逐条丢弃（T-20261220-09 裁定C）',
+      () {
+        final r = parseDiagnosis(
+          _block(
+            _validDiagnosis(
+              syndromes: [
+                _oneSyndrome(evidence: ['原文', 123, false]),
+              ],
+            ),
+          ),
+        );
+        expect(r.diagnosis, isNotNull, reason: '元素级非 String 不再整块拒（容器判据不变）');
+        expect(r.rejectReason, isNull);
+        expect(r.diagnosis!.syndromes.first.evidence, ['原文']);
+        expect(
+          r.notes.where((n) => n == 'syndrome_evidence_element_dropped').length,
+          2,
+          reason: '逐条丢 = 每个非 String 元素 1 条 note',
+        );
+      },
+    );
+
+    test('syndrome_intervention_value_invalid：越界档位 → 按缺失 + 留痕（补登记，纯记账）', () {
+      final r = parseDiagnosis(
+        _block(
+          _validDiagnosis(
+            syndromes: [
+              {..._oneSyndrome(), 'intervention_value': '满分'},
+            ],
+          ),
+        ),
+      );
+      expect(r.diagnosis, isNotNull);
+      expect(r.diagnosis!.syndromes.first.interventionValue, isNull);
+      expect(r.notes, contains('syndrome_intervention_value_invalid'));
     });
   });
 

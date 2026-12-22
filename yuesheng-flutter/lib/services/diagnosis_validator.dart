@@ -18,6 +18,7 @@ import 'diagnosis_optional_field_reader.dart' show parseOptionalStringList;
 import 'diagnosis_ghost_guard.dart';
 import 'skill_registry.dart';
 import 'syndrome_id_pattern.dart';
+import 'syndrome_redirect.dart' show sanitizeRedirect;
 import 'syndrome_registry.dart';
 import 'technique_knowledge_base.dart';
 import 'diagnosis_protocol_spec.dart';
@@ -591,25 +592,31 @@ List<Syndrome> _parseSyndromes(Map<String, dynamic> data) {
   final syndromesRaw = data[kSyndromesKey] as List;
   return syndromesRaw.map((s) {
     final m = s as Map<String, dynamic>;
-    return Syndrome.fromJson({...m, kNameKey: canonicalSyndromeName(m, null)});
+    final rawEvidence = m[kEvidenceKey];
+    // T-20261220-09 裁定 C：与 parser 同判据——evidence 逐条丢弃非 String
+    // 元素（不留 `toString()` 改形证据）；漂移由 _collectSyndromeDrifts 留痕。
+    return Syndrome.fromJson({
+      ...m,
+      if (rawEvidence is List)
+        kEvidenceKey: rawEvidence.whereType<String>().toList(),
+      kNameKey: canonicalSyndromeName(m, null),
+    });
   }).toList();
 }
 
 /// T-20261024-05 批2：excluded 轮次级列表安全读（与 parser 链同型三件套：
 /// null/非 List 按缺失 ⇒ const []；类型守卫；空串按缺失）。
+///
+/// T-20261220-09 裁定 A：改走 [ParsedExclusion.fromJson]（内含 `sanitizeRedirect`
+/// 净化）——撤销改道三字段在 validator 装配路径同样保留，失配丢字段不丢记录；
+/// 失配留痕由 `_collectExcludedRedirectDrifts` 写进 warning 面（分块侧先例见
+/// progressive_diagnosis.dart）。
 List<ParsedExclusion> _parseExcluded(Map<String, dynamic> data) {
   final raw = data[kExcludedKey];
   if (raw is! List) return const <ParsedExclusion>[];
   return raw
       .whereType<Map<String, dynamic>>()
-      .map(
-        (e) => ParsedExclusion(
-          syndromeId: e[kSyndromeIdKey] is String
-              ? e[kSyndromeIdKey] as String
-              : '',
-          reason: e[kReasonKey] is String ? e[kReasonKey] as String : '',
-        ),
-      )
+      .map((e) => ParsedExclusion.fromJson(e))
       .toList();
 }
 
@@ -659,6 +666,7 @@ List<String> _collectOptionalFieldDrifts(Map<String, dynamic> data) {
 
   final syndromeIdSet = _collectSyndromeDrifts(data, drifts);
   _collectTeachingPlanDrifts(data, drifts, syndromeIdSet);
+  _collectExcludedRedirectDrifts(data, drifts);
 
   return drifts;
 }
@@ -701,8 +709,67 @@ Set<String> _collectSyndromeDrifts(
         '（${fs.runtimeType}），已按缺失处理',
       );
     }
+    _collectSyndromeValueDrifts(i, syndrome, drifts);
   }
   return syndromeIdSet;
+}
+
+/// T-20261220-09 裁定统一：`evidence` 元素 / `intervention_value` /
+/// `pending_context` 三处漂移留痕（R-019 拆出，只观测不判错、不动 valid）。
+///
+/// 与 parser 侧宽容口径同源：`evidence` 非 String 元素逐条丢弃（与 parser 的
+/// `syndrome_evidence_element_dropped` 一一对应）；`intervention_value` 越界/
+/// 非字符串、`pending_context` 非 bool 均按缺失处理（归一化为 null）。
+void _collectSyndromeValueDrifts(
+  int i,
+  Map<String, dynamic> syndrome,
+  List<String> drifts,
+) {
+  final evidence = syndrome[kEvidenceKey];
+  if (evidence is List) {
+    for (var j = 0; j < evidence.length; j++) {
+      final el = evidence[j];
+      if (el is! String) {
+        drifts.add(
+          '可选字段 syndromes[$i].evidence[$j] 元素类型漂移'
+          '（${el.runtimeType}），已丢弃该元素',
+        );
+      }
+    }
+  }
+  final iv = syndrome[kInterventionValueKey];
+  if (iv != null && normalizeInterventionValue(iv) == null) {
+    drifts.add('可选字段 syndromes[$i].intervention_value 取值漂移（$iv），已按缺失处理');
+  }
+  final pc = syndrome['pending_context'];
+  if (pc != null && normalizePendingContext(pc) == null) {
+    drifts.add(
+      '可选字段 syndromes[$i].pending_context 类型漂移'
+      '（${pc.runtimeType}），已按缺失处理',
+    );
+  }
+}
+
+/// T-20261220-09 裁定 A：excluded[].redirect 失配留痕（与装配同源净化）。
+///
+/// 装配走 `ParsedExclusion.fromJson` → `sanitizeRedirect`：失配即丢该字段、
+/// 不丢整条排除记录。分块侧把 traces 写进 note description
+/// （progressive_diagnosis.dart 先例），合并链无 description 可写 ⇒ 记 warning。
+void _collectExcludedRedirectDrifts(
+  Map<String, dynamic> data,
+  List<String> drifts,
+) {
+  final excludedRaw = data[kExcludedKey];
+  if (excludedRaw is! List) return;
+  for (var i = 0; i < excludedRaw.length; i++) {
+    final e = excludedRaw[i];
+    if (e is! Map<String, dynamic> || e['redirect'] == null) continue;
+    final sid = e[kSyndromeIdKey] is String ? e[kSyndromeIdKey] as String : '';
+    final f = sanitizeRedirect(e['redirect'], ownerSyndromeId: sid);
+    for (final t in f.traces) {
+      drifts.add('excluded[$i].redirect 失配留痕：$t');
+    }
+  }
 }
 
 /// teaching_plan 字段漂移 + N3-a 越界校验（R-019 拆出）。
