@@ -25,6 +25,7 @@ import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/services/diagnosis_fingerprint.dart';
+import 'package:writingcoach/types/diagnosis_fingerprint.dart';
 import 'package:writingcoach/services/diagnosis_run_store.dart';
 
 /// 固定两章归因键（直连构造，确定性；不走 buildDiagnosisFingerprint 正文哈希）。

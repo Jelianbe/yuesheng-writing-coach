@@ -3,10 +3,11 @@
 // 逐字迁移自 syndrome_registry.dart，零行为变更。
 // 增删症候仍改这里（不要改 registry 宿主）。
 // ─────────────────────────────────────────────────────────────
-part of 'syndrome_registry.dart';
+import 'syndrome_record.dart';
+import 'syndrome_skill_types.dart';
 
 /// kSyndromeRegistry 数据段（P031-P039，9 条 · 原三段之三后半）
-const List<SyndromeRecord> _syndromeRegistryP4 = [
+const List<SyndromeRecord> kSyndromeRegistryP4 = [
   SyndromeRecord(
     id: 'P031',
     name: '题材边界感缺失',

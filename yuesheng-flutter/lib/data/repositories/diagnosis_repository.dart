@@ -15,7 +15,7 @@ import '../../types/syndrome_recurrence.dart';
 import 'syndrome_recurrence_query.dart';
 import '../../contracts/teaching_state_cache_port.dart';
 import '../../contracts/service_ports_registry.dart';
-import '../../services/syndrome_registry.dart';
+import '../../types/syndrome_registry.dart';
 // 治理续批第二批（2026-10-20 · R-027 批准）：形态两要素的归一化函数
 // （normalizeFormFactCount / normalizeFormStructure）。
 import '../../types/teaching_types.dart';

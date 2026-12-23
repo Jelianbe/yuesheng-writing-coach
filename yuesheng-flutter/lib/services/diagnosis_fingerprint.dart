@@ -20,6 +20,9 @@
 //      的哈希 ⇒ 改 prompt 必改版本，不会被忘。
 //   3. **ruleVersion 是常量**：改判据面（九维 / 可数事实 / 校验口径）必须同批 +1，
 //      与 `tool/r019_baseline.json` 的通行口径一致（改判据即改版本）。
+//
+// ★ 2026-12-23 降层第4批：纯归因键 DTO `DiagnosisFingerprint` 已下沉
+//   `lib/types/diagnosis_fingerprint.dart`；本文件只留哈希 / 常量 / 归组读数。
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:convert';
@@ -28,6 +31,7 @@ import 'package:crypto/crypto.dart';
 
 import 'package:writingcoach/services/agent_skills.dart'
     show kEditorObservationSkillContent;
+import '../types/diagnosis_fingerprint.dart' show DiagnosisFingerprint;
 
 /// 判据面版本。改判据（九维 / 可数事实 / 引文校验口径）必须同批改这个常量，
 /// 否则「同一键不同判据」会让归组把两套判据的结论混成一组的读数。
@@ -37,57 +41,6 @@ const String kDiagnosisRuleVersion = 'r019-2026-12-11';
 String shortHashOf(String text, {int len = 10}) {
   final digest = sha256.convert(utf8.encode(text)).toString();
   return digest.substring(0, len > digest.length ? digest.length : len);
-}
-
-/// 一次诊断的归因键。
-class DiagnosisFingerprint {
-  const DiagnosisFingerprint({
-    required this.chapterHash,
-    required this.promptVersion,
-    required this.ruleVersion,
-    this.modelId,
-    this.temperatureTier,
-  });
-
-  /// 章正文哈希（同一稿多次诊断 ⇒ 同值 ⇒ 可归组）。
-  final String chapterHash;
-
-  /// 观察/诊断提示词版本（= 钉值内容的哈希）。
-  final String promptVersion;
-
-  /// 判据面版本（[kDiagnosisRuleVersion]）。
-  final String ruleVersion;
-
-  /// 模型名（拿不到 ⇒ null，**不写假值**）。
-  final String? modelId;
-
-  /// 温度档（`standard/low/deep/off` 等；拿不到 ⇒ null）。
-  final String? temperatureTier;
-
-  static const String _unknown = 'unknown';
-
-  /// 归组键（五维，缺失维按 `unknown` 参与）。
-  ///
-  /// 为什么要让 unknown 参与而不是排除：排除会让「未归因的轮次」散落成单例组，
-  /// 读数看起来「每组只有 1 轮」，反而隐藏了噪声问题。
-  String get key => [
-    chapterHash,
-    promptVersion,
-    ruleVersion,
-    modelId ?? _unknown,
-    temperatureTier ?? _unknown,
-  ].join('|');
-
-  /// 五维是否齐（false ⇒ 该组结论只可作「同章同版本」读数，不可归因到模型/温度）。
-  bool get attributionComplete => modelId != null && temperatureTier != null;
-
-  Map<String, Object?> toJson() => {
-    'chapterHash': chapterHash,
-    'promptVersion': promptVersion,
-    'ruleVersion': ruleVersion,
-    if (modelId != null) 'modelId': modelId,
-    if (temperatureTier != null) 'temperatureTier': temperatureTier,
-  };
 }
 
 /// 由章正文 + 可选模型/温度档构造键。

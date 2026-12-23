@@ -2,7 +2,7 @@
 // 拆出以守 R-019 文件体量；经 export 由 diagnosis_repository.dart 透出）。
 
 import 'package:drift/drift.dart';
-import '../../services/syndrome_registry.dart';
+import '../../types/syndrome_registry.dart';
 import '../database/database.dart';
 import '../database/utils.dart';
 import 'diagnosis_repository.dart';

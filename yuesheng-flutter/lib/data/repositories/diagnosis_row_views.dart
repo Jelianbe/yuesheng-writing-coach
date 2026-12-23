@@ -19,7 +19,7 @@
 //
 // 等价值矩阵：test/data/repositories/t20261216_04_diagnosis_repository_matrix_test.dart。
 import '../database/database.dart';
-import '../../services/syndrome_registry.dart';
+import '../../types/syndrome_registry.dart';
 
 /// 活跃问题视图（复刻 listActiveProblems 返回类型）
 class ActiveProblemView {

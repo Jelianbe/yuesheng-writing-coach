@@ -5,36 +5,12 @@
     "generated": "2026-12-23",
     "policy": "棘轮：只卡基线外新增。(file, from, to) 未列于此 ⇒ rc=1；条数超过 count ⇒ rc=1；减少不报错。改基线须随批。",
     "totals": {
-      "violating_import_lines": 5,
-      "violating_pairs": 5
+      "violating_import_lines": 1,
+      "violating_pairs": 1
     },
-    "note": "T-20261222-01 降层第3批（10 条边界端口倒置）后基线收紧：15 条/13 组 → 5 条/5 组。棘轮只降不升；本文件由 `--emit-baseline` 产物写入，未手编违例项。余 5 条 = syndrome_registry 3（批4）+ diagnosis_input 指纹 1（#16）+ display_types 1（舰长裁定留基线）。"
+    "note": "T-20261222-01 降层第4批（注册表元数据去 part 化下沉 types + #16 指纹 DTO 下沉）后基线收紧：5 条/5 组 → 1 条/1 组。棘轮只降不升；本文件由 `--emit-baseline` 产物写入，未手编违例项。唯一残留 types/display_types.dart→services/decode_guard.dart 为舰长 2026-12-23 裁定留基线。"
   },
   "violations": [
-    {
-      "file": "lib/data/repositories/diagnosis_input.dart",
-      "from": "data",
-      "to": "services",
-      "count": 1
-    },
-    {
-      "file": "lib/data/repositories/diagnosis_repository.dart",
-      "from": "data",
-      "to": "services",
-      "count": 1
-    },
-    {
-      "file": "lib/data/repositories/diagnosis_restore_ops.dart",
-      "from": "data",
-      "to": "services",
-      "count": 1
-    },
-    {
-      "file": "lib/data/repositories/diagnosis_row_views.dart",
-      "from": "data",
-      "to": "services",
-      "count": 1
-    },
     {
       "file": "lib/types/display_types.dart",
       "from": "types",

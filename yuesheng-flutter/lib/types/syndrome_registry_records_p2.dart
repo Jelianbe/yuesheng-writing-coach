@@ -3,10 +3,11 @@
 // 逐字迁移自 syndrome_registry.dart，零行为变更。
 // 增删症候仍改这里（不要改 registry 宿主）。
 // ─────────────────────────────────────────────────────────────
-part of 'syndrome_registry.dart';
+import 'syndrome_record.dart';
+import 'syndrome_skill_types.dart';
 
 /// kSyndromeRegistry 数据段（P012-P022，11 条）
-const List<SyndromeRecord> _syndromeRegistryP2 = [
+const List<SyndromeRecord> kSyndromeRegistryP2 = [
   SyndromeRecord(
     id: 'P012',
     name: '结尾乏力',

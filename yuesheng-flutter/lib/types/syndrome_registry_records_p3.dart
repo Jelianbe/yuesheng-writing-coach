@@ -3,10 +3,11 @@
 // 逐字迁移自 syndrome_registry.dart，零行为变更。
 // 增删症候仍改这里（不要改 registry 宿主）。
 // ─────────────────────────────────────────────────────────────
-part of 'syndrome_registry.dart';
+import 'syndrome_record.dart';
+import 'syndrome_skill_types.dart';
 
 /// kSyndromeRegistry 数据段（P023-P033，11 条）
-const List<SyndromeRecord> _syndromeRegistryP3 = [
+const List<SyndromeRecord> kSyndromeRegistryP3 = [
   SyndromeRecord(
     id: 'P022',
     name: '节奏比例失衡',

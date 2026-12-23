@@ -9,15 +9,15 @@
 // ─────────────────────────────────────────────────────────────
 
 import '../types/teaching_types.dart';
-import 'syndrome_registry.dart'; // kSyndromeRegistry / kSyndromeSkillLevelsDerived（b9 真源）
-import 'syndrome_skill_types.dart'; // SkillLevel（ADR-C70：类型层抽离以解环）
+import '../types/syndrome_registry.dart'; // kSyndromeRegistry / kSyndromeSkillLevelsDerived（b9 真源）
+import '../types/syndrome_skill_types.dart'; // SkillLevel（ADR-C70：类型层抽离以解环）
 import 'training_input_builder.dart'; // TrainingPerformance（7.2 performance_gate）
 
 // ADR-C70：SkillLevel 已迁至 syndrome_skill_types.dart。
 // 此处 export 是为了**保持对外 API 不变**——既有的
 // `import 'syndrome_skill_levels.dart';` 仍可直接使用 SkillLevel，
 // 因此 4 处 lib + 3 处 test 的引用一行都不用改。
-export 'syndrome_skill_types.dart';
+export '../types/syndrome_skill_types.dart';
 
 /// 症候 → 技能层级映射（b9 真源化：由 syndrome_registry 派生，不再手写）
 ///

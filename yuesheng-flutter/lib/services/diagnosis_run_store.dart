@@ -9,6 +9,7 @@
 import 'dart:convert';
 
 import '../data/database/database.dart' show DiagnosisRow;
+import '../types/diagnosis_fingerprint.dart' show DiagnosisFingerprint;
 import 'diagnosis_fingerprint.dart';
 
 /// 把诊断行（历史面 `listAllDiagnosisHistory` 的输出，含 status='replaced'

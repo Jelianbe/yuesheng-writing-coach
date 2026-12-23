@@ -30,7 +30,7 @@ import 'package:writingcoach/services/chat_context_builder.dart';
 // FocusSource 在 chat_context_builder 与 focus_resolver 各有一份同名不同定义，
 // 故 focus_resolver 走前缀别名，避免撞名。
 import 'package:writingcoach/services/focus_resolver.dart' as fr;
-import 'package:writingcoach/services/syndrome_skill_types.dart';
+import 'package:writingcoach/types/syndrome_skill_types.dart';
 import 'package:writingcoach/types/teaching_types.dart';
 
 const String kL3AnchorPath = 'test/snapshots/l3_entry_anchor.json';

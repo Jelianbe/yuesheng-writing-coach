@@ -4,7 +4,7 @@
 // 诊断加归因键（`fingerprint`）后必超容差，而「入参」本来就不该和 DAO 逻辑同居。
 // `diagnosis_repository.dart` 里有 `export 'diagnosis_input.dart';`，既有 import
 // 点一行不改。
-import '../../services/diagnosis_fingerprint.dart';
+import '../../types/diagnosis_fingerprint.dart';
 import '../../types/teaching_types.dart';
 
 /// 诊断落库入参（复刻 DiagnosisResult 类型）
