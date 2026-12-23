@@ -9,6 +9,7 @@
 
 import 'syndrome_registry.dart';
 import 'chunk_exception_guide_data.dart'; // buildChunkExceptionGuide（B1 零复制注入口）
+import 'cooccurrence_adjudication_data.dart'; // D′ 共现裁决块（§4.1 ① 双馈）
 import 'technique_knowledge_base.dart'; // techniqueNameOf
 // 治理续批第二批（2026-10-20 · 路 α · R-027 批准）：S3 三判据 + 形态字段段的**唯一定义源**
 // （与 merge 链同一常量 ⇒ 跨链判据逐字同一、零复制漂移）。
@@ -141,7 +142,8 @@ String buildFirstRoundCriteriaBlock({
       ? ''
       : '\n\n$_kFirstRoundP034Exemptions';
   return '$header\n\n${getSyndromeCriteriaSections(ids)}$exemptions'
-      '${_firstRoundExceptionGuide(disabledSyndromeIds)}';
+      '${_firstRoundExceptionGuide(disabledSyndromeIds)}'
+      '${_firstRoundCooccurrenceBlock(disabledSyndromeIds)}';
 }
 
 /// 首轮面的例外注入口（B1 · `T-20261113-02`）：把分块链例外表**按同一真源**
@@ -158,6 +160,13 @@ String _firstRoundExceptionGuide(Set<String> disabled) {
   }).toList();
   final hasAny = lines.any((l) => l.startsWith('- P'));
   return hasAny ? '\n\n${buildChunkExceptionGuide(lines)}' : '';
+}
+
+/// D′ 共现裁决块首轮面注入口（§4.1 ① 双馈）：与分块链同读
+/// `buildCooccurrenceAdjudicationBlock`（单一真源），零复制；空串不占位。
+String _firstRoundCooccurrenceBlock(Set<String> disabled) {
+  final block = buildCooccurrenceAdjudicationBlock(disabled: disabled);
+  return block.isEmpty ? '' : '\n\n$block';
 }
 
 // ── b9 批次28：症候库表格行渲染（输出与手写逐字一致）──────────

@@ -1463,6 +1463,12 @@ _CONST_REDLINE_KEYS = [
     'kChunkSystemPrompt',
     'chunkExceptionGuideBlock',
     'kDiagnosisProtocolSuffix',
+    # T-20261221-05 第2批（D′ 共现裁决 · 舰长 2026-12-23「都批」）：新增第五键
+    # —— 裁决块本体（`cooccurrence_adjudication_data.dart`
+    # `buildCooccurrenceAdjudicationBlock`，816/fnv 5d62662a77824c31）。
+    # 出生即钉、余量 +0：该块会随裁决对增删线性增长，不钉就等于让「加一对裁决」
+    # 静音抬高每条分块 prompt（它同时双馈进 kChunkSystemPrompt）。
+    'cooccurrenceAdjudicationBlock',
 ]
 # T-20261204-10 甲案：成对表上限取批准基线；pin 仍取 pins.json 作滞后 WARN 对照。
 CONST_REDLINE = {k: _approved_pair('const', k) for k in _CONST_REDLINE_KEYS}

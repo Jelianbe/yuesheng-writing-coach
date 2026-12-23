@@ -4,7 +4,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "492e1779069c60b9"
+      "pins_keys_fnv": "5ab767dd66129ba4"
     }
   },
   "p0_yuesheng_none": [
@@ -59,8 +59,8 @@
     },
     {
       "role": "system",
-      "len": 14136,
-      "fnv": "7437d7391ac7bb34"
+      "len": 14954,
+      "fnv": "77c7c86358744d60"
     },
     {
       "role": "system",
@@ -86,8 +86,8 @@
     },
     {
       "role": "system",
-      "len": 14136,
-      "fnv": "7437d7391ac7bb34"
+      "len": 14954,
+      "fnv": "77c7c86358744d60"
     },
     {
       "role": "system",
@@ -135,8 +135,8 @@
     },
     {
       "role": "system",
-      "len": 14136,
-      "fnv": "7437d7391ac7bb34"
+      "len": 14954,
+      "fnv": "77c7c86358744d60"
     },
     {
       "role": "system",
@@ -162,8 +162,8 @@
     },
     {
       "role": "system",
-      "len": 14136,
-      "fnv": "7437d7391ac7bb34"
+      "len": 14954,
+      "fnv": "77c7c86358744d60"
     },
     {
       "role": "system",
@@ -189,8 +189,8 @@
     },
     {
       "role": "system",
-      "len": 14136,
-      "fnv": "7437d7391ac7bb34"
+      "len": 14954,
+      "fnv": "77c7c86358744d60"
     },
     {
       "role": "system",

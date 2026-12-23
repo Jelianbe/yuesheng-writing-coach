@@ -7,20 +7,20 @@
   "threshold_s": 60.0,
   "source": "6 个 test/services/*_anchor_test.dart 写模式（乙案：从 lib 当次重算）",
   "non_equality_keys": 9,
-  "check_face": 256,
+  "check_face": 257,
   "last_write": {
-   "ts": "2026-12-23T14:39:34+0800",
-   "keys_changed": 26,
+   "ts": "2026-12-23T15:11:40+0800",
+   "keys_changed": 7,
    "derived_changed": 0,
    "non_equality_changed": 0,
    "changed_groups": {
-    "message_sequence": 11,
-    "skill_prompt": 15
+    "message_sequence": 5,
+    "prompt_const": 2
    },
-   "manifest": "outputs/pins_write/pinwrite-20261223-143934.jsonl",
-   "manifest_sha256": "270e8dbbaef4f8292d3f41969ea8719e0afc425bac67a4f4c352f1c1a94f2443"
+   "manifest": "outputs/pins_write/pinwrite-20261223-151140.jsonl",
+   "manifest_sha256": "1c2a6264823468e238125e60f6b12ef6f663d194cc38370f7045d39a6ec2dd06"
   },
-  "pins_fnv": "492e1779069c60b9"
+  "pins_fnv": "5ab767dd66129ba4"
  },
  "pins": {
   "chunk_message.paragraphs_3x1199.user[0]": {
@@ -640,8 +640,8 @@
    "fnv": "21e3b898d5d143de"
   },
   "message_sequence.p1_yuesheng_diagnosis[1]": {
-   "len": 14136,
-   "fnv": "7437d7391ac7bb34"
+   "len": 14954,
+   "fnv": "77c7c86358744d60"
   },
   "message_sequence.p1_yuesheng_diagnosis[2]": {
    "len": 148,
@@ -660,8 +660,8 @@
    "fnv": "53293ef598b502f3"
   },
   "message_sequence.p2_yuesheng_diagnosis[1]": {
-   "len": 14136,
-   "fnv": "7437d7391ac7bb34"
+   "len": 14954,
+   "fnv": "77c7c86358744d60"
   },
   "message_sequence.p2_yuesheng_diagnosis[2]": {
    "len": 148,
@@ -680,8 +680,8 @@
    "fnv": "53293ef598b502f3"
   },
   "message_sequence.p2_yuesheng_diagnosis_attachment[1]": {
-   "len": 14136,
-   "fnv": "7437d7391ac7bb34"
+   "len": 14954,
+   "fnv": "77c7c86358744d60"
   },
   "message_sequence.p2_yuesheng_diagnosis_attachment[2]": {
    "len": 148,
@@ -704,8 +704,8 @@
    "fnv": "53293ef598b502f3"
   },
   "message_sequence.p2_yuesheng_diagnosis_fulltext[1]": {
-   "len": 14136,
-   "fnv": "7437d7391ac7bb34"
+   "len": 14954,
+   "fnv": "77c7c86358744d60"
   },
   "message_sequence.p2_yuesheng_diagnosis_fulltext[2]": {
    "len": 148,
@@ -724,8 +724,8 @@
    "fnv": "53293ef598b502f3"
   },
   "message_sequence.p2_yuesheng_diagnosis_nofulltext[1]": {
-   "len": 14136,
-   "fnv": "7437d7391ac7bb34"
+   "len": 14954,
+   "fnv": "77c7c86358744d60"
   },
   "message_sequence.p2_yuesheng_diagnosis_nofulltext[2]": {
    "len": 148,
@@ -823,6 +823,10 @@
    "len": 32,
    "fnv": "5510c8ce2f3b4552"
   },
+  "prompt_const.cooccurrenceAdjudicationBlock": {
+   "len": 816,
+   "fnv": "5d62662a77824c31"
+  },
   "prompt_const.discoveryCallPrompt": {
    "len": 1538,
    "fnv": "c3ebc432f74ff26"
@@ -832,8 +836,8 @@
    "fnv": "550078ce5ab077eb"
   },
   "prompt_const.kChunkSystemPrompt": {
-   "len": 9186,
-   "fnv": "7f63a872a366a8ca"
+   "len": 10004,
+   "fnv": "6a738408b770a516"
   },
   "prompt_const.kDiagnosisProtocolSuffix": {
    "len": 1331,

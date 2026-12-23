@@ -11,6 +11,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import '../types/teaching_types.dart';
+import 'cooccurrence_adjudication_data.dart';
 import 'intervention_value.dart';
 
 /// 证据交并比阈值（设计稿 §3.4 待批项 ②，舰长批量批稿时一并放行）。
@@ -93,4 +94,42 @@ List<Syndrome> sortCardOrder(List<Syndrome> deduped) {
   );
   final pending = deduped.where((s) => s.pendingContext == true).toList();
   return [...normal, ...pending];
+}
+
+/// D′ 共现裁决硬兜底（§4.1 方案③，只做「主从」）。
+///
+/// 对 `status == active && kind == primarySecondary` 的裁决对：两条同现
+/// 且证据 Jaccard ≥ [kEvidenceJaccardThreshold]（0.5）⇒ 保留主条、从条
+/// 证据并入主条 `evidence` 后丢弃从条（合并做法同 [_mergeTwo]）；
+/// **互斥对一律不硬裁**；证据不达阈值的主从对各出各的（防误砍，§4.2 G3）。
+///
+/// 纯函数：不改输入列表；返回保留集合与被裁决掉的从条 ID 清单
+/// （供日志/回执/审计，G3 读数）。
+({List<Syndrome> syndromes, List<String> adjudicated}) adjudicateCooccurrence(
+  List<Syndrome> syndromes,
+) {
+  final byId = {for (final s in syndromes) s.syndromeId: s};
+  final kept = [...syndromes];
+  final adjudicated = <String>[];
+
+  for (final rule in kCooccurrenceRules) {
+    if (rule.status != CooccurrenceStatus.active ||
+        rule.kind != CooccurrenceKind.primarySecondary) {
+      continue;
+    }
+    final primary = byId[rule.a];
+    final secondary = byId[rule.b];
+    if (primary == null || secondary == null) continue;
+    if (evidenceJaccard(primary.evidence, secondary.evidence) <
+        kEvidenceJaccardThreshold) {
+      continue;
+    }
+    final merged = _mergeTwo(primary, secondary);
+    kept.removeWhere((s) => s.syndromeId == rule.b);
+    final idx = kept.indexWhere((s) => s.syndromeId == rule.a);
+    if (idx >= 0) kept[idx] = merged;
+    byId[rule.a] = merged;
+    adjudicated.add(rule.b);
+  }
+  return (syndromes: kept, adjudicated: adjudicated);
 }

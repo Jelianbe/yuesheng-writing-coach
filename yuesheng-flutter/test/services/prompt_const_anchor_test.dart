@@ -85,6 +85,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/agent_skills.dart'
     show kEditorObservationSkillContent;
 import 'package:writingcoach/services/chat_service.dart';
+import 'package:writingcoach/services/cooccurrence_adjudication_data.dart';
 import 'package:writingcoach/services/discovery_prompt.dart';
 import 'package:writingcoach/services/progressive_diagnosis.dart';
 
@@ -103,6 +104,10 @@ const String kGuideEndMarker = '请输出JSON格式的笔记';
 /// ⇒ 切片 = 该节**全部正文**，不含相邻段。
 const String kBoundaryStartMarker = '## 片段窗口边界（判读前提，先读这一节）';
 const String kBoundaryEndMarker = '- 可在片段内指认位置的';
+
+/// D′ 共现裁决块首行（装配顺序：例外表 → 裁决块 → 输出格式段）。
+/// 例外表切片以此为尾锚点，避免裁决块被并进例外表本体。
+const String kCooccurrenceStartMarker = '## 共现裁决（同段先判主条；主条成立时不再另出从条判词）：';
 
 /// 例外表条目行的唯一形态：`- Pxxx例外…`
 final RegExp kExceptionLineRe = RegExp(r'- (P\d{3})例外');
@@ -137,19 +142,20 @@ Map<String, Object> _textAnchor(String s) => {
 /// 去掉这 2 个字符即为常量本体（不含装配分隔符）。
 String _sliceChunkExceptionGuide(String prompt) {
   final start = prompt.indexOf(kGuideStartMarker);
-  final end = start < 0 ? -1 : prompt.indexOf(kGuideEndMarker, start);
+  final end = start < 0 ? -1 : prompt.indexOf(kCooccurrenceStartMarker, start);
   if (start < 0 || end <= start) {
     throw StateError(
       '例外表切片锚点失效：start=$start end=$end。'
       '装配形态或锚点文案已变，须先核 '
-      'progressive_diagnosis.dart:610-612 再改本文件的 kGuide*Marker。',
+      'chunk_prompt.dart 装配段再改本文件的 kGuide*Marker / '
+      'kCooccurrenceStartMarker。',
     );
   }
   final raw = prompt.substring(start, end);
   if (raw.length < 2 || !raw.endsWith('\n\n')) {
     final tail = raw.length > 12 ? raw.substring(raw.length - 12) : raw;
     throw StateError(
-      '例外表与输出格式段之间的分隔变了：切片尾部=${jsonEncode(tail)}'
+      '例外表与裁决块之间的分隔变了：切片尾部=${jsonEncode(tail)}'
       '（期望以两个换行收尾，即两段之间的空行）。'
       '不许静默放行 —— 分隔符变了说明切片对象可能已不是例外表本体。',
     );
@@ -216,6 +222,11 @@ CollectedPromptConsts _buildCurrent() {
       // 只有「被引用」的接线断言、**零体积断言** ⇒ 任何增长无拦截。
       // 量的是公开常量本体（len + fnv，与上面各键同口径）。
       'editor_skill_yuesheng': _textAnchor(kEditorObservationSkillContent),
+      // D′（T-20261221-05 第 2 批）：共现裁决块（单一真源
+      // cooccurrence_adjudication_data.dart，分块链 + 短链首轮块双馈）。
+      'cooccurrenceAdjudicationBlock': _textAnchor(
+        buildCooccurrenceAdjudicationBlock(),
+      ),
       'meta': {
         'exceptionIds': ids,
         'exceptionLineCount': exceptionLineCount,
@@ -331,6 +342,8 @@ const List<String> kPinnedKeys = [
   'discoveryCallPrompt',
   // T-20261210-10（-10 A 案）：Editor Observation skill 正文体积钉。
   'editor_skill_yuesheng',
+  // D′（T-20261221-05 第 2 批）：共现裁决块。
+  'cooccurrenceAdjudicationBlock',
 ];
 
 // ── H9 payload 样张入参（固定值 ⇒ 样张可逐字节比对）──

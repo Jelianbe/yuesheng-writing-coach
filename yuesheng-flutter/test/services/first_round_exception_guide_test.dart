@@ -10,6 +10,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/chunk_exception_guide_data.dart';
+import 'package:writingcoach/services/cooccurrence_adjudication_data.dart';
 import 'package:writingcoach/services/syndrome_knowledge_base.dart';
 
 void main() {
@@ -21,8 +22,9 @@ void main() {
       final lines = kChunkExceptionGuideLines;
       expect(block, contains(guideTitle), reason: '缺例外表首行标题');
       expect(block, contains(lines.last), reason: '缺例外表末行（兜底句）');
-      // 末行确实是块的结尾（后面不得再挂别的东西）。
-      expect(block.endsWith(lines.last), isTrue, reason: '末行不在块尾');
+      // D′ 后例外表不再是块尾（共现裁决块在其后注入）；末行在位即可，
+      // 块尾 = 裁决块（见 ③ 零复制牙的后缀断言）。
+      expect(block.endsWith(lines.last), isFalse);
     });
 
     test('② 独立块：首个例外行前恰一个空行接缝', () {
@@ -41,13 +43,17 @@ void main() {
       );
     });
 
-    test('③ 零复制牙：块后缀 == 空行 + 真源装配结果', () {
+    test('③ 零复制牙：例外表逐字在块内；块后缀 == 空行 + 裁决块', () {
       final block = buildFirstRoundCriteriaBlock();
       final guide = buildChunkExceptionGuide();
+      final cooccurrence = buildCooccurrenceAdjudicationBlock();
+      // 例外表仍是真源装配结果（不允许手抄副本）。
+      expect(block, contains(guide), reason: '块内例外表与真源装配结果不等 ⇒ 出现副本');
+      // D′ 后块尾 = 共现裁决块（例外表之后）。
       expect(
-        block.endsWith('\n\n$guide'),
+        block.endsWith('\n\n$cooccurrence'),
         isTrue,
-        reason: '块内例外表与真源装配结果不等 ⇒ 出现副本（改真源不会自动跟上）',
+        reason: '块尾不是共现裁决块（装配顺序或复制漂移）',
       );
       // 真源本身非空，避免「两边都空」的恒真退化。
       expect(guide.length, greaterThan(2000), reason: '真源疑似被清空');

@@ -2,7 +2,7 @@
   "meta": {
     "schema": "approved-baseline/v1",
     "approved_at": "2026-12-23",
-    "basis": "舰长 2026-12-23「都批」· T-20261221-05 注入面第1批（A′+B′+C′+⑤ 一次落一次重钉）：A′ 位次轴去硬闸门把「位次只作提示、不作准入」写进 positionGuidance 块（618→793，+175；含 P012/P013 保留两条的位置例外句），B′ 类4 四条例外表行收窄（chunkExceptionGuideBlock 3040→3141，+101），C′ P017 三字段外提（短链索引 6376→6420，+44）⇒ 携带位置块的各族 +175、携带索引的 diagnosis 两族 +219、分块 system prompt +145；等值钉随批改，非新增预算",
+    "basis": "舰长 2026-12-23「都批」· T-20261221-05 注入面第2批（D′ 共现裁决）：共现裁决表单一真源双馈两条链（分块链 chunk_prompt + 短链首轮块 syndrome_knowledge_base），裁决块实测 816 字并入分块 system prompt ⇒ kChunkSystemPrompt 9186→10004（+818）；新键 cooccurrenceAdjudicationBlock 816/5d62662a77824c31 出生即钉（新增键不是新增预算，是本块唯一定价）；等值钉随批改，非放宽",
     "note": "受控上限批准基线：人工批准后才可改，不随 pins_derive.py --write 重冻移动。pin 仍取 pins.json 对照；approved != pin 仅 WARN 不阻断。本文件必须入库、可 diff、受评审，不得放入 outputs/。"
   },
   "redline": {
@@ -24,10 +24,10 @@
   },
   "const": {
     "kChunkSystemPrompt": {
-      "value": 9186,
-      "fnv": "7f63a872a366a8ca",
+      "value": 10004,
+      "fnv": "6a738408b770a516",
       "approved_at": "2026-12-23",
-      "basis": "舰长 2026-12-23「都批」· T-20261221-05 注入面第1批（A′+B′+C′+⑤ 一次落一次重钉）：A′ 位次轴去硬闸门把「位次只作提示、不作准入」写进 positionGuidance 块（618→793，+175；含 P012/P013 保留两条的位置例外句），B′ 类4 四条例外表行收窄（chunkExceptionGuideBlock 3040→3141，+101），C′ P017 三字段外提（短链索引 6376→6420，+44）⇒ 携带位置块的各族 +175、携带索引的 diagnosis 两族 +219、分块 system prompt +145；等值钉随批改，非新增预算"
+      "basis": "舰长 2026-12-23「都批」· T-20261221-05 注入面第2批（D′ 共现裁决）：共现裁决表单一真源双馈两条链（分块链 chunk_prompt + 短链首轮块 syndrome_knowledge_base），裁决块实测 816 字并入分块 system prompt ⇒ kChunkSystemPrompt 9186→10004（+818）；新键 cooccurrenceAdjudicationBlock 816/5d62662a77824c31 出生即钉（新增键不是新增预算，是本块唯一定价）；等值钉随批改，非放宽"
     },
     "chunkExceptionGuideBlock": {
       "value": 3141,
@@ -46,6 +46,12 @@
       "fnv": "550078ce5ab077eb",
       "approved_at": "2026-12-11",
       "basis": "舰长2026-12-11 裁 B 段（动钉值已批）：「至少观察 3 个维度」改为九维逐项必答（2585→2693，+108），九维表由可选清单改必答表；不新增校验层、不加「更丰满/更深刻」类要求（甲案仍否）"
+    },
+    "cooccurrenceAdjudicationBlock": {
+      "value": 816,
+      "fnv": "5d62662a77824c31",
+      "approved_at": "2026-12-23",
+      "basis": "舰长 2026-12-23「都批」· T-20261221-05 注入面第2批（D′ 共现裁决）：共现裁决表单一真源双馈两条链（分块链 chunk_prompt + 短链首轮块 syndrome_knowledge_base），裁决块实测 816 字并入分块 system prompt ⇒ kChunkSystemPrompt 9186→10004（+818）；新键 cooccurrenceAdjudicationBlock 816/5d62662a77824c31 出生即钉（新增键不是新增预算，是本块唯一定价）；等值钉随批改，非放宽"
     }
   },
   "merge": {

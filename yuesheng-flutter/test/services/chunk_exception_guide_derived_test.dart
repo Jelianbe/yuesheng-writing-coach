@@ -19,14 +19,16 @@ import 'package:writingcoach/services/chunk_exception_guide_data.dart';
 import 'package:writingcoach/services/chunk_prompt.dart';
 
 /// 独立的运行时切片口径：不复用锚点测试的 kGuide*Marker，
-/// 改用「标题行 → 输出格式段起始」定位，避免两处切片同源。
+/// 改用「标题行 → D′ 共现裁决块起始」定位，避免两处切片同源。
+/// （装配顺序：例外表 → 共现裁决块 → 输出格式段。）
 String _sliceGuideFromPrompt(String prompt) {
   final start = prompt.indexOf(kChunkExceptionGuideLines.first);
   expect(start, greaterThanOrEqualTo(0), reason: '例外表标题行未进装配产物 ⇒ 真源表没接上');
-  final end = prompt.indexOf('请输出JSON格式的笔记', start);
-  expect(end, greaterThan(start), reason: '输出格式段定位失效');
+  const cooccurrenceStart = '## 共现裁决（同段先判主条；主条成立时不再另出从条判词）：';
+  final end = prompt.indexOf(cooccurrenceStart, start);
+  expect(end, greaterThan(start), reason: '共现裁决块定位失效');
   final raw = prompt.substring(start, end);
-  expect(raw.endsWith('\n\n'), isTrue, reason: '例外表与输出格式段之间的空行分隔符变了');
+  expect(raw.endsWith('\n\n'), isTrue, reason: '例外表与裁决块之间的空行分隔符变了');
   return raw.substring(0, raw.length - 2);
 }
 

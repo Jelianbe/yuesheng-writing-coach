@@ -23,11 +23,11 @@ const int kGoldenExampleLen = 425;
 const String kGoldenExampleSha256 =
     'bf5661231fbc65744406899faff0c1bdedaa545b18af32b2806e46b518c7f2f4';
 
-/// `kChunkSystemPrompt` 默认产物 golden（2026-12-23 T-20261221-05 第 1 批重钉：
-/// 9041 → 9186；A′ 去硬闸门 + B′ 例外限定 + C′ P017 判据外提）。
-const int kGoldenChunkLen = 9186;
+/// `kChunkSystemPrompt` 默认产物 golden（2026-12-23 T-20261221-05 第 2 批重钉：
+/// 9186 → 10004；D′ 共现裁决块注入分块链）。
+const int kGoldenChunkLen = 10004;
 const String kGoldenChunkSha256 =
-    'd1acd2e96621d1805be56df608adaadc0a08cc5d06fb77cdced7b500b7b8bbf7';
+    '916f052196ebd049616a75638d5163b7752a92c5ac0171a65a202ec3572e313f';
 
 /// `buildMergePrompt(const [])` 默认产物 golden
 /// （T-20261219-21 重钉：3477 → 3616，merge 输出要求新增 current_goals 一行）。

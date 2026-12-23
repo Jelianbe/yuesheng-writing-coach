@@ -20,7 +20,7 @@ import 'package:flutter/foundation.dart';
 import '../types/teaching_types.dart';
 import 'merge_convergence_steps.dart';
 export 'merge_convergence_steps.dart'
-    show evidenceJaccard, kEvidenceJaccardThreshold;
+    show evidenceJaccard, kEvidenceJaccardThreshold, adjudicateCooccurrence;
 
 /// 收敛执行报告（入日志/快照，W-15-B 接快照落库）。
 class ConvergenceReport {
@@ -36,11 +36,16 @@ class ConvergenceReport {
   /// 溢出条目（排序在 [kMergeDisplayCap] 之后，未上卡，未丢弃）
   final List<Syndrome> overflow;
 
+  /// D′ 共现裁决被裁掉的从条 ID 清单（§4.2 G3；互斥对 / 证据不达阈值
+  /// 的主从对不在此列）。
+  final List<String> adjudicated;
+
   const ConvergenceReport({
     required this.rawCount,
     required this.dedupedCount,
     required this.displayedCount,
     required this.overflow,
+    this.adjudicated = const [],
   });
 }
 
@@ -73,7 +78,10 @@ void setDiagnosisOverflowSink(DiagnosisOverflowSink? sink) {
   List<Syndrome> syndromes,
 ) {
   final deduped = dedupByEvidence(syndromes);
-  final sorted = sortCardOrder(deduped);
+  // D′ 共现裁决硬兜底：主从对同现且证据重叠 ≥ 0.5 ⇒ 只留主条；
+  // 互斥对 / 证据不达阈值者各出各的（不硬裁）。
+  final adjudicatedOut = adjudicateCooccurrence(deduped);
+  final sorted = sortCardOrder(adjudicatedOut.syndromes);
 
   // 3. 截前 kMergeDisplayCap 条（溢出不丢弃，进报告）
   final displayed = sorted.take(kMergeDisplayCap).toList();
@@ -84,6 +92,7 @@ void setDiagnosisOverflowSink(DiagnosisOverflowSink? sink) {
     dedupedCount: deduped.length,
     displayedCount: displayed.length,
     overflow: overflow,
+    adjudicated: adjudicatedOut.adjudicated,
   );
   debugPrint(
     '[W-15-A] merge 收敛: raw=${report.rawCount} deduped=${report.dedupedCount} '

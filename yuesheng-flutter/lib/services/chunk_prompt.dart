@@ -19,6 +19,7 @@
 import '../types/teaching_types.dart';
 import 'chunk_exception_guide_data.dart';
 import 'chunk_protocol_spec.dart';
+import 'cooccurrence_adjudication_data.dart';
 import 'position_semantics.dart';
 import '../types/syndrome_redirect.dart';
 import 'syndrome_registry.dart';
@@ -243,6 +244,12 @@ String buildChunkSystemPrompt([
   final criteriaLines = _activeSyndromeCriteriaLines(disabled, positionBand);
   final degradedBlock = _chunkDegradedCriteriaBlock(disabled, positionBand);
   final redirectBlock = _redirectExceptionBlock(disabled, positionBand);
+  // D′ 共现裁决块（单一真源 cooccurrence_adjudication_data.dart，§4.1 ①）；
+  // 空串不占位。
+  final cooccurrenceBlock = buildCooccurrenceAdjudicationBlock(
+    disabled: disabled,
+    band: positionBand,
+  );
   return '''你是一个专业的写作诊断助手。请阅读以下文本片段，识别其中存在的写作问题。
 
 症候判定要点（逐条核对，不要强行匹配）：
@@ -253,7 +260,7 @@ $_kChunkSelfContainedProbe
 
 $_kChunkExceptionGuide
 
-$_kChunkOutputFormat${kTeachingModeChunkInstruction(teachingMode)}$redirectBlock''';
+${cooccurrenceBlock == '' ? '' : '$cooccurrenceBlock\n\n'}$_kChunkOutputFormat${kTeachingModeChunkInstruction(teachingMode)}$redirectBlock''';
 }
 
 /// 单块系统提示词（全启用默认值）：症候清单由注册表派生，调用处无需感知（ADR-C69）。

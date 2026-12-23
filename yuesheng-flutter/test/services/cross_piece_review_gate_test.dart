@@ -66,7 +66,9 @@ Syndrome _syndrome(int i) => Syndrome(
   syndromeId: 'P00${i + 2}',
   name: '问题${i + 1}',
   severity: Severity.l2,
-  evidence: const [_evidence],
+  // D′ 共现裁决硬兜底：证据必须互不相交，避免夹具里同一条引文被
+  // D1（P002·P004）按 Jaccard=1 裁掉而污染复核闸的撤回/未知 id 逻辑断言。
+  evidence: ['复核闸夹具引文 ${i + 1}（互不相交，不触发共现合并）'],
   explanation: '现象说明 ${i + 1}',
 );
 
