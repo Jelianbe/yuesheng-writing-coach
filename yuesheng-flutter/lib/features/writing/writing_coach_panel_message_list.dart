@@ -286,6 +286,7 @@ class WritingCoachMessageList extends ConsumerWidget {
         message: msg,
         onLongPress: onDeleteMessage,
         isFailed: isFailed,
+        failureReason: chatState.failureReasons[msg.id],
         onRetry: isFailed ? onRetry : null,
       ),
     );

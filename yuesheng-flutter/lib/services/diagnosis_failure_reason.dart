@@ -60,7 +60,15 @@ const String kDiagnosisFailureUnknown = 'unknown';
 ///   否则会被 `:98` 的 `if (error is Exception)` 吞成 `llm_call_failed`。
 const String kDiagnosisFailureStorageFailed = 'storage_failed';
 
-/// 失败原因码全集（A2 要求至少四类，卡 B 增第六码后本表六类）。
+/// 空流出错（T-20261221-03 D3）：回包 `choices` 为空 / content 为空，
+/// 请求链路本身未断（非超时、非鉴权、非 5xx）。
+///
+/// ★ 与 [kDiagnosisFailureLlmCallFailed] 的分界：后者是「调用没成功」，
+///   本码是「调用成功但零内容」——并入前者会把空流误报成网络/配置问题，
+///   正是 D3 要消除的错误分型压平。
+const String kDiagnosisFailureEmptyStream = 'empty_stream';
+
+/// 失败原因码全集（A2 要求至少四类，卡 B 增第六码；T-20261221-03 增第七码）。
 ///
 /// 顺序 = 报告呈现顺序，与 [classifyDiagnosisFailureError] 的判定优先级无关。
 const List<String> kDiagnosisFailureReasons = [
@@ -70,6 +78,7 @@ const List<String> kDiagnosisFailureReasons = [
   kDiagnosisFailureTimeout,
   kDiagnosisFailureUnknown,
   kDiagnosisFailureStorageFailed,
+  kDiagnosisFailureEmptyStream,
 ];
 
 /// `error_logs.context.event` 的唯一取值。

@@ -108,7 +108,7 @@ class WritingCoachChatRunner {
 
   /// 卡 B：发送失败只出失败卡（store 已绑定本轮 sid）。
   void _recordSendFailure(String sid, ChatStore store, String reason) {
-    store.markLastUserMessageFailed();
+    store.markLastUserMessageFailed(reason: reason);
     recordSendFailureCard(
       sessionRepo: SessionRepository(_ref.read(appDatabaseProvider)),
       sessionId: sid,

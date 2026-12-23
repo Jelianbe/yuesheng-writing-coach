@@ -164,7 +164,7 @@ class ChatTeachingController {
   void _recordSendFailure(String sessionId, int gen, String reason) {
     if (!_isActiveSession(sessionId) || _generation != gen) return;
     final store = host.ref.read(chatStoreProvider.notifier);
-    store.markLastUserMessageFailed();
+    store.markLastUserMessageFailed(reason: reason);
     recordSendFailureCard(
       sessionRepo: SessionRepository(host.ref.read(appDatabaseProvider)),
       sessionId: sessionId,

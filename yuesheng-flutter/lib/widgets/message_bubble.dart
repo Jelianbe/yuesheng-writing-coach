@@ -21,7 +21,8 @@ import 'package:gpt_markdown/gpt_markdown.dart';
 import '../config/app_theme.dart';
 import '../data/database/database.dart';
 import '../config/app_palette.dart';
-import '../config/svc_copy.dart' show kStreamTruncatedMessage;
+import '../config/svc_copy.dart'
+    show kStreamTruncatedMessage, diagnosisFailurePhrase;
 import 'truncated_retry_bar.dart';
 
 class MessageBubble extends StatelessWidget {
@@ -31,6 +32,10 @@ class MessageBubble extends StatelessWidget {
 
   /// ADR-0010：未见结束标记（`[DONE]`）—— 内容可能不完整，只加提示行。
   final bool isTruncated;
+
+  /// T-20261221-03 D3：本轮失败原因码（可空）；非空时重试行按分型短语上屏，
+  /// 否则回落通用兜底句。
+  final String? failureReason;
   final void Function(String messageId)? onRetry;
   final void Function(Message message)? onLongPress;
 
@@ -47,6 +52,7 @@ class MessageBubble extends StatelessWidget {
     this.isStreaming = false,
     this.isFailed = false,
     this.isTruncated = false,
+    this.failureReason,
     this.onRetry,
     this.onLongPress,
     this.onSaveToFile,
@@ -139,6 +145,10 @@ class MessageBubble extends StatelessWidget {
   }
 
   Widget _buildUserRetryRow(BuildContext context) {
+    final reason = failureReason;
+    final retryLabel = reason != null
+        ? diagnosisFailurePhrase(reason)
+        : '发送失败，点击重试';
     return GestureDetector(
       onTap: () => onRetry!(message.id),
       child: Padding(
@@ -149,7 +159,7 @@ class MessageBubble extends StatelessWidget {
             Icon(Icons.warning, size: 14, color: context.palette.danger),
             SizedBox(width: 4),
             Text(
-              '发送失败，点击重试',
+              retryLabel,
               style: TextStyle(
                 fontSize: 12,
                 color: context.palette.danger,

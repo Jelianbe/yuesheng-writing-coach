@@ -81,6 +81,7 @@ class ChatMessageSection extends ConsumerWidget {
       streamingContent: chatState.streamingContent,
       streamStageLabel: chatState.streamStageLabel,
       failedMessageIds: chatState.failedMessageIds,
+      failureReasons: chatState.failureReasons,
       truncatedMessageIds: chatState.truncatedMessageIds,
       forceScrollToBottom: forceScrollToBottom,
       onRetry: messages.handleRetry,

@@ -37,52 +37,9 @@ import '../../services/llm_config_storage.dart';
 import '../../theme/app_typography.dart';
 import 'widgets/settings_cards.dart';
 import '../../config/svc_copy.dart';
-
-/// OpenAI 兼容供应商预设（ADR-C83：扩展多模型）。选中自动填 Base URL +
-/// Model 默认值；API Key 各供应商独立，仍需用户自行填写（R-029 零硬编码）。
-/// 模型时效性核验（2026-10-04，以各供应商官方 API 文档为准）：
-/// - deepseek-v4-flash：DeepSeek 现行主模型（deepseek-chat/reasoner 已于
-///   2026-07-24 弃用，分别映射至 v4-flash 非思考/思考模式）
-/// - gpt-4.1：OpenAI chat/completions 稳定模型（gpt-4o 已从 ChatGPT 淘汰，
-///   gpt-5 系为 reasoning-only，走 responses/max_completion_tokens 语义）
-/// - kimi-k3：Kimi 现行旗舰（moonshot-v1 系列已于 2026-08-31 下线）
-/// - qwen-plus：通义稳定别名，仍可用
-/// - glm-4.7-flash：智谱**免费档**（2026-10-04 核验：官方文档归入 free 分类，
-///   输入/输出/缓存全免，非「新用户赠额」——赠额烧完不影响本档；200K 上下文 /
-///   128K 最大输出）。选它而非付费的 glm-4.7（¥0.6/¥2.2 每 M token），让用户
-///   无需充值即可先体验。三个注意点：
-///   ① 旧免费档下线会自动路由（glm-4.5-flash 已于 2026-01-30 下线 → 路由至
-///      glm-4.7-flash），故只写当前档位 ID 即可，无需跟随换代改代码；
-///   ② glm-4.7-**flashx** 是**收费**档（¥0.07/¥0.4），与本档仅差一个字母 x
-///      且上下文同为 200K —— 引导文案必须给全模型名，勿简称「flash 档」；
-///   ③ 智谱另有 glm-4.6v-flash 同样免费（128K，仅文本/视觉），按需另加预设。
-///   另注：网传「GLM-4-Flash 永久免费」在官方当前文档已查无此 ID
-///   （zhipuai provider 下不存在 glm-4-flash），勿填该旧名。
-/// - doubao-seed-2.1-turbo：火山方舟现行主力（doubao-pro-32k 已过时）
-const List<({String name, String baseUrl, String model})> _llmPresets = [
-  (
-    name: 'DeepSeek',
-    baseUrl: 'https://api.deepseek.com',
-    model: 'deepseek-v4-flash',
-  ),
-  (name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1'),
-  (name: 'Kimi（月之暗面）', baseUrl: 'https://api.moonshot.cn/v1', model: 'kimi-k3'),
-  (
-    name: '通义千问',
-    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    model: 'qwen-plus',
-  ),
-  (
-    name: '智谱 GLM',
-    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-    model: 'glm-4.7-flash',
-  ),
-  (
-    name: '豆包（火山方舟）',
-    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
-    model: 'doubao-seed-2.1-turbo',
-  ),
-];
+import 'account_form_binding.dart';
+import 'configured_account_banner.dart';
+import 'llm_provider_presets.dart';
 
 class ApiConfigPage extends ConsumerStatefulWidget {
   /// LLM 配置存储（测试可注入 fake）
@@ -164,24 +121,19 @@ class _ApiConfigPageState extends ConsumerState<ApiConfigPage> {
         legacyStorage: _configStorage,
       );
       _hasResolvedConfig = config != null;
-      if (config != null && mounted) {
-        final def = accounts.isNotEmpty
-            ? accounts.firstWhere(
-                (a) => a.isDefault,
-                orElse: () => accounts.first,
-              )
-            : null;
-        if (def != null && await _accountRepo.getApiKey(def.id) != null) {
-          _editingAccountId = def.id;
-        }
-        _apiKeyCtrl.text = config.apiKey;
-        _baseUrlCtrl.text = config.baseUrl;
-        _modelCtrl.text = config.model;
-      }
-      // ADR-C121-2：无已存配置时预填 DeepSeek 预设——修复「hintText 看似已填实为空」
-      // 导致的『填了还提示没填完整』（占位符易被误读为已填值）。
-      if (config == null && mounted) {
-        final preset = _llmPresets.first;
+      final binding = await resolveAccountFormBinding(
+        repo: _accountRepo,
+        accounts: accounts,
+        config: config,
+      );
+      _editingAccountId = binding.editingAccountId;
+      _apiKeyCtrl.text = binding.apiKey;
+      _baseUrlCtrl.text = binding.baseUrl;
+      _modelCtrl.text = binding.model;
+      // ADR-C121-2：无已存配置、也无账号行时预填 DeepSeek 预设——修复
+      // 「hintText 看似已填实为空」导致的『填了还提示没填完整』（占位符易被误读为已填值）。
+      if (config == null && accounts.isEmpty && mounted) {
+        final preset = kLlmProviderPresets.first;
         _baseUrlCtrl.text = preset.baseUrl;
         _modelCtrl.text = preset.model;
       }
@@ -202,6 +154,13 @@ class _ApiConfigPageState extends ConsumerState<ApiConfigPage> {
       _baseUrlCtrl.text.trim().isNotEmpty &&
       _modelCtrl.text.trim().isNotEmpty;
 
+  /// D2（T-20261221-03）：当前是否处于编辑既有账号态（null = 新增态）。
+  bool get _isEditing => _editingAccountId != null;
+
+  String get _primarySaveLabel => accountFormPrimaryLabel(_isEditing);
+
+  String get _secondarySaveLabel => accountFormSecondaryLabel(_isEditing);
+
   void _notify(String message, {bool error = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -218,11 +177,13 @@ class _ApiConfigPageState extends ConsumerState<ApiConfigPage> {
       _notify('请填写完整的 API 配置', error: true);
       return;
     }
+    final isEditing = _editingAccountId != null;
     setState(() => _isSaving = true);
     try {
       await _saveCurrentForm(resetAfterCreate: true);
       await _reloadAccounts();
-      _notify('API 配置已保存');
+      await _refreshResolvedConfig();
+      _notify(isEditing ? '账号已更新' : '账号已新增');
     } catch (_) {
       _notify(kOperationFailed('保存'), error: true);
     } finally {
@@ -261,6 +222,16 @@ class _ApiConfigPageState extends ConsumerState<ApiConfigPage> {
   Future<void> _reloadAccounts() async {
     final accounts = await _accountRepo.listAccounts();
     if (mounted) setState(() => _accounts = accounts);
+  }
+
+  /// D1（T-20261221-03）：落库/设默认后重跑配置解析并回写 `_hasResolvedConfig`，
+  /// 不依赖离开页面再返回；否则顶部警告条会一直停在保存前的「未配置」态。
+  Future<void> _refreshResolvedConfig() async {
+    final config = await resolveLlmConfig(
+      ref.read(appDatabaseProvider),
+      legacyStorage: _configStorage,
+    );
+    if (mounted) setState(() => _hasResolvedConfig = config != null);
   }
 
   /// 测试连接：直接测当前表单（所见即所得），不依赖已保存配置。
@@ -308,6 +279,7 @@ class _ApiConfigPageState extends ConsumerState<ApiConfigPage> {
       _isTestingConn = true;
       _connResult = null;
     });
+    final isEditing = _editingAccountId != null;
     try {
       final result = await _llmClient.testLlmConnection(
         config: _currentFormConfig(),
@@ -320,9 +292,10 @@ class _ApiConfigPageState extends ConsumerState<ApiConfigPage> {
       // 测试通过 ⇒ 落库（编辑中→更新；否则新建并回到新增起点）
       await _saveCurrentForm(resetAfterCreate: true);
       await _reloadAccounts();
+      await _refreshResolvedConfig();
       if (!mounted) return;
       setState(() => _connResult = result);
-      _notify('连接成功，配置已保存');
+      _notify(isEditing ? '连接成功，账号已保存修改' : '连接成功，账号已新增');
     } catch (_) {
       if (mounted) _setConnFailed();
     } finally {
@@ -460,6 +433,7 @@ class _ApiConfigPageState extends ConsumerState<ApiConfigPage> {
     try {
       await _accountRepo.setDefault(accountId);
       await _reloadAccounts();
+      await _refreshResolvedConfig();
       _notify('已设为默认账号');
     } catch (_) {
       _notify(kOperationFailed('操作'), error: true);
@@ -548,6 +522,7 @@ class _ApiConfigPageState extends ConsumerState<ApiConfigPage> {
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
+          if (_configLoaded && _hasResolvedConfig) _configuredBanner(),
           if (_configLoaded && !_hasResolvedConfig) _buildApiWarning(),
           _buildAccountList(),
           if (_editingAccountId != null) _buildAddAccountButton(),
@@ -590,6 +565,23 @@ class _ApiConfigPageState extends ConsumerState<ApiConfigPage> {
       style: TextStyle(fontSize: 13, color: context.palette.danger),
     ),
   );
+
+  /// D1（T-20261221-03）：已配置态顶部条 —— 保存/设默认后由警告条切换到此，
+  /// 不离开页面即反映新值。样式见 [ConfiguredAccountBanner]；无独立名称时
+  /// name 取模型名（与 createAccount 口径一致）。
+  Widget _configuredBanner() {
+    final def = _accounts.isEmpty
+        ? null
+        : _accounts.firstWhere(
+            (a) => a.isDefault,
+            orElse: () => _accounts.first,
+          );
+    return ConfiguredAccountBanner(
+      name: def?.name ?? _modelCtrl.text.trim(),
+      model: def?.model ?? _modelCtrl.text.trim(),
+      baseUrl: def?.baseUrl ?? _baseUrlCtrl.text.trim(),
+    );
+  }
 
   /// 账号列表（ADR-C91 多账号）：行 = 名称+model+默认徽标+设默认/删除
   Widget _buildAccountList() {
@@ -776,7 +768,7 @@ class _ApiConfigPageState extends ConsumerState<ApiConfigPage> {
     spacing: 8,
     runSpacing: 8,
     children: [
-      for (final preset in _llmPresets)
+      for (final preset in kLlmProviderPresets)
         ActionChip(
           label: Text(
             preset.name,
@@ -819,74 +811,79 @@ class _ApiConfigPageState extends ConsumerState<ApiConfigPage> {
 
   /// 主 CTA：测连接 → 成功才落库 → 刷新列表。
   /// 满宽而非三并排的理由见 [_buildSaveTestRow] 的容量实测注释。
-  Widget _buildTestAndSaveButton() => FilledButton(
+  Widget _buildTestAndSaveButton() => _actionButton(
+    filled: true,
+    busy: _isTestingConn,
     onPressed: (_isSaving || _isTestingConn) ? null : _handleTestAndSave,
-    style: FilledButton.styleFrom(
-      backgroundColor: context.palette.primary,
-      foregroundColor: context.palette.onPrimary,
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-      ),
+    child: Text(
+      _primarySaveLabel,
+      style: const TextStyle(fontWeight: FontWeight.w600),
     ),
-    child: _isTestingConn
-        ? SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: context.palette.onPrimary,
-            ),
-          )
-        : const Text('测试并保存', style: TextStyle(fontWeight: FontWeight.w600)),
   );
 
   /// 次级「保存配置」：只落库不测连接（主 CTA 的逃生口：
   /// 用户已有把握时不必等一次网络往返）。
-  Widget _buildSaveButton() => OutlinedButton(
+  Widget _buildSaveButton() => _actionButton(
+    filled: false,
+    busy: _isSaving,
     onPressed: _isSaving ? null : _handleSaveConfig,
-    style: OutlinedButton.styleFrom(
-      foregroundColor: context.palette.primary,
-      side: BorderSide(color: context.palette.primary),
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-      ),
+    child: Text(
+      _secondarySaveLabel,
+      style: const TextStyle(fontWeight: FontWeight.w600),
     ),
-    child: _isSaving
-        ? SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: context.palette.primary,
-            ),
-          )
-        : const Text('保存配置', style: TextStyle(fontWeight: FontWeight.w600)),
   );
 
   /// 次级「测试连接」：只测不存（想先试探某个密钥又不想留账号时用）。
-  Widget _buildTestButton() => OutlinedButton(
+  Widget _buildTestButton() => _actionButton(
+    filled: false,
+    busy: _isTestingConn,
     onPressed: _isTestingConn ? null : _handleTestConnection,
-    style: OutlinedButton.styleFrom(
-      foregroundColor: context.palette.primary,
-      side: BorderSide(color: context.palette.primary),
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-      ),
-    ),
-    child: _isTestingConn
-        ? SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: context.palette.primary,
-            ),
-          )
-        : const Text('测试连接', style: TextStyle(fontWeight: FontWeight.w600)),
+    child: const Text('测试连接', style: TextStyle(fontWeight: FontWeight.w600)),
   );
+
+  /// 主 CTA / 次级按钮共用骨架：区分实心（FilledButton）与描边（OutlinedButton），
+  /// busy 时置灰并转圈；样式与原三按钮逐字一致，仅去重复结构。
+  Widget _actionButton({
+    required bool filled,
+    required bool busy,
+    required VoidCallback? onPressed,
+    required Widget child,
+  }) {
+    final spinner = SizedBox(
+      width: 18,
+      height: 18,
+      child: CircularProgressIndicator(
+        strokeWidth: 2,
+        color: filled ? context.palette.onPrimary : context.palette.primary,
+      ),
+    );
+    final content = busy ? spinner : child;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+    );
+    if (filled) {
+      return FilledButton(
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(
+          backgroundColor: context.palette.primary,
+          foregroundColor: context.palette.onPrimary,
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+          shape: shape,
+        ),
+        child: content,
+      );
+    }
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: context.palette.primary,
+        side: BorderSide(color: context.palette.primary),
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+        shape: shape,
+      ),
+      child: content,
+    );
+  }
 
   /// 「填充示例配置」+「清空配置」+「如何获取 API Key」+「免费获取」四个文字按钮。
   Widget _buildConfigActions() => Column(

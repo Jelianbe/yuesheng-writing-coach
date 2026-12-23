@@ -1231,7 +1231,7 @@ class DiagnosisFlowHandler {
     );
     if (resolved.aborted) {
       debugPrint('[ChatService] 步骤10: combinedContent 为空，触发 onError');
-      callbacks.emitError('AI 返回为空', kDiagnosisFailureLlmCallFailed);
+      callbacks.emitError('AI 返回为空', kDiagnosisFailureEmptyStream);
       return _abortedResult(
         displayContent: parsed.displayContent,
         diagnosis: parsed.diagnosis,

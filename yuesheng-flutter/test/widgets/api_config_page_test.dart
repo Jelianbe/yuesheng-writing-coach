@@ -262,9 +262,9 @@ void main() {
     await tester.pumpAndSettle();
 
     await fillForm(tester);
-    await scrollAndTap(tester, '保存配置');
+    await scrollAndTap(tester, '新增账号');
 
-    expect(find.text('API 配置已保存'), findsOneWidget);
+    expect(find.text('账号已新增'), findsOneWidget);
     // 多账号：保存落 DB 账号（而非旧三键 storage）
     final accounts = await AIAccountRepository(db).listAccounts();
     expect(accounts, hasLength(1));
@@ -278,7 +278,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 空表单：Key 空（预填了 DeepSeek 的 url/model，但 key 没有）
-    await scrollAndTap(tester, '保存配置');
+    await scrollAndTap(tester, '新增账号');
 
     expect(find.text('请填写完整的 API 配置'), findsOneWidget);
     expect(storage.stored, isNull);
@@ -314,7 +314,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await fillForm(tester);
-    await scrollAndTap(tester, '测试并保存');
+    await scrollAndTap(tester, '测试并新增账号');
 
     // 连接确实用的是当前表单（所见即所得）
     expect(llm.lastConfig?.apiKey, 'sk-abc');
@@ -326,6 +326,8 @@ void main() {
     expect(accounts.first.baseUrl, 'https://api.deepseek.com');
     // 首建自动为默认（用户不必再手动「设默认」才可用）
     expect(accounts.first.isDefault, isTrue);
+    // 主 CTA 路径 snack：新增态文案（D2 两态分化）
+    expect(find.text('连接成功，账号已新增'), findsOneWidget);
     // 账号列表即时可见（不是只写库不刷新）。列表在表单**上方**，保存后
     // 视口停在按钮区 ⇒ 需滚回顶部才能命中（ListView 惰性构建）。
     await scrollUntilVisibleText(tester, '已保存的账号（1）');
@@ -342,7 +344,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await fillForm(tester);
-    await scrollAndTap(tester, '测试并保存');
+    await scrollAndTap(tester, '测试并新增账号');
 
     // 错误原因可见
     expect(find.textContaining('✗ 密钥无效'), findsOneWidget);
@@ -374,27 +376,90 @@ void main() {
     // 点默认账号进入编辑态 → 改 model → 测试并保存
     await tester.tap(find.text('DeepSeek 主账号'));
     await tester.pumpAndSettle();
+    // 编辑态两态文案：主 CTA「测试并保存修改」、次级「保存修改」（先滚入视口）
+    await scrollUntilVisibleText(tester, '测试并保存修改');
+    expect(find.text('测试并保存修改'), findsOneWidget);
+    expect(find.text('保存修改'), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(2), 'edited-model');
-    await scrollAndTap(tester, '测试并保存');
+    await scrollAndTap(tester, '测试并保存修改');
 
     final accounts = await AIAccountRepository(db).listAccounts();
     expect(accounts, hasLength(2), reason: '编辑态不得新建第 3 个账号');
     final edited = accounts.firstWhere((a) => a.id == target.id);
     expect(edited.model, 'edited-model', reason: '应更新原账号而非新建');
     expect(edited.isDefault, isTrue, reason: '默认标记应仍在这个账号上');
+    // 主 CTA 路径 snack：编辑态文案（D2 两态分化）
+    expect(find.text('连接成功，账号已保存修改'), findsOneWidget);
     // 负例：另一账号未被误改
     final other = accounts.firstWhere((a) => a.id != target.id);
     expect(other.model, 'kimi-k3');
   });
 
-  testWidgets('#B5-4 空表单点「测试并保存」→ 提示补全，不落库', (tester) async {
+  testWidgets('#B5-4 空表单点「测试并新增账号」→ 提示补全，不落库', (tester) async {
     await tester.pumpWidget(buildPage());
     await tester.pumpAndSettle();
 
-    await scrollAndTap(tester, '测试并保存');
+    await scrollAndTap(tester, '测试并新增账号');
 
     expect(find.textContaining('请先填写完整的 API 配置'), findsOneWidget);
     expect(await AIAccountRepository(db).listAccounts(), isEmpty);
+  });
+
+  testWidgets('#D1 保存后警告条切为「当前账号」横幅（AC2：不离开页面即刷新）', (tester) async {
+    await tester.pumpWidget(buildPage());
+    await tester.pumpAndSettle();
+
+    // 保存前：未配置警告条在、横幅不在
+    expect(find.text(_kUnconfiguredWarning), findsOneWidget);
+    expect(find.textContaining('当前账号：'), findsNothing);
+
+    await fillForm(tester);
+    await scrollAndTap(tester, '新增账号');
+    await tester.pumpAndSettle();
+
+    // 滚回顶部（ListView 惰性构建，离屏子件不挂载，finder 不可见）
+    await scrollUntilVisibleText(
+      tester,
+      '当前账号：deepseek-v4-flash · deepseek-v4-flash · https://api.deepseek.com',
+    );
+
+    // 保存后：警告条消失、已配置横幅出现，且与新值一致
+    expect(find.text(_kUnconfiguredWarning), findsNothing);
+    expect(
+      find.text(
+        '当前账号：deepseek-v4-flash · deepseek-v4-flash · https://api.deepseek.com',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('#D2 单账号编辑保存 → 条数 1 不变、原地更新（AC1：不造第二条）', (tester) async {
+    final repo = AIAccountRepository(db);
+    await repo.createAccount(
+      name: '旧账号',
+      baseUrl: 'https://api.example.com',
+      model: 'old-model',
+      apiKey: 'sk-old',
+    );
+    final before = await repo.listAccounts();
+    expect(before, hasLength(1));
+
+    await tester.pumpWidget(buildPage());
+    await tester.pumpAndSettle();
+
+    // 进页即绑到既有账号（编辑态），不要求 secure storage 读得到 Key
+    await scrollUntilVisibleText(tester, '测试并保存修改');
+    expect(find.text('测试并保存修改'), findsOneWidget);
+    expect(find.text('保存修改'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).at(2), 'edited-model');
+    await scrollAndTap(tester, '保存修改');
+    await tester.pumpAndSettle();
+
+    final after = await repo.listAccounts();
+    expect(after, hasLength(1), reason: '编辑态保存不得新增第二条');
+    expect(after.single.model, 'edited-model', reason: '应原地更新原账号');
+    expect(find.text('账号已更新'), findsOneWidget);
   });
 
   testWidgets('#6 填充示例 → 字段填充', (tester) async {
@@ -533,9 +598,9 @@ void main() {
       'https://new.example.com',
     );
     await tester.enterText(find.byType(TextField).at(2), 'new-model');
-    await scrollAndTap(tester, '保存配置');
+    await scrollAndTap(tester, '新增账号');
 
-    expect(find.text('API 配置已保存'), findsOneWidget);
+    expect(find.text('账号已新增'), findsOneWidget);
     // 列表在表单**上方**，保存后视口停在底部按钮区 ⇒ 需滚回顶部。
     await scrollUntilVisibleText(tester, '已保存的账号（3）');
     expect(find.text('已保存的账号（3）'), findsOneWidget);
@@ -649,7 +714,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await fillForm(tester);
-    await scrollAndTap(tester, '测试并保存');
+    await scrollAndTap(tester, '测试并新增账号');
 
     expect(find.textContaining('✗ 测试失败'), findsOneWidget);
     // ★ 关键判据：异常 ≠ 通过，绝不能写库（否则又造一个僵尸账号，
@@ -676,11 +741,11 @@ void main() {
 
     await fillForm(tester);
     await breakAccountTable(); // DB 写路径真抛
-    await scrollAndTap(tester, '保存配置');
+    await scrollAndTap(tester, '新增账号');
 
     expect(find.text('保存失败，请稍后重试'), findsOneWidget);
     // 负例：不得同时报成功（否则用户以为已存）。
-    expect(find.text('API 配置已保存'), findsNothing);
+    expect(find.text('账号已新增'), findsNothing);
   });
 
   testWidgets('#X4 设默认失败 → 「操作失败，请稍后重试」（:465 kOperationFailed）', (
@@ -746,7 +811,8 @@ void main() {
     expect(find.text('获取步骤'), findsOneWidget, reason: '应已跳到引导页');
     expect(find.text('智谱 GLM'), findsWidgets, reason: '引导页列出官方 free 档清单');
     // ★ 负例：来源页必须已离开（否则「跳转」可能只是叠加、没真导航）。
-    expect(find.text('测试并保存'), findsNothing);
+    expect(find.text('测试并新增账号'), findsNothing);
+    expect(find.text('测试并保存修改'), findsNothing);
   });
 }
 

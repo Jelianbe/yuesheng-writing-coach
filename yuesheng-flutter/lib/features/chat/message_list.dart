@@ -51,6 +51,9 @@ class MessageList extends ConsumerStatefulWidget {
   final String? streamStageLabel;
   final Set<String> failedMessageIds;
 
+  /// T-20261221-03 D3：失败消息 id → 失败原因码（气泡重试行分型短语）。
+  final Map<String, String> failureReasons;
+
   /// ADR-0010：未见结束标记的消息（内容可能不完整，只加提示行）
   final Set<String> truncatedMessageIds;
   final void Function(String messageId)? onRetry;
@@ -156,6 +159,7 @@ class MessageList extends ConsumerStatefulWidget {
     this.onOpenGrowth,
     this.emptyWidget,
     this.onSaveToFile,
+    this.failureReasons = const {},
   });
 
   @override
@@ -700,6 +704,7 @@ class _MessageListState extends ConsumerState<MessageList> {
       isStreaming: isStreamingBubble,
       isFailed: isFailed,
       isTruncated: isTruncated,
+      failureReason: widget.failureReasons[msg.id],
       onRetry: isFailed || isTruncated ? widget.onRetry : null,
       onLongPress: _showMessageActions,
       onSaveToFile: widget.onSaveToFile,

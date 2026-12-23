@@ -850,10 +850,10 @@ void main() {
     await tester.tap(find.text('添加 / 编辑 API 配置'));
     await tester.pumpAndSettle();
 
-    // 子页特征：AppBar 标题 + 三输入框 + 主 CTA
+    // 子页特征：AppBar 标题 + 三输入框 + 主 CTA（零账号 ⇒ 新增态）
     expect(find.text('API 配置'), findsOneWidget);
     expect(find.byType(TextField), findsNWidgets(3));
-    expect(find.text('测试并保存'), findsOneWidget);
+    expect(find.text('测试并新增账号'), findsOneWidget);
   });
 
   testWidgets('#N2 点账号行 → 进子页（不再载入本页表单）', (tester) async {
@@ -865,7 +865,14 @@ void main() {
     await tester.tap(find.text('Kimi 备选'));
     await tester.pumpAndSettle();
 
-    expect(find.text('测试并保存'), findsOneWidget);
+    // 子页 CTA 在列表底部（ListView 惰性构建，离屏子件不挂载），先滚入视口。
+    await tester.scrollUntilVisible(
+      find.text('测试并保存修改'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('测试并保存修改'), findsOneWidget);
   });
 
   testWidgets('#R9-3 子页保存后返回 → 设置页账号列表立刻出现新账号（R-009）', (tester) async {
@@ -874,7 +881,7 @@ void main() {
     // 起始：无账号 ⇒ 列表区不渲染
     expect(find.textContaining('已保存的账号'), findsNothing);
 
-    // 进子页 → 填表 → 「保存配置」（不测连接，故无需网络）
+    // 进子页 → 填表 → 「新增账号」次级按钮（不测连接，故无需网络）
     await tester.tap(find.text('添加 / 编辑 API 配置'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(0), 'sk-new');
@@ -884,12 +891,12 @@ void main() {
     );
     await tester.enterText(find.byType(TextField).at(2), 'new-model');
     await tester.scrollUntilVisible(
-      find.text('保存配置'),
+      find.text('新增账号'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('保存配置'));
+    await tester.tap(find.text('新增账号'));
     await tester.pumpAndSettle();
 
     // 返回设置页（子页无保存后自动返回，故显式 pop —— 与用户按返回键同路径）

@@ -23,6 +23,8 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:writingcoach/config/svc_copy.dart'
+    show kDiagnosisFailurePhrases;
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/error_log_repository.dart';
 import 'package:writingcoach/services/diagnosis_failure_reason.dart';
@@ -103,6 +105,13 @@ void main() {
         kDiagnosisFailureReasons.contains(kDiagnosisFailureUnknown),
         isTrue,
       );
+      // T-20261221-03 D3：空流独立码（请求成功但零内容），不得并入 llm_call_failed。
+      expect(
+        kDiagnosisFailureReasons.contains(kDiagnosisFailureEmptyStream),
+        isTrue,
+        reason: '码表缺 empty_stream',
+      );
+      expect(kDiagnosisFailureReasons, hasLength(7), reason: '失败码册 6→7');
     });
   });
 
@@ -269,6 +278,33 @@ void main() {
       expect(hits, hasLength(4));
       final reasons = hits.map((r) => r.context?['reason']).toSet();
       expect(reasons, hasLength(4), reason: '四类原因必须互不相同，否则「可区分」不成立');
+    });
+  });
+
+  group('T-20261221-03 D3：空流码登记 + 触发测试', () {
+    test('empty_stream 入码册，且短语表有对应上屏短语', () {
+      expect(kDiagnosisFailureReasons, contains(kDiagnosisFailureEmptyStream));
+      expect(
+        kDiagnosisFailurePhrases[kDiagnosisFailureEmptyStream],
+        '模型这次没有返回内容，请重试',
+      );
+    });
+
+    test('解析侧空流出口改投 empty_stream（源码契约：不再归 llm_call_failed）', () {
+      final handler = _src('lib/services/diagnosis_flow_handler.dart');
+      expect(
+        handler,
+        contains("emitError('AI 返回为空', kDiagnosisFailureEmptyStream)"),
+        reason: '空流 abort 必须投 empty_stream',
+      );
+      // 反例：同一条空流出口不得再挂 llm_call_failed。
+      expect(
+        handler.contains(
+          "emitError('AI 返回为空', kDiagnosisFailureLlmCallFailed)",
+        ),
+        isFalse,
+        reason: '空流不得被压平成调用失败',
+      );
     });
   });
 

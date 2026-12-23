@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:writingcoach/config/svc_copy.dart' show kStreamTruncatedMessage;
 import 'package:writingcoach/data/database/database.dart';
+import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 import 'package:writingcoach/widgets/message_bubble.dart';
 
 Message _msg({
@@ -235,6 +236,43 @@ void main() {
 
       expect(find.text(kStreamTruncatedMessage), findsNothing);
       expect(find.text('保存到文件'), findsOneWidget);
+    });
+
+    group('T-20261221-03 D3：失败气泡重试行 reason 分型', () {
+      testWidgets('有原因码 → 分型短语上屏（empty_stream）', (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: MessageBubble(
+                message: _msg(role: 'user', content: '帮我看看'),
+                isFailed: true,
+                failureReason: kDiagnosisFailureEmptyStream,
+                onRetry: (_) {},
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('模型这次没有返回内容，请重试'), findsOneWidget);
+        expect(find.text('发送失败，点击重试'), findsNothing);
+      });
+
+      testWidgets('无原因码 → 回落通用兜底句（既有钉值保留）', (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: MessageBubble(
+                message: _msg(role: 'user', content: '帮我看看'),
+                isFailed: true,
+                failureReason: null,
+                onRetry: (_) {},
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('发送失败，点击重试'), findsOneWidget);
+      });
     });
 
     group('批次71：@ 引用徽章', () {

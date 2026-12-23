@@ -43,6 +43,10 @@ class ChatState {
   final String? errorReason;
   final Set<String> failedMessageIds;
 
+  /// 失败消息 id → 失败原因码（T-20261221-03 D3；纯内存态，不落库）。
+  /// 气泡重试行据此映射分型短语；无码路径（null）回落通用兜底句。
+  final Map<String, String> failureReasons;
+
   /// 未见结束标记（`[DONE]`）的 assistant 消息 id（ADR-0010）。
   final Set<String> truncatedMessageIds;
 
@@ -55,6 +59,7 @@ class ChatState {
     this.error,
     this.errorReason,
     this.failedMessageIds = const {},
+    this.failureReasons = const {},
     this.truncatedMessageIds = const {},
   });
 
@@ -78,6 +83,7 @@ class ChatState {
     bool clearErrorReason = false,
     bool clearStreamStageLabel = false,
     Set<String>? failedMessageIds,
+    Map<String, String>? failureReasons,
     Set<String>? truncatedMessageIds,
   }) {
     return ChatState(
@@ -93,6 +99,7 @@ class ChatState {
           ? null
           : (errorReason ?? this.errorReason),
       failedMessageIds: failedMessageIds ?? this.failedMessageIds,
+      failureReasons: failureReasons ?? this.failureReasons,
       truncatedMessageIds: truncatedMessageIds ?? this.truncatedMessageIds,
     );
   }
@@ -139,6 +146,8 @@ class ChatStore extends StateNotifier<ChatState> {
       // AC4：持久态失败卡反推失败 user 行（严格相邻判据，见 failure_round_scope）。
       // 孤儿卡不标任何 user 行；不改 DB schema。
       failedMessageIds: hydrateFailedUserIds(messages),
+      // DB 不存原因码，水合时清空内存态分型映射。
+      failureReasons: const {},
     );
   }
 
@@ -232,6 +241,8 @@ class ChatStore extends StateNotifier<ChatState> {
     final newFailedIds = failedId != null
         ? {...state.failedMessageIds, failedId}
         : state.failedMessageIds;
+    final newReasons = {...state.failureReasons};
+    if (failedId != null && reason != null) newReasons[failedId] = reason;
 
     state = state.copyWith(
       isStreaming: false,
@@ -240,6 +251,7 @@ class ChatStore extends StateNotifier<ChatState> {
       errorReason: reason,
       clearErrorReason: reason == null,
       failedMessageIds: newFailedIds,
+      failureReasons: newReasons,
     );
   }
 
@@ -247,21 +259,31 @@ class ChatStore extends StateNotifier<ChatState> {
   ///
   /// 卡 B：发送失败改由失败卡承载后，仍保留气泡内「点击重试」入口；`error`
   /// 字段是错误条的唯一开关，此处刻意不写，避免同一失败出现两个出口。
-  void markLastUserMessageFailed() {
+  /// [reason] 非空时登记进 [ChatState.failureReasons]，供气泡重试行分型。
+  void markLastUserMessageFailed({String? reason}) {
     final failedId = _lastUserMessageId();
+    final newReasons = {...state.failureReasons};
+    if (failedId != null && reason != null) newReasons[failedId] = reason;
     state = state.copyWith(
       isStreaming: false,
       streamingContent: '',
       failedMessageIds: failedId != null
           ? {...state.failedMessageIds, failedId}
           : state.failedMessageIds,
+      failureReasons: newReasons,
     );
   }
 
   /// 从失败集合中移除消息（重试收口：可传单条 id 或一批 id）。
   void clearMessagesFailed(Iterable<String> messageIds) {
     final newFailedIds = {...state.failedMessageIds}..removeAll(messageIds);
-    state = state.copyWith(failedMessageIds: newFailedIds, clearError: true);
+    final newReasons = {...state.failureReasons}
+      ..removeWhere((id, _) => messageIds.contains(id));
+    state = state.copyWith(
+      failedMessageIds: newFailedIds,
+      failureReasons: newReasons,
+      clearError: true,
+    );
   }
 
   /// 标记「内容可能不完整」（ADR-0010）：对端主动关流、未见 `[DONE]`。

@@ -230,15 +230,27 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   /// 进入 API 配置子页，返回后**无条件重载账号列表**。
-  ///
   /// 为什么用「返回后重载」而不是子页回传结果值：子页除了保存，还会
   /// **删除账号**与**清空配置**——回传一个 bool 覆盖不到这两条路径，
   /// 用户会看到已删的账号还在列表里。重载对所有路径都正确。
-  /// `await context.push` 的先例：features/character/character_detail_page.dart。
+  /// D1：返回后重跑 `isLlmConfigured` 回写 `_hasResolvedConfig`（不只刷列表，否则警告条停在保存前未配置态）。
   Future<void> _openApiConfigPage() async {
     await context.push(AppRoutes.apiConfig);
     if (!mounted) return;
     await _reloadAccounts();
+    try {
+      final configured = await isLlmConfigured(
+        ref.read(appDatabaseProvider),
+        legacyStorage: widget.configStorage,
+      );
+      if (mounted)
+        setState(() {
+          _hasResolvedConfig = configured;
+          _accountsLoadFailed = false;
+        });
+    } catch (_) {
+      if (mounted) setState(() => _accountsLoadFailed = true);
+    }
   }
 
   void _notify(String message, {bool error = false}) {
