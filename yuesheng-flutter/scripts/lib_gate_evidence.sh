@@ -318,7 +318,7 @@ sys.stdout.write("%d %s" % (len(uniq), hashlib.sha256(payload.encode()).hexdiges
 }
 
 # ---------- P2 skip 名单登记（T-20261219-11 · 甲案）----------
-# 【为什么按名不按数】基线只卡净数下降；CI 上 6 例因缺 `.ai/` 资材 / 缺 Key 结构性
+# 【为什么按名不按数】基线只卡净数下降；CI 上部分例（缺 `.ai/` 资材 / 缺 Key）结构性
 #   skip，净数结构性低于本机。旧判据拿「本机基线」比 CI 轮次 ⇒ 必红（假红）。新口径：
 #   期望例数 = 基线 count − |登记豁免 ∩ 本轮实际 skip|；常跳 2 例本就不计入基线 passed，
 #   不参与扣减。名单落点 = 既有 scripts/gate_ci_exemptions.json（不新开第二份基线文件）。
@@ -594,9 +594,9 @@ ev_p2_count() { # $1=test_log $2=baseline_json
     done <<< "$skipped_raw"
 
     # ⒜：CI 上下文下登记豁免必须**全部**真的被 skip。
-    # ★ T-20261219-13（本机退化红）：本机这 6 例本应真跑；若因 `.ai/` 资材丢失/读不到
+    # ★ T-20261219-13（本机退化红）：本机这些登记豁免例本应真跑；若因 `.ai/` 资材丢失/读不到
     #   而变 skip，旧口径会自动降期望、降 passed ⇒ 仍 PASS，且 ⒝ 拦不住（登记名不算
-    #   未登记）⇒ 本机少跑 6 例被静默吸收。现口径：本机上下文任一登记豁免出现在
+    #   未登记）⇒ 本机少跑这些例被静默吸收。现口径：本机上下文任一登记豁免出现在
     #   skip 名单 ⇒ 记入 local_degraded ⇒ [FAIL] 点名；扣减只在 CI 生效。
     ci_ctx=0
     [ "${GITHUB_ACTIONS:-}" = "true" ] && ci_ctx=1
@@ -627,11 +627,11 @@ ev_p2_count() { # $1=test_log $2=baseline_json
       return 1
     fi
     if [ "$ci_ctx" = "0" ] && [ -n "$local_degraded" ]; then
-      echo "[FAIL] P2 例数下限：本机登记豁免被 skip：${local_degraded//$'\n'/；} ⇒ 疑似 .ai/ 资材缺失或本地环境退化（本机这 6 例应真跑）"
+      echo "[FAIL] P2 例数下限：本机登记豁免被 skip：${local_degraded//$'\n'/；} ⇒ 疑似 .ai/ 资材缺失或本地环境退化（本机登记豁免例应真跑）"
       return 1
     fi
 
-    # 扣减只在 CI 上下文生效：本机 expected 恒 = 基线 count（本机这 6 例应真跑，不扣减）。
+    # 扣减只在 CI 上下文生效：本机 expected 恒 = 基线 count（本机登记豁免例应真跑，不扣减）。
     if [ "$ci_ctx" = "1" ]; then
       expected=$((base - ci_hit))
     else
