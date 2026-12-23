@@ -20,7 +20,7 @@ import '../../data/repositories/volume_repository.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/chapter_providers.dart';
 import '../../providers/manuscript_providers.dart';
-import '../../utils/chapter_title.dart';
+import '../../data/chapter_title.dart';
 import 'manuscript_detail_chapter_actions_sheet.dart';
 import 'manuscript_detail_exporter.dart';
 import 'manuscript_detail_host.dart';

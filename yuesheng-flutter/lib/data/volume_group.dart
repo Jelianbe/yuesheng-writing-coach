@@ -12,7 +12,7 @@
 // 导出等「未分卷置末」的旧场景使用。
 // ─────────────────────────────────────────────────────────────
 
-import '../data/database/database.dart';
+import 'database/database.dart';
 
 /// 一个卷分组：volume 为 null 表示「未分卷」组
 class VolumeGroup {

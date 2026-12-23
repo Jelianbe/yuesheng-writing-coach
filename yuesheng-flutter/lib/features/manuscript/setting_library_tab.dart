@@ -15,7 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../config/app_theme.dart';
-import '../../router/app_routes.dart';
+import '../../config/app_routes.dart';
 import '../character/character_list_view.dart';
 import '../world/world_fact_list_view.dart';
 import '../app_settings/outline_entity_list_view.dart';

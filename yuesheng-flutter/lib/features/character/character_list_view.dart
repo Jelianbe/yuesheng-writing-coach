@@ -25,7 +25,7 @@ import '../../data/repositories/character_fact_repository.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/manuscript_providers.dart';
 import '../../types/character_types.dart';
-import '../../utils/chapter_number.dart';
+import '../../data/chapter_number.dart';
 import '../manuscript/setting_empty_state.dart';
 import 'character_detail_page.dart';
 import 'character_dialogs.dart';

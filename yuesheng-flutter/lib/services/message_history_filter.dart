@@ -18,7 +18,7 @@
 // 的调用方（history_evidence_isolation_test.dart）零改动。
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:writingcoach/data/database/database.dart' show Message;
-import 'package:writingcoach/features/onboarding/novice_mode_guide.dart'
+import 'package:writingcoach/services/novice_mode_guide.dart'
     show kNoviceMessageType;
 
 /// 喂 LLM 的 history 副本需剔除的消息类型白名单（单一真源）。

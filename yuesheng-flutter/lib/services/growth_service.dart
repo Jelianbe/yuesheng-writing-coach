@@ -19,6 +19,7 @@ import 'package:drift/drift.dart';
 
 import '../data/database/database.dart';
 import '../data/repositories/training_result_repository.dart';
+import '../types/growth_types.dart';
 import '../types/teaching_types.dart';
 import 'decode_guard.dart';
 import 'syndrome_recurrence.dart';
@@ -27,6 +28,9 @@ import 'syndrome_recurrence.dart';
 // re-export 保持既有消费方（growth_providers / growth_detail_widgets /
 // growth_detail_sections）的 import 路径不变。
 export 'syndrome_recurrence.dart' show SyndromeRecurrence;
+// 2026-12-22 T-20261222-01：AbilityScore 声明下沉 types/growth_types.dart，
+// 此处 re-export 保持既有消费方（growth_providers / growth_narrative / ability_chart / 测试）import 路径不变。
+export '../types/growth_types.dart' show AbilityScore;
 
 /// 成长数据服务（用户级，无 sessionId 维度）
 class GrowthService {
@@ -120,21 +124,6 @@ class GrowthOverview {
     this.firstWritingAt,
     this.lastWritingAt,
     this.aiInterventions = 0,
-  });
-}
-
-/// 能力维度评分（复刻 RN AbilityScore，score 0-100）
-class AbilityScore {
-  final String dimension;
-  final int score;
-  final Trend trend;
-  final String description;
-
-  const AbilityScore({
-    required this.dimension,
-    required this.score,
-    required this.trend,
-    required this.description,
   });
 }
 

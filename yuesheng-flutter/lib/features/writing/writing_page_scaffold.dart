@@ -15,7 +15,7 @@ import '../../config/app_palette.dart';
 import '../../config/app_theme.dart';
 import '../../config/editor_background_presets.dart';
 import '../../providers/writing_providers.dart';
-import '../../services/suggestion_adoption_service.dart';
+import '../../widgets/adopt_suggestion_launcher.dart';
 import 'writing_coach_panel.dart';
 import 'writing_page_controllers.dart';
 import 'writing_page_host.dart';
@@ -361,7 +361,7 @@ class WritingPageScaffold extends ConsumerWidget {
       pendingDiagnoseText: host.pendingDiagnoseText,
       onClose: controllers.fab.toggleAiPanel,
       onAdopt: (suggestion, messageId) {
-        // 批次5（5.1）：采纳动作收敛单一 service（suggestion_adoption_service）
+        // 批次5（5.1）：采纳动作收敛单一入口（adopt_suggestion_launcher，T-20261222-01 由 services 迁 widgets）
         // ADR-C133 子任务B：透传触发采纳的教练消息 id（messageId），
         // 使采纳链路 diff 事件与自主修改（message_id 恒 null）可区分。
         adoptSuggestionToChapter(

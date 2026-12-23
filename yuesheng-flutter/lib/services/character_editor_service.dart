@@ -22,7 +22,7 @@ import '../data/database/utils.dart';
 import '../data/repositories/chapter_repository.dart';
 import '../data/repositories/character_fact_repository.dart';
 import '../types/character_types.dart';
-import '../utils/chapter_number.dart';
+import '../data/chapter_number.dart';
 import 'fact_stale_service.dart';
 
 /// 人物断言的人工裁决服务（拒绝 / 修正 / 补充 / 别名编辑）。

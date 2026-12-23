@@ -18,7 +18,7 @@
 //       行标失败；不满足即视为孤儿卡，**宁可少标，不可错标**。
 // ─────────────────────────────────────────────────────────────
 
-import '../../data/database/database.dart';
+import '../data/database/database.dart';
 
 /// 诊断失败卡片的消息类型（与 message_card_service 落库口径一致）。
 const String kDiagnosisFailedType = 'diagnosis_failed';

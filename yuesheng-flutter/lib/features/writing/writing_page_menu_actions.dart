@@ -14,7 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/repositories/app_state_repository.dart';
-import '../../router/app_routes.dart';
+import '../../config/app_routes.dart';
 import '../../widgets/yue_sheet.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/manuscript_providers.dart';

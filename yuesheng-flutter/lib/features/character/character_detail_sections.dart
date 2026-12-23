@@ -15,7 +15,7 @@ import 'package:flutter/material.dart';
 import '../../config/app_palette.dart';
 import '../../config/app_theme.dart';
 import '../../types/character_types.dart';
-import '../../utils/chapter_number.dart';
+import '../../data/chapter_number.dart';
 import 'character_assertion_tile.dart';
 import '../../theme/app_typography.dart';
 

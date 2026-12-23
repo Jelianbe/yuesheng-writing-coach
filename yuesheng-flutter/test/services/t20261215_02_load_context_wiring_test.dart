@@ -26,7 +26,7 @@ import 'package:writingcoach/data/repositories/reference_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/data/repositories/student_model_repository.dart';
 import 'package:writingcoach/data/repositories/teaching_state_repository.dart';
-import 'package:writingcoach/features/onboarding/novice_mode_guide.dart';
+import 'package:writingcoach/services/novice_mode_guide.dart';
 import 'package:writingcoach/services/chat_context_builder.dart'
     show MaterialCapabilityImpl;
 import 'package:writingcoach/services/chat_message_types.dart';

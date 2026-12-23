@@ -35,7 +35,7 @@ import 'chat_page_sections.dart';
 import 'chat_reference_controller.dart';
 import 'chat_session_controller.dart';
 import 'chat_teaching_controller.dart';
-import 'package:writingcoach/features/onboarding/novice_mode_guide.dart';
+import 'package:writingcoach/services/novice_mode_guide.dart';
 import 'session_drawer.dart';
 
 class ChatPage extends ConsumerStatefulWidget {

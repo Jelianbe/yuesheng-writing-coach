@@ -27,7 +27,7 @@ import '../data/database/utils.dart';
 import '../data/repositories/chapter_repository.dart';
 import '../data/repositories/world_fact_repository.dart';
 import '../types/character_types.dart';
-import '../utils/chapter_number.dart';
+import '../data/chapter_number.dart';
 
 /// 世界观设定的人工写入服务（追加断言 / 归档 / 恢复）。
 class WorldEditorService {

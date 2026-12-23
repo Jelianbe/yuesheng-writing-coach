@@ -20,7 +20,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../config/app_palette.dart';
 import '../../config/app_theme.dart';
-import '../../router/app_routes.dart';
+import '../../config/app_routes.dart';
 import '../../services/verification_gate.dart';
 import '../../theme/app_typography.dart';
 import 'widgets/settings_cards.dart';

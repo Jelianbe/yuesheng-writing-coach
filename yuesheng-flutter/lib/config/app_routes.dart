@@ -1,12 +1,15 @@
 // ─────────────────────────────────────────────────────────────
-// app_routes — 路由名称常量（独立叶子模块）
+// app_routes — 路由名称常量（独立叶子模块 · config 层）
 //
 // 独立成文件的原因（R-020 循环依赖零容忍）：
 //   路由常量被 router 与 widgets 双向消费。若常量留在 app_router.dart，
 //   widget 为取常量被迫 import 整个 router，而 router 又必须 import
 //   widget 页面类型 → 形成 app_router ↔ widgets/* 循环依赖。
-//   提取到独立文件后，本模块不 import 任何业务模块，是纯叶子节点，
-//   router 与 widgets 均只依赖常量文件，依赖图恢复 DAG。
+//   独立成文件后，本模块不 import 任何业务模块，是纯叶子节点。
+//
+// 2026-12-22 T-20261222-01（小口子批）：原住 lib/router/app_routes.dart。
+// widgets→router 是反向边（ADR-0026 基线违例：fact_batch_card.dart 只取
+// AppRoutes.characters）⇒ 纯常量叶子归 config 层（全层可读），仍零 import。
 // ─────────────────────────────────────────────────────────────
 
 /// 路由名称常量

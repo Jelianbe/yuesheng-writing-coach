@@ -30,7 +30,7 @@ import 'package:writingcoach/services/message_injector.dart';
 import 'package:writingcoach/services/chat_context_builder.dart'
     show MaterialCapabilityImpl;
 import 'package:writingcoach/services/llm_client.dart';
-import 'package:writingcoach/features/onboarding/novice_mode_guide.dart';
+import 'package:writingcoach/services/novice_mode_guide.dart';
 import 'package:writingcoach/types/teaching_types.dart';
 
 import 'package:writingcoach/services/diagnosis_flow_handler.dart';

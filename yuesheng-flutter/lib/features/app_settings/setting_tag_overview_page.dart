@@ -20,7 +20,7 @@ import '../../config/app_palette.dart';
 import '../../data/repositories/setting_tag_repository.dart';
 import '../../data/repositories/world_fact_repository.dart';
 import '../../providers/app_providers.dart';
-import '../../router/app_routes.dart';
+import '../../config/app_routes.dart';
 import '../../services/setting_tag_overview.dart';
 import '../manuscript/setting_empty_state.dart';
 import '../../theme/app_typography.dart';

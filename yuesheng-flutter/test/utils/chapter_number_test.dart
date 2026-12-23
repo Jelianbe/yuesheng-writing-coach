@@ -22,7 +22,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
-import 'package:writingcoach/utils/chapter_number.dart';
+import 'package:writingcoach/data/chapter_number.dart';
 
 /// 构造一个只关心 `sortOrder` 的章节（其余字段与解析无关）。
 Chapter chapter(int sortOrder) => Chapter(

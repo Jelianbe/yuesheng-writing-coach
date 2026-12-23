@@ -19,7 +19,7 @@ import '../../config/app_theme.dart';
 import '../../data/database/database.dart';
 import '../../services/progression_builder.dart';
 import '../../types/character_types.dart';
-import '../../utils/chapter_number.dart';
+import '../../data/chapter_number.dart';
 import '../../theme/app_typography.dart';
 import '../../config/app_palette.dart';
 

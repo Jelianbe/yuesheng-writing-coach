@@ -15,7 +15,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
-import 'package:writingcoach/features/chat/failure_round_scope.dart';
+import 'package:writingcoach/services/failure_round_scope.dart';
 import 'package:writingcoach/providers/chat_store.dart';
 
 Message _msg(

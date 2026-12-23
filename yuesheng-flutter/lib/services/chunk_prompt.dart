@@ -20,7 +20,7 @@ import '../types/teaching_types.dart';
 import 'chunk_exception_guide_data.dart';
 import 'chunk_protocol_spec.dart';
 import 'position_semantics.dart';
-import 'syndrome_redirect.dart';
+import '../types/syndrome_redirect.dart';
 import 'syndrome_registry.dart';
 
 // ── 单块系统提示词（对齐 RN CHUNK_SYSTEM_PROMPT）──

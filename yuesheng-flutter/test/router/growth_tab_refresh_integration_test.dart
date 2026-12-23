@@ -37,7 +37,7 @@ import 'package:writingcoach/features/growth/growth_page.dart';
 import 'package:writingcoach/providers/app_providers.dart';
 import 'package:writingcoach/providers/growth_providers.dart';
 import 'package:writingcoach/router/app_router.dart';
-import 'package:writingcoach/router/app_routes.dart';
+import 'package:writingcoach/config/app_routes.dart';
 
 /// 计数替身：真 DB、真逻辑，只多记一笔「被调用了几次」。
 ///

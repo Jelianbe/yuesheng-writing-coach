@@ -10,7 +10,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:writingcoach/features/onboarding/novice_mode_guide.dart';
+import 'package:writingcoach/services/novice_mode_guide.dart';
 import 'package:writingcoach/types/teaching_types.dart';
 
 void main() {

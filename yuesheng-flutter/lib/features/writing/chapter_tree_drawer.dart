@@ -23,7 +23,7 @@ import '../../data/repositories/chapter_repository.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/chapter_providers.dart';
 import '../../providers/manuscript_providers.dart';
-import '../../utils/volume_group.dart';
+import '../../data/volume_group.dart';
 import '../manuscript/manuscript_detail_chapter_card.dart';
 import '../../widgets/yue_input_sheet.dart';
 import '../../widgets/yue_sheet.dart';

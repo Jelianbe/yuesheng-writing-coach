@@ -28,7 +28,7 @@ import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/llm_config_resolver.dart';
 import 'package:writingcoach/services/llm_config_storage.dart';
 import 'package:writingcoach/router/app_router.dart';
-import 'package:writingcoach/router/app_routes.dart';
+import 'package:writingcoach/config/app_routes.dart';
 import 'package:writingcoach/features/app_settings/api_config_page.dart';
 import '../helpers/mock_last_session_storage.dart';
 

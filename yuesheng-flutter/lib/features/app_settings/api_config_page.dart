@@ -29,7 +29,7 @@ import '../../config/app_theme.dart';
 import '../../data/database/database.dart';
 import '../../data/repositories/ai_account_repository.dart';
 import '../../providers/app_providers.dart';
-import '../../router/app_routes.dart';
+import '../../config/app_routes.dart';
 import '../../services/llm_call_log_sink.dart';
 import '../../services/llm_client.dart';
 import '../../services/llm_config_resolver.dart';

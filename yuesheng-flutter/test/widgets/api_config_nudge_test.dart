@@ -36,7 +36,7 @@ import 'package:go_router/go_router.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/ai_account_repository.dart';
 import 'package:writingcoach/features/onboarding/api_config_nudge.dart';
-import 'package:writingcoach/router/app_routes.dart';
+import 'package:writingcoach/config/app_routes.dart';
 import 'package:writingcoach/services/llm_config_storage.dart';
 import 'package:writingcoach/services/platform_quota_channel.dart';
 

@@ -22,7 +22,7 @@ import '../../config/app_palette.dart';
 import '../../data/repositories/session_repository.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/growth_providers.dart';
-import '../../router/app_routes.dart';
+import '../../config/app_routes.dart';
 import '../../services/decode_guard.dart';
 import 'growth_detail_style_sheet.dart';
 import '../../widgets/yue_sheet.dart';

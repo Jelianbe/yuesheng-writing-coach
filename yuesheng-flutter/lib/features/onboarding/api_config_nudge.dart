@@ -21,7 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/database/database.dart';
-import '../../router/app_routes.dart';
+import '../../config/app_routes.dart';
 import '../../services/llm_config_resolver.dart';
 import '../../services/llm_config_storage.dart';
 import '../../services/platform_quota_channel.dart';

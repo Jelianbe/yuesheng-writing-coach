@@ -2,7 +2,7 @@
 // 教学类型定义 — 复刻 yuesheng-android/src/types/db.ts（调度链路所需部分）
 // ─────────────────────────────────────────────────────────────
 
-import '../services/syndrome_redirect.dart'; // T-20261031-12：改道字段净化（同 types→services 先例 display_types.dart）
+import 'syndrome_redirect.dart'; // T-20261031-12：改道字段净化（同 types→services 先例 display_types.dart）
 
 /// 教学阶段（P 系）
 enum TeachingPhase {

@@ -11,7 +11,7 @@ import 'package:drift/drift.dart';
 import '../../services/fact_stale_service.dart';
 import '../database/database.dart';
 import '../database/utils.dart';
-import '../../utils/chapter_title.dart';
+import '../../data/chapter_title.dart';
 import 'repository_write_guard.dart';
 
 class VolumeRepository {

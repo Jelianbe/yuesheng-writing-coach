@@ -17,7 +17,7 @@ import '../../providers/evaluation_providers.dart';
 import '../../providers/fact_batch_providers.dart';
 import '../../providers/practice_providers.dart';
 import '../../providers/quick_prompt_suggestions_enabled_provider.dart';
-import '../../router/app_routes.dart';
+import '../../config/app_routes.dart';
 import 'chat_input.dart';
 import 'chat_messages_controller.dart';
 import 'chat_reference_controller.dart';

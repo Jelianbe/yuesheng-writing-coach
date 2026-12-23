@@ -27,7 +27,7 @@ import '../../data/repositories/world_fact_repository.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/manuscript_providers.dart';
 import '../../types/character_types.dart';
-import '../../utils/chapter_number.dart';
+import '../../data/chapter_number.dart';
 import '../manuscript/setting_empty_state.dart';
 import 'world_dialogs.dart';
 import 'world_fact_detail_page.dart';

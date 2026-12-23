@@ -19,7 +19,7 @@
 // 等价值矩阵：test/services/t20261214_10_load_context_equivalence_test.dart
 // （10 例 C1–C9）+ test/services/t20261215_02_load_context_wiring_test.dart（三信号）。
 import 'package:writingcoach/contracts/teaching_capability.dart';
-import 'package:writingcoach/features/onboarding/novice_mode_guide.dart';
+import 'package:writingcoach/services/novice_mode_guide.dart';
 import 'package:writingcoach/services/chat_message_types.dart';
 import 'package:writingcoach/types/coach_persona.dart';
 import 'package:writingcoach/types/teaching_types.dart';

@@ -62,7 +62,7 @@
 //      ⇒ 不在展示侧切换范围（phase 2 范围裁定见 `.ai/reports/2026-09-18-N12-F3b-phase2.md`）。
 // ─────────────────────────────────────────────────────────────
 
-import '../data/database/database.dart';
+import 'database/database.dart';
 import 'chapter_title.dart';
 
 /// 由「已按 `sort_order` 升序的章节列表」构建 `sortOrder → 展示章号(1 基)`。

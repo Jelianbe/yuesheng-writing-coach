@@ -6,7 +6,7 @@
 //
 // 返回 null 表示不命中任何结构化卡片，调用方回退 MessageBubble。
 // 采纳按钮（suggestion 消息）经 onAdoptSuggestion 收敛，采纳动作
-// 统一走 suggestion_adoption_service。
+// 统一走 adopt_suggestion_launcher（原 services/suggestion_adoption_service，T-20261222-01 迁 widgets）。
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
@@ -21,7 +21,7 @@ import 'evaluation_report_panel.dart';
 import 'gen_ui_card.dart';
 import 'message_bubble.dart';
 import 'outline_confirmation_card.dart';
-import '../features/chat/partial_agreement_card.dart';
+import 'partial_agreement_card.dart';
 import 'phase_summary_card.dart';
 import 'phase_upgrade_card.dart';
 import 'reference_change_card.dart';

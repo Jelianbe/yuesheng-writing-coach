@@ -61,7 +61,7 @@ import 'speech_layer_context.dart' show buildModalityRule;
 import 'package:writingcoach/services/phase_transition.dart';
 import 'package:writingcoach/data/database/utils.dart';
 import 'package:writingcoach/types/teaching_types.dart';
-import 'package:writingcoach/utils/chapter_number.dart';
+import 'package:writingcoach/data/chapter_number.dart';
 
 /// 诊断提交编排器
 ///

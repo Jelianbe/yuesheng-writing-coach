@@ -10,7 +10,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/chunk_prompt.dart';
 import 'package:writingcoach/services/skill_registry.dart';
-import 'package:writingcoach/services/syndrome_redirect.dart';
+import 'package:writingcoach/types/syndrome_redirect.dart';
 import 'package:writingcoach/services/syndrome_registry.dart';
 import 'package:writingcoach/types/teaching_types.dart';
 

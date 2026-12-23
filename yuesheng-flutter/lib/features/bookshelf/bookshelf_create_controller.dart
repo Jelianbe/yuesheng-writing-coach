@@ -14,7 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../providers/manuscript_providers.dart';
-import '../../router/app_routes.dart';
+import '../../config/app_routes.dart';
 import '../../services/decode_guard.dart';
 import '../../services/work_import_service.dart';
 import 'book_import_sheet.dart';

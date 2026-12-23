@@ -46,7 +46,7 @@ import '../features/world/world_fact_detail_page.dart';
 import '../features/world/world_fact_page.dart';
 import '../features/writing/writing_page.dart';
 import 'app_nav_bar.dart';
-import 'app_routes.dart';
+import '../config/app_routes.dart';
 import 'nav_gate.dart';
 
 /// 根 Navigator key（main.dart 轮播结束后借它取主界面 context 弹隐私告知）

@@ -28,7 +28,7 @@ import '../../providers/capability_providers.dart';
 import '../../providers/fact_batch_providers.dart';
 import '../../providers/practice_providers.dart';
 import '../../providers/session_providers.dart';
-import '../../router/app_routes.dart';
+import '../../config/app_routes.dart';
 import '../../services/diagnosis_save_gap.dart';
 import '../../types/display_types.dart';
 import '../../types/teaching_types.dart';

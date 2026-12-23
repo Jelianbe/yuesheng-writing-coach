@@ -12,37 +12,9 @@
 import 'package:flutter/material.dart';
 
 import '../config/app_palette.dart';
+import '../types/punctuation_item.dart';
 
-/// 标点项（id 供自定义工具栏配置标识；display 展示；insert 插入文本）
-class PunctuationItem {
-  final String id;
-  final String display;
-  final String insert;
-  const PunctuationItem(this.id, this.display, this.insert);
-}
-
-/// 全部标点项（默认顺序 = 配置的初始值）
-const List<PunctuationItem> punctuationItems = [
-  PunctuationItem('comma', '，', '，'),
-  PunctuationItem('period', '。', '。'),
-  PunctuationItem('question', '？', '？'),
-  PunctuationItem('exclaim', '！', '！'),
-  PunctuationItem('colon', '：', '：'),
-  PunctuationItem('quoteL', '「', '「'),
-  PunctuationItem('quoteR', '」', '」'),
-  PunctuationItem('ellipsis', '……', '……'),
-  PunctuationItem('dash', '——', '——'),
-  PunctuationItem('bookL', '《', '《'),
-  PunctuationItem('bookR', '》', '》'),
-  PunctuationItem('bracketL', '【', '【'),
-  PunctuationItem('bracketR', '】', '】'),
-  PunctuationItem('tab', '缩进', '\t'),
-  PunctuationItem('newline', '换行', '\n'),
-];
-
-/// 默认标点 id 顺序（未配置时的完整列表）
-List<String> get defaultPunctuationIds =>
-    punctuationItems.map((e) => e.id).toList();
+export '../types/punctuation_item.dart';
 
 class PunctuationBar extends StatelessWidget {
   final void Function(String char) onTap;

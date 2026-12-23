@@ -6,6 +6,12 @@
 
 import 'injection_constraints.dart';
 
+// P0-4：directExplain 默认阈值——单点真源已迁 `types/coach_persona.dart`
+// （2026-12-22 T-20261222-01：types→config 反向边，常量归 `CoachPersona.directExplainThreshold` 所属层）。
+// 此处 export 保留既有读点（coach_selector_card / coach_persona_draft / prompt_assembly_service）。
+// 注：Dart 要求 export 指令在全部声明之前，故置于文件头部。
+export '../types/coach_persona.dart' show kDefaultDirectExplainThreshold;
+
 /// LLM 客户端配置
 class LlmConfig {
   const LlmConfig._();
@@ -284,11 +290,6 @@ class TeacherGate {
   static const int editorAgainstThreshold = 2;
   static const int diagnosisSyndromeCountThreshold = 3;
 }
-
-/// P0-4：directExplain（全貌呈现）默认阈值——症候数 ≥ 此值时全貌列名、不给改法、等学员选。
-/// 单点常量：此前在 coach_persona / chat_service / coach_selector_card 硬编码 8 处，
-/// 调阈值时漏改任一处会出现「设置显示 7、实际注入 5」的 UI/逻辑漂移。
-const int kDefaultDirectExplainThreshold = 5;
 
 /// 焦点切换阈值
 class FocusSwitch {

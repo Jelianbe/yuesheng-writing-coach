@@ -18,7 +18,7 @@ import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/manuscript_repository.dart';
 import 'package:writingcoach/providers/app_providers.dart';
 import 'package:writingcoach/router/app_router.dart';
-import 'package:writingcoach/router/app_routes.dart';
+import 'package:writingcoach/config/app_routes.dart';
 import 'package:writingcoach/widgets/placeholder_page.dart';
 import 'package:writingcoach/features/world/world_fact_page.dart';
 import 'package:writingcoach/features/writing/writing_menu_sheet.dart';

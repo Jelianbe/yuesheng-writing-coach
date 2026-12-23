@@ -8,7 +8,7 @@
 //     已有「引子」「序言」→ 第 3 章（3 章）→ 新章「第四章」。
 // ─────────────────────────────────────────────────────────────
 
-import '../data/database/database.dart';
+import 'database/database.dart';
 
 const String _chapterTitlePattern = r'第\s*([零〇一二三四五六七八九十百千\d]+)\s*章';
 

@@ -11,7 +11,7 @@ import '../../config/app_theme.dart';
 import '../../services/conflict_detector.dart';
 import '../../theme/app_typography.dart';
 import '../../types/character_types.dart';
-import '../../utils/chapter_number.dart';
+import '../../data/chapter_number.dart';
 
 /// 只读证据对照卡；原公开构造契约与组件名保持不变。
 class CharacterConflictsCard extends StatelessWidget {

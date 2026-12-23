@@ -15,7 +15,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../providers/chat_store.dart';
 import '../../providers/manuscript_providers.dart';
-import '../../router/app_routes.dart';
+import '../../config/app_routes.dart';
 import 'manuscript_detail_exporter.dart';
 import 'manuscript_detail_host.dart';
 import 'manuscript_detail_menu.dart';

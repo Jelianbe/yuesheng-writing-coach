@@ -38,7 +38,7 @@ import 'package:writingcoach/features/app_settings/verification_config_section.d
 import 'package:writingcoach/features/app_settings/widgets/settings_cards.dart';
 import 'package:writingcoach/providers/app_providers.dart';
 import 'package:writingcoach/router/app_router.dart';
-import 'package:writingcoach/router/app_routes.dart';
+import 'package:writingcoach/config/app_routes.dart';
 import 'package:writingcoach/services/verification_gate.dart';
 
 /// 三空串：判据 A 的真空，**必须经 fake storage 注入**，不得靠「不传 storage」

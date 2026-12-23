@@ -17,11 +17,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../config/app_palette.dart';
-import '../data/repositories/app_state_repository.dart';
-import '../providers/app_providers.dart';
-import 'app_theme.dart';
-import 'theme_registry.dart';
+import '../../config/app_palette.dart';
+import '../../data/repositories/app_state_repository.dart';
+import '../../providers/app_providers.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/theme_registry.dart';
 
 /// app_state 存储键（值为 [ThemeId.wireName]）。
 const String kThemeIdKey = 'theme_id';

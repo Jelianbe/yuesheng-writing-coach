@@ -18,7 +18,7 @@ import 'diagnosis_optional_field_reader.dart' show parseOptionalStringList;
 import 'diagnosis_ghost_guard.dart';
 import 'skill_registry.dart';
 import 'syndrome_id_pattern.dart';
-import 'syndrome_redirect.dart' show sanitizeRedirect;
+import '../types/syndrome_redirect.dart' show sanitizeRedirect;
 import 'syndrome_registry.dart';
 import 'technique_knowledge_base.dart';
 import 'diagnosis_protocol_spec.dart';

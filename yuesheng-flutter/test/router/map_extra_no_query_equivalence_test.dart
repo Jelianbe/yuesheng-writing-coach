@@ -16,7 +16,7 @@ import 'package:go_router/go_router.dart';
 import 'package:writingcoach/features/manuscript/manuscript_detail_page.dart';
 import 'package:writingcoach/features/writing/writing_page.dart';
 import 'package:writingcoach/router/app_router.dart';
-import 'package:writingcoach/router/app_routes.dart';
+import 'package:writingcoach/config/app_routes.dart';
 import 'package:writingcoach/widgets/placeholder_page.dart';
 
 import 'map_extra_no_query_cases.dart';

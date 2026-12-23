@@ -16,7 +16,7 @@ import '../../config/app_theme.dart';
 import '../../data/database/database.dart';
 import '../../data/repositories/outline_repository.dart';
 import '../../providers/app_providers.dart';
-import '../../router/app_routes.dart';
+import '../../config/app_routes.dart';
 import '../../widgets/outline_shared.dart';
 import '../manuscript/setting_empty_state.dart';
 import '../../theme/app_typography.dart';

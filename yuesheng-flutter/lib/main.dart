@@ -26,7 +26,7 @@ import 'router/app_router.dart';
 import 'services/anon_id_store.dart';
 import 'services/error_handler.dart';
 import 'services/interaction_event_service.dart';
-import 'theme/theme_controller.dart';
+import 'features/app_settings/theme_controller.dart';
 import 'package:writingcoach/features/onboarding/onboarding_flow.dart';
 import 'package:writingcoach/features/landing/landing_gate.dart';
 import 'package:writingcoach/features/landing/web_landing_page.dart';

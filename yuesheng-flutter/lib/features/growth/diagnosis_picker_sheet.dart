@@ -17,7 +17,7 @@ import '../../data/database/database.dart';
 import '../../data/repositories/chapter_repository.dart';
 import '../../data/repositories/manuscript_repository.dart';
 import '../../providers/app_providers.dart';
-import '../../router/app_routes.dart';
+import '../../config/app_routes.dart';
 import '../../theme/app_typography.dart';
 import '../../config/app_palette.dart';
 

@@ -21,7 +21,7 @@ import '../config/app_motion.dart';
 import '../config/app_theme.dart';
 import '../config/app_palette.dart';
 import '../services/skill_registry.dart';
-import '../services/syndrome_redirect.dart';
+import '../types/syndrome_redirect.dart';
 import '../services/syndrome_registry.dart';
 import '../theme/app_typography.dart';
 import '../types/teaching_types.dart';

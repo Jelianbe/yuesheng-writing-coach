@@ -24,7 +24,7 @@ import 'package:writingcoach/features/manuscript/manuscript_detail_page.dart';
 import 'package:writingcoach/providers/app_providers.dart';
 import 'package:writingcoach/providers/manuscript_providers.dart';
 import 'package:writingcoach/providers/session_providers.dart';
-import 'package:writingcoach/utils/volume_group.dart';
+import 'package:writingcoach/data/volume_group.dart';
 
 import '../helpers/mock_last_session_storage.dart';
 

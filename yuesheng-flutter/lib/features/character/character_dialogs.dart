@@ -18,7 +18,7 @@ import '../../config/app_theme.dart';
 import '../../data/database/database.dart';
 import '../../services/setting_library_service.dart';
 import '../../types/character_types.dart';
-import '../../utils/chapter_number.dart';
+import '../../data/chapter_number.dart';
 import '../../widgets/yue_sheet.dart';
 import '../../theme/app_typography.dart';
 

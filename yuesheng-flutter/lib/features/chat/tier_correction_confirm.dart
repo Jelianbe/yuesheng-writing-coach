@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/repositories/app_state_repository.dart';
-import '../../features/onboarding/novice_mode_guide.dart';
+import '../../services/novice_mode_guide.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/diagnosis_prefs_provider.dart';
 

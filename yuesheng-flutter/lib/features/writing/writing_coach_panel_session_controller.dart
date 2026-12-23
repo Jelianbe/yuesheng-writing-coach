@@ -21,7 +21,7 @@ import '../../providers/app_providers.dart';
 import '../../providers/chat_store.dart';
 import '../../providers/session_providers.dart';
 import '../../types/teaching_types.dart';
-import '../chat/failure_round_scope.dart';
+import '../../services/failure_round_scope.dart';
 import 'writing_coach_panel_store.dart' show writingCoachStoreProvider;
 import 'writing_coach_panel_chat_runner.dart';
 import 'writing_coach_panel_delete_dialog.dart';

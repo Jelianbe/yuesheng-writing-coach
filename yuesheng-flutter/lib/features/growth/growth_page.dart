@@ -33,7 +33,7 @@ import 'focus_card.dart';
 import 'growth_detail_error_view.dart';
 import 'growth_narrative_card.dart';
 import 'pilot_metrics_card.dart';
-import '../../router/app_routes.dart';
+import '../../config/app_routes.dart';
 import '../../types/teaching_types.dart';
 import 'diagnosis_picker_sheet.dart';
 import 'growth_detail_nav.dart';

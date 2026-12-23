@@ -12,7 +12,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
-import 'package:writingcoach/utils/volume_group.dart';
+import 'package:writingcoach/data/volume_group.dart';
 
 Volume _v(String id, {String title = '', int sortOrder = 0}) {
   return Volume(

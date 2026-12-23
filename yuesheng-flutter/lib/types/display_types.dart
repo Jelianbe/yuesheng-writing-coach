@@ -6,7 +6,7 @@
 import 'dart:convert';
 
 import 'teaching_types.dart';
-import '../services/growth_service.dart';
+import 'growth_types.dart';
 import '../services/decode_guard.dart';
 
 /// 评估趋势（UI 展示 3 值）

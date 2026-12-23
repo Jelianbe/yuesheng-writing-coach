@@ -12,8 +12,15 @@
 //    skill_dispatcher 叠加注入（见 .ai/reports/2026-09-27-D-vision-design.md §2）。
 // ─────────────────────────────────────────────────────────────
 
-import 'package:writingcoach/config/shared_constants.dart';
 import 'teaching_types.dart';
+
+/// P0-4：directExplain（全貌呈现）默认阈值——症候数 ≥ 此值时全貌列名、不给改法、等学员选。
+/// 单点常量：此前在 coach_persona / chat_service / coach_selector_card 硬编码 8 处，
+/// 调阈值时漏改任一处会出现「设置显示 7、实际注入 5」的 UI/逻辑漂移。
+///
+/// 2026-12-22 T-20261222-01：真源由 config/shared_constants.dart 迁来本文件（声明仅此一处，
+/// shared_constants 以 export 保留旧读点）。
+const int kDefaultDirectExplainThreshold = 5;
 
 class CoachPersona {
   final String id;

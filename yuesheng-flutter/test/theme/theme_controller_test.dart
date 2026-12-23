@@ -17,7 +17,7 @@ import 'package:writingcoach/config/app_palette.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/app_state_repository.dart';
 import 'package:writingcoach/providers/app_providers.dart';
-import 'package:writingcoach/theme/theme_controller.dart';
+import 'package:writingcoach/features/app_settings/theme_controller.dart';
 import 'package:writingcoach/theme/theme_registry.dart';
 
 void main() {

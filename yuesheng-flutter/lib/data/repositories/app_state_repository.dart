@@ -18,7 +18,7 @@ import '../../types/coach_persona.dart';
 import '../../types/coach_persona_seed.dart';
 import '../../types/teaching_types.dart';
 import '../../types/display_types.dart';
-import '../../widgets/punctuation_bar.dart';
+import '../../types/punctuation_item.dart';
 import 'chapter_scoped_keys.dart';
 import 'repository_write_guard.dart';
 import 'version_retention.dart';

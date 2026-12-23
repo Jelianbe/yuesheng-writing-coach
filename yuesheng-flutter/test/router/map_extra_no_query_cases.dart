@@ -13,7 +13,7 @@ import 'package:writingcoach/features/manuscript/manuscript_detail_page.dart';
 import 'package:writingcoach/features/world/world_fact_detail_page.dart';
 import 'package:writingcoach/features/world/world_fact_page.dart';
 import 'package:writingcoach/features/writing/writing_page.dart';
-import 'package:writingcoach/router/app_routes.dart';
+import 'package:writingcoach/config/app_routes.dart';
 import 'package:writingcoach/widgets/append_chapters_page.dart';
 import 'package:writingcoach/widgets/chapter_recycle_bin_page.dart';
 import 'package:writingcoach/widgets/progress_detail_page.dart';

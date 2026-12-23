@@ -5,7 +5,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:writingcoach/data/database/database.dart';
-import 'package:writingcoach/utils/chapter_title.dart';
+import 'package:writingcoach/data/chapter_title.dart';
 
 Chapter _chapter(String title) => Chapter(
   id: 'id-$title',

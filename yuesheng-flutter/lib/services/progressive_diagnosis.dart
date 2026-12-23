@@ -46,7 +46,7 @@ import 'progressive_chunk_steps.dart';
 import 'chunk_prompt.dart';
 import 'progressive_diagnosis_types.dart';
 import 'position_semantics.dart';
-import 'syndrome_redirect.dart'; // T-20261031-12：撤销改道派生（33 条登记 + 失配净化）
+import '../types/syndrome_redirect.dart'; // T-20261031-12：撤销改道派生（33 条登记 + 失配净化）
 
 // 分块 prompt 与消息装配已按 R-019 职责级分解到独立文件（T-20261025-06 件2）；
 // export 保证既有 `import progressive_diagnosis.dart` 的消费者零改动。

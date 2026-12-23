@@ -13,7 +13,7 @@ import 'package:writingcoach/data/database/database.dart' show Message;
 import 'package:writingcoach/data/repositories/app_state_repository.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart'
     show ActiveProblemView;
-import 'package:writingcoach/features/onboarding/novice_mode_guide.dart'
+import 'package:writingcoach/services/novice_mode_guide.dart'
     show matchProficiencyNameOrNull;
 import 'package:writingcoach/services/chat_message_types.dart';
 import 'package:writingcoach/services/chat_context_builder.dart'

@@ -16,7 +16,7 @@ import 'dart:convert';
 import 'package:share_plus/share_plus.dart';
 
 import '../data/database/database.dart';
-import '../utils/volume_group.dart';
+import '../data/volume_group.dart';
 
 /// 导出格式
 enum ExportFormat {

@@ -22,7 +22,7 @@ import '../../providers/chat_store.dart';
 import '../../providers/evaluation_providers.dart';
 import '../../providers/practice_providers.dart';
 import '../../types/teaching_types.dart';
-import '../../router/app_routes.dart';
+import '../../config/app_routes.dart';
 import '../../widgets/message_bubble.dart';
 import '../../widgets/message_card_dispatcher.dart';
 import '../../widgets/practice_result_indicator.dart';

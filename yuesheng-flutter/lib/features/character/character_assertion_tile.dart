@@ -16,7 +16,7 @@ import '../../config/app_palette.dart';
 import '../../config/app_theme.dart';
 import '../../widgets/yue_sheet.dart';
 import '../../types/character_types.dart';
-import '../../utils/chapter_number.dart';
+import '../../data/chapter_number.dart';
 import '../../theme/app_typography.dart';
 
 /// 断言条目。纯展示 + 动作回调上抛，数据访问全部留在详情页。
