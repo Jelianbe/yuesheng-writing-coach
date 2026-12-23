@@ -21,7 +21,7 @@ import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import '../types/display_types.dart';
-import '../services/syndrome_recurrence.dart';
+import '../data/repositories/syndrome_recurrence_query.dart';
 import 'teaching_state_badge.dart';
 import '../theme/app_typography.dart';
 import '../config/app_palette.dart';

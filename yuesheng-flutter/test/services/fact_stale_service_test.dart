@@ -29,7 +29,7 @@ import 'package:writingcoach/data/repositories/character_fact_repository.dart';
 import 'package:writingcoach/data/repositories/event_fact_repository.dart';
 import 'package:writingcoach/data/repositories/manuscript_repository.dart';
 import 'package:writingcoach/data/repositories/volume_repository.dart';
-import 'package:writingcoach/services/fact_stale_service.dart';
+import 'package:writingcoach/data/repositories/fact_stale_ops.dart';
 import 'package:writingcoach/types/character_types.dart';
 
 void main() {

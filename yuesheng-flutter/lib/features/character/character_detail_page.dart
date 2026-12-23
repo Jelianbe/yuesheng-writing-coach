@@ -37,7 +37,7 @@ import '../../services/llm_usage.dart';
 import '../../services/character_identity.dart';
 import '../../services/chat_context_builder.dart';
 import '../../services/conflict_detector.dart';
-import '../../services/fact_stale_service.dart';
+import '../../data/repositories/fact_stale_ops.dart';
 import '../../services/setting_library_service.dart' as sls;
 import '../../config/app_palette.dart';
 import '../../types/character_types.dart';

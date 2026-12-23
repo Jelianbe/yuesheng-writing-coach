@@ -46,7 +46,7 @@ import 'package:writingcoach/services/diagnosis_service.dart';
 import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/services/evaluation_service.dart';
 import 'package:writingcoach/services/fact_parser.dart';
-import 'package:writingcoach/services/fact_stale_service.dart';
+import 'package:writingcoach/data/repositories/fact_stale_ops.dart';
 import 'package:writingcoach/services/message_card_service.dart';
 import 'package:writingcoach/services/outline_parser.dart';
 import 'package:writingcoach/data/repositories/world_fact_repository.dart';

@@ -15,7 +15,7 @@
 //      （getOrCreateSessionForManuscript/Chapter 写入）
 // ─────────────────────────────────────────────────────────────
 
-import '../data/database/database.dart';
+import '../database/database.dart';
 
 /// 汇总与作品 [manuscriptId] 相关的全部会话 id（三条来源取并集）。
 ///

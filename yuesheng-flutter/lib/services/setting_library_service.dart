@@ -16,7 +16,7 @@
 import '../data/repositories/character_fact_repository.dart';
 import '../data/repositories/world_fact_repository.dart';
 import '../types/character_types.dart';
-import 'fact_stale_service.dart';
+import '../data/repositories/fact_stale_ops.dart';
 
 /// 合并裁决：保留 A / 保留 B / 两者皆是（被取代者标 superseded）。
 enum MergeVerdict { keepA, keepB, keepBoth }

@@ -5,7 +5,7 @@
 
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
-import '../../services/fact_stale_service.dart';
+import 'fact_stale_ops.dart';
 import '../../utils/edit_diff.dart';
 import '../database/database.dart';
 import '../database/utils.dart';

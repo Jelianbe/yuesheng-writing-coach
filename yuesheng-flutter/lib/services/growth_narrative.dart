@@ -29,7 +29,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'package:writingcoach/services/growth_service.dart' show AbilityScore;
-import 'package:writingcoach/services/syndrome_recurrence.dart';
+import 'package:writingcoach/types/syndrome_recurrence.dart';
 import 'package:writingcoach/types/display_types.dart';
 
 /// 叙事条目类型（事实分类，非质量档位）。

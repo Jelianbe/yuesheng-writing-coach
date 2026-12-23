@@ -22,7 +22,7 @@ import 'package:writingcoach/data/database/utils.dart';
 import 'package:writingcoach/data/repositories/manuscript_repository.dart';
 import 'package:writingcoach/data/repositories/world_fact_repository.dart';
 import 'package:writingcoach/services/conflict_detector.dart';
-import 'package:writingcoach/services/fact_stale_service.dart';
+import 'package:writingcoach/data/repositories/fact_stale_ops.dart';
 import 'package:writingcoach/types/character_types.dart';
 
 void main() {

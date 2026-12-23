@@ -12,7 +12,8 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
-import '../../services/syndrome_recurrence.dart';
+import '../../data/repositories/syndrome_recurrence_query.dart';
+import '../../types/syndrome_recurrence.dart';
 
 import '../../config/app_palette.dart';
 import '../../config/app_theme.dart';

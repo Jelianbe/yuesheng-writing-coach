@@ -15,7 +15,7 @@ import '../data/repositories/student_model_repository.dart';
 import '../types/display_types.dart';
 import '../types/teaching_types.dart';
 import 'student_profile_compute.dart';
-import 'syndrome_recurrence.dart';
+import '../types/syndrome_recurrence.dart';
 import 'training_evaluator.dart';
 import '../data/repositories/training_result_repository.dart';
 import 'mastery_gate.dart';

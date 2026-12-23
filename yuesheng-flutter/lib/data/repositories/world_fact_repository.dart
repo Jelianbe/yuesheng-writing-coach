@@ -24,7 +24,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
-import '../../services/fact_stale_service.dart';
+import 'fact_stale_ops.dart';
 import '../../types/character_types.dart';
 import '../database/database.dart';
 import '../database/utils.dart';

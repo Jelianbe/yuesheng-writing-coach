@@ -1,10 +1,13 @@
 // ─────────────────────────────────────────────────────────────
-// syndrome_recurrence — 同类症候复发聚合（跨会话，共享查询）
+// syndrome_recurrence_query — 同类症候复发聚合（跨会话，共享查询）
 //
 // E-1（复诊闭环显性化）：本文件由 growth_service 抽出，使
 //   - GrowthService（成长详情页「同类症候复发率」）
 //   - DiagnosisRepository（评估链路「复诊」叙事）
 // 共用同一聚合实现，避免同一语义出现双实现。
+//
+// T-20261222-01 降层：DTO [SyndromeRecurrence] 迁 types/，
+// 跨会话聚合查询与严重度对比文案随本文件落 data/repositories/。
 //
 // 语义（延续批次65 B62h，对齐 V1.0 原则4 / V1.1 建议6）：
 //   数据源 active_problem：UNIQUE(session_id, syndrome_id) 保证同一会话内
@@ -15,47 +18,8 @@
 
 import 'package:drift/drift.dart' show Variable;
 
-import '../data/database/database.dart';
-
-/// 同类症候复发统计：同一种症候「出现→好转→再犯」聚合
-class SyndromeRecurrence {
-  final String syndromeId;
-  final String syndromeName;
-
-  /// 出现次数（跨会话 active_problem 记录数）
-  final int occurrences;
-
-  /// 好转次数（status = resolved）
-  final int recovered;
-
-  /// 再犯次数（好转后再次出现）
-  final int recurrences;
-
-  /// 复发率 = recurrences / max(occurrences - 1, 1)，0-1
-  final double rate;
-
-  /// E-1：上一次出现时的严重度（L1/L2/L3）。
-  ///
-  /// 仅出现过一次（无历史基准）时为 null —— 调用方据此判断
-  /// 「能否做上次/这次对比」，避免编造对比数据。
-  final String? previousSeverity;
-
-  /// E-1：末条记录（当前最新一次出现）的严重度（L1/L2/L3）。
-  ///
-  /// 与评估面板的当前严重度同表同字段（active_problem.severity），P0-3 用于成长页复述复诊行。
-  final String? currentSeverity;
-
-  const SyndromeRecurrence({
-    required this.syndromeId,
-    required this.syndromeName,
-    required this.occurrences,
-    required this.recovered,
-    required this.recurrences,
-    required this.rate,
-    this.previousSeverity,
-    this.currentSeverity,
-  });
-}
+import '../database/database.dart';
+import '../../types/syndrome_recurrence.dart';
 
 /// 跨会话聚合同类症候复发率。
 ///

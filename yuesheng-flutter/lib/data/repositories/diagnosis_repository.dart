@@ -10,8 +10,9 @@ import '../database/database.dart';
 import '../database/utils.dart';
 import '../../utils/evidence_confidence.dart';
 import '../../utils/raw_syndrome_ids.dart';
-import '../../services/manuscript_scope.dart';
-import '../../services/syndrome_recurrence.dart';
+import 'manuscript_scope_query.dart';
+import '../../types/syndrome_recurrence.dart';
+import 'syndrome_recurrence_query.dart';
 import '../../services/syndrome_registry.dart';
 import '../../services/teaching_state_cache.dart';
 // 治理续批第二批（2026-10-20 · R-027 批准）：形态两要素的归一化函数

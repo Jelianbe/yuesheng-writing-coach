@@ -25,9 +25,9 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
-import '../data/database/database.dart';
-import '../data/database/utils.dart';
-import '../types/character_types.dart';
+import '../database/database.dart';
+import '../database/utils.dart';
+import '../../types/character_types.dart';
 
 /// 人物/事件事实的 stale（旧版）标记与清理。
 class FactStaleService {

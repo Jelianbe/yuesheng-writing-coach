@@ -23,7 +23,7 @@ import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/services/growth_service.dart';
 import 'package:writingcoach/services/progress_service.dart';
-import 'package:writingcoach/services/syndrome_recurrence.dart';
+import 'package:writingcoach/data/repositories/syndrome_recurrence_query.dart';
 
 void main() {
   late AppDatabase db;

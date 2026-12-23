@@ -14,7 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/app_theme.dart';
 import '../../data/repositories/diagnosis_repository.dart';
 import '../../providers/manuscript_growth_provider.dart';
-import '../../services/syndrome_recurrence.dart';
+import '../../types/syndrome_recurrence.dart';
 import '../../types/teaching_types.dart';
 import '../growth/proficiency_ring.dart';
 import '../growth/severity_bar.dart';

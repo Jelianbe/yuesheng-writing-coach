@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'package:drift/drift.dart';
-import '../../services/fact_stale_service.dart';
+import 'fact_stale_ops.dart';
 import '../database/database.dart';
 import '../database/utils.dart';
 import '../../data/chapter_title.dart';

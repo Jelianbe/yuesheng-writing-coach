@@ -23,7 +23,7 @@ import '../data/repositories/chapter_repository.dart';
 import '../data/repositories/character_fact_repository.dart';
 import '../types/character_types.dart';
 import '../data/chapter_number.dart';
-import 'fact_stale_service.dart';
+import '../data/repositories/fact_stale_ops.dart';
 
 /// 人物断言的人工裁决服务（拒绝 / 修正 / 补充 / 别名编辑）。
 class CharacterEditorService {

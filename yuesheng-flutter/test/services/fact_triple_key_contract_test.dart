@@ -26,7 +26,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:writingcoach/services/fact_stale_service.dart';
+import 'package:writingcoach/data/repositories/fact_stale_ops.dart';
 import 'package:writingcoach/types/character_types.dart';
 
 CharacterAssertion a(

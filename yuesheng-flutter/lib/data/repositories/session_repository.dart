@@ -10,7 +10,7 @@ import '../database/utils.dart';
 import 'repository_write_guard.dart';
 import 'reflection_question_extractor.dart';
 import '../../services/error_handler.dart';
-import '../../services/manuscript_scope.dart';
+import 'manuscript_scope_query.dart';
 
 class SessionRepository {
   final AppDatabase _db;
