@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:writingcoach/services/edit_diff.dart';
+import 'package:writingcoach/utils/edit_diff.dart';
 
 void main() {
   group('locateTextDiff', () {

@@ -7,6 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'package:writingcoach/services/editor_validator.dart';
+import 'package:writingcoach/types/editor_observation_types.dart';
 import 'package:writingcoach/services/json_parser_utils.dart';
 
 const String kEditorStart = '[YS_EDITOR]';

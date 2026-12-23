@@ -12,7 +12,8 @@ import 'package:drift/drift.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/database/utils.dart';
 import 'package:writingcoach/data/repositories/app_state_repository.dart';
-import 'package:writingcoach/services/editor_validator.dart';
+import 'package:writingcoach/types/editor_observation_types.dart';
+import 'package:writingcoach/utils/editor_countable_fact.dart';
 import 'repository_write_guard.dart';
 
 /// 新增 Editor Observation 入参

@@ -21,7 +21,7 @@ import 'package:writingcoach/config/injection_constraints.dart';
 import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/services/editor_service.dart';
-import 'package:writingcoach/services/editor_validator.dart';
+import 'package:writingcoach/types/editor_observation_types.dart';
 import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/services/llm_client.dart';
 

@@ -18,7 +18,8 @@
 import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
 import 'package:writingcoach/config/shared_constants.dart';
 import 'package:writingcoach/services/editor_service.dart';
-import 'package:writingcoach/services/editor_validator.dart' show EditorResult;
+import 'package:writingcoach/types/editor_observation_types.dart'
+    show EditorResult;
 import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/realtime_observation_service.dart'

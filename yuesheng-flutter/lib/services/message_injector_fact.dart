@@ -34,7 +34,7 @@ import 'package:writingcoach/services/event_causality_detector.dart';
 import 'package:writingcoach/services/llm_client.dart' show ChatMessage;
 import 'package:writingcoach/services/message_injector_setting.dart';
 import 'package:writingcoach/services/message_injector_world.dart';
-import 'package:writingcoach/services/style_fingerprint.dart';
+import 'package:writingcoach/utils/style_fingerprint.dart';
 import 'package:writingcoach/services/subplot_closure_detector.dart';
 
 void _logSafeRun(String stage, Object e, StackTrace s) {

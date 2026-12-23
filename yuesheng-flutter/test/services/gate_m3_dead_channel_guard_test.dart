@@ -33,7 +33,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/diagnosis_validator.dart';
-import 'package:writingcoach/services/evidence_confidence.dart';
+import 'package:writingcoach/utils/evidence_confidence.dart';
 
 /// 包根定位：从 cwd 向上回溯，直到同时存在 lib/ 与 test/
 /// （同 progressive_chunk_syndrome_coverage_test 的口径）。

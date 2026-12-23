@@ -19,7 +19,7 @@ import 'package:writingcoach/services/agent_skills.dart';
 import 'package:writingcoach/services/decode_guard.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart'
     show kDiagnosisStart, getPendingMarkerPrefix, stripDiagnosisBlock;
-import 'package:writingcoach/services/editor_validator.dart';
+import 'package:writingcoach/types/editor_observation_types.dart';
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/llm_usage.dart';
 import 'package:writingcoach/services/teacher_parser.dart';

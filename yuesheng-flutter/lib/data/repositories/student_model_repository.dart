@@ -8,7 +8,7 @@ import 'package:drift/drift.dart';
 import '../database/database.dart';
 import '../database/utils.dart';
 import '../../services/decode_guard.dart';
-import '../../services/style_fingerprint.dart';
+import '../../types/style_fingerprint.dart';
 import '../../types/teaching_types.dart';
 import 'repository_write_guard.dart';
 

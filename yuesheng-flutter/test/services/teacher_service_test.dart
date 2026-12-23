@@ -24,7 +24,7 @@
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:writingcoach/services/editor_validator.dart';
+import 'package:writingcoach/types/editor_observation_types.dart';
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/teacher_service.dart';
 import 'package:writingcoach/types/teaching_types.dart';

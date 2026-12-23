@@ -5,7 +5,7 @@
 // 不替作者定性、不出总分（设计稿 §4.3 / §4.5）。
 // ─────────────────────────────────────────────────────────────
 
-import 'editor_validator.dart';
+import '../types/editor_observation_types.dart';
 
 /// 观察三档：需要留意 / 值得保留 / 风格特征。
 enum ObservationTier { watch, keep, style }

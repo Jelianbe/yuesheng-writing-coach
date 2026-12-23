@@ -32,7 +32,7 @@ import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/data/repositories/teacher_suggestion_repository.dart';
 import 'package:writingcoach/services/chat_gates.dart';
-import 'package:writingcoach/services/editor_validator.dart';
+import 'package:writingcoach/types/editor_observation_types.dart';
 import 'package:writingcoach/services/teacher_validator.dart';
 import 'package:writingcoach/types/teaching_types.dart';
 

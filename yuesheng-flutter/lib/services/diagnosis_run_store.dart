@@ -11,22 +11,10 @@ import 'dart:convert';
 import '../data/database/database.dart' show DiagnosisRow;
 import 'diagnosis_fingerprint.dart';
 
-/// 本轮**原始**症候 id 列表（JSON string[]，未经任何消费侧改写）。
-///
-/// 为什么不能只靠 `syndromes` 列：该列历史上曾按 NO_OP 丢掉「与上一轮同
-/// severity 的症候」（2026-12-12 起 confirmed 路径已改为全量写入，但存量行仍是
-/// 旧口径）。只看 `syndromes` 算交集，会把旧行里的「稳定复现」算成消失（把真
-/// 稳定判成 oneOff）⇒ 原始 id 独立成列，跨口径可比。
-String rawSyndromeIdsOf(List<Map<String, dynamic>> syndromes) => jsonEncode([
-  for (final s in syndromes)
-    if ((s['syndrome_id'] as String?)?.trim().isNotEmpty ?? false)
-      s['syndrome_id'],
-]);
-
 /// 把诊断行（历史面 `listAllDiagnosisHistory` 的输出，含 status='replaced'
 /// 旧行）译成归组读数所需的轮次。
 ///
-/// 纯函数、只读：**不 import 仓储**（仓储已 import 本文件写 `rawSyndromeIds`，反向
+/// 纯函数、只读：**不 import 仓储**（仓储已不再 import 本文件，反向
 /// 再依赖就成环 —— 门禁 3 循环依赖扫描会红）。取行由调用方负责。
 /// v52 之前的存量行六列为 NULL ⇒ 归入 `legacy` 组，**不回头猜它用的是哪版提示词**。
 List<DiagnosisRun> diagnosisRunsFrom(List<DiagnosisRow> rows) => [

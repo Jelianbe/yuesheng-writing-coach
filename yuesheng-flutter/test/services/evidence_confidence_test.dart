@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:writingcoach/services/evidence_confidence.dart';
+import 'package:writingcoach/utils/evidence_confidence.dart';
 
 void main() {
   group('computeEvidenceConfidence — 证据强度分量', () {

@@ -21,7 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
-import 'package:writingcoach/services/editor_validator.dart'
+import 'package:writingcoach/types/editor_observation_types.dart'
     show EditorObservation, EditorResult;
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 import 'package:writingcoach/services/summary_observation_reader.dart';

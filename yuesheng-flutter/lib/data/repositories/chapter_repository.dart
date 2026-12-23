@@ -6,7 +6,7 @@
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import '../../services/fact_stale_service.dart';
-import '../../services/edit_diff.dart';
+import '../../utils/edit_diff.dart';
 import '../database/database.dart';
 import '../database/utils.dart';
 import 'chapter_scoped_keys.dart';

@@ -17,7 +17,7 @@
 // 真正的 entailment 判官另立卡（回执 §六 已写明）。
 // ─────────────────────────────────────────────────────────────
 
-import 'editor_countable_fact.dart';
+import '../utils/editor_countable_fact.dart';
 import 'evidence_in_chapter.dart';
 
 /// 三态。`notMeasured` 是「本层不判」，**不是**「撑住了」。

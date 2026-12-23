@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:writingcoach/services/editor_countable_fact.dart';
+import 'package:writingcoach/utils/editor_countable_fact.dart';
 import 'package:writingcoach/services/support_verdict.dart';
 
 void main() {

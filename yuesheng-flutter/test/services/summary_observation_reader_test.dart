@@ -20,8 +20,10 @@ import 'package:writingcoach/data/database/utils.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
-import 'package:writingcoach/services/editor_validator.dart'
-    show EditorObservation, hasCountableFact;
+import 'package:writingcoach/types/editor_observation_types.dart'
+    show EditorObservation;
+import 'package:writingcoach/utils/editor_countable_fact.dart'
+    show hasCountableFact;
 import 'package:writingcoach/services/evidence_ref.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 import 'package:writingcoach/services/summary_observation_reader.dart';

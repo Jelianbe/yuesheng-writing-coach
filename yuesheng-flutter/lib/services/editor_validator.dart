@@ -8,9 +8,7 @@
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:writingcoach/config/shared_constants.dart';
 import '../config/dimension_labels.dart';
-
-// 剧情层可数事实判据（`T-20261210-08`）在 editor_countable_fact.dart，此处转出。
-export 'editor_countable_fact.dart' show hasCountableFact;
+import '../types/editor_observation_types.dart';
 
 // ─── 维度/级别常量 ────────────────────────────────────────────
 
@@ -66,42 +64,8 @@ List<String> _filterStrengths(Object? raw) {
 }
 
 // ─── 类型 ──────────────────────────────────────────────────────
-
-class EditorObservation {
-  final String dimension;
-  final String dimensionName;
-  final String phenomenon;
-  final List<String> evidence;
-  final String readerImpact;
-  final String observationVisibility;
-  final String intentAlignment;
-
-  const EditorObservation({
-    required this.dimension,
-    required this.dimensionName,
-    required this.phenomenon,
-    required this.evidence,
-    required this.readerImpact,
-    required this.observationVisibility,
-    required this.intentAlignment,
-  });
-}
-
-class EditorResult {
-  final String possibleIntent;
-  final String intentConfidence;
-  final List<EditorObservation> observations;
-  final String overallImpression;
-  final List<String> strengths;
-
-  const EditorResult({
-    required this.possibleIntent,
-    required this.intentConfidence,
-    required this.observations,
-    required this.overallImpression,
-    required this.strengths,
-  });
-}
+// EditorObservation / EditorResult 已下沉到
+// `lib/types/editor_observation_types.dart`（T-20261222-01 降层第 1 批）。
 
 class EditorValidationError {
   final String field;

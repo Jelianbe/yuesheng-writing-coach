@@ -25,7 +25,8 @@ import 'package:writingcoach/data/database/database.dart'
     show EditorObservationRow;
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/editor_observation_repository.dart';
-import 'package:writingcoach/services/editor_validator.dart';
+import 'package:writingcoach/types/editor_observation_types.dart';
+import 'package:writingcoach/utils/editor_countable_fact.dart';
 import 'package:writingcoach/services/evidence_in_chapter.dart';
 import 'package:writingcoach/services/evidence_ref.dart';
 import 'package:writingcoach/services/observation_tier.dart';

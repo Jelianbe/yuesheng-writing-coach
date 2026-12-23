@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/data/repositories/student_model_repository.dart';
-import 'package:writingcoach/services/style_fingerprint.dart';
+import 'package:writingcoach/types/style_fingerprint.dart';
 
 StyleFingerprint _sample() {
   return StyleFingerprint(

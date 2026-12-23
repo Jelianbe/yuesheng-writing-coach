@@ -23,6 +23,7 @@ import 'package:writingcoach/config/svc_copy.dart';
 import 'package:writingcoach/services/agent_skills.dart';
 import 'package:writingcoach/services/editor_parser.dart';
 import 'package:writingcoach/services/editor_validator.dart';
+import 'package:writingcoach/types/editor_observation_types.dart';
 import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/services/input_integrity.dart';
 import 'package:writingcoach/services/llm_client.dart';
