@@ -13,8 +13,9 @@ import '../../utils/raw_syndrome_ids.dart';
 import 'manuscript_scope_query.dart';
 import '../../types/syndrome_recurrence.dart';
 import 'syndrome_recurrence_query.dart';
+import '../../contracts/teaching_state_cache_port.dart';
+import '../../contracts/service_ports_registry.dart';
 import '../../services/syndrome_registry.dart';
-import '../../services/teaching_state_cache.dart';
 // 治理续批第二批（2026-10-20 · R-027 批准）：形态两要素的归一化函数
 // （normalizeFormFactCount / normalizeFormStructure）。
 import '../../types/teaching_types.dart';
@@ -33,7 +34,9 @@ export 'diagnosis_restore_ops.dart';
 
 class DiagnosisRepository {
   final AppDatabase _db;
-  DiagnosisRepository(this._db);
+  final TeachingStateCachePort _teachingStateCache;
+  DiagnosisRepository(this._db, {TeachingStateCachePort? teachingStateCache})
+    : _teachingStateCache = teachingStateCache ?? teachingStateCachePort;
 
   /// T-20261214-01：供恢复扩展读取同一数据库实例。
   AppDatabase get db => _db;
@@ -253,7 +256,7 @@ class DiagnosisRepository {
 
     // 批次54：新诊断落库后失效会话级 teaching state 缓存（DiagnosisCard 复用，
     // 保证滚动重建读到的是最新画像）
-    invalidateTeachingStates(input.sessionId);
+    _teachingStateCache.invalidate(input.sessionId);
     return id;
   });
 

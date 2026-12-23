@@ -42,10 +42,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:writingcoach/config/app_palette.dart';
+import 'package:writingcoach/contracts/service_ports_registry.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/reflection_question_repository.dart';
 import 'package:writingcoach/features/growth/growth_page.dart';
 import 'package:writingcoach/providers/app_providers.dart';
+import 'package:writingcoach/services/interaction_event_port_adapter.dart';
 import 'package:writingcoach/services/interaction_event_service.dart';
 import 'package:writingcoach/theme/app_theme.dart';
 
@@ -73,6 +75,9 @@ void main() {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     sentRows = <Map<String, Object?>>[];
 
+    // 批 3 端口倒置：仓储经注册表取埋点适配器，否则 record 落空实现。
+    bindInteractionEventPort(const InteractionEventPortAdapter());
+
     // 注入口：VM 测试无 dart-define ⇒ 恒未配置 ⇒ 不注入就永远不发，
     // 「没发」与「埋点被删」外观相同 ⇒ 必须注入才能让这一跳可观测。
     InteractionEventService.debugConfiguredOverride = true;
@@ -89,6 +94,7 @@ void main() {
 
   tearDown(() async {
     // 静态注入口跨用例会泄漏（下一个文件也可能读同一静态）⇒ 必须复位。
+    resetServicePortsForTest();
     InteractionEventService.debugConfiguredOverride = null;
     InteractionEventService.debugEndpointOverride = null;
     InteractionEventService.debugKeyOverride = null;

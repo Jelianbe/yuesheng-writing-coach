@@ -19,7 +19,7 @@
     },
     {
       "file": "lib/data/repositories/app_state_repository.dart",
-      "lines": 1053
+      "lines": 1070
     },
     {
       "file": "lib/data/repositories/chapter_repository.dart",
@@ -27,7 +27,7 @@
     },
     {
       "file": "lib/data/repositories/diagnosis_repository.dart",
-      "lines": 876
+      "lines": 880
     },
     {
       "file": "lib/data/repositories/reference_repository.dart",
@@ -35,7 +35,7 @@
     },
     {
       "file": "lib/data/repositories/session_repository.dart",
-      "lines": 595
+      "lines": 598
     },
     {
       "file": "lib/features/app_settings/api_config_page.dart",

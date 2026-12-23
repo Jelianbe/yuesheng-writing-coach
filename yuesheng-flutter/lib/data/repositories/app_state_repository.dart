@@ -12,8 +12,8 @@ import '../database/database.dart';
 import '../database/utils.dart';
 import '../../config/reasoning_tier.dart';
 import '../../config/diagnosis_temperature.dart';
-import '../../services/decode_guard.dart';
-import '../../services/error_handler.dart';
+import '../../contracts/error_capture_port.dart';
+import '../../contracts/service_ports_registry.dart';
 import '../../types/coach_persona.dart';
 import '../../types/coach_persona_seed.dart';
 import '../../types/teaching_types.dart';
@@ -25,7 +25,9 @@ import 'version_retention.dart';
 
 class AppStateRepository {
   final AppDatabase _db;
-  AppStateRepository(this._db);
+  final ErrorCapturePort _errorCapture;
+  AppStateRepository(this._db, {ErrorCapturePort? errorCapture})
+    : _errorCapture = errorCapture ?? errorCapturePort;
 
   // ════════════ Onboarding ════════════
 
@@ -158,7 +160,11 @@ class AppStateRepository {
         );
       }
     } catch (e, st) {
-      logDecodeFailure(field: 'app_state.chapter_draft', error: e, stack: st);
+      _errorCapture.recordDecodeFailure(
+        field: 'app_state.chapter_draft',
+        error: e,
+        stack: st,
+      );
     }
     return null;
   }
@@ -342,7 +348,7 @@ class AppStateRepository {
       (sum, v) => sum + chapterVersionBytes(v.content),
     );
     if (bytes <= kMaxChapterVersionBytes) return;
-    ErrorHandler.instance.captureError(
+    _errorCapture.captureError(
       level: 'warn',
       category: 'database',
       message: '单章版本快照超体积预算',
@@ -369,7 +375,7 @@ class AppStateRepository {
           .map((e) => ChapterVersion.fromJson(e))
           .toList();
     } catch (e, st) {
-      logDecodeFailure(
+      _errorCapture.recordDecodeFailure(
         field: 'app_state.chapter_versions',
         error: e,
         stack: st,
@@ -492,12 +498,15 @@ class AppStateRepository {
         try {
           personas.add(CoachPersona.fromJson(e as Map<String, dynamic>));
         } catch (error) {
-          logDecodeFailure(field: '$_coachPersonasCustomKey[$i]', error: error);
+          _errorCapture.recordDecodeFailure(
+            field: '$_coachPersonasCustomKey[$i]',
+            error: error,
+          );
         }
       }
       return personas;
     } catch (e, st) {
-      ErrorHandler.instance.captureError(
+      _errorCapture.captureError(
         level: 'error',
         category: 'database',
         message: '$_coachPersonasCustomKey JSON 无效，拒绝覆写',
@@ -846,7 +855,11 @@ class AppStateRepository {
         }
       }
     } catch (e, st) {
-      logDecodeFailure(field: 'app_state.fab_position', error: e, stack: st);
+      _errorCapture.recordDecodeFailure(
+        field: 'app_state.fab_position',
+        error: e,
+        stack: st,
+      );
     }
     return null;
   }
@@ -877,7 +890,7 @@ class AppStateRepository {
         return decoded.whereType<String>().toSet();
       }
     } catch (e, st) {
-      logDecodeFailure(
+      _errorCapture.recordDecodeFailure(
         field: 'app_state.volume_collapsed',
         error: e,
         stack: st,
@@ -917,7 +930,11 @@ class AppStateRepository {
         customized: decoded['customized'] as bool? ?? false,
       );
     } catch (e, st) {
-      logDecodeFailure(field: 'app_state.diagnosis_prefs', error: e, stack: st);
+      _errorCapture.recordDecodeFailure(
+        field: 'app_state.diagnosis_prefs',
+        error: e,
+        stack: st,
+      );
       return null;
     }
   }

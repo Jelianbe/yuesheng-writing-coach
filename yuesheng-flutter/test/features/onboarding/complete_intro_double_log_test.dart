@@ -58,10 +58,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/app_state_repository.dart';
 import 'package:writingcoach/data/repositories/error_log_repository.dart';
+import 'package:writingcoach/contracts/service_ports_registry.dart';
 import 'package:writingcoach/features/bookshelf/bookshelf_page.dart';
 import 'package:writingcoach/features/onboarding/onboarding_flow.dart';
 import 'package:writingcoach/main.dart';
 import 'package:writingcoach/providers/app_providers.dart';
+import 'package:writingcoach/services/error_capture_port_adapter.dart';
 import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/widgets/privacy_notice_dialog.dart';
 
@@ -160,9 +162,12 @@ void main() {
     //   工厂，而 `attachRepository` 就在工厂里（`lib/providers/app_providers.dart`）。
     //   不挂 ⇒ captureError 只入内存队列 ⇒ 库里永远 0 条 ⇒ 假读数。
     ErrorHandler.instance.attachRepository(ErrorLogRepository(db));
+    // 批 3 端口倒置：本用例 override 绕过 provider 工厂，须手动绑定留痕适配器。
+    bindErrorCapturePort(const ErrorCapturePortAdapter());
   });
 
   tearDown(() async {
+    resetServicePortsForTest();
     ErrorHandler.instance.resetForTesting();
     await db.close();
   });

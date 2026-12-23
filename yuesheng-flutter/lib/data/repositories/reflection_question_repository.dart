@@ -1,14 +1,19 @@
 import 'package:drift/drift.dart';
 
+import '../../contracts/interaction_event_port.dart';
+import '../../contracts/service_ports_registry.dart';
 import '../database/database.dart';
-import '../../services/interaction_event_service.dart';
 
 /// 对话思考题仓储（E-8）
 ///
 /// 从 AI 教练对话中回收反思性问题，供成长页间隔重复回顾。
 class ReflectionQuestionRepository {
   final AppDatabase _db;
-  ReflectionQuestionRepository(this._db);
+  final InteractionEventPort _interactionEvent;
+  ReflectionQuestionRepository(
+    this._db, {
+    InteractionEventPort? interactionEvent,
+  }) : _interactionEvent = interactionEvent ?? interactionEventPort;
 
   /// 批量插入思考题（去重：同 messageId + question 不重复）
   Future<void> insertQuestions(
@@ -63,7 +68,7 @@ class ReflectionQuestionRepository {
     );
     // 0.6.2 外部测量面（T-20261115-02 §closes①）：六步「评 / 复盘」节点。
     // 只发回顾次数，**不发 question 文本**（学员对话衍生内容不出网，§4-513 续）。
-    InteractionEventService.record(
+    _interactionEvent.record(
       eventType: 'reflection_reviewed',
       payload: <String, Object?>{'review_count': nextCount},
       sessionTag: q.sessionId,

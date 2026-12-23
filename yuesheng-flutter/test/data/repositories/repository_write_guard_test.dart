@@ -15,6 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/error_log_repository.dart';
 import 'package:writingcoach/data/repositories/repository_write_guard.dart';
+import 'package:writingcoach/contracts/service_ports_registry.dart';
+import 'package:writingcoach/services/error_capture_port_adapter.dart';
 import 'package:writingcoach/services/error_handler.dart';
 
 void main() {
@@ -26,9 +28,12 @@ void main() {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     logRepo = ErrorLogRepository(db);
     ErrorHandler.instance.attachRepository(logRepo);
+    // 批 3 端口倒置：守卫经注册表取留痕适配器，否则 captureError 落空实现。
+    bindErrorCapturePort(const ErrorCapturePortAdapter());
   });
 
   tearDown(() async {
+    resetServicePortsForTest();
     ErrorHandler.instance.resetForTesting();
     await db.close();
   });

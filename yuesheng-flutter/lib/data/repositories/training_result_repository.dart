@@ -31,7 +31,8 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/database/utils.dart';
-import 'package:writingcoach/services/interaction_event_service.dart';
+import 'package:writingcoach/contracts/interaction_event_port.dart';
+import 'package:writingcoach/contracts/service_ports_registry.dart';
 import 'repository_write_guard.dart';
 import 'package:writingcoach/types/teaching_types.dart';
 
@@ -76,7 +77,9 @@ class InsertTrainingResultParams {
 
 class TrainingResultRepository {
   final AppDatabase _db;
-  TrainingResultRepository(this._db);
+  final InteractionEventPort _interactionEvent;
+  TrainingResultRepository(this._db, {InteractionEventPort? interactionEvent})
+    : _interactionEvent = interactionEvent ?? interactionEventPort;
 
   /// 新增训练结果记录，返回 id
   ///
@@ -126,7 +129,7 @@ class TrainingResultRepository {
         // 只传结构化标识（症候 ID / 任务类型 / 是否由建议触发）；
         // **不发 result / score / user_content / feedback** —— §4-120 ④「不替学员打分」
         // 与 §4-513 续「不传正文」双重约束。⇒ 本事件只答「练没练」，不答「练得怎样」。
-        InteractionEventService.record(
+        _interactionEvent.record(
           eventType: 'training_completed',
           payload: <String, Object?>{
             'syndrome_id': params.syndromeId,

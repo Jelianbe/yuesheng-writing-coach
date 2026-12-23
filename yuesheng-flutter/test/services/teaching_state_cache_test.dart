@@ -9,10 +9,12 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:writingcoach/contracts/service_ports_registry.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/services/teaching_state_cache.dart';
+import 'package:writingcoach/services/teaching_state_cache_port_adapter.dart';
 import 'package:writingcoach/types/teaching_types.dart';
 
 void main() {
@@ -31,6 +33,9 @@ void main() {
     });
 
     test('#2 commitDiagnosis 落库后缓存失效（防读到旧画像）', () async {
+      bindTeachingStateCachePort(const TeachingStateCachePortAdapter());
+      addTearDown(resetServicePortsForTest);
+
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(db.close);
 

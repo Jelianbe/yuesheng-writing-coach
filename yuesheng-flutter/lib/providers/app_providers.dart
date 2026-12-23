@@ -11,10 +11,14 @@ import '../data/repositories/character_fact_repository.dart';
 import '../data/repositories/error_log_repository.dart';
 import '../data/repositories/pilot_metrics_repository.dart';
 import '../data/repositories/world_fact_repository.dart';
+import '../contracts/service_ports_registry.dart';
+import '../services/error_capture_port_adapter.dart';
 import '../services/error_handler.dart';
+import '../services/interaction_event_port_adapter.dart';
 import '../services/pilot_metrics_summary.dart';
 import '../services/p0_verify/anchor_probe.dart' show kAnchorPayloadVersion;
 import '../services/setting_library_service.dart';
+import '../services/teaching_state_cache_port_adapter.dart';
 
 /// 全局 AppDatabase provider（单例）
 /// 生产环境自动创建；测试时可 override 传入内存 DB
@@ -22,6 +26,11 @@ final appDatabaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase();
   // 批次2（2.1）：DB ready 后挂载 error_logs 仓库，flush 启动期错误队列
   ErrorHandler.instance.attachRepository(ErrorLogRepository(db));
+  // 批 3 边界端口倒置：把 services 适配器绑进 contracts 注册表，
+  // data 仓储经端口调用，不再反向 import services。
+  bindErrorCapturePort(const ErrorCapturePortAdapter());
+  bindInteractionEventPort(const InteractionEventPortAdapter());
+  bindTeachingStateCachePort(const TeachingStateCachePortAdapter());
   ref.onDispose(db.close);
   return db;
 });

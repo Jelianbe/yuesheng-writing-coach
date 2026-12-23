@@ -35,7 +35,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/app_state_repository.dart';
 import 'package:writingcoach/data/repositories/error_log_repository.dart';
+import 'package:writingcoach/contracts/service_ports_registry.dart';
 import 'package:writingcoach/services/decode_guard.dart';
+import 'package:writingcoach/services/error_capture_port_adapter.dart';
 import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/services/teacher_parser.dart';
 
@@ -71,9 +73,12 @@ void main() {
     errorLogRepo = ErrorLogRepository(db);
     ErrorHandler.instance.resetForTesting();
     ErrorHandler.instance.attachRepository(errorLogRepo);
+    // 批 3 端口倒置：#F 经仓储端口走留痕，须绑定适配器。
+    bindErrorCapturePort(const ErrorCapturePortAdapter());
   });
 
   tearDown(() async {
+    resetServicePortsForTest();
     ErrorHandler.instance.resetForTesting();
     await db.close();
   });

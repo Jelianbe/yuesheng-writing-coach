@@ -15,14 +15,14 @@
 // （excluded_json_grep_guard_test 白名单仅 tables_diagnosis / database.g.dart /
 // diagnosis_repository.dart 三文件）；日志字段一律小写下划线 `diagnosis.excluded_json`。
 //
-// 依赖方向：只 import dart:convert / drift / database.dart / decode_guard.dart /
+// 依赖方向：只 import dart:convert / drift / database.dart / contracts 端口注册表 /
 // teaching_types.dart（ParsedExclusion）；**不 import `diagnosis_repository.dart`** ⇒ 无环。
 //
 // 等价值矩阵：test/data/repositories/t20261216_04_diagnosis_repository_matrix_test.dart。
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
-import '../../services/decode_guard.dart';
+import '../../contracts/service_ports_registry.dart';
 import '../../types/teaching_types.dart';
 import '../database/database.dart';
 
@@ -35,7 +35,11 @@ List<Map<String, dynamic>> parseSyndromes(String raw) {
       return decoded.whereType<Map<String, dynamic>>().toList();
     }
   } catch (e, st) {
-    logDecodeFailure(field: 'diagnosis.syndromes', error: e, stack: st);
+    errorCapturePort.recordDecodeFailure(
+      field: 'diagnosis.syndromes',
+      error: e,
+      stack: st,
+    );
   }
   return [];
 }
@@ -56,7 +60,11 @@ List<ParsedExclusion> parseExcludedList(String? raw) {
           .toList();
     }
   } catch (e, st) {
-    logDecodeFailure(field: 'diagnosis.excluded_json', error: e, stack: st);
+    errorCapturePort.recordDecodeFailure(
+      field: 'diagnosis.excluded_json',
+      error: e,
+      stack: st,
+    );
   }
   return const [];
 }

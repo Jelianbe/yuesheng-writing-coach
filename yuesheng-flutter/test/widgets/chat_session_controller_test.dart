@@ -23,10 +23,12 @@ import 'package:writingcoach/data/repositories/app_state_repository.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/error_log_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
+import 'package:writingcoach/contracts/service_ports_registry.dart';
 import 'package:writingcoach/providers/app_providers.dart';
 import 'package:writingcoach/providers/chat_store.dart';
 import 'package:writingcoach/providers/session_providers.dart';
 import 'package:writingcoach/services/attitude_advisor.dart';
+import 'package:writingcoach/services/error_capture_port_adapter.dart';
 import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/types/coach_persona.dart';
 import 'package:writingcoach/types/teaching_types.dart';
@@ -72,9 +74,12 @@ void main() {
     logDb = AppDatabase.forTesting(NativeDatabase.memory());
     ErrorHandler.instance.resetForTesting();
     ErrorHandler.instance.attachRepository(ErrorLogRepository(logDb));
+    // 批 3 端口倒置：override 绕过 provider 工厂，须手动绑定留痕适配器。
+    bindErrorCapturePort(const ErrorCapturePortAdapter());
   });
 
   tearDown(() async {
+    resetServicePortsForTest();
     ErrorHandler.instance.resetForTesting();
     await _closeQuietly(db);
     await _closeQuietly(logDb);

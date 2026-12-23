@@ -36,6 +36,7 @@ import 'package:writingcoach/data/repositories/student_model_repository.dart';
 import 'package:writingcoach/data/repositories/teacher_suggestion_repository.dart';
 import 'package:writingcoach/data/repositories/teaching_state_repository.dart';
 import 'package:writingcoach/data/repositories/training_result_repository.dart';
+import 'package:writingcoach/contracts/service_ports_registry.dart';
 import 'package:writingcoach/services/chat_context_builder.dart'
     show MaterialCapabilityImpl;
 import 'package:writingcoach/services/chat_message_types.dart'
@@ -48,6 +49,7 @@ import 'package:writingcoach/services/diagnosis_flow_handler.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart'
     show DiagnosisCapabilityImpl;
 import 'package:writingcoach/services/genui_parser.dart' show GenUiParser;
+import 'package:writingcoach/services/interaction_event_port_adapter.dart';
 import 'package:writingcoach/services/interaction_event_service.dart';
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/message_injector.dart';
@@ -74,6 +76,8 @@ void main() {
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
+    // 批 3 端口倒置：仓储经注册表取埋点适配器，否则 record 落空实现。
+    bindInteractionEventPort(const InteractionEventPortAdapter());
     sessionRepo = SessionRepository(db);
     trainingRepo = TrainingResultRepository(db);
     sessionId = await sessionRepo.createBlankSession();
@@ -84,6 +88,7 @@ void main() {
   // 埋点注入口是**全局静态**（interaction_event_service.dart）⇒ 用例间必须复位，
   // 否则上一个用例的 sender 会把下一个用例的 training_completed 计数串味。
   tearDown(() {
+    resetServicePortsForTest();
     InteractionEventService.debugConfiguredOverride = null;
     InteractionEventService.debugSenderOverride = null;
     InteractionEventService.debugEndpointOverride = null;

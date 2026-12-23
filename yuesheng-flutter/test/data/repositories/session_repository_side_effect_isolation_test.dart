@@ -24,6 +24,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/error_log_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
+import 'package:writingcoach/contracts/service_ports_registry.dart';
+import 'package:writingcoach/services/error_capture_port_adapter.dart';
 import 'package:writingcoach/services/error_handler.dart';
 
 /// 一条确定能通过门限的思考题（去问号后 17 字、0 符号）。
@@ -39,12 +41,15 @@ void main() {
 
   setUp(() async {
     ErrorHandler.instance.resetForTesting();
+    // 批 3 端口倒置：仓储经注册表取留痕适配器，否则 captureError 落空实现。
+    bindErrorCapturePort(const ErrorCapturePortAdapter());
     db = AppDatabase.forTesting(NativeDatabase.memory());
     repo = SessionRepository(db);
     sessionId = await repo.createBlankSession();
   });
 
   tearDown(() async {
+    resetServicePortsForTest();
     ErrorHandler.instance.resetForTesting();
     await db.close();
   });

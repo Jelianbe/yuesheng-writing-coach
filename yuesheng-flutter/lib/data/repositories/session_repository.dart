@@ -7,14 +7,17 @@ import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import '../database/database.dart';
 import '../database/utils.dart';
+import '../../contracts/error_capture_port.dart';
+import '../../contracts/service_ports_registry.dart';
 import 'repository_write_guard.dart';
 import 'reflection_question_extractor.dart';
-import '../../services/error_handler.dart';
 import 'manuscript_scope_query.dart';
 
 class SessionRepository {
   final AppDatabase _db;
-  SessionRepository(this._db);
+  final ErrorCapturePort _errorCapture;
+  SessionRepository(this._db, {ErrorCapturePort? errorCapture})
+    : _errorCapture = errorCapture ?? errorCapturePort;
 
   // ════════════ Sessions ════════════
 
@@ -240,7 +243,7 @@ class SessionRepository {
     } catch (e, st) {
       // 此前为空 catch，会话名异常时无从追溯，此处补可观测性。
       debugPrint('[SessionRepo] 章节标题查询失败，会话名回退: error=$e');
-      ErrorHandler.instance.captureError(
+      _errorCapture.captureError(
         level: 'warn',
         category: 'database',
         message: '章节标题查询失败，会话名回退为「章节会话」',
@@ -443,7 +446,7 @@ class SessionRepository {
         );
       } catch (e, st) {
         debugPrint('[SessionRepo] 思考题抽取失败（消息已落库，不影响主流程）: $e');
-        ErrorHandler.instance.captureError(
+        _errorCapture.captureError(
           level: 'warn',
           category: 'database',
           message: '思考题抽取失败，主消息已正常落库',

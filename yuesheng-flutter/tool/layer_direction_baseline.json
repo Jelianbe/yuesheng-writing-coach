@@ -5,18 +5,12 @@
     "generated": "2026-12-23",
     "policy": "棘轮：只卡基线外新增。(file, from, to) 未列于此 ⇒ rc=1；条数超过 count ⇒ rc=1；减少不报错。改基线须随批。",
     "totals": {
-      "violating_import_lines": 15,
-      "violating_pairs": 13
+      "violating_import_lines": 5,
+      "violating_pairs": 5
     },
-    "note": "T-20261222-01 降层第1批（5 条）后基线收紧：27 条/18 组 → 22 条/17 组。棘轮只降不升；本文件由 `--emit-baseline` 产物写入，未手编违例项。"
+    "note": "T-20261222-01 降层第3批（10 条边界端口倒置）后基线收紧：15 条/13 组 → 5 条/5 组。棘轮只降不升；本文件由 `--emit-baseline` 产物写入，未手编违例项。余 5 条 = syndrome_registry 3（批4）+ diagnosis_input 指纹 1（#16）+ display_types 1（舰长裁定留基线）。"
   },
   "violations": [
-    {
-      "file": "lib/data/repositories/app_state_repository.dart",
-      "from": "data",
-      "to": "services",
-      "count": 2
-    },
     {
       "file": "lib/data/repositories/diagnosis_input.dart",
       "from": "data",
@@ -27,7 +21,7 @@
       "file": "lib/data/repositories/diagnosis_repository.dart",
       "from": "data",
       "to": "services",
-      "count": 2
+      "count": 1
     },
     {
       "file": "lib/data/repositories/diagnosis_restore_ops.dart",
@@ -36,49 +30,7 @@
       "count": 1
     },
     {
-      "file": "lib/data/repositories/diagnosis_row_support.dart",
-      "from": "data",
-      "to": "services",
-      "count": 1
-    },
-    {
       "file": "lib/data/repositories/diagnosis_row_views.dart",
-      "from": "data",
-      "to": "services",
-      "count": 1
-    },
-    {
-      "file": "lib/data/repositories/manuscript_repository.dart",
-      "from": "data",
-      "to": "services",
-      "count": 1
-    },
-    {
-      "file": "lib/data/repositories/reflection_question_repository.dart",
-      "from": "data",
-      "to": "services",
-      "count": 1
-    },
-    {
-      "file": "lib/data/repositories/repository_write_guard.dart",
-      "from": "data",
-      "to": "services",
-      "count": 1
-    },
-    {
-      "file": "lib/data/repositories/session_repository.dart",
-      "from": "data",
-      "to": "services",
-      "count": 1
-    },
-    {
-      "file": "lib/data/repositories/student_model_repository.dart",
-      "from": "data",
-      "to": "services",
-      "count": 1
-    },
-    {
-      "file": "lib/data/repositories/training_result_repository.dart",
       "from": "data",
       "to": "services",
       "count": 1

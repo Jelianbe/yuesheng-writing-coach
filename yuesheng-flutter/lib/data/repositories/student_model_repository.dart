@@ -7,14 +7,17 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import '../database/database.dart';
 import '../database/utils.dart';
-import '../../services/decode_guard.dart';
+import '../../contracts/error_capture_port.dart';
+import '../../contracts/service_ports_registry.dart';
 import '../../types/style_fingerprint.dart';
 import '../../types/teaching_types.dart';
 import 'repository_write_guard.dart';
 
 class StudentModelRepository {
   final AppDatabase _db;
-  StudentModelRepository(this._db);
+  final ErrorCapturePort _errorCapture;
+  StudentModelRepository(this._db, {ErrorCapturePort? errorCapture})
+    : _errorCapture = errorCapture ?? errorCapturePort;
 
   /// 确保学员画像行存在（不存在则创建），返回 id
   /// 复刻 ensureStudentModel(sessionId) — private 在原项目里
@@ -67,7 +70,7 @@ class StudentModelRepository {
         final decoded = jsonDecode(model.teachingHistory);
         if (decoded is List) history = decoded;
       } catch (e, st) {
-        logDecodeFailure(
+        _errorCapture.recordDecodeFailure(
           field: 'student_model.teachingHistory',
           error: e,
           stack: st,
@@ -119,7 +122,7 @@ class StudentModelRepository {
         final decoded = jsonDecode(model.teachingHistory);
         if (decoded is List) history = decoded;
       } catch (e, st) {
-        logDecodeFailure(
+        _errorCapture.recordDecodeFailure(
           field: 'student_model.teachingHistory',
           error: e,
           stack: st,
@@ -178,7 +181,7 @@ class StudentModelRepository {
         return decoded.whereType<Map<String, dynamic>>().toList();
       }
     } catch (e, st) {
-      logDecodeFailure(
+      _errorCapture.recordDecodeFailure(
         field: 'student_model.teachingHistory',
         error: e,
         stack: st,
@@ -219,7 +222,7 @@ class StudentModelRepository {
       final decoded = jsonDecode(model!.onboardingData!);
       if (decoded is Map<String, dynamic>) return decoded;
     } catch (e, st) {
-      logDecodeFailure(
+      _errorCapture.recordDecodeFailure(
         field: 'student_model.onboardingData',
         error: e,
         stack: st,
@@ -256,7 +259,7 @@ class StudentModelRepository {
       final decoded = jsonDecode(row!.onboardingData!);
       if (decoded is Map<String, dynamic>) return decoded;
     } catch (e, st) {
-      logDecodeFailure(
+      _errorCapture.recordDecodeFailure(
         field: 'student_model.onboardingData',
         error: e,
         stack: st,
@@ -315,7 +318,7 @@ class StudentModelRepository {
         return WritingStyleProfile.fromJson(decoded);
       }
     } catch (e, st) {
-      logDecodeFailure(
+      _errorCapture.recordDecodeFailure(
         field: 'student_model.styleProfile',
         error: e,
         stack: st,
@@ -343,7 +346,7 @@ class StudentModelRepository {
         return WritingStyleProfile.fromJson(decoded);
       }
     } catch (e, st) {
-      logDecodeFailure(
+      _errorCapture.recordDecodeFailure(
         field: 'student_model.styleProfile(latest)',
         error: e,
         stack: st,
@@ -384,7 +387,7 @@ class StudentModelRepository {
         return StyleFingerprint.tryFromJson(decoded);
       }
     } catch (e, st) {
-      logDecodeFailure(
+      _errorCapture.recordDecodeFailure(
         field: 'student_model.styleFingerprint',
         error: e,
         stack: st,

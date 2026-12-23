@@ -17,7 +17,8 @@
 // （清单 P1-13 同源一致性）。
 // ─────────────────────────────────────────────────────────────
 
-import '../../services/error_handler.dart';
+import '../../contracts/error_capture_port.dart';
+import '../../contracts/service_ports_registry.dart';
 
 /// 执行 [body]，失败时落一条 error_logs 后**原样抛出**。
 ///
@@ -29,11 +30,12 @@ Future<T> guardRepoWrite<T>(
   String op,
   Future<T> Function() body, {
   Map<String, dynamic>? context,
+  ErrorCapturePort? errorCapture,
 }) async {
   try {
     return await body();
   } catch (e, st) {
-    ErrorHandler.instance.captureError(
+    (errorCapture ?? errorCapturePort).captureError(
       level: 'error',
       category: 'database',
       message: '$repo.$op 写操作失败',
