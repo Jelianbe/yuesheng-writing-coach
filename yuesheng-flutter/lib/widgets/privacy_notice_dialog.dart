@@ -55,9 +55,9 @@ const String kPrivacyNoticeAckKey = 'privacy_notice_acknowledged';
 List<String> privacyNoticeLines({required bool isWeb}) {
   if (isWeb) {
     return const [
-      '· 当前为示例模式：不调用任何 AI 服务商，你的作品文本不会被发送出去。',
+      '· 当前为免费体验通道：通道可用时，你提交的片段会发送给平台 AI 服务生成诊断；通道不可用时不发送，仅保留本地保存与导出。',
       '· 数据保存在你的浏览器本地；应用会匿名上报少量使用统计（症候类别、文本指纹，不含稿件原文与个人信息），用于改进功能。',
-      '· 因此无需填写 API Key，也不产生任何 API 费用。',
+      '· 该通道不向你收取 API 费用；若额度用完，可在「设置」填入自己的 API Key 继续。',
     ];
   }
   // ★ 2026-11-22 按 R-027 订正第 2 句（隐私告知诚实化）：原句「无任何遥测」与出网埋点冲突。第 1、3 句不动。

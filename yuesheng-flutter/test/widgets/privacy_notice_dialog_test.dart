@@ -118,20 +118,33 @@ void main() {
   //   故两侧各一条，且 web 侧额外断言「**不得**出现服务商措辞」
   //   （若哪天有人把两分支合并回一套话，这条会红）。
 
-  test('#6 web 分支：示例模式三句 + 不得出现「你所选的 AI 服务商」', () {
+  test('#6 web 分支：免费体验通道三句 + 不得出现「你所选的 AI 服务商」', () {
     final lines = privacyNoticeLines(isWeb: true);
     expect(lines.length, 3);
-    expect(lines[0], contains('示例模式'));
-    expect(lines[0], contains('不会被发送出去'));
+    // A1 版 B 第 1 句：通道可用才发送，不可用不发送（分档告知，不单向承诺发送）
+    expect(lines[0], contains('免费体验通道'));
+    expect(lines[0], contains('发送给平台 AI 服务'));
+    expect(lines[0], contains('通道不可用时不发送'));
     expect(lines[1], contains('浏览器本地'));
     expect(lines[1], contains('匿名上报少量使用统计'));
     expect(lines[1], contains('文本指纹'));
-    expect(lines[2], contains('无需填写 API Key'));
-    expect(lines[2], contains('不产生任何 API 费用'));
+    // A2 版 B 第 3 句：用户不付 API 费用；额度用完可填自己的 Key
+    expect(lines[2], contains('不向你收取 API 费用'));
+    expect(lines[2], contains('填入自己的 API Key'));
     // 负向：web 用户没有服务商 ⇒ 出现这句就是虚假告知
     final joined = lines.join('\n');
     expect(joined, isNot(contains('你所选的 AI 服务商')));
     expect(joined, isNot(contains('服务商账户')));
+    // 负向（判据①后半句的机器承载）：通道不可用分支的文案不得承诺「会发送」——
+    // 首句必须写明「不可用时不发送」，且整段不得出现把发送说成必然的措辞。
+    expect(lines[0], contains('通道不可用时不发送'));
+    for (final overclaim in ['始终发送', '一定会发送', '必定发送', '一定发送', '必定会发送']) {
+      expect(
+        joined,
+        isNot(contains(overclaim)),
+        reason: 'web 告知把发送说成必然：$overclaim',
+      );
+    }
   });
 
   test('#7 非 web 正对照：原三句逐字不变（Android 已分发文案零变化）', () {
@@ -157,7 +170,7 @@ void main() {
     }
   });
 
-  testWidgets('#8 web 弹窗实际渲染：出现示例模式、不出现服务商账户', (tester) async {
+  testWidgets('#8 web 弹窗实际渲染：出现免费体验通道、不出现服务商账户', (tester) async {
     await tester.pumpWidget(
       buildHost((ctx) => showPrivacyNoticeDialog(ctx, isWeb: true)),
     );
@@ -165,7 +178,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('开始之前，请了解'), findsOneWidget);
-    expect(find.textContaining('示例模式'), findsOneWidget);
+    expect(find.textContaining('免费体验通道'), findsOneWidget);
     expect(find.textContaining('浏览器本地'), findsOneWidget);
     expect(find.textContaining('服务商账户'), findsNothing);
     expect(find.textContaining('发送至你所选的'), findsNothing);
