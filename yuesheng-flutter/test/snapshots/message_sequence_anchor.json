@@ -4,14 +4,14 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "2294355350c68935"
+      "pins_keys_fnv": "492e1779069c60b9"
     }
   },
   "p0_yuesheng_none": [
     {
       "role": "system",
-      "len": 30014,
-      "fnv": "72b1fb76370dc167"
+      "len": 30189,
+      "fnv": "58be5aae17591310"
     },
     {
       "role": "system",
@@ -32,8 +32,8 @@
   "p0_yuesheng_beginner": [
     {
       "role": "system",
-      "len": 64355,
-      "fnv": "657b4e3830d3fd16"
+      "len": 64530,
+      "fnv": "5f69b3a92deb4e97"
     },
     {
       "role": "system",
@@ -54,13 +54,13 @@
   "p1_yuesheng_diagnosis": [
     {
       "role": "system",
-      "len": 57055,
-      "fnv": "16beb8a833698869"
+      "len": 57274,
+      "fnv": "21e3b898d5d143de"
     },
     {
       "role": "system",
-      "len": 14035,
-      "fnv": "48098735265e4c"
+      "len": 14136,
+      "fnv": "7437d7391ac7bb34"
     },
     {
       "role": "system",
@@ -81,13 +81,13 @@
   "p2_yuesheng_diagnosis": [
     {
       "role": "system",
-      "len": 58838,
-      "fnv": "3875c4c5e3912e56"
+      "len": 59057,
+      "fnv": "53293ef598b502f3"
     },
     {
       "role": "system",
-      "len": 14035,
-      "fnv": "48098735265e4c"
+      "len": 14136,
+      "fnv": "7437d7391ac7bb34"
     },
     {
       "role": "system",
@@ -108,8 +108,8 @@
   "p2_yuesheng_training": [
     {
       "role": "system",
-      "len": 70075,
-      "fnv": "68820d71a99134d0"
+      "len": 70250,
+      "fnv": "515d43ccc91d5b23"
     },
     {
       "role": "system",
@@ -130,13 +130,13 @@
   "p2_yuesheng_diagnosis_fulltext": [
     {
       "role": "system",
-      "len": 58838,
-      "fnv": "3875c4c5e3912e56"
+      "len": 59057,
+      "fnv": "53293ef598b502f3"
     },
     {
       "role": "system",
-      "len": 14035,
-      "fnv": "48098735265e4c"
+      "len": 14136,
+      "fnv": "7437d7391ac7bb34"
     },
     {
       "role": "system",
@@ -157,13 +157,13 @@
   "p2_yuesheng_diagnosis_nofulltext": [
     {
       "role": "system",
-      "len": 58838,
-      "fnv": "3875c4c5e3912e56"
+      "len": 59057,
+      "fnv": "53293ef598b502f3"
     },
     {
       "role": "system",
-      "len": 14035,
-      "fnv": "48098735265e4c"
+      "len": 14136,
+      "fnv": "7437d7391ac7bb34"
     },
     {
       "role": "system",
@@ -184,13 +184,13 @@
   "p2_yuesheng_diagnosis_attachment": [
     {
       "role": "system",
-      "len": 58838,
-      "fnv": "3875c4c5e3912e56"
+      "len": 59057,
+      "fnv": "53293ef598b502f3"
     },
     {
       "role": "system",
-      "len": 14035,
-      "fnv": "48098735265e4c"
+      "len": 14136,
+      "fnv": "7437d7391ac7bb34"
     },
     {
       "role": "system",
@@ -213,8 +213,8 @@
   "p3_yuesheng_advanced": [
     {
       "role": "system",
-      "len": 49112,
-      "fnv": "2c0dc3a6d2687010"
+      "len": 49287,
+      "fnv": "54a47a1c676ef801"
     },
     {
       "role": "system",
@@ -235,8 +235,8 @@
   "p3_sensei_advanced": [
     {
       "role": "system",
-      "len": 48980,
-      "fnv": "26cc78a28f77dbb4"
+      "len": 49155,
+      "fnv": "6ef16524fa5a86bd"
     },
     {
       "role": "system",
@@ -257,8 +257,8 @@
   "p4_yuesheng_beginner": [
     {
       "role": "system",
-      "len": 65829,
-      "fnv": "56c427a816e79d2f"
+      "len": 66004,
+      "fnv": "5eb09a564d86c8c8"
     },
     {
       "role": "system",

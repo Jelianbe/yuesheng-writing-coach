@@ -132,7 +132,13 @@ String _chunkDegradedCriteriaBlock([
       kSyndromeRegistry
           .where((s) => kChunkDegradedCriteriaIds.contains(s.id))
           .where((s) => !disabled.contains(s.id))
-          .where((s) => allowed.contains(s.position))
+          // A′（T-20261221-05）：保留名单外条目不再受 band 闸门；
+          // 名单内（P012/P013）仍按原 band 约束。
+          .where(
+            (s) =>
+                allowed.contains(s.position) ||
+                !kPositionGateHeldIds.contains(s.id),
+          )
           .map((s) => '- ${s.id} ${s.name}')
           .toList()
         ..sort();
@@ -161,7 +167,13 @@ List<String> _activeSyndromeCriteriaLines([
           .where((s) => !disabled.contains(s.id))
           .where((s) => !kChunkDegradedCriteriaIds.contains(s.id))
           .where((s) => !kNonDiagnosableSyndromeIds.contains(s.id))
-          .where((s) => allowed.contains(s.position))
+          // A′（T-20261221-05）：保留名单外条目不再受 band 闸门；
+          // 名单内（P012/P013）仍按原 band 约束。
+          .where(
+            (s) =>
+                allowed.contains(s.position) ||
+                !kPositionGateHeldIds.contains(s.id),
+          )
           .map(
             (s) =>
                 '- ${s.id} ${s.name}（${s.keyword}）：${s.oneLine}${s.chunkEvidenceClause ?? ''}${s.chunkDualLayerClause ?? ''}',
@@ -186,7 +198,12 @@ String _redirectExceptionBlock(Set<String> disabled, String? band) {
     final row = e.value;
     if (!row.inModelFace) continue;
     final pos = positions[e.key];
-    if (pos != null && !allowed.contains(pos)) continue;
+    // A′（T-20261221-05）：仅保留名单内条目仍受 band 闸门；名单外不再按 position 准入。
+    if (pos != null &&
+        !allowed.contains(pos) &&
+        kPositionGateHeldIds.contains(e.key)) {
+      continue;
+    }
     final branches = redirectBranchesOf(row);
     if (branches.isEmpty) continue;
     final name = syndromeNameOf(e.key) ?? e.key;

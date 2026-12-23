@@ -70,6 +70,13 @@ Set<String> allowedPositionsForBand(String? band) => switch (band) {
   },
 };
 
+/// 位次硬闸门保留名单（T-20261221-05 · A′）。
+///
+/// 语义 = 「待归因分出再议，本批不碰」：名单内条目仍按原 band 闸门约束；
+/// 名单外的位次轴条目（P011 / P004）不再受 position 准入约束，只作提示。
+/// 两条一旦归因分出，从名单里删一个即完成「准入」，谓词无需再改。
+const Set<String> kPositionGateHeldIds = {'P012', 'P013'};
+
 /// 两个字段齐全且合法（1 基、`total>=1`）才返回 band；否则 null（= 不过滤）。
 ///
 /// 与 `_knownPositionBlockOrNull` 同一条 fail-closed 纪律：半截信息判不了位置，

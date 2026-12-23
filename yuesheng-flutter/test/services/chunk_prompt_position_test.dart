@@ -54,7 +54,9 @@ const List<String> _kManualNamed = [
 /// **必须带全角括号 + 冒号**。只写 `^- (P\d+) ` 会把降级节的
 /// `- P020 追读动力不足`（无括号、无冒号）一并吃进来 —— 两类行同前缀，
 /// 这是 `T-20261202-07` 探针 bug ② 的确切形态。
-final RegExp _criteriaLineRe = RegExp(r'^- (P\d+) [^（]*（[^）]*）：');
+// 关键词括号允许一层嵌套（如 P017「关键事件被概括（剔除静态描写后）」）：
+// 外层括号内 = 非括号字符 或 一对内层括号。
+final RegExp _criteriaLineRe = RegExp(r'^- (P\d+) [^（]*（(?:[^（）]|（[^（）]*）)*）：');
 
 /// 降级节的首行标记。
 const String _degradedStart = '跨章依赖判据（片段内不可判定';

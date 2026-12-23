@@ -105,9 +105,10 @@ void main() {
       expect(p, contains('- P020 '));
     });
 
-    test('P4 开头块去中段判据，保留开篇判据', () {
+    test('P4 开头块：P004/P011 已去硬闸门（A′），P013 仍受保留闸门', () {
       final p = _promptFor('beginning');
-      expect(p, isNot(contains('- P004 ')));
+      // A′（T-20261221-05）：P004 不再受 position 闸门，开头块同样可见。
+      expect(p, contains('- P004 '));
       expect(p, isNot(contains('- P013 ')));
       expect(p, contains('- P002 '));
       expect(p, contains('- P011 '));
@@ -117,7 +118,8 @@ void main() {
       final p = _promptFor('end');
       // P002 自 2026-12-21 起 position=global（通配），结尾块保留。
       expect(p, contains('- P002 '));
-      expect(p, isNot(contains('- P004 ')));
+      // A′（T-20261221-05）：P004 不再受 position 闸门，结尾块同样可见。
+      expect(p, contains('- P004 '));
       expect(p, isNot(contains('- P013 ')));
       expect(p, contains('- P012 '));
     });

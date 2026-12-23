@@ -192,11 +192,15 @@ void main() {
       expect(endIdx, greaterThan(startIdx), reason: '清单块边界异常');
       final block = kChunkSystemPrompt.substring(startIdx, endIdx);
 
-      // 每个**非退化且可诊**症候 ID 在要点块里恰好出现 1 次
+      // 每个**非退化且可诊**症候 ID 在要点块里恰好出现 1 次。
+      // 只数「清单行」形态（`- <ID> ` 行首）：oneLine 正文里跨条互指（如 P017
+      // 要点行提及「归 P004」）属合法引用，不算重复行。
+      int rowCount(String b, String id) =>
+          RegExp(r'^- ' + id + r' ', multiLine: true).allMatches(b).length;
       final dup = ids
           .where((id) => !kChunkDegradedCriteriaIds.contains(id))
           .where((id) => !kNonDiagnosableSyndromeIds.contains(id))
-          .where((id) => _count(block, id) > 1)
+          .where((id) => rowCount(block, id) > 1)
           .toList();
       expect(dup, isEmpty, reason: '以下症候在要点块中重复出现：${dup.join(', ')}');
       // 且非退化可诊症候全部在块内（防「收窄」被误做成「静默漏同步」）
