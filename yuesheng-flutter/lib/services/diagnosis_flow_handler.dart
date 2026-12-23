@@ -59,8 +59,8 @@ import 'package:writingcoach/services/diagnosis_card_persistence.dart';
 import 'package:writingcoach/services/diagnosis_committer.dart';
 import 'package:writingcoach/services/diagnosis_attribution_key.dart';
 import 'package:writingcoach/services/diagnosis_drop_log.dart';
+import 'package:writingcoach/services/diagnosis_entry_observation_backfill.dart';
 import 'package:writingcoach/services/diagnosis_training_feedback.dart';
-import 'package:writingcoach/services/diagnosis_entry_observation_service.dart';
 import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 import 'package:writingcoach/services/diagnosis_failure_tracker.dart';
 import 'package:writingcoach/services/diagnosis_fingerprint.dart';
@@ -256,6 +256,22 @@ class DiagnosisFlowHandler {
         studentModelRepo: _studentModelRepo,
         onSafeRun: _logSafeRun,
       );
+
+  /// T-20261223-01：入口观察异步尾任务协作者（完成后回填摘要卡剧情层）。
+  late final DiagnosisEntryObservationBackfill _entryObservationBackfill =
+      DiagnosisEntryObservationBackfill(
+        sessionRepo: _sessionRepo,
+        diagnosisRepo: _diagnosisRepo,
+        observationRepo: _editorObservationRepo,
+        referenceRepo: _referenceRepo,
+        chapterRepo: _chapterRepo,
+        outlineRepo: _outlineRepo,
+        llmClient: _llmClient,
+      );
+
+  /// 最近一轮诊断挂起的入口观察尾任务（测试 / 取证读取；await 后回填落定）。
+  @visibleForTesting
+  Future<void>? pendingEntryObservation;
 
   /// G10：归因键读数（模型 id / 温度档）；appState 未装配 ⇒ 温度档为 null。
   final AppStateRepository? _appStateRepo;
@@ -779,13 +795,14 @@ class DiagnosisFlowHandler {
         ),
       );
       await _reportFingerprintGroup(sessionId);
-      // T-20261207-11：收尾后跑一次入口自动轻观察（不写消息、失败不阻断），须先于摘要卡取数落库。
-      await _runEntryObservation(
+      // T-20261223-01：入口观察移出主链等待链——主链落库后即推进摘要卡 / 迁移；
+      // 观察作为异步尾任务跑，完成后回读快照、覆盖写回摘要卡剧情层（失败态不落 present）。
+      pendingEntryObservation = _entryObservationBackfill.run(
         sessionId: sessionId,
-        messageId: messageId,
+        diagnosisMessageId: messageId,
         materialText: materialText,
-        refType: refType,
-        refId: refId,
+        targetRefType: refType,
+        targetRefId: refId,
       );
       await _resetSubphaseQuietly(sessionId);
       await _afterDiagnosisCommitted(
@@ -1437,32 +1454,6 @@ class DiagnosisFlowHandler {
         rapidFire: rapidFire,
         flowBypassed: flowBypassed,
       );
-    }
-  }
-
-  /// T-20261207-11：诊断收尾入口自动轻观察。服务内部已短路（无仓储 / 无原文 /
-  /// 同 messageId 已有记录）并吞掉观察侧异常；此处再加一层兜底 try/catch，
-  /// 即使服务层意外逃逸也不截断诊断落库序列（AC2 不阻断）。
-  Future<void> _runEntryObservation({
-    required String sessionId,
-    required String messageId,
-    required String? materialText,
-    String? refType,
-    String? refId,
-  }) async {
-    try {
-      await DiagnosisEntryObservationService(
-        llmClient: _llmClient,
-        observationRepo: _editorObservationRepo,
-      ).runOnce(
-        sessionId: sessionId,
-        messageId: messageId,
-        materialText: materialText,
-        targetRefType: refType,
-        targetRefId: refId,
-      );
-    } catch (e, s) {
-      _logSafeRun('诊断入口自动轻观察兜底跳过', e, s);
     }
   }
 

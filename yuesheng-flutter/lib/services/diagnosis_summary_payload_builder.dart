@@ -138,6 +138,51 @@ class DiagnosisSummaryPayloadBuilder {
     );
   }
 
+  /// 把新一轮剧情层快照合并进既有 payload（重试「再观察一次」与异步回填共用）。
+  ///
+  /// 结论、症候、建议、章节名、discovery、根因、小结、下一步、练习项、台账
+  /// `diagnosisOutcome` 逐字段保留；只换剧情层条目、三档计数、状态与失败分型。
+  /// [forceUnavailable] 为本轮观察尝试失败：条目与四类计数清空，状态固定
+  /// unavailable、分型取 [failureIssue]。
+  DiagnosisSummaryCardPayload mergePlotLayer(
+    DiagnosisSummaryCardPayload current,
+    SummaryObservationSnapshot snapshot, {
+    required bool forceUnavailable,
+    String? failureIssue,
+  }) {
+    final keep = snapshot.items.where((o) => o.tier == 'keep').length;
+    final watch = snapshot.items.where((o) => o.tier == 'watch').length;
+    final style = snapshot.items.where((o) => o.tier == 'style').length;
+    return DiagnosisSummaryCardPayload(
+      conclusion: current.conclusion,
+      keepCount: forceUnavailable ? 0 : keep,
+      watchCount: forceUnavailable ? 0 : watch,
+      styleCount: forceUnavailable ? 0 : style,
+      diagnosisId: current.diagnosisId,
+      syndromes: current.syndromes,
+      observations: forceUnavailable ? const [] : snapshot.items,
+      observationStatus: forceUnavailable
+          ? kObservationStatusUnavailable
+          : snapshot.status,
+      observationIssue: forceUnavailable ? failureIssue : snapshot.issue,
+      advice: current.advice,
+      chapterTitle: current.chapterTitle,
+      discovery: current.discovery,
+      rootCauseAnalysis: current.rootCauseAnalysis,
+      feedbackSummary: current.feedbackSummary,
+      nextFocus: current.nextFocus,
+      currentGoals: current.currentGoals,
+      rejectedObservationCount: forceUnavailable ? 0 : snapshot.rejectedCount,
+      unbackedObservationCount: forceUnavailable ? 0 : snapshot.unbackedCount,
+      outlineSourcedCount: forceUnavailable ? 0 : snapshot.outlineSourcedCount,
+      crossChapterSourcedCount: forceUnavailable
+          ? 0
+          : snapshot.crossChapterSourcedCount,
+      shortSkippedCount: forceUnavailable ? 0 : snapshot.shortSkippedCount,
+      diagnosisOutcome: current.diagnosisOutcome,
+    );
+  }
+
   /// 主因码：计数最大者；并列按固定码序靠前；未知码兜底取计数最大者。
   static String? _topChunkReason(Map<String, int> reasons) {
     if (reasons.isEmpty) return null;

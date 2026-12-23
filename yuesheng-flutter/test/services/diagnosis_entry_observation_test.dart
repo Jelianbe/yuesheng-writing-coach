@@ -12,6 +12,7 @@
 
 // ignore_for_file: no_leading_underscores_for_local_identifiers
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -130,6 +131,9 @@ class _CountingLlm extends LlmClient {
   int? lastMaxTokens;
   List<ChatMessage> captured = [];
 
+  /// 观察调用闸门：非空时观察 LLM 在返回前先等闸门放行，用于验证主链不被阻塞。
+  Completer<void>? observationGate;
+
   @override
   Future<ChatCompletionResult> chatCompletionWithMeta(
     List<ChatMessage> messages, {
@@ -142,6 +146,7 @@ class _CountingLlm extends LlmClient {
     lastMaxTokens = maxTokens;
     captured = messages;
     if (error != null) throw error!;
+    if (observationGate != null) await observationGate!.future;
     return ChatCompletionResult(content: response ?? '', finishReason: 'stop');
   }
 
@@ -325,11 +330,14 @@ void main() {
       response:
           '[YS_EDITOR]\n${_editorJson('character_agency', '人物能动性', '长文无正文现象')}\n[/YS_EDITOR]',
     );
-    await _buildHandler(llm).commitDiagnosisFromContent(
+    final handler = _buildHandler(llm);
+    await handler.commitDiagnosisFromContent(
       sessionId: sessionId,
       fullContent: _diagnosisResp(),
       chapterContent: null,
     );
+    // T-20261223-01：观察为异步尾任务，断言摘要卡前先等回填落定。
+    await handler.pendingEntryObservation;
 
     final payload = await _lastSummaryPayload();
     expect(payload, isNotNull, reason: '诊断本身照常落摘要卡');
@@ -729,21 +737,25 @@ void main() {
       response:
           '[YS_EDITOR]\n${_editorJson('character_agency', '人物能动性', _round1Phenomenon)}\n[/YS_EDITOR]',
     );
-    await _buildHandler(llm1).commitDiagnosisFromContent(
+    final handler1 = _buildHandler(llm1);
+    await handler1.commitDiagnosisFromContent(
       sessionId: sessionId,
       fullContent: _diagnosisResp(),
       chapterContent: '第一轮正文：雨夜，主角独自走在长街上。',
     );
+    await handler1.pendingEntryObservation;
 
     final llm2 = _CountingLlm(
       response:
           '[YS_EDITOR]\n${_editorJson('pacing_control', '节奏控制', _round2Phenomenon, evidence: '茶楼里，两人对话推进得很快')}\n[/YS_EDITOR]',
     );
-    await _buildHandler(llm2).commitDiagnosisFromContent(
+    final handler2 = _buildHandler(llm2);
+    await handler2.commitDiagnosisFromContent(
       sessionId: sessionId,
       fullContent: _diagnosisResp(),
       chapterContent: '第二轮正文：茶楼里，两人对话推进得很快。',
     );
+    await handler2.pendingEntryObservation;
 
     final payload = await _lastSummaryPayload();
     expect(payload, isNotNull, reason: '第二轮诊断必须落摘要卡');
@@ -791,11 +803,13 @@ void main() {
 
   testWidgets('AC2 观察调用抛错：诊断仍落摘要卡（absent 占位），无失败卡', (tester) async {
     final llm = _CountingLlm(error: Exception('观察链路网络错误'));
-    await _buildHandler(llm).commitDiagnosisFromContent(
+    final handler = _buildHandler(llm);
+    await handler.commitDiagnosisFromContent(
       sessionId: sessionId,
       fullContent: _diagnosisResp(),
       chapterContent: '待观察正文。',
     );
+    await handler.pendingEntryObservation;
 
     final msgs = await sessionRepo.listMessages(sessionId);
     final summaries = msgs.where((m) => m.messageType == 'diagnosis_summary');
@@ -830,11 +844,13 @@ void main() {
       response:
           '[YS_EDITOR]\n${_editorJson('pacing_control', '节奏控制', '查表抛错现象')}\n[/YS_EDITOR]',
     );
-    await _buildHandler(llm, obsRepo: throwingRepo).commitDiagnosisFromContent(
+    final handler = _buildHandler(llm, obsRepo: throwingRepo);
+    await handler.commitDiagnosisFromContent(
       sessionId: sessionId,
       fullContent: _diagnosisResp(),
       chapterContent: '待观察正文。',
     );
+    await handler.pendingEntryObservation;
 
     final msgs = await sessionRepo.listMessages(sessionId);
     final summaries = msgs.where((m) => m.messageType == 'diagnosis_summary');
@@ -852,5 +868,38 @@ void main() {
     expect(payload.observationIssue, kObservationIssueError);
     expect(payload.observations, isEmpty);
     expect(llm.metaCalls, 0, reason: '查表阶段即失败，不得进入模型调用');
+  });
+
+  // ── T-20261223-01：主链不等观察（异步时序序）──────────────────────
+
+  test('主链不等观察：观察在途时诊断序列已收尾落卡，放行后回填翻 present', () async {
+    final gate = Completer<void>();
+    final llm = _CountingLlm(
+      response:
+          '[YS_EDITOR]\n${_editorJson('character_agency', '人物能动性', '时序现象，出现两处')}\n[/YS_EDITOR]',
+    )..observationGate = gate;
+    final handler = _buildHandler(llm);
+
+    // 观察被闸门挡住；若主链仍 await 观察，本调用会一直挂住（测试超时即红）。
+    await handler.commitDiagnosisFromContent(
+      sessionId: sessionId,
+      fullContent: _diagnosisResp(),
+      chapterContent: '时序正文：雨夜，主角独自走在长街上。',
+    );
+
+    // 主链返回时：摘要卡行已落（观察在途中的快照），尾任务 Future 已挂载未完成。
+    final midPayload = await _lastSummaryPayload();
+    expect(midPayload, isNotNull, reason: '主链收尾不得被观察阻塞');
+    expect(handler.pendingEntryObservation, isNotNull);
+    expect(await observationRepo.countObservations(sessionId), 0);
+
+    // 放行观察，回填落定后剧情层翻 present。
+    gate.complete();
+    await handler.pendingEntryObservation;
+
+    final payload = await _lastSummaryPayload();
+    expect(payload, isNotNull);
+    expect(payload!.observationStatus, kObservationStatusPresent);
+    expect(await observationRepo.countObservations(sessionId), 1);
   });
 }

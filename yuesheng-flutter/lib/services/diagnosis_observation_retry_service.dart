@@ -24,6 +24,7 @@ import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/data/repositories/outline_repository.dart';
 import 'package:writingcoach/services/diagnosis_outline_material.dart';
 import 'package:writingcoach/services/diagnosis_read_prefetch.dart';
+import 'package:writingcoach/services/diagnosis_summary_payload_builder.dart';
 import 'package:writingcoach/services/summary_observation_reader.dart';
 
 /// 重试结果（测试可断言口径）。
@@ -230,41 +231,10 @@ class DiagnosisObservationRetryService {
     SummaryObservationSnapshot snapshot, {
     required bool forceUnavailable,
     String? failureIssue,
-  }) {
-    final keep = snapshot.items.where((o) => o.tier == 'keep').length;
-    final watch = snapshot.items.where((o) => o.tier == 'watch').length;
-    final style = snapshot.items.where((o) => o.tier == 'style').length;
-    return DiagnosisSummaryCardPayload(
-      conclusion: current.conclusion,
-      keepCount: forceUnavailable ? 0 : keep,
-      watchCount: forceUnavailable ? 0 : watch,
-      styleCount: forceUnavailable ? 0 : style,
-      diagnosisId: current.diagnosisId,
-      syndromes: current.syndromes,
-      observations: forceUnavailable ? const [] : snapshot.items,
-      observationStatus: forceUnavailable
-          ? kObservationStatusUnavailable
-          : snapshot.status,
-      observationIssue: forceUnavailable ? failureIssue : snapshot.issue,
-      advice: current.advice,
-      chapterTitle: current.chapterTitle,
-      discovery: current.discovery,
-      rootCauseAnalysis: current.rootCauseAnalysis,
-      feedbackSummary: current.feedbackSummary,
-      nextFocus: current.nextFocus,
-      // T-20261219-21：逐字段重建时**必须**同抄 currentGoals，否则「再观察一次」
-      // 会把本章练习项整块抹掉（与下方 diagnosisOutcome 同一条纪律）。
-      currentGoals: current.currentGoals,
-      rejectedObservationCount: forceUnavailable ? 0 : snapshot.rejectedCount,
-      unbackedObservationCount: forceUnavailable ? 0 : snapshot.unbackedCount,
-      outlineSourcedCount: forceUnavailable ? 0 : snapshot.outlineSourcedCount,
-      crossChapterSourcedCount: forceUnavailable
-          ? 0
-          : snapshot.crossChapterSourcedCount,
-      shortSkippedCount: forceUnavailable ? 0 : snapshot.shortSkippedCount,
-      // ADR-0023：台账键必须保留——逐字段重建时漏抄，「再观察一次」就会把
-      // diagnosisOutcome 整条抹掉（失败轮台账静默丢失）。
-      diagnosisOutcome: current.diagnosisOutcome,
-    );
-  }
+  }) => const DiagnosisSummaryPayloadBuilder().mergePlotLayer(
+    current,
+    snapshot,
+    forceUnavailable: forceUnavailable,
+    failureIssue: failureIssue,
+  );
 }
