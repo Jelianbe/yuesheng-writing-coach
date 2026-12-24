@@ -142,6 +142,28 @@ String? classifyParseOutcome({
   return null;
 }
 
+/// 截断静默成功闸（T-20261224-18）：流结束未见 `[DONE]`、有半截正文、又没解析出
+/// 诊断 ⇒ 判为传输层未完整返回，归 [kDiagnosisFailureLlmCallFailed]；其余情形
+/// 返回 null，**不误伤散文 / 不抢既有口径**：
+///
+///   · [sawDone] 为 true（正常收尾）⇒ null：散文或诊断都不算截断；
+///   · [hasContent] 为 false（零内容）⇒ null：归 [kDiagnosisFailureEmptyStream]
+///     既有出口，本闸不重复分型；
+///   · [hasDiagnosis] 为 true（已出诊断块）⇒ null：保留 ADR-0010/0011 既有
+///     断流标记，不走失败卡。
+///
+/// 判定只消费流终态事实（`sawDone` / 正文非空 / 诊断是否解析出），不做 IO。
+String? classifyTruncationFailure({
+  required bool sawDone,
+  required bool hasContent,
+  required bool hasDiagnosis,
+}) {
+  if (sawDone) return null;
+  if (!hasContent) return null;
+  if (hasDiagnosis) return null;
+  return kDiagnosisFailureLlmCallFailed;
+}
+
 /// 诊断失败原因落库留痕的唯一真源（`event='diagnosis_failure'`）。
 ///
 /// **为什么收口到顶层函数而不是两个类各自内联**：解析侧（`DiagnosisFlowHandler`）

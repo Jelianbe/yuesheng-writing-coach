@@ -145,6 +145,8 @@ class WritingCoachChatRunner {
         },
         onErrorWithReason: (_, reason) =>
             _recordSendFailure(sid, store, reason),
+        onDiagnosisFailureMarked: (reason) =>
+            store.markLastUserMessageFailed(reason: reason),
         onCancelled: store.cancelStreaming,
         // T-20261201-02 D1-c：训练结果已由 handler 落库 ⇒ 先置脏再转交
         onTrainingResult: growthDirtyTrainingCallback(_ref, onTrainingResult),

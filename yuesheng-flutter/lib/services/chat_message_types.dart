@@ -66,6 +66,11 @@ class SendMessageCallbacks {
   /// **不动**已落库内容（不走 onError：那条会清空已显示的字）。
   final void Function(String messageId)? onStreamTruncated;
 
+  /// T-20261224-18：传输层失败（截断 / 不完整返回）登记后，把最后一条 user 行
+  /// 标失败（不弹错误条），供失败卡「重试」回指既有锚点。由调用方 store 注入，
+  /// 服务层不反向依赖 provider。
+  final void Function(String reason)? onDiagnosisFailureMarked;
+
   const SendMessageCallbacks({
     required this.onStream,
     required this.onComplete,
@@ -77,6 +82,7 @@ class SendMessageCallbacks {
     this.onTeacherPhase,
     this.onTeacherCancelled,
     this.onStreamTruncated,
+    this.onDiagnosisFailureMarked,
   }) : assert(
          onError != null || onErrorWithReason != null,
          '必须提供 onError 或 onErrorWithReason',

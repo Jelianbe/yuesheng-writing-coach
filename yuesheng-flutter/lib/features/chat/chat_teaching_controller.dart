@@ -145,6 +145,8 @@ class ChatTeachingController {
       },
       onErrorWithReason: (_, reason) =>
           _recordSendFailure(sessionId, gen, reason),
+      onDiagnosisFailureMarked: (reason) =>
+          _markDiagnosisFailure(sessionId, gen, reason),
       onCancelled: () {
         if (!isCurrentGeneration()) return;
         host.ref.read(chatStoreProvider.notifier).cancelStreaming();
@@ -172,6 +174,15 @@ class ChatTeachingController {
       replaceMessages: store.setMessages,
       addMessage: store.addMessage,
     );
+  }
+
+  /// T-20261224-18：截断失败卡已由跟踪器落库，这里只补「最后 user 行标失败」，
+  /// 供卡上重试（retryLastFailed）回指；不重复插卡 / 不弹错误条。
+  void _markDiagnosisFailure(String sessionId, int gen, String reason) {
+    if (!_isActiveSession(sessionId) || _generation != gen) return;
+    host.ref
+        .read(chatStoreProvider.notifier)
+        .markLastUserMessageFailed(reason: reason);
   }
 
   bool _isActiveSession(String sessionId) =>

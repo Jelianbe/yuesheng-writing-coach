@@ -43,6 +43,7 @@ import 'package:writingcoach/types/teaching_types.dart';
 import 'package:writingcoach/services/chat_message_types.dart';
 import 'package:writingcoach/services/chat_service_diagnosis_focus.dart';
 import 'package:writingcoach/services/diagnosis_flow_handler.dart';
+import 'package:writingcoach/services/diagnosis_failure_reason.dart';
 import 'package:writingcoach/services/diagnosis_source.dart';
 import 'package:writingcoach/services/error_handler.dart';
 import 'package:writingcoach/services/chat_gates.dart';
@@ -382,6 +383,15 @@ class DiagnosisInjectionService {
       trainingResult: parsed.trainingResult,
       selfAssessment: options.trainingSelfAssessment,
     );
+    // T-20261224-18 截断静默成功闸：半截正文又没解析出诊断 ⇒ 不再当成功收尾，
+    // 走失败出口（error_logs 留痕 + 失败卡，重试复用既有失败卡能力）。
+    // 顺序：失败卡必须在 onComplete 刷新消息之前落库，否则本轮 store 不刷新、卡不上屏。
+    await _recordTruncationFailureIfNeeded(
+      sessionId: sessionId,
+      parsed: parsed,
+      sawDone: sawDone,
+      callbacks: callbacks,
+    );
     await callbacks.onComplete(parsed.finalContent, parsed.messageId);
     // ADR-0010 / ADR-0011：内容已落库，**不走 onError**（那条会清空已显示的字）；
     // 只打「未见 [DONE]」标记 —— 对端主动关流时这条回复可能不完整。
@@ -391,6 +401,28 @@ class DiagnosisInjectionService {
       callbacks.onStreamTruncated?.call(parsed.messageId);
     }
     debugPrint('[ChatService] sendMessage 完成 | onComplete 已触发');
+  }
+
+  /// T-20261224-18：截断静默成功闸 —— 未见 `[DONE]`、有半截正文且未解析出诊断
+  /// ⇒ 登记传输层失败（留痕 + 失败卡）；其余情形分类器返回 null，保持既有口径。
+  Future<void> _recordTruncationFailureIfNeeded({
+    required String sessionId,
+    required ParseAndPersistResult parsed,
+    required bool sawDone,
+    required SendMessageCallbacks callbacks,
+  }) async {
+    final truncReason = classifyTruncationFailure(
+      sawDone: sawDone,
+      hasContent: parsed.finalContent.isNotEmpty,
+      hasDiagnosis: parsed.diagnosis != null,
+    );
+    if (truncReason == null) return;
+    await _flow.recordTransportFailure(
+      sessionId: sessionId,
+      reason: truncReason,
+      failureContent: parsed.finalContent,
+      onMarkLastUserFailed: callbacks.onDiagnosisFailureMarked,
+    );
   }
 
   /// ADR-0011：断流标记落库。失败**只留痕不上抛** ——

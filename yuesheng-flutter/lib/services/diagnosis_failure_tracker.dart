@@ -186,6 +186,45 @@ class DiagnosisFailureTracker {
     }
   }
 
+  /// 截断 / 传输层不完整返回登记（T-20261224-18）。
+  ///
+  /// 与 [record] 的分界：[record] 的 reason 由解析结果归类（parse_failed /
+  /// empty_match）；本方法对应「流未见 `[DONE]` 即断连、半截正文被静默落库」的
+  /// 传输层失败，reason 由调用方显式传入（复用在册既有码，不新造）。
+  ///
+  /// 行为：计数 +1 → 留痕（path=`send`）→ 插一张失败卡（重试入口载体）；
+  /// 插卡失败不阻断主流程，与 [record] 同口径。
+  Future<void> recordTransportFailure({
+    required String sessionId,
+    required String reason,
+    String? failureContent,
+    void Function(String stage, Object e, StackTrace s)? onInsertFailed,
+    void Function(String reason)? onMarkLastUserFailed,
+  }) async {
+    final count = (_consecutiveFails[sessionId] ?? 0) + 1;
+    _consecutiveFails[sessionId] = count;
+    _log(
+      sessionId: sessionId,
+      reason: reason,
+      path: 'send',
+      failureCount: count,
+      failureContent: failureContent,
+    );
+    // 复用发送侧既有失败卡重试口径：同步把最后一条 user 行标失败，
+    // 卡上「重试」（retryLastFailed）才有锚点可回指；回调由调用方 store 注入。
+    onMarkLastUserFailed?.call(reason);
+    try {
+      await insertDiagnosisFailedCard(
+        _sessionRepo,
+        sessionId,
+        count,
+        reason: reason,
+      );
+    } catch (e, s) {
+      onInsertFailed?.call('诊断失败卡插入失败不阻断主流程', e, s);
+    }
+  }
+
   /// 落库留痕（形状真源在 `diagnosis_failure_reason.dart`，发送侧共用）。
   void _log({
     required String sessionId,

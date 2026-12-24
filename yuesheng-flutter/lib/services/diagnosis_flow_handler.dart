@@ -733,6 +733,20 @@ class DiagnosisFlowHandler {
   Future<void> markMessageTruncated(String messageId) =>
       _sessionRepo.markMessageTruncated(messageId);
 
+  /// T-20261224-18：截断 / 传输层不完整返回登记（计数 + 留痕 + 失败卡），委托跟踪器。
+  Future<void> recordTransportFailure({
+    required String sessionId,
+    required String reason,
+    String? failureContent,
+    void Function(String reason)? onMarkLastUserFailed,
+  }) => _failureTracker.recordTransportFailure(
+    sessionId: sessionId,
+    reason: reason,
+    failureContent: failureContent,
+    onInsertFailed: _logSafeRun,
+    onMarkLastUserFailed: onMarkLastUserFailed,
+  );
+
   /// 私有 helper：解析主引用（提取自 commitDiagnosisFromContent）。
   Future<({String? refType, String? refId})> _resolvePrimaryRef(
     String sessionId,

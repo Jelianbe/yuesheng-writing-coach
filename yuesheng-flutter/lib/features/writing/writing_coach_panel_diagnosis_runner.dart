@@ -249,6 +249,8 @@ class WritingCoachDiagnosisRunner {
         onComplete: (_, _) => _onDiagnosisComplete(sid),
         onErrorWithReason: (error, reason) =>
             _recordFailureWithReason(sid, store, error, reason),
+        onDiagnosisFailureMarked: (reason) =>
+            store.markLastUserMessageFailed(reason: reason),
         onCancelled: handleCancelled,
       ),
       SendMessageOptions(
