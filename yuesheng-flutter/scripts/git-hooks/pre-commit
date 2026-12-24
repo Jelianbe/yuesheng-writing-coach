@@ -7,7 +7,7 @@
 #   实测代价摆在那里：commit 常常被拆成「先提交、再补」两步，或者干脆 SKIP。
 #   新版只做两件事，且**只对暂存区的 .dart**：
 #     ① `dart format --set-exit-if-changed --output=none`（只判不写）
-#     ② `dart analyze` 逐文件（**增量**，不许全仓 analyze）
+#     ② `dart analyze` 一次整包（**增量**，只跑暂存清单，不许全仓 analyze）
 #   硬约束：整段前置**目标** ≤10s；超预算的处理分两类，**不许混**（2026-12-24 T-20261224-07 改）：
 #     · 格式：超时 ⇒ 降级放行 + 明说「不是格式错」（假红比假绿好查，但也不能把没跑完报成格式错）；
 #     · 分析：**超时 ⇒ 拦提交（fail-closed）**——旧版「超预算就降级为只跑格式」是**假绿**：
@@ -198,32 +198,27 @@ if [ "$FMT_RC" -ne 0 ]; then
   exit 1
 fi
 
-# ---------- ② 增量分析（逐文件 · 独立 cap · **未完成即拦** fail-closed）----------
-# ★ 2026-12-24（T-20261224-07）把「超预算 ⇒ 降级为只跑格式」整段拆掉：
-#   那是**假绿** —— 分析没跑却打「✅ 通过（格式+分析）」并 rc=0，比格式假红更危险
-#   （假红看得见被拦，假绿看不见）。现改为：每文件独立 cap（ANALYZE_CAP，实测热态
-#   7.2s/文件、冷态约 11s），某文件超时或未轮到 ⇒ 拦提交；确要跳过须显式
-#   PRECOMMIT_ALLOW_SKIP_ANALYZE=1（写同一份 precommit_skip.log 留痕）。
+# ---------- ② 增量分析（**一次整包** · 独立 cap · **未完成即拦** fail-closed）----------
+# ★ 2026-12-24（T-20261224-09）拆掉逐文件 analyze 循环：
+#   逐文件模式每个进程都要重付冷启（包解析 + 分析服务器起，实测冷态约 14s），
+#   首个文件在真冷态贴 ANALYZE_CAP=20s 即被掐 ⇒ 判「未完成」拦合法提交（假红）；
+#   且逐文件分析看不见跨文件类型不一致。改为**一次** analyze 覆盖全部暂存文件：
+#   冷启只付一次，N 文件与 1 文件冷启成本同阶（常数），判定面同时变强。
+#   fail-closed 语义不变：rc=124 ⇒ 未完成（拦，逃生口可显式跳过）；rc≠0 ⇒ 报错（拦）；
+#   入参只许 FILES_LIST（暂存清单），不扩成全仓 analyze。
 ANALYZE_CAP=20
 ANALYZE_DONE=1
 ANALYZE_BAD=0
-for f in "${FILES_LIST[@]}"; do
-  run_fg_capped "$ANALYZE_CAP" dart analyze --no-fatal-warnings "$f" >/tmp/.precommit_analyze.$$ 2>&1
-  AN_RC=$?
-  if [ "$AN_RC" -eq 124 ]; then
-    ANALYZE_DONE=0
-    echo "[pre-commit] ⚠  analyze 超过 ${ANALYZE_CAP}s 未完成（${f}）"
-    rm -f /tmp/.precommit_analyze.$$ 2>/dev/null || true
-    break
-  fi
-  if [ "$AN_RC" -ne 0 ]; then
-    ANALYZE_BAD=1
-    echo "[pre-commit] ❌ dart analyze 报错（${f}）："
-    tail -15 /tmp/.precommit_analyze.$$ | sed 's/^/             /'
-    rm -f /tmp/.precommit_analyze.$$ 2>/dev/null || true
-    break
-  fi
-done
+run_fg_capped "$ANALYZE_CAP" dart analyze --no-fatal-warnings "${FILES_LIST[@]}" >/tmp/.precommit_analyze.$$ 2>&1
+AN_RC=$?
+if [ "$AN_RC" -eq 124 ]; then
+  ANALYZE_DONE=0
+  echo "[pre-commit] ⚠  analyze 超过 ${ANALYZE_CAP}s 未完成（${#FILES_LIST[@]} 个暂存文件）"
+elif [ "$AN_RC" -ne 0 ]; then
+  ANALYZE_BAD=1
+  echo "[pre-commit] ❌ dart analyze 报错（${#FILES_LIST[@]} 个暂存文件）："
+  tail -15 /tmp/.precommit_analyze.$$ | sed 's/^/             /'
+fi
 rm -f /tmp/.precommit_analyze.$$ 2>/dev/null || true
 
 if [ "$ANALYZE_BAD" -eq 1 ]; then
@@ -242,7 +237,7 @@ if [ "$ANALYZE_DONE" -eq 0 ]; then
   fi
   write_stamp "ok" "incomplete" "分析未完成"; rm -f "$STAMP"
   echo "[pre-commit] ❌ 增量分析**未完成** ⇒ 拦提交（分析没跑 ≠ 通过）"
-  echo "[pre-commit]    重跑一次通常即可（热态约 7s/文件）；确要跳过：PRECOMMIT_ALLOW_SKIP_ANALYZE=1 git commit（会留痕）"
+  echo "[pre-commit]    重跑一次通常即可；确要跳过：PRECOMMIT_ALLOW_SKIP_ANALYZE=1 git commit（会留痕）"
   exit 1
 fi
 
