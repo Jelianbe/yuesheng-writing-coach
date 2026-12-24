@@ -215,6 +215,10 @@ class DiagnosisFlowHandler {
   })?
   _onFactBatch;
 
+  /// T-20261224-01：摘要行回填落库成功通知回调（messageId, sessionId）。
+  /// 服务层不 import providers；上层装配注入，事件经回调交到 provider 层置脏。
+  final void Function(String messageId, String sessionId)? _onSummaryApplied;
+
   /// B1 + A2：诊断连续失败计数 / 原因留痕 / 失败卡插入，整体委托本协作者。
   /// 状态从 handler 私有 Map 迁出（基线 `plannedMigrations` 登记的 U7 真分解方向）。
   late final DiagnosisFailureTracker _failureTracker = DiagnosisFailureTracker(
@@ -267,6 +271,7 @@ class DiagnosisFlowHandler {
         chapterRepo: _chapterRepo,
         outlineRepo: _outlineRepo,
         llmClient: _llmClient,
+        onApplied: _onSummaryApplied,
       );
 
   /// 最近一轮诊断挂起的入口观察尾任务（测试 / 取证读取；await 后回填落定）。
@@ -305,6 +310,7 @@ class DiagnosisFlowHandler {
       required String? manuscriptId,
     })?
     onFactBatch,
+    void Function(String messageId, String sessionId)? onSummaryApplied,
   }) : _sessionRepo = sessionRepo,
        _stateRepo = stateRepo,
        _diagnosisRepo = diagnosisRepo,
@@ -327,7 +333,8 @@ class DiagnosisFlowHandler {
        _editorObservationRepo = editorObservationRepo,
        _pilotMetricsRepo = pilotMetricsRepo,
        _appStateRepo = appStateRepo,
-       _onFactBatch = onFactBatch;
+       _onFactBatch = onFactBatch,
+       _onSummaryApplied = onSummaryApplied;
 
   /// SafeRun 降级统一留痕（CR-51）：失败路径不阻断主流程，debugPrint + captureError 落
   /// error_logs。[unsavedFor] 非空 = 「诊断结果本轮未落库」族，同步登记内存态缺口表；其余 18 处无关降级不传此参，不会误报。

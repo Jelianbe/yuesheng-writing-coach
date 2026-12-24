@@ -29,6 +29,7 @@ import 'chat_diagnosis_controller.dart';
 import 'chat_header.dart';
 import 'chat_input.dart';
 import 'chat_messages_controller.dart';
+import 'chat_observation_refresh_controller.dart';
 import 'chat_page_body.dart';
 import 'chat_page_host.dart';
 import 'chat_page_sections.dart';
@@ -128,6 +129,8 @@ class _ChatPageState extends ConsumerState<ChatPage> implements ChatPageHost {
   );
   late final ChatAttitudeController _attitudeController =
       ChatAttitudeController(this, _diagnosis);
+  late final ChatObservationRefreshController _observationRefresh =
+      ChatObservationRefreshController(this);
 
   // ── ChatPageHost 实现（共享状态读取）──
   @override
@@ -325,6 +328,9 @@ class _ChatPageState extends ConsumerState<ChatPage> implements ChatPageHost {
         _onBootstrapReady(bootstrap);
       }
     });
+
+    // T-20261224-01：观察回填落定 → 本会话整批水合（不做行级 patch）。
+    _observationRefresh.registerListen();
   }
 
   /// bootstrap 就绪：加载态度/引用/会话列表，回读消息并恢复评估报告

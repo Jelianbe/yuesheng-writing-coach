@@ -24,8 +24,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/app_palette.dart';
+import '../../data/repositories/session_repository.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/chat_store.dart';
+import '../../providers/observation_backfill_signal.dart';
 import '../../types/teaching_types.dart';
 import '../../data/repositories/app_state_repository.dart';
 import 'writing_coach_panel_bootstrapper.dart';
@@ -74,6 +76,10 @@ class _WritingCoachPanelState extends ConsumerState<WritingCoachPanel>
 
   /// 会话 id（由教学控制器经 Host 接口读写）
   String? _sessionId;
+
+  /// T-20261224-01：回填落定去重窗口内，最近一次水合的摘要行 id 与时刻（毫秒）。
+  String? _lastBackfillMessageId;
+  int? _lastBackfillRefreshAtMs;
 
   /// _initSession 的 Future，供删除消息等待会话初始化完成
   late Future<void> _initFuture;
@@ -266,11 +272,53 @@ class _WritingCoachPanelState extends ConsumerState<WritingCoachPanel>
     });
   }
 
+  /// T-20261224-01：观察回填落定 → 本面板会话整批水合（不做行级 patch）。
+  /// 与 chat_page 同型；必须在 build() 内注册（ref.listen 断言）。
+  void _listenObservationBackfill() {
+    ref.listen<ObservationBackfillApplied?>(observationBackfillSignalProvider, (
+      previous,
+      next,
+    ) {
+      if (next == null) return;
+      _refreshMessagesAfterBackfill(next);
+    });
+  }
+
+  /// 回填落定后整批水合面板会话消息；非本会话 / 去重窗口内重复事件跳过。
+  void _refreshMessagesAfterBackfill(ObservationBackfillApplied event) {
+    if (_sessionId != event.sessionId) return;
+    if (!_shouldCoalesceBackfill(event.messageId)) return;
+    final sessionRepo = SessionRepository(ref.read(appDatabaseProvider));
+    sessionRepo.listMessages(event.sessionId).then((messages) {
+      if (!mounted) return;
+      if (_sessionId != event.sessionId) return;
+      ref
+          .read(writingCoachStoreProvider(widget.chapterId).notifier)
+          .setMessages(messages);
+    });
+  }
+
+  /// 去重：同一 messageId 在 [kObservationBackfillCoalesceWindow] 内的
+  /// 重复事件合并；不同摘要行不受窗口压制。
+  bool _shouldCoalesceBackfill(String messageId) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final last = _lastBackfillRefreshAtMs;
+    if (_lastBackfillMessageId == messageId &&
+        last != null &&
+        now - last < kObservationBackfillCoalesceWindow.inMilliseconds) {
+      return false;
+    }
+    _lastBackfillMessageId = messageId;
+    _lastBackfillRefreshAtMs = now;
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final chatState = ref.watch(writingCoachStoreProvider(widget.chapterId));
     _listenAutoScroll();
     _listenCoachConfigRevision();
+    _listenObservationBackfill();
 
     // 批次82 P0-④：教练面板改为右侧可收起侧栏（正文不被覆盖）。
     // 面板填满父容器高度，不再有半屏高度比 + 拖拽手柄（收起交给页面侧开关）。

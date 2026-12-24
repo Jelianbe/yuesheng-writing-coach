@@ -36,6 +36,7 @@ import '../data/repositories/student_model_repository.dart';
 import '../data/repositories/teacher_suggestion_repository.dart';
 import '../data/repositories/training_result_repository.dart';
 import '../data/repositories/teaching_state_repository.dart';
+import 'observation_backfill_signal.dart';
 import '../services/chat_service.dart';
 import '../services/error_handler.dart';
 import '../services/cross_piece_review_gate.dart';
@@ -282,6 +283,11 @@ final diagnosisFlowHandlerProvider = Provider<DiagnosisFlowHandler>((ref) {
             count: count,
             manuscriptId: manuscriptId,
           );
+    },
+    // T-20261224-01：回填行落库成功 → 置脏信号，两宿主 listen 后整批水合各自 store。
+    onSummaryApplied: (messageId, sessionId) {
+      ref.read(observationBackfillSignalProvider.notifier).state =
+          observationBackfillRecord(messageId: messageId, sessionId: sessionId);
     },
   );
 });

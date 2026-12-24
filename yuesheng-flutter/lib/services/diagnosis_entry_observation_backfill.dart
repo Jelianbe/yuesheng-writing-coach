@@ -46,6 +46,11 @@ class DiagnosisEntryObservationBackfill {
   final OutlineRepository? _outlineRepo;
   final LlmClient _llmClient;
 
+  /// T-20261224-01：回填行落库成功后的通知回调（messageId, sessionId）。
+  /// 服务层不 import providers：由上层装配注入，事件经回调交到 provider 层置脏。
+  /// 可选；未装配则不通知（不破坏既有测试构造）。
+  final void Function(String messageId, String sessionId)? _onApplied;
+
   const DiagnosisEntryObservationBackfill({
     required SessionRepository sessionRepo,
     required DiagnosisRepository diagnosisRepo,
@@ -54,13 +59,15 @@ class DiagnosisEntryObservationBackfill {
     required ChapterRepository chapterRepo,
     required OutlineRepository? outlineRepo,
     required LlmClient llmClient,
+    void Function(String messageId, String sessionId)? onApplied,
   }) : _sessionRepo = sessionRepo,
        _diagnosisRepo = diagnosisRepo,
        _observationRepo = observationRepo,
        _referenceRepo = referenceRepo,
        _chapterRepo = chapterRepo,
        _outlineRepo = outlineRepo,
-       _llmClient = llmClient;
+       _llmClient = llmClient,
+       _onApplied = onApplied;
 
   /// 跑一轮入口观察并回填摘要卡剧情层；全程 catch，不上抛。
   Future<void> run({
@@ -99,7 +106,16 @@ class DiagnosisEntryObservationBackfill {
         diagnosisMessageId: diagnosisMessageId,
         materialText: materialText,
       );
-      await _writeBackfill(sessionId, snapshot, outcome.issue);
+      final appliedMessageId = await _writeBackfill(
+        sessionId,
+        snapshot,
+        outcome.issue,
+      );
+      // T-20261224-01：落库成功（present 或 unavailable 均已落库）后通知读取侧重取；
+      // 未写行（summaries 为空）不发事件。
+      if (appliedMessageId != null) {
+        _onApplied?.call(appliedMessageId, sessionId);
+      }
     } catch (e, s) {
       _captureFailure(sessionId, diagnosisMessageId, 'backfill', e, s);
     }
@@ -135,8 +151,9 @@ class DiagnosisEntryObservationBackfill {
   }
 
   /// 覆盖写回最新摘要卡行：成功沿用快照；失败分型（issue != null）落
-  /// unavailable + 对应 issue，不冒充 present。
-  Future<void> _writeBackfill(
+  /// unavailable + 对应 issue，不冒充 present。返回被写回的消息 id；无摘要行
+  /// 可写时返回 null（不发落定事件）。
+  Future<String?> _writeBackfill(
     String sessionId,
     SummaryObservationSnapshot snapshot,
     String? issue,
@@ -145,7 +162,7 @@ class DiagnosisEntryObservationBackfill {
     final summaries = messages
         .where((m) => m.messageType == 'diagnosis_summary')
         .toList();
-    if (summaries.isEmpty) return;
+    if (summaries.isEmpty) return null;
     final current = DiagnosisSummaryCardPayload.fromJson(
       jsonDecode(summaries.last.content) as Map<String, dynamic>,
     );
@@ -160,6 +177,7 @@ class DiagnosisEntryObservationBackfill {
       summaries.last.id,
       jsonEncode(merged.toJson()),
     );
+    return summaries.last.id;
   }
 
   /// 失败留痕（stage=entry_observation_async；R-028 禁止空 catch）。
