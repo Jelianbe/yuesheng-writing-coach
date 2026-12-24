@@ -11,6 +11,8 @@
 
 // ignore_for_file: prefer_initializing_formals, unnecessary_underscores
 
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -392,7 +394,7 @@ void main() {
       expect(got.rhythm, RhythmPreference.short);
     });
 
-    test('#M10 Teacher 建议：rapidFire 不写；flowBypassed 写建议不插卡；正常写+插卡', () async {
+    test('#M10 Teacher 建议：rapidFire 不写；flowBypassed 写建议并插卡；正常写+插卡', () async {
       final p = buildPersistence();
       const result = TeacherResult(
         teachingDecision: 'train',
@@ -425,7 +427,7 @@ void main() {
         isEmpty,
       );
 
-      // flowBypassed=true ⇒ 建议落库但不出卡
+      // flowBypassed=true ⇒ 建议落库并插卡（T-20261224-13：升级阀放行建议）
       final m2 = await sessionRepo.addMessage(sessionId, 'assistant', '诊断结果2');
       await p.persistTeacherSuggestionIfAny(
         sessionId: sessionId,
@@ -443,7 +445,7 @@ void main() {
         (await sessionRepo.listMessages(
           sessionId,
         )).where((m) => m.messageType == 'teacher_suggestion'),
-        isEmpty,
+        hasLength(1),
       );
 
       // 新会话 + flowBypassed=false ⇒ 建议落库 + 卡片 1 条
@@ -462,6 +464,67 @@ void main() {
         sid2,
       )).where((m) => m.messageType == 'teacher_suggestion').toList();
       expect(cards, hasLength(1));
+    });
+
+    // T-20261224-13（B 落地）：升级阀 bypass=true 是「放行建议」，不是「不打断」。
+    // 旧条件 `!flowBypassed` 在此用例上必须红（bypass=true 落库但不出卡）。
+    test('#M12 flowBypassed=true 仍插建议卡：升级阀放行建议，不反向拦卡', () async {
+      final p = buildPersistence();
+      const result = TeacherResult(
+        teachingDecision: 'train',
+        teachingReason: 'r',
+        naturalLanguage: '好',
+        trainingTask: TrainingTask(
+          targetSyndromeId: 'P001',
+          taskType: 'rewrite',
+          taskDescription: '重写第二段',
+          difficulty: 'easy',
+          evaluationCriteria: ['c'],
+        ),
+      );
+      final m = await sessionRepo.addMessage(sessionId, 'assistant', '诊断结果');
+      await p.persistTeacherSuggestionIfAny(
+        sessionId: sessionId,
+        teacherResult: result,
+        messageId: m,
+        diagnosis: null,
+        rapidFire: false,
+        flowBypassed: true,
+      );
+      final active = await suggestionRepo.getActiveSuggestions(sessionId);
+      expect(active, hasLength(1));
+      final cards = (await sessionRepo.listMessages(
+        sessionId,
+      )).where((m) => m.messageType == 'teacher_suggestion').toList();
+      expect(cards, hasLength(1));
+      final payload = jsonDecode(cards.single.content) as Map<String, dynamic>;
+      expect(payload['suggestionId'], active.single.id);
+      expect(payload['targetSyndromeId'], 'P001');
+    });
+
+    // T-20261224-13：suggestionId==null 护栏——非 guide/train 档位 DB 层返回
+    // null，卡层不得插卡（防「无条件发卡」被误判为通过）。
+    test('#M13 非 guide/train 档位不入库也不插卡（suggestionId==null 护栏）', () async {
+      final p = buildPersistence();
+      const result = TeacherResult(
+        teachingDecision: 'encourage',
+        teachingReason: 'r',
+        naturalLanguage: '继续保持',
+      );
+      final m = await sessionRepo.addMessage(sessionId, 'assistant', '诊断结果');
+      await p.persistTeacherSuggestionIfAny(
+        sessionId: sessionId,
+        teacherResult: result,
+        messageId: m,
+        diagnosis: null,
+        rapidFire: false,
+        flowBypassed: true,
+      );
+      expect(await suggestionRepo.getActiveSuggestions(sessionId), isEmpty);
+      final cards = (await sessionRepo.listMessages(
+        sessionId,
+      )).where((m) => m.messageType == 'teacher_suggestion').toList();
+      expect(cards, isEmpty);
     });
 
     test('#M11 teacherAdviceText：null/空/空白 ⇒ null；首尾空白 trim', () async {

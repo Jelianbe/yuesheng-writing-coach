@@ -76,6 +76,16 @@ class DiagnosisCardPersistence {
   }
 
   /// 私有 helper：Teacher suggestion 落库 + 卡片。
+  ///
+  /// T-20261224-13（B 落地）：发卡闸只判 `suggestionId != null`，去掉旧的
+  /// `!flowBypassed` 反向拦卡。升级阀语义见 `chat_service_diagnosis_focus.dart:43-46`：
+  /// bypass=true 是「重度/慢性症候解除心流抑制、允许建议正常输出」，不是
+  /// 「不打断、不发卡」；旧闸把 bypass=true 当作不发卡，与阀语义相反。
+  /// 心流内不打断由 DB 闸 `persistTeacherSuggestion(isRapidFire: rapidFire)`
+  /// 承担（心流中直接返回 null 不入库），卡层不再重复判心流。
+  /// 考古：`!flowBypassed` 条件自 `90d21cc0`（batch 96-25 迁入本仓）起无
+  /// ADR / 排期依据，仓内仅一条未注出处的代码注释；详见
+  /// `.ai/reports/2026-12-24-T-20261224-13-考古与裁定报批.md`。
   Future<void> persistTeacherSuggestionIfAny({
     required String sessionId,
     required TeacherResult teacherResult,
@@ -93,7 +103,7 @@ class DiagnosisCardPersistence {
         'diagnosis',
         isRapidFire: rapidFire,
       );
-      if (suggestionId != null && !flowBypassed) {
+      if (suggestionId != null) {
         await _insertTeacherSuggestionCard(
           sessionId: sessionId,
           teacherResult: teacherResult,
