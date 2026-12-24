@@ -129,7 +129,22 @@ cd "$FLUTTER_DIR" || exit 0
 # CAPPED=1 表示「是预算把它杀掉的」，而不是它自己报错退出 —— 二者处置完全不同：
 #   超预算 ⇒ 降级（只跑格式，打一行警告）；自己非零退出 ⇒ 真的报错，拦截提交。
 #   （第一版把两者混为一谈，实测把「analyze 被 10s 预算杀掉」误判成「analyze 报错」。）
+#
+# ★ 2026-12-24（T-20261224-05）修一处**假红**：Windows + Git Bash 下把 dart 放到后台
+#   （`"$@" &`）会多出约 6s 的 MSYS 作业控制开销 —— 实测同一命令**前台 0.03s、后台 6194ms**，
+#   于是 `run_capped 5` 必然 SIGKILL（rc=137），被当成「格式不合规」拦提交，逼人常态
+#   SKIP_GIT_GATE=1（= 闸门自己失效）。修法：**前台执行 + GNU timeout 兜底**，绝不后台；
+#   timeout 缺失才回退旧 run_capped。返回 124 表示被 timeout 掐掉（超预算，非报错）。
 CAPPED=0
+run_fg_capped() { # $1=秒 其余=命令；rc=命令自身 / 124=超预算被掐
+  local cap="$1"; shift
+  if command -v timeout >/dev/null 2>&1; then
+    timeout --kill-after=2 "${cap}s" "$@"
+    return $?
+  fi
+  run_capped "$cap" "$@"
+}
+
 run_capped() { # $1=秒 其余=命令
   local cap="$1"; shift
   "$@" &
@@ -158,9 +173,18 @@ if [ "${#FILES_LIST[@]}" -eq 0 ]; then
   exit 0
 fi
 
-# ---------- ① 格式（只判不写）----------
+# ---------- ① 格式（只判不写，前台 + timeout）----------
+FORMAT_CAP=8
 echo "[pre-commit] ⏱ 本地前置：${#FILES_LIST[@]} 个暂存 .dart（格式 + 增量分析，预算 ${BUDGET_S}s）"
-if ! run_capped 5 dart format --set-exit-if-changed --output=none "${FILES_LIST[@]}"; then
+run_fg_capped "$FORMAT_CAP" dart format --set-exit-if-changed --output=none "${FILES_LIST[@]}"
+FMT_RC=$?
+if [ "$FMT_RC" -eq 124 ]; then
+  # 超预算 ≠ 格式不合规：不许把「没跑完」报成「格式错」（2026-12-24 假红就是这么来的）
+  write_stamp "skip" "skip" "格式检查超预算 ${FORMAT_CAP}s"
+  echo "[pre-commit] ⚠  格式检查 ${FORMAT_CAP}s 未返回 ⇒ **降级放行**（不是格式错；push 后 CI 仍会拦截）"
+  exit 0
+fi
+if [ "$FMT_RC" -ne 0 ]; then
   write_stamp "fail" "skip" "格式未过"; rm -f "$STAMP"   # ★ 不留下可被后续 --no-verify 复用的痕迹
   echo ""
   echo "[pre-commit] ❌ 以下文件格式不合规（提交被拦截）："
@@ -187,8 +211,10 @@ for f in "${FILES_LIST[@]}"; do
     echo "[pre-commit] ⚠  预算用尽，剩余文件未做 analyze（只跑格式）：${f}"
     break
   fi
-  if ! run_capped "$LEFT" dart analyze --no-fatal-warnings "$f" >/tmp/.precommit_analyze.$$ 2>&1; then
-    if [ "${CAPPED:-0}" = "1" ]; then
+  run_fg_capped "$LEFT" dart analyze --no-fatal-warnings "$f" >/tmp/.precommit_analyze.$$ 2>&1
+  AN_RC=$?
+  if [ "$AN_RC" -ne 0 ]; then
+    if [ "$AN_RC" -eq 124 ] || [ "${CAPPED:-0}" = "1" ]; then
       ANALYZE_OK=0      # 被预算杀掉 ⇒ 降级，不算错误
       echo "[pre-commit] ⚠  analyze 超预算被中断（${f}）⇒ 降级为只跑格式"
       rm -f /tmp/.precommit_analyze.$$ 2>/dev/null || true
