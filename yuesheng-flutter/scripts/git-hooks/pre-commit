@@ -8,7 +8,11 @@
 #   新版只做两件事，且**只对暂存区的 .dart**：
 #     ① `dart format --set-exit-if-changed --output=none`（只判不写）
 #     ② `dart analyze` 逐文件（**增量**，不许全仓 analyze）
-#   硬约束：整段前置 ≤10s；超预算就**降级**为只跑格式并打一行警告，绝不让人等。
+#   硬约束：整段前置**目标** ≤10s；超预算的处理分两类，**不许混**（2026-12-24 T-20261224-07 改）：
+#     · 格式：超时 ⇒ 降级放行 + 明说「不是格式错」（假红比假绿好查，但也不能把没跑完报成格式错）；
+#     · 分析：**超时 ⇒ 拦提交（fail-closed）**——旧版「超预算就降级为只跑格式」是**假绿**：
+#       实测暂存 2 个 .dart 时，第 1 个干净文件吃满预算被中断，第 2 个含真实类型错的文件
+#       **根本没被分析**，钩子仍打「✅ 通过（格式+分析）」并 rc=0。**分析没跑 ≠ 通过。**
 #
 # 逃生口与留痕（★ --no-verify 无法在钩子里自救，见 post-commit）：
 #   · `SKIP_GIT_GATE=1 git commit`  —— 本钩子自己写 outputs/gate/precommit_skip.log
@@ -194,44 +198,56 @@ if [ "$FMT_RC" -ne 0 ]; then
   exit 1
 fi
 
-# ---------- ② 增量分析（逐文件，共享剩余预算）----------
-ELAPSED=$(( $(date +%s) - START_TS ))
-REMAIN=$(( BUDGET_S - ELAPSED ))
-if [ "$REMAIN" -le 1 ]; then
-  write_stamp "ok" "skip-timeout" "分析超预算"
-  echo "[pre-commit] ⚠  预算是 ${BUDGET_S}s，格式已用 ${ELAPSED}s ⇒ 本次**跳过** dart analyze（只跑格式）"
-  exit 0
-fi
-
-ANALYZE_OK=1
+# ---------- ② 增量分析（逐文件 · 独立 cap · **未完成即拦** fail-closed）----------
+# ★ 2026-12-24（T-20261224-07）把「超预算 ⇒ 降级为只跑格式」整段拆掉：
+#   那是**假绿** —— 分析没跑却打「✅ 通过（格式+分析）」并 rc=0，比格式假红更危险
+#   （假红看得见被拦，假绿看不见）。现改为：每文件独立 cap（ANALYZE_CAP，实测热态
+#   7.2s/文件、冷态约 11s），某文件超时或未轮到 ⇒ 拦提交；确要跳过须显式
+#   PRECOMMIT_ALLOW_SKIP_ANALYZE=1（写同一份 precommit_skip.log 留痕）。
+ANALYZE_CAP=20
+ANALYZE_DONE=1
+ANALYZE_BAD=0
 for f in "${FILES_LIST[@]}"; do
-  LEFT=$(( BUDGET_S - ($(date +%s) - START_TS) ))
-  if [ "$LEFT" -le 1 ]; then
-    ANALYZE_OK=0
-    echo "[pre-commit] ⚠  预算用尽，剩余文件未做 analyze（只跑格式）：${f}"
+  run_fg_capped "$ANALYZE_CAP" dart analyze --no-fatal-warnings "$f" >/tmp/.precommit_analyze.$$ 2>&1
+  AN_RC=$?
+  if [ "$AN_RC" -eq 124 ]; then
+    ANALYZE_DONE=0
+    echo "[pre-commit] ⚠  analyze 超过 ${ANALYZE_CAP}s 未完成（${f}）"
+    rm -f /tmp/.precommit_analyze.$$ 2>/dev/null || true
     break
   fi
-  run_fg_capped "$LEFT" dart analyze --no-fatal-warnings "$f" >/tmp/.precommit_analyze.$$ 2>&1
-  AN_RC=$?
   if [ "$AN_RC" -ne 0 ]; then
-    if [ "$AN_RC" -eq 124 ] || [ "${CAPPED:-0}" = "1" ]; then
-      ANALYZE_OK=0      # 被预算杀掉 ⇒ 降级，不算错误
-      echo "[pre-commit] ⚠  analyze 超预算被中断（${f}）⇒ 降级为只跑格式"
-      rm -f /tmp/.precommit_analyze.$$ 2>/dev/null || true
-      break
-    fi
+    ANALYZE_BAD=1
     echo "[pre-commit] ❌ dart analyze 报错（${f}）："
     tail -15 /tmp/.precommit_analyze.$$ | sed 's/^/             /'
-    rm -f /tmp/.precommit_analyze.$$
-    write_stamp "ok" "fail" "分析报错 $f"; rm -f "$STAMP"
-    echo "[pre-commit]    修复后重试；紧急提交 SKIP_GIT_GATE=1（留痕）"
-    exit 1
+    rm -f /tmp/.precommit_analyze.$$ 2>/dev/null || true
+    break
   fi
 done
 rm -f /tmp/.precommit_analyze.$$ 2>/dev/null || true
 
+if [ "$ANALYZE_BAD" -eq 1 ]; then
+  write_stamp "ok" "fail" "分析报错"; rm -f "$STAMP"   # ★ 不留可被 --no-verify 复用的痕迹
+  echo "[pre-commit]    修复后重试；确要跳过：PRECOMMIT_ALLOW_SKIP_ANALYZE=1 git commit（留痕）"
+  exit 1
+fi
+
+if [ "$ANALYZE_DONE" -eq 0 ]; then
+  if [ "${PRECOMMIT_ALLOW_SKIP_ANALYZE:-0}" = "1" ]; then
+    printf '%s SKIP=PRECOMMIT_ALLOW_SKIP_ANALYZE staged_count=%s names_sha=%s\n' \
+      "$NOW" "${STAGED_N:-0}" "$NAMES_SHA" >> "$SKIP_LOG" 2>/dev/null || true
+    write_stamp "ok" "skip-explicit" "分析未完成·显式跳过"
+    echo "[pre-commit] ⚙  PRECOMMIT_ALLOW_SKIP_ANALYZE=1 ⇒ 分析未完成仍放行（已留痕 precommit_skip.log）"
+    exit 0
+  fi
+  write_stamp "ok" "incomplete" "分析未完成"; rm -f "$STAMP"
+  echo "[pre-commit] ❌ 增量分析**未完成** ⇒ 拦提交（分析没跑 ≠ 通过）"
+  echo "[pre-commit]    重跑一次通常即可（热态约 7s/文件）；确要跳过：PRECOMMIT_ALLOW_SKIP_ANALYZE=1 git commit（会留痕）"
+  exit 1
+fi
+
 TOTAL=$(( $(date +%s) - START_TS ))
-write_stamp "ok" "$([ $ANALYZE_OK -eq 1 ] && echo ok || echo timeout)" "用时 ${TOTAL}s"
+write_stamp "ok" "ok" "用时 ${TOTAL}s"
 
 # ---------- ③ 快道：默认不再跑（opt-in）----------
 if [ "${PRECOMMIT_FASTGATE:-0}" = "1" ] && [ -f "$FLUTTER_DIR/scripts/gate-fast.sh" ]; then
@@ -242,6 +258,9 @@ if [ "${PRECOMMIT_FASTGATE:-0}" = "1" ] && [ -f "$FLUTTER_DIR/scripts/gate-fast.
   fi
 fi
 
-echo "[pre-commit] ✅ 本地前置通过（${TOTAL}s/${BUDGET_S}s）：${#FILES_LIST[@]} 文件 格式+分析"
+echo "[pre-commit] ✅ 本地前置通过（${TOTAL}s/${BUDGET_S}s 目标）：${#FILES_LIST[@]} 文件 格式**已判** + 分析**已判**"
+if [ "$TOTAL" -gt "$BUDGET_S" ]; then
+  echo "[pre-commit] ⚠  超过 ${BUDGET_S}s 目标预算，但**两道都真跑了**（不是降级放行）"
+fi
 echo "[pre-commit] ⚠️  快道未在提交流程内 —— 收尾仍须 bash scripts/gate-run.sh full（gate.sh 二十二道，准出只认 full）"
 exit 0
