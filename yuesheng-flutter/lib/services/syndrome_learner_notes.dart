@@ -169,7 +169,7 @@ const List<SyndromeLearnerNote> kSyndromeLearnerNotes = [
   ),
   SyndromeLearnerNote(
     id: 'P018',
-    what: '相邻字重复、连续标点、高频词反复，或主谓搭配、指代、成分残缺等基础文法问题。',
+    what: '相邻字重复、连续标点、短篇内连接词/副词反复，或主谓搭配、指代、成分残缺等基础文法问题。',
     why: '基础错误打断阅读，显得不专业，读者信任度下降。',
     signs: ['「他说他说」式重复', '一句话里「的」出现四五次', '多句连续以同一个词起头'],
     actionRefs: ['A016', 'A011'],

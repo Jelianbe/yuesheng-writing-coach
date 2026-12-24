@@ -4,7 +4,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "5ab767dd66129ba4"
+      "pins_keys_fnv": "7c4d80366534a535"
     }
   },
   "p0_yuesheng_none": [
@@ -54,13 +54,13 @@
   "p1_yuesheng_diagnosis": [
     {
       "role": "system",
-      "len": 57274,
-      "fnv": "21e3b898d5d143de"
+      "len": 57280,
+      "fnv": "708216fe9824cafe"
     },
     {
       "role": "system",
-      "len": 14954,
-      "fnv": "77c7c86358744d60"
+      "len": 16104,
+      "fnv": "2d911d056d261e62"
     },
     {
       "role": "system",
@@ -81,13 +81,13 @@
   "p2_yuesheng_diagnosis": [
     {
       "role": "system",
-      "len": 59057,
-      "fnv": "53293ef598b502f3"
+      "len": 59063,
+      "fnv": "49c55b0323d75453"
     },
     {
       "role": "system",
-      "len": 14954,
-      "fnv": "77c7c86358744d60"
+      "len": 16104,
+      "fnv": "2d911d056d261e62"
     },
     {
       "role": "system",
@@ -108,8 +108,8 @@
   "p2_yuesheng_training": [
     {
       "role": "system",
-      "len": 70250,
-      "fnv": "515d43ccc91d5b23"
+      "len": 70256,
+      "fnv": "7b327291c18c32c3"
     },
     {
       "role": "system",
@@ -130,13 +130,13 @@
   "p2_yuesheng_diagnosis_fulltext": [
     {
       "role": "system",
-      "len": 59057,
-      "fnv": "53293ef598b502f3"
+      "len": 59063,
+      "fnv": "49c55b0323d75453"
     },
     {
       "role": "system",
-      "len": 14954,
-      "fnv": "77c7c86358744d60"
+      "len": 16104,
+      "fnv": "2d911d056d261e62"
     },
     {
       "role": "system",
@@ -157,13 +157,13 @@
   "p2_yuesheng_diagnosis_nofulltext": [
     {
       "role": "system",
-      "len": 59057,
-      "fnv": "53293ef598b502f3"
+      "len": 59063,
+      "fnv": "49c55b0323d75453"
     },
     {
       "role": "system",
-      "len": 14954,
-      "fnv": "77c7c86358744d60"
+      "len": 16104,
+      "fnv": "2d911d056d261e62"
     },
     {
       "role": "system",
@@ -184,13 +184,13 @@
   "p2_yuesheng_diagnosis_attachment": [
     {
       "role": "system",
-      "len": 59057,
-      "fnv": "53293ef598b502f3"
+      "len": 59063,
+      "fnv": "49c55b0323d75453"
     },
     {
       "role": "system",
-      "len": 14954,
-      "fnv": "77c7c86358744d60"
+      "len": 16104,
+      "fnv": "2d911d056d261e62"
     },
     {
       "role": "system",

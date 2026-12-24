@@ -6,7 +6,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "5ab767dd66129ba4"
+      "pins_keys_fnv": "7c4d80366534a535"
     }
   },
   "prompt": {
@@ -53,21 +53,21 @@
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,beginner-path,gap-detector,narrative-design,plot-design,writer-psychology,coaching-rhythm"
     },
     "diagnosis_p1_yuesheng": {
-      "len": 57274,
-      "fnv": "21e3b898d5d143de",
-      "tokens": 57274,
+      "len": 57280,
+      "fnv": "708216fe9824cafe",
+      "tokens": 57280,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,coaching-actions-v2,syndrome-diagnosis-index,reader-awareness,writing-style,diagnosis-confirmation,feedback-cognition,coaching-rhythm"
     },
     "diagnosis_yuesheng": {
-      "len": 59057,
-      "fnv": "53293ef598b502f3",
-      "tokens": 59057,
+      "len": 59063,
+      "fnv": "49c55b0323d75453",
+      "tokens": 59063,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,coaching-actions-v2,syndrome-diagnosis-index,reader-awareness,writing-style,diagnosis-confirmation,feedback-cognition,coaching-rhythm"
     },
     "training_yuesheng": {
-      "len": 70250,
-      "fnv": "515d43ccc91d5b23",
-      "tokens": 70250,
+      "len": 70256,
+      "fnv": "7b327291c18c32c3",
+      "tokens": 70256,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,coaching-actions-v2,technique-library-index,training-loop-v2,training-templates-index,training-evaluation-v2,text-surgery-v2,demonstration,comparison,timed-rewrite,model-rewrite,revision-methodology,reader-awareness,writer-psychology"
     },
     "advanced_sensei": {
@@ -189,8 +189,8 @@
       "fnv": "5dd77290de30218f"
     },
     "syndrome-diagnosis-index": {
-      "len": 6420,
-      "fnv": "451eb6aef535228c"
+      "len": 6426,
+      "fnv": "2f7497662176284c"
     },
     "teaching-mode-direct": {
       "len": 233,
@@ -229,8 +229,8 @@
       "fnv": "4b97a6572151e651"
     },
     "training-templates-index": {
-      "len": 2730,
-      "fnv": "444b5a0bc8e92129"
+      "len": 2736,
+      "fnv": "7e69a90d858dd1ad"
     },
     "validation-rules": {
       "len": 2049,
@@ -251,16 +251,16 @@
   },
   "l3Inject": {
     "syndrome_P001": {
-      "len": 1882,
-      "fnv": "a336386c9bee6a4"
+      "len": 2263,
+      "fnv": "61163f10c32e03db"
     },
     "technique_T001_T008": {
       "len": 810,
       "fnv": "3fcbffa5b42a19e7"
     },
     "both_P001_P005_T001": {
-      "len": 3304,
-      "fnv": "297ae07c19b4d245"
+      "len": 3685,
+      "fnv": "14b3917832680e72"
     },
     "empty": {
       "len": 0,

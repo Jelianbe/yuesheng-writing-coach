@@ -126,10 +126,10 @@ void main() {
 
   group('J2 S-1 · 帧隔离', () {
     test('kChunkSystemPrompt 长度不变且不含发现协议独有词', () {
-      // 硬编码 10004（与锚点快照同源读数，2026-12-23 T-20261221-05 第 2 批重钉 ·
-      // 9186 → 10004；D′ 共现裁决块注入分块链；上一值 9186 为第 1 批重钉）：
+      // 硬编码 10010（与锚点快照同源读数，2026-12-24 AC3④ 重钉 ·
+      // 10004 → 10010；P018 oneLine 窄口径收窄，chunk 帧嵌 oneLine +6；上一值 10004 为 2026-12-23 D′ 共现裁决块注入）：
       // 本批若误把协议拼进分块帧，只会漂移一个键 ⇒ 这里先红，比等锚点 diff 更快定位。
-      expect(kChunkSystemPrompt.length, 10004);
+      expect(kChunkSystemPrompt.length, 10010);
       expect(kChunkSystemPrompt.contains('observations'), isFalse);
       expect(kChunkSystemPrompt.contains('anchorQuotes'), isFalse);
       // 反向对照：发现帧自己必须有这些词（防「两边都不含」时上面恒真）。

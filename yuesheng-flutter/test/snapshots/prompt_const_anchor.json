@@ -1,7 +1,7 @@
 {
   "kChunkSystemPrompt": {
-    "len": 10004,
-    "fnv": "6a738408b770a516"
+    "len": 10010,
+    "fnv": "b2130eb31aaa172"
   },
   "chunkExceptionGuideBlock": {
     "len": 3141,
@@ -32,8 +32,8 @@
     "fnv": "c3ebc432f74ff26"
   },
   "editor_skill_yuesheng": {
-    "len": 2693,
-    "fnv": "550078ce5ab077eb"
+    "len": 2868,
+    "fnv": "7d551f951e19fb90"
   },
   "cooccurrenceAdjudicationBlock": {
     "len": 816,
@@ -78,7 +78,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "5ab767dd66129ba4"
+      "pins_keys_fnv": "7c4d80366534a535"
     }
   }
 }
