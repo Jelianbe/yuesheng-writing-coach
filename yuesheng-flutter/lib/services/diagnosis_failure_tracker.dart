@@ -65,6 +65,36 @@ void recordSendFailureCard({
   }());
 }
 
+/// 发送失败共用登记（T-20261224-11）：标记最后一条 user 消息失败 + 插失败卡 + 留痕 error_logs。
+///
+/// 对话面 / 诊断面两侧同调，避免两份登记实现漂移；原因码沿用在册
+/// `kDiagnosisFailureReasons`，留痕 event=`diagnosis_failure`、path=`send`，
+/// 与解析侧留痕同一事件键（`recordDiagnosisFailureLog` 为唯一真源）。
+///
+/// [markLastUserMessageFailed] 为调用方 store 的同名方法（避免本层反向依赖 provider）。
+void recordSendFailureWithReason({
+  required SessionRepository sessionRepo,
+  required String sessionId,
+  required String reason,
+  required void Function(List<Message>) replaceMessages,
+  required void Function(Message) addMessage,
+  required void Function(String? reason) markLastUserMessageFailed,
+}) {
+  markLastUserMessageFailed(reason);
+  recordSendFailureCard(
+    sessionRepo: sessionRepo,
+    sessionId: sessionId,
+    reason: reason,
+    replaceMessages: replaceMessages,
+    addMessage: addMessage,
+  );
+  recordDiagnosisFailureLog(
+    reason: reason,
+    path: 'send',
+    hasSession: sessionId.isNotEmpty,
+  );
+}
+
 /// 内存态失败卡（落库不可写时唯一可上屏的形态，不写入数据库）。
 Message _memoryFailureCard(String sessionId, String reason) => Message(
   id: 'local-diagnosis-failed-${DateTime.now().microsecondsSinceEpoch}',

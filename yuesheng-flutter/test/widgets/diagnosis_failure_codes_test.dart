@@ -275,7 +275,7 @@ void main() {
       );
     });
 
-    test('两个对话面源码都接到同一失败卡出口', () {
+    test('两个对话面 + 诊断面源码都接到同一失败卡出口', () {
       for (final path in [
         'lib/features/chat/chat_teaching_controller.dart',
         'lib/features/writing/writing_coach_panel_chat_runner.dart',
@@ -284,6 +284,20 @@ void main() {
         expect(src, contains('onErrorWithReason'), reason: '$path 缺原因码回调');
         expect(src, contains('recordSendFailureCard'), reason: '$path 未接失败卡出口');
       }
+      // T-20261224-11：诊断面（教练面板「诊断本章」）同型接线——原因码回调 + 共用登记。
+      final diagnosisSrc = File(
+        'lib/features/writing/writing_coach_panel_diagnosis_runner.dart',
+      ).readAsStringSync();
+      expect(
+        diagnosisSrc,
+        contains('onErrorWithReason'),
+        reason: '诊断链缺原因码回调（reason 被丢）',
+      );
+      expect(
+        diagnosisSrc,
+        contains('recordSendFailureWithReason'),
+        reason: '诊断链未接共用失败登记',
+      );
     });
   });
 }

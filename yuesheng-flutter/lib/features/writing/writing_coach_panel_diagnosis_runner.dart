@@ -20,6 +20,7 @@ import '../../providers/session_providers.dart';
 import '../../services/chat_message_types.dart'
     show SendMessageCallbacks, SendMessageOptions;
 import '../../services/chat_service.dart';
+import '../../services/diagnosis_failure_tracker.dart';
 import '../../services/chapter_completion_querier.dart';
 import '../../services/chapter_position.dart';
 import '../../services/chapter_recap_wiring.dart';
@@ -246,7 +247,8 @@ class WritingCoachDiagnosisRunner {
       SendMessageCallbacks(
         onStream: store.appendStreamingContent,
         onComplete: (_, _) => _onDiagnosisComplete(sid),
-        onError: handleError,
+        onErrorWithReason: (error, reason) =>
+            _recordFailureWithReason(sid, store, error, reason),
         onCancelled: handleCancelled,
       ),
       SendMessageOptions(
@@ -329,6 +331,33 @@ class WritingCoachDiagnosisRunner {
       // 收口卡失败不阻断诊断完成主流程（对齐候选区失败静默先例）。
       debugPrint('[DiagnosisRunner] 收口卡装配失败(不阻断): $e');
     }
+  }
+
+  /// 诊断链发送失败（T-20261224-11）：分型登记 + 失败卡 + 留痕，复用对话面同一套
+  /// 共用登记逻辑；同时保留既有失败复位职责（清流式态 / 复位阶段标签）。
+  ///
+  /// 既有诊断面失败出口是错误横幅（`setError`）：这里保留横幅并把原因码一并挂上，
+  /// 供错误条 / 气泡按码出分型短语；失败卡与留痕走共用 helper。
+  void _recordFailureWithReason(
+    String sid,
+    ChatStore store,
+    String error,
+    String reason,
+  ) {
+    if (_host.isMounted) {
+      _host.isDiagnosing = false;
+      _host.streamStageLabel = null;
+    }
+    store.setError(error, reason: reason);
+    recordSendFailureWithReason(
+      sessionRepo: SessionRepository(_ref.read(appDatabaseProvider)),
+      sessionId: sid,
+      reason: reason,
+      replaceMessages: store.setMessages,
+      addMessage: store.addMessage,
+      markLastUserMessageFailed: (reason) =>
+          store.markLastUserMessageFailed(reason: reason),
+    );
   }
 
   /// 诊断错误：复位诊断中标志 + 写入 store 错误。

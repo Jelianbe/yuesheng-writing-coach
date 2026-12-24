@@ -233,4 +233,40 @@ void main() {
       );
     });
   });
+
+  group('组5 发送失败共用登记（T-20261224-11）', () {
+    test('标记失败 + 插失败卡 + 留痕 path=send，reason 三处一致', () async {
+      await sessionRepo.addMessage(sessionId, 'user', '帮我看看这段');
+      String? markedReason;
+
+      recordSendFailureWithReason(
+        sessionRepo: sessionRepo,
+        sessionId: sessionId,
+        reason: kDiagnosisFailureEmptyStream,
+        replaceMessages: (_) {},
+        addMessage: (_) {},
+        markLastUserMessageFailed: (reason) => markedReason = reason,
+      );
+
+      // 失败卡插入与留痕均为 unawaited 落库，排空微任务/短时延时后读数。
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      expect(
+        markedReason,
+        kDiagnosisFailureEmptyStream,
+        reason: '登记的原因码必须透传给 store 失败标记',
+      );
+      final msgs = await sessionRepo.listMessages(sessionId);
+      expect(
+        msgs.where((m) => m.messageType == 'diagnosis_failed'),
+        hasLength(1),
+        reason: '共用登记必须插一张失败卡',
+      );
+      final logs = await failureLogs();
+      expect(logs, hasLength(1), reason: '发送失败必须落一条 diagnosis_failure 留痕');
+      expect(logs.single.context?['reason'], kDiagnosisFailureEmptyStream);
+      expect(logs.single.context?['path'], 'send');
+      expect(logs.single.context?.containsKey('sessionId'), isFalse);
+    });
+  });
 }
