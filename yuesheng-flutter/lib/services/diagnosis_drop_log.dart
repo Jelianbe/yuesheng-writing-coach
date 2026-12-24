@@ -70,11 +70,22 @@ class TrainingDropTrace {
   @visibleForTesting
   static void reset() => _counters.clear();
 
-  /// 记录一次丢弃。两个入参只用于日志摘要，不写入任何存储。
-  static void record(String sessionId, String displayContent) {
+  /// 记录一次丢弃。入参只用于日志摘要，不写入任何存储。
+  ///
+  /// `hasProtocolBlock`（关6 排查，2026-12-25）：原始回复里到底有没有
+  /// `[YS_TRAINING]` 块。R2 两级皆空有两种完全不同的病因——**没产出**（prompt
+  /// 里没要求 / 模型没照做）与**产出了但解析不动**（块内字段非法）；从丢弃
+  /// 日志上无法区分，这一位就是用来分开它们的。
+  static void record(
+    String sessionId,
+    String displayContent, {
+    bool? hasProtocolBlock,
+  }) {
     final code = displayContent.trim().isEmpty ? emptyDisplay : twoTierNull;
     _counters[code] = (_counters[code] ?? 0) + 1;
-    final detail = 'session=$sessionId displayLen=${displayContent.length}';
+    final detail =
+        'session=$sessionId displayLen=${displayContent.length}'
+        '${hasProtocolBlock == null ? '' : ' protocolBlock=$hasProtocolBlock'}';
     debugPrint(
       '[Training][REJECT:$code] 解析不出结果 ⇒ 仅重置子阶段，'
       '不记 training_completed（$detail）',

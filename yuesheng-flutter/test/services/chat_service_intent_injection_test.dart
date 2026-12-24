@@ -798,4 +798,47 @@ void main() {
       );
     });
   });
+
+  // ─────────────────────────────────────────────────────────────
+  // 关6（T-20261224-15，2026-12-25 真机两轮实证后收口）
+  //
+  // 真机事实：训练组已进 prompt（sys[0] 57301→70277 字符、含 [YS_TRAINING]
+  // 契约），但模型整轮不吐该块 ⇒ R2_TWO_TIER_NULL 丢弃、training_results 0 行。
+  // 病因是指令位置：训练契约埋在 7 万字符拼接块中段。修法＝在最后一条 system
+  // （recency 最高位）为「评估轮」补一条硬要求。
+  // ─────────────────────────────────────────────────────────────
+  group('关6：评估轮在最后一条 system 补训练协议硬要求', () {
+    test('subphase=feedback ⇒ 含 [YS_TRAINING] 与「练习评估轮」', () async {
+      final llm = _CaptureLlmClient();
+      final service = buildChatService(llm);
+      await TeachingStateRepository(
+        db,
+      ).updateSubphase(sessionId, TeachingSubphase.feedback.value);
+
+      await service.sendMessage(
+        sessionId,
+        '我把西红柿拎到耳边晃了晃，表皮磨得沙沙的。',
+        callbacks(),
+        options(),
+      );
+
+      final lastSystem = llm.capturedMessages
+          .lastWhere((m) => m.role == 'system')
+          .content;
+      expect(lastSystem, contains('回复纪律（最后提醒）'), reason: '仍应是同一条尾块');
+      expect(lastSystem, contains('[YS_TRAINING]'));
+      expect(lastSystem, contains('练习评估轮'));
+    });
+
+    test('subphase 非 feedback ⇒ 不出现训练协议要求（不误伤普通对话）', () async {
+      final llm = _CaptureLlmClient();
+      final service = buildChatService(llm);
+
+      await service.sendMessage(sessionId, '这段话怎么改更好？', callbacks(), options());
+
+      final joined = llm.systemContents.join('\n');
+      expect(joined, contains('回复纪律（最后提醒）'));
+      expect(joined.contains('[YS_TRAINING]'), false);
+    });
+  });
 }

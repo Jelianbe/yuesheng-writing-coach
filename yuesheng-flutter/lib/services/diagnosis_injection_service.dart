@@ -382,6 +382,8 @@ class DiagnosisInjectionService {
       // ADR-C105 A1：协议块的模型自主判定（在 parseAndPersist 内从 fullContent 解析）
       trainingResult: parsed.trainingResult,
       selfAssessment: options.trainingSelfAssessment,
+      // 关6 排查：块是否出现过（只进丢弃日志，不改判定）
+      hadTrainingProtocolBlock: parsed.hadTrainingProtocolBlock,
     );
     // T-20261224-18 截断静默成功闸：半截正文又没解析出诊断 ⇒ 不再当成功收尾，
     // 走失败出口（error_logs 留痕 + 失败卡，重试复用既有失败卡能力）。

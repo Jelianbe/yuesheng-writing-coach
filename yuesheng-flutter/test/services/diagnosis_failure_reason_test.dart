@@ -111,7 +111,14 @@ void main() {
         isTrue,
         reason: '码表缺 empty_stream',
       );
-      expect(kDiagnosisFailureReasons, hasLength(7), reason: '失败码册 6→7');
+      // T-20261224-19（关4）：坏帧独立码 —— 带 data: 前缀的畸形 JSON 帧
+      // 与「对端零内容」是两种故障，压成一个 empty_stream 会把真因藏掉。
+      expect(
+        kDiagnosisFailureReasons.contains(kDiagnosisFailureSseBadJson),
+        isTrue,
+        reason: '码表缺 sse_bad_json',
+      );
+      expect(kDiagnosisFailureReasons, hasLength(8), reason: '失败码册 7→8');
     });
   });
 
@@ -292,10 +299,17 @@ void main() {
 
     test('解析侧空流出口改投 empty_stream（源码契约：不再归 llm_call_failed）', () {
       final handler = _src('lib/services/diagnosis_flow_handler.dart');
+      // T-20261224-19（关4）：空内容离场现在按「有没有坏帧」分流 ——
+      // 有坏帧投 sse_bad_json、无坏帧投 empty_stream，两者都不许落成调用失败。
       expect(
         handler,
-        contains("emitError('AI 返回为空', kDiagnosisFailureEmptyStream)"),
-        reason: '空流 abort 必须投 empty_stream',
+        contains('kDiagnosisFailureEmptyStream'),
+        reason: '空流 abort 必须仍能投 empty_stream',
+      );
+      expect(
+        handler,
+        contains('kDiagnosisFailureSseBadJson'),
+        reason: '坏帧离场必须投 sse_bad_json（坏帧不许被伪装成空流）',
       );
       // 反例：同一条空流出口不得再挂 llm_call_failed。
       expect(

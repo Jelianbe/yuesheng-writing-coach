@@ -29,6 +29,7 @@ import 'llm_usage_monitor.dart';
 import 'network_check.dart';
 import 'platform_quota_channel.dart';
 import 'platform_quota_dispatch.dart';
+import 'sse_bad_frame_trace.dart';
 import 'stream_guard.dart';
 
 /// 协议载体（DTO）已剥到 `lib/types/llm_types.dart`（结构债 C1-1）。
@@ -116,6 +117,11 @@ class LlmClient {
   /// 取消路径据此只在「已 emit」时补 [LlmCallPurpose.streamAborted]，
   /// 避免把建连阶段的零 token 取消误记为「半输出后断流」。
   bool _streamContentEmitted = false;
+
+  /// 关4（T-20261224-19）：坏帧留痕（动因与语义见 [SseBadFrameTrace]）；只读句柄
+  /// 供上层把 `empty_stream` 与 `sse_bad_json` 分开。
+  final SseBadFrameTrace _badFrames = SseBadFrameTrace();
+  SseBadFrameTrace get lastSseBadFrames => _badFrames;
 
   /// 标注**紧随其后的一次** LLM 调用所属业务链路（TH 九批）。
   ///
@@ -829,6 +835,8 @@ class LlmClient {
     Map<String, dynamic>? extraBody,
   }) async {
     final body = _buildStreamRequestBody(c, messages, extraBody: extraBody);
+    // 关4：坏帧计数按本次尝试复位（降级重试后读数只反映最后一次尝试）。
+    _badFrames.reset();
     // 批次55：TTFT（time-to-first-token）观测——请求发出到首个内容 token 到达。
     // 仅 debug 留痕不干预，建「流式首字延迟」基线（真实设备采集）。
     // B1：挪入重试闭包，每次尝试独立计时。
@@ -1056,8 +1064,10 @@ class LlmClient {
           return true;
         }
       }
-    } catch (_) {
-      // 忽略无法解析的行
+    } catch (e) {
+      // 关4（T-20261224-19）：不许静默——坏帧必须留痕可分辨（计数 + 首帧摘要）。
+      // 解析失败本身仍按原语义「这一帧不产出 token」，不改变流式行为。
+      _badFrames.note(data, e);
     }
     return false;
   }

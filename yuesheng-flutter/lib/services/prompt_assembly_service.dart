@@ -315,6 +315,7 @@ class PromptAssemblyService {
     Map<String, List<int>> stageIndexes, {
     required String sessionId,
     required String content,
+    bool evalRound = false,
   }) {
     _appendHistory(history, messages, markStage);
     _messageInjector.injectTrailingHints(
@@ -326,7 +327,7 @@ class PromptAssemblyService {
     // 已知指令 token（<system>/[INST] 等转义），防反向注入。
     // 只作用于 LLM 输入副本，不影响落库的用户原文。
     _sanitizeUserMessages(messages);
-    _appendDisciplineReminder(messages);
+    _appendDisciplineReminder(messages, evalRound: evalRound);
   }
 
   /// D-2/S4 终局预算闸门（2026-10-14 舰长批准随批；M1 转绿）。
@@ -407,7 +408,10 @@ class PromptAssemblyService {
   /// R-027：1/2/3 条不再手抄规则正文，统一引用 [InjectionConstraints]
   /// （约束目录单表为唯一权威，消除与「临场输出约束 / 按需介入」三处各自
   /// 自封最高优先级的冲突；示范档统一「月笙」）。本块只保留 L1 通道特化尾巴。
-  void _appendDisciplineReminder(List<ChatMessage> messages) {
+  void _appendDisciplineReminder(
+    List<ChatMessage> messages, {
+    bool evalRound = false,
+  }) {
     messages.add(
       ChatMessage(
         role: 'system',
@@ -419,8 +423,24 @@ class PromptAssemblyService {
             '3. ${InjectionConstraints.demoByAttitude}\n'
             '4. 诊断结论必须基于用户实际文本，不假定被预算闸门裁掉的素材内容；\n'
             '5. 回复去 AI 味，不用"让我来帮你"等套话；\n'
-            '6. 诊断块按 [YS_DIAGNOSIS]...[/YS_DIAGNOSIS] 标记输出（用户请求诊断时），卡片块用对应标签，不裸露 JSON。',
+            '6. 诊断块按 [YS_DIAGNOSIS]...[/YS_DIAGNOSIS] 标记输出（用户请求诊断时），卡片块用对应标签，不裸露 JSON。'
+            '${evalRound ? _evalRoundProtocolReminder : ''}',
       ),
     );
   }
+
+  /// 关6 收口（2026-12-25 真机两轮实证：训练组已进 prompt（sys[0] 57301→70277
+  /// 字符、含 [YS_TRAINING] 契约）但模型整轮不吐该块 ⇒ 协议层两级皆空、
+  /// R2_TWO_TIER_NULL 丢弃、training_results 0 行）。
+  ///
+  /// 病因不是接线，是**指令位置**：训练契约埋在 sys[0] 7 万字符的 L1+L2 拼接块
+  /// 中段，与本轮诉求（评估上一段作答）相隔整段历史。此处在**最后一条 system**
+  /// （recency 最高位）补一条只在本轮成立的硬要求，且写明「不入库」的后果——
+  /// 模型对契约字段的记忆不牢，但对「你的输出会被丢掉」这种后果敏感。
+  static const String _evalRoundProtocolReminder =
+      '\n7. **本轮是练习评估轮（学员刚提交了作答）**：正文讲完之后，必须另起一行'
+      '输出协议块\n'
+      '`[YS_TRAINING]{"result":"passed|partial|failed","reason":"判定依据一句话",'
+      '"next_step":"下一步练什么"}[/YS_TRAINING]`\n'
+      '   —— 缺这个块，本轮评估不会入库，学员看不到自己的训练结果。';
 }

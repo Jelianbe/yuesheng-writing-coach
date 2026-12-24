@@ -68,6 +68,15 @@ const String kDiagnosisFailureStorageFailed = 'storage_failed';
 ///   正是 D3 要消除的错误分型压平。
 const String kDiagnosisFailureEmptyStream = 'empty_stream';
 
+/// 坏帧空流（T-20261224-19 关4）：服务端**下发了 `data:` 帧但解析不出 JSON**
+/// （`llm_client._handleSseData` 曾静默吞掉），上游只看到「零 content」。
+///
+/// ★ 与 [kDiagnosisFailureEmptyStream] 的分界：后者是**真·空流**（端点确实
+///   没给内容）；本码是「给了帧但坏」。分不开时用户被告知「模型没返回内容」，
+///   真因（坏帧/代理/网关截断 JSON）在证据里完全消失 —— 关4 只要求「不许静默」，
+///   故新增本码而不做完整分型。
+const String kDiagnosisFailureSseBadJson = 'sse_bad_json';
+
 /// 失败原因码全集（A2 要求至少四类，卡 B 增第六码；T-20261221-03 增第七码）。
 ///
 /// 顺序 = 报告呈现顺序，与 [classifyDiagnosisFailureError] 的判定优先级无关。
@@ -79,6 +88,7 @@ const List<String> kDiagnosisFailureReasons = [
   kDiagnosisFailureUnknown,
   kDiagnosisFailureStorageFailed,
   kDiagnosisFailureEmptyStream,
+  kDiagnosisFailureSseBadJson,
 ];
 
 /// `error_logs.context.event` 的唯一取值。

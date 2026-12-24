@@ -115,8 +115,12 @@ typedef ParseAndPersistResult = ({
   List<GenUiComponent>? genuiComponents,
 
   /// ADR-C105 A1：`[YS_TRAINING]` 协议块的模型自主判定。
-  /// **从原始回复（fullContent）解析**，与 `displayContent`（已剥协议块）无关。
+  /// 从原始回复（fullContent）解析**，与 `displayContent`（已剥协议块）无关。
   TrainingResult? trainingResult,
+
+  /// 关6 排查：原始回复里**出现过** `[YS_TRAINING]` 标签吗（与 trainingResult
+  /// 分开：块在、字段非法时两者皆空，只靠丢弃日志分不出「没输出」与「输出非法」）。
+  bool hadTrainingProtocolBlock,
 });
 
 /// K-9 中间结果：解析 + 校验 + 协议剥离后的诊断输出。
@@ -128,8 +132,9 @@ typedef _ParsedOutput = ({
   int factCount,
   String? factManuscriptId,
 
-  /// ADR-C105 A1：协议块的模型判定（在剥协议块前、从 fullContent 解析）。
+  /// ADR-C105 A1：协议块模型判定（剥协议块前、从 fullContent 解析）。
   TrainingResult? trainingResult,
+  bool hadTrainingProtocolBlock, // 关6 排查：块是否出现过（只进丢弃日志摘要）
 });
 
 /// S4b（R6，Q1 甲）：空正文判真（treatAsValid）时的升级占位文案，
@@ -1052,7 +1057,6 @@ class DiagnosisFlowHandler {
     // ADR-C105 A1 / N6：协议层三项（剥离 / GenUI / 训练判定）聚合为一处。
     final protocol = _resolveProtocolLayer(fullContent, displayContent);
     displayContent = protocol.displayContent;
-
     // B1：诊断成败记录 · A2：解析侧原因随计数落日志。
     await _recordOutcomeFromParse(
       sessionId,
@@ -1069,6 +1073,7 @@ class DiagnosisFlowHandler {
       factCount: factOutcome.count,
       factManuscriptId: factOutcome.manuscriptId,
       trainingResult: protocol.trainingResult,
+      hadTrainingProtocolBlock: protocol.hadTrainingProtocolBlock,
     );
   }
 
@@ -1101,18 +1106,19 @@ class DiagnosisFlowHandler {
   ///
   /// 三项刻意**不同源**：
   /// - `displayContent` 剥离源 = 已清洗的展示文本；
-  /// - `genuiComponents` / `trainingResult` 解析源 = **原始回复** `fullContent`
-  ///   （此刻未受任何清洗/剥离影响，否则协议块被先剥掉就再也解析不出来）。
+  /// - `genuiComponents` / `trainingResult` 解析源 = 原始回复 `fullContent`（未剥离）
   ({
     String displayContent,
     List<GenUiComponent>? genuiComponents,
     TrainingResult? trainingResult,
+    bool hadTrainingProtocolBlock,
   })
   _resolveProtocolLayer(String fullContent, String displayContent) {
     return (
       displayContent: _stripProtocolBlocks(displayContent),
       genuiComponents: _genUi.parseGenuiBlock(fullContent),
       trainingResult: parseTrainingProtocol(fullContent)?.result,
+      hadTrainingProtocolBlock: fullContent.contains('[YS_TRAINING]'),
     );
   }
 
@@ -1252,6 +1258,21 @@ class DiagnosisFlowHandler {
     }
   }
 
+  /// 关4（T-20261224-19）：坏帧 ⇒ `sse_bad_json`；真·零内容 ⇒ `empty_stream`。
+  void _emitEmptyContentError(SendMessageCallbacks callbacks) {
+    final bad = _llmClient.lastSseBadFrames;
+    debugPrint(
+      '[ChatService] 步骤10: combinedContent 为空，触发 onError'
+      '（坏帧=${bad.count}，首帧摘要=${bad.sample}）',
+    );
+    callbacks.emitError(
+      bad.hadBadFrames ? 'AI 返回内容无法解析' : 'AI 返回为空',
+      bad.hadBadFrames
+          ? kDiagnosisFailureSseBadJson
+          : kDiagnosisFailureEmptyStream,
+    );
+  }
+
   /// 私有 helper：combinedContent + 空响应判真 + 写消息（parseAndPersist 后段）。
   Future<ParseAndPersistResult> _persistParsedOutput({
     required String sessionId,
@@ -1268,15 +1289,8 @@ class DiagnosisFlowHandler {
       primaryRef: primaryRef,
     );
     if (resolved.aborted) {
-      debugPrint('[ChatService] 步骤10: combinedContent 为空，触发 onError');
-      callbacks.emitError('AI 返回为空', kDiagnosisFailureEmptyStream);
-      return _abortedResult(
-        displayContent: parsed.displayContent,
-        diagnosis: parsed.diagnosis,
-        teacherResult: teacher.teacher,
-        genuiComponents: parsed.genuiComponents,
-        trainingResult: parsed.trainingResult,
-      );
+      _emitEmptyContentError(callbacks);
+      return _abortedResult(parsed, teacher.teacher);
     }
     final messageId = await _sessionRepo.addMessage(
       sessionId,
@@ -1301,6 +1315,7 @@ class DiagnosisFlowHandler {
       finalContent: resolved.finalContent,
       genuiComponents: parsed.genuiComponents,
       trainingResult: parsed.trainingResult,
+      hadTrainingProtocolBlock: parsed.hadTrainingProtocolBlock,
     );
   }
 
@@ -1412,22 +1427,20 @@ class DiagnosisFlowHandler {
   }
 
   /// 私有 helper：空响应中止结果（parseAndPersist 后段）。
-  ParseAndPersistResult _abortedResult({
-    required String displayContent,
-    required ParsedDiagnosis? diagnosis,
-    required TeacherResult? teacherResult,
-    required List<GenUiComponent>? genuiComponents,
-    required TrainingResult? trainingResult,
-  }) {
+  ParseAndPersistResult _abortedResult(
+    _ParsedOutput parsed,
+    TeacherResult? teacherResult,
+  ) {
     return (
       aborted: true,
-      displayContent: displayContent,
-      diagnosis: diagnosis,
+      displayContent: parsed.displayContent,
+      diagnosis: parsed.diagnosis,
       teacherResult: teacherResult,
       messageId: '',
       finalContent: '',
-      genuiComponents: genuiComponents,
-      trainingResult: trainingResult,
+      genuiComponents: parsed.genuiComponents,
+      trainingResult: parsed.trainingResult,
+      hadTrainingProtocolBlock: parsed.hadTrainingProtocolBlock,
     );
   }
 
@@ -1583,6 +1596,9 @@ class DiagnosisFlowHandler {
     /// 非 null ⇒ 以模型判定为准；null ⇒ 回退关键词表（见下）。
     required TrainingResult? trainingResult,
     TrainingSelfAssessment? selfAssessment,
+
+    /// 关6 排查：原始回复是否含 `[YS_TRAINING]` 块（只进丢弃日志摘要）。
+    bool? hadTrainingProtocolBlock,
   }) => _trainingFeedback.handleTrainingResult(
     sessionId: sessionId,
     currentSubphase: currentSubphase,
@@ -1593,6 +1609,7 @@ class DiagnosisFlowHandler {
     callbacks: callbacks,
     trainingResult: trainingResult,
     selfAssessment: selfAssessment,
+    hadTrainingProtocolBlock: hadTrainingProtocolBlock,
   );
 
   // K-9 公开 API 仅 commitDiagnosisFromContent 由 widget 端调用

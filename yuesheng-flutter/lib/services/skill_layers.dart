@@ -175,6 +175,7 @@ List<SkillRef> getL2SkillIds(L2Mode mode) {
 /// 根据教学语境决议应加载的 L2 组。
 ///
 /// 规则优先级：
+///   0.6 评估轮（subphase=FEEDBACK）→ training（不受阶段门控，见下）
 ///   1. P0/P1 + 零基础学员 → beginner
 ///   2. P2+ DIAGNOSIS 子阶段 → diagnosis
 ///   3. P2+ PRACTICE/FEEDBACK 子阶段 → training
@@ -202,6 +203,14 @@ L2Mode resolveL2Mode(SkillLoadContext ctx) {
 
   // 规则0：大纲语境优先（在任何阶段都可触发）
   if (isOutlineContext) return L2Mode.outline;
+
+  // 规则0.6（T-20261224-15 关6，2026-12-25）：评估轮不受阶段门控。
+  // 建议卡「开始练习」可从任意阶段进入——04a 真机上提交作答时 DB 仍是
+  // `P1_WORLD`，而规则 1/3 把训练组绑在 P0-P2 + 零基础/P2 子阶段上，
+  // 于是训练组（含 `[YS_TRAINING]` 输出契约）整包不进 prompt ⇒ 模型无从
+  // 输出协议块 ⇒ `R2_TWO_TIER_NULL` 丢弃、`training_results` 0 行。
+  // 评估轮的语义与阶段无关：既然本轮是「交作业 + 评估」，协议必须到位。
+  if (subphase == TeachingSubphase.feedback) return L2Mode.training;
 
   // 规则1：零基础优先（P0-P2 均可加载 beginner path）
   if (isBeginner &&

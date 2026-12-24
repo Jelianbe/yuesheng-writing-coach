@@ -255,6 +255,8 @@ class MessageAssemblyService {
       assembled.stageIndexes,
       sessionId: sessionId,
       content: content,
+      // 关6（2026-12-25）：评估轮（子阶段 feedback）在最后一条 system 上补训练协议硬要求
+      evalRound: loaded.currentSubphase == TeachingSubphase.feedback,
     );
     debugPrint(
       '[ChatService] 步骤7: 发送到 LLM 的 messages 数量=${assembled.messages.length}（含 system + history）',

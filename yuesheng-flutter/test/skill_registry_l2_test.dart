@@ -186,6 +186,49 @@ void main() {
       expect(r.systemPrompt, contains('训练循环指南'));
     });
 
+    test('关6：评估轮（subphase=feedback）不受阶段门控，[YS_TRAINING] 契约必须进 prompt', () {
+      // 04a 真机（2026-12-25）：建议卡「开始练习」→ 提交作答，DB phase 仍 P1_WORLD，
+      // 旧规则把训练组绑在 P2 子阶段上 ⇒ 协议块整包不进 prompt
+      // ⇒ 模型无 [YS_TRAINING] 输出 ⇒ R2_TWO_TIER_NULL ⇒ training_results 0 行。
+      for (final phase in [
+        TeachingPhase.p1World,
+        TeachingPhase.p2PracticeLoop,
+        TeachingPhase.p3Training,
+      ]) {
+        final r = buildSystemPromptV2(
+          SkillLoadContext(
+            phase: phase,
+            attitude: AttitudeLevel.yuesheng,
+            subphase: TeachingSubphase.feedback,
+            hasChapterText: true, // 有正文 ⇒ 老规则会禁 beginner
+            isBeginner: true, // 且零基础也在场：两条老规则都该被评估轮压过
+          ),
+        );
+        expect(
+          r.l2Mode,
+          L2Mode.training,
+          reason: '评估轮 phase=$phase 未加载训练组 ⇒ 协议进不了 prompt',
+        );
+        expect(
+          r.systemPrompt,
+          contains('[YS_TRAINING]'),
+          reason: '评估轮 phase=$phase 的 prompt 缺 [YS_TRAINING] 输出契约',
+        );
+        expect(r.loadedSkillIds, contains('training-evaluation-v2'));
+      }
+
+      // 回归：P1 且无子阶段仍是诊断模式（别把评估轮豁免扩大成「P1 一律训练」）
+      final diagnosis = buildSystemPromptV2(
+        const SkillLoadContext(
+          phase: TeachingPhase.p1World,
+          attitude: AttitudeLevel.yuesheng,
+          hasChapterText: true,
+        ),
+      );
+      expect(diagnosis.l2Mode, L2Mode.diagnosis);
+      expect(diagnosis.systemPrompt, isNot(contains('[YS_TRAINING]')));
+    });
+
     test('advanced 模式加载 advanced-phases', () {
       final r = buildSystemPromptV2(
         const SkillLoadContext(

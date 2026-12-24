@@ -124,6 +124,8 @@ const Map<String, String> kDiagnosisFailurePhrases = {
   'storage_failed': '数据保存失败',
   // T-20261221-03 D3：空流（请求成功但零内容），独立于网络/配置调用失败。
   'empty_stream': '模型这次没有返回内容，请重试',
+  // T-20261224-19 关4：坏帧空流（下发了帧但解析不出）——与真空流分开。
+  'sse_bad_json': '模型返回的数据无法解析，请重试',
 };
 
 /// 原因码 → 中文短语。未登记的码 / null 一律回落「未知原因」，

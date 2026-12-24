@@ -94,6 +94,8 @@ class DiagnosisTrainingFeedback {
     /// 非 null ⇒ 以模型判定为准；null ⇒ 回退关键词表（见下）。
     required TrainingResult? trainingResult,
     TrainingSelfAssessment? selfAssessment,
+    // 关6 排查：原始回复是否含 [YS_TRAINING] 块（只进丢弃日志摘要，不参与判定）
+    bool? hadTrainingProtocolBlock,
   }) async {
     if (currentSubphase != TeachingSubphase.feedback) return;
 
@@ -105,7 +107,11 @@ class DiagnosisTrainingFeedback {
     // ★ T-20261202-06 / T-20261205-05：解析不出结果 ≠ 用户没练；原实现直接 return 会把 TH/TR 落库、
     //   training_completed、onTrainingResult 一并静默丢弃，现改为带 reject 码留痕（TrainingDropTrace）。
     if (resolvedResult == null) {
-      TrainingDropTrace.record(sessionId, displayContent);
+      TrainingDropTrace.record(
+        sessionId,
+        displayContent,
+        hasProtocolBlock: hadTrainingProtocolBlock,
+      );
     } else {
       await _recordTrainingFeedback(
         sessionId: sessionId,
