@@ -30,20 +30,28 @@ OpenAI 兼容的本地透传代理：把 App 发出的 `/chat/completions` 请�
 | 参数 | 形式 | 取值域 | 默认值 | 语义 |
 | --- | --- | --- | --- | --- |
 | 端口 | 首位置参数（整数） | 1–65535 整数 | `8899` | 本地监听端口；首参数不是数字时按 flag 忽略，端口回落默认值。 |
-| `--inject-mode` | `--inject-mode <值>` | `off` / `plain_text` / `empty_choices` / `invalid_json` / `truncate_stream` | `off` | 注入失败形态；取值不在集合内直接 `SystemExit('bad --inject-mode: …')`。 |
+| `--inject-mode` | `--inject-mode <值>` | `off` / `plain_text` / `empty_choices` / `invalid_json` / `truncate_stream` / `sse_empty` / `sse_bad_json` | `off` | 注入失败形态；取值不在集合内直接 `SystemExit('bad --inject-mode: …')`。 |
 | `--inject-match` | `--inject-match <值>` | `observation` / `nonstream` / `stream` / `all` | `observation` | 命中面；取值不在集合内直接 `SystemExit('bad --inject-match: …')`。 |
 | `--inject-once` | 纯 flag（无值） | — | 关 | 只对命中的**第一发**注入；等价于 `--inject-limit 1`；之后命中的请求正常透传（重试那发走真模型）。 |
 | `--inject-limit N` | `--inject-limit <整数>` | 非负整数 | `0`（不限） | 最多注入 N 发；与 `--inject-once` 二选一。解析顺序上 `--inject-limit` 后解析，若同写会覆盖 `--inject-once` 置的 1。 |
 | `--inject-forward` | 纯 flag（无值） | — | 关（False） | 命中注入时仍先打上游，再把响应替换成非法体；默认关闭：不打上游，直接回合成 200 非法响应，零计费。仅 `truncate_stream` 形态用到（先中继首块即断流）。 |
 
-### 注入形态与 App 分支对照（已核源码）
+### 注入形态与 App 分支对照（已核源码；实测落点以设备取证为准）
 
-| mode | 响应体 | App 侧表现 |
-| --- | --- | --- |
-| `plain_text` | 合法 envelope + 无 `[YS_EDITOR]` 块的纯文本「本轮未返回结构化剧情观察。」 | 解析无标记 → failureReason=no_marker → `observationUnavailable`（issue=no_marker），摘要卡渲染「再观察一次」。 |
-| `empty_choices` | envelope 内 `choices: []`，usage 全 0 | 同上：无标记 → no_marker。 |
-| `invalid_json` | 非流式非法 JSON：`{"choices": [broken, "not-a-json"` | Dio / 解析异常 → issue=error（unavailable）。 |
-| `truncate_stream` | 200 SSE：发首块后断流，不给 `[DONE]` | 主诊断流备用；观察链路为非流式，一般用不到。 |
+四种形状（T-20261224-12），每种形态对应一个注入 mode：
+
+| 形状 | mode | 响应体（字节级） | 期望落点 | 实测落点（AVD `4faa9cf6`，2026-12-24） | 依据 / 备注 |
+| --- | --- | --- | --- | --- | --- |
+| ① SSE 帧但内容为空 | `sse_empty` | 200 SSE；`data: {"choices":[{"index":0,"delta":{"content":""}}],"model":…}` 后紧跟 `data: [DONE]` | `empty_stream` | **`empty_stream`**（diagnosis_failure path=send；失败卡 reason=empty_stream；logcat chunk=0、收到 `[DONE]`、combinedContent 为空触发 onError） | reader 解析空帧不投递 token，`[DONE]` 干净结束 ⇒ 零 emitted、done=true；fullContent 空 ⇒ empty_stream 出口（`diagnosis_flow_handler.dart:1258`）。 |
+| ② SSE 中途截断 | `truncate_stream` | 200 SSE；发一个**非空**内容 delta 帧（35 字半截正文）后断连，**不发** `[DONE]` | 源码推定 parse_failed 类失败 | **产品侧未判为失败**：chunk=1、fullContent=35、无诊断块 ⇒ 半截正文作为普通 assistant 消息落库，**无失败卡、无 diagnosis_failure 留痕** | emitted=true 但无 `[YS_DIAGNOSIS]` 块 ⇒ parser `_parseNoMarker` 返回 `rejectReason=null`（`diagnosis_parser.dart:234-242`）；本卡设备实测未见失败出口。`--inject-forward` 时先中继上游首块即断流。 |
+| ③ 非 SSE 合法 JSON（对照态） | `plain_text` | 合法 envelope + 无 `[YS_EDITOR]` 块纯文本「本轮未返回结构化剧情观察。」 | 观察链 `no_marker`；诊断流 reader 0 chunk ⇒ `empty_stream` | 本卡未在设备复验（归 `-11` 收口） | 不进 SSE 解码器（reader 只认 `data:` 行，`llm_client.dart:887`）。观察链解析无标记 → `observationUnavailable`（issue=no_marker，stage=parse）。 |
+| ③ 非 SSE 合法 JSON（对照态） | `empty_choices` | envelope 内 `choices: []`，usage 全 0 | 同上：观察链 `no_marker`；诊断流 `empty_stream` | 本卡未在设备复验（归 `-11` 收口） | 同上。 |
+| ③ 非 SSE 坏 JSON（对照态） | `invalid_json` | 非流式非法 JSON：`{"choices": [broken, "not-a-json"` | 观察链 `unexpected_error`；诊断发送链才归 `llm_call_failed` | 本卡未在设备复验（归 `-11` 收口） | 观察链 `editor_service` 非流式 `jsonDecode` 抛 `FormatException` ⇒ 非 DioException catch ⇒ reason=`unexpected_error`、stage=api（`editor_service.dart:97-109`）；`llm_call_failed` 仅诊断发送链 Exception 兜底口径（`diagnosis_failure_reason.dart:125`）。 |
+| ④ 带 `data:` 前缀的坏 JSON | `sse_bad_json` | 200 SSE；`data: {"choices": [broken, "not-a-json"` 后断连，无 `[DONE]` | 实测预计 `empty_stream` | **`empty_stream`**（与 ① 归并；diagnosis_failure path=send；失败卡 reason=empty_stream；logcat chunk=0、fullContent=0、combinedContent 为空 onError） | 坏帧真进解码器后，`_handleSseData` catch **静默忽略**（`llm_client.dart:1059-1061`），不向上抛 ⇒ 与空流产品侧不可区分；该 distinction 产品侧未做，夹具不凑分型。 |
+
+> 期望落点是源码阅读推定；AC1 以设备取证的「回包原文 + logcat 出口 + 落库 reason」三者一致为准。若两种态实测落到同一个 reason，如实写明并回报产品侧归并，不在夹具侧凑分型。
+
+**本卡实测互异结论**：诊断流（stream）下 ① `sse_empty` 与 ④ `sse_bad_json` 同落 `empty_stream`（产品侧归并，坐标见上）；② `truncate_stream` 不产生失败留痕；③ 三态设备复验归 `-11`。当前设备面上**只有** `empty_stream` 一个失败出口可见，`parse_failed` / `llm_call_failed` / `timeout` 仍到不了诊断链 UI。
 
 ## 4. 匹配判据：怎么只打中观察请求
 
@@ -107,6 +115,19 @@ python scripts/tools/_fwd_llm.py 8899 --inject-mode invalid_json --inject-match 
 
 # 所有流式请求中途断流
 python scripts/tools/_fwd_llm.py 8899 --inject-mode truncate_stream --inject-match stream
+```
+
+### 5.5 SSE 三态（诊断主链分型取证用）
+
+```powershell
+# ① SSE 空帧 + [DONE]（期望 empty_stream）
+python scripts/tools/_fwd_llm.py 8899 --inject-mode sse_empty --inject-match stream --inject-once
+
+# ② SSE 有内容帧、无 [DONE] 断连（期望 parse_failed）
+python scripts/tools/_fwd_llm.py 8899 --inject-mode truncate_stream --inject-match stream --inject-once
+
+# ④ 带 data: 前缀的坏 JSON 帧（实测预计归并 empty_stream）
+python scripts/tools/_fwd_llm.py 8899 --inject-mode sse_bad_json --inject-match stream --inject-once
 ```
 
 ## 6. 判据与复跑步骤

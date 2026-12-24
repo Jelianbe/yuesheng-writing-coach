@@ -25,19 +25,34 @@
         [--inject-once] [--inject-limit N] [--inject-forward]
 
   --inject-mode   off（默认，不注入）/ plain_text / empty_choices / invalid_json /
-                  truncate_stream
+                  truncate_stream / sse_empty / sse_bad_json
   --inject-match  observation（默认，编辑观察链路，按 system skill 头 / user 前缀识别）/
                   nonstream / stream / all
   --inject-once   只对命中的第一发注入；之后命中的请求正常透传（重试那发走真模型）。
   --inject-limit N 最多注入 N 发（与 --inject-once 二选一；once 等价 limit=1）。
   --inject-forward 注入命中时仍先打上游，再把响应替换成非法体（默认关闭：不打上游，
-                  直接回合成 200 非法响应，零计费）。
+                  直接回合成 200 非法响应，零计费）。仅 truncate_stream 形态用到。
 
-失败形态与 app 分支对照（已核源码，非猜测）：
-  · plain_text / empty_choices → 解析无 [YS_EDITOR] 块 → failureReason=no_marker
-    → `observationUnavailable`（issue=no_marker），摘要卡渲染「再观察一次」。
-  · invalid_json → 非流式 envelope 非法 → Dio/解析异常 → issue=error（unavailable）。
-  · truncate_stream → 流式首块后断流、不给 [DONE]（主诊断流用；观察链路为非流式）。
+失败形态与 App 分支对照（已核源码，非猜测；实测落点以设备取证为准）：
+
+四种形状（T-20261224-12）：
+  ① sse_empty        SSE 合法帧、delta.content 为空，随后立刻 `data: [DONE]`。
+                     实测落点：empty_stream（reader 零 emitted、done=true；
+                     fullContent 空 ⇒ combinedContent 空 ⇒ empty_stream 出口）。
+  ② truncate_stream SSE 有内容帧但不发 [DONE] 即断连。
+                     实测落点：产品侧未判为失败——半截正文作为普通 assistant
+                     消息落库，无失败卡、无 diagnosis_failure 留痕（无诊断块 ⇒
+                     parser rejectReason=null）。
+  ③ 非 SSE 合法 JSON 对照态：plain_text / empty_choices（+ invalid_json 坏 JSON）。
+                     不进 SSE 解码器（reader 只认 `data:` 行）。观察链：
+                     plain_text / empty_choices 无 [YS_EDITOR] 块 ⇒ no_marker；
+                     invalid_json 非流式 jsonDecode 抛异常 ⇒ 观察链 catch 归
+                     unexpected_error（诊断发送链 Exception 兜底才归 llm_call_failed）。
+                     诊断流（stream）下这三种 reader 0 chunk，历史上全塌 empty_stream。
+  ④ sse_bad_json    带 `data:` 前缀的畸形 JSON 帧，确保真进解码器后炸在解析上。
+                     实测落点：与 ① 归并 empty_stream——reader `_handleSseData`
+                     对解析异常是 catch 静默忽略（llm_client.dart:1059-1061），
+                     产品侧未做该 distinction，不凑数、不改产品迁就夹具。
 """
 import http.client
 import json
@@ -64,7 +79,8 @@ _lock = threading.Lock()
 _seq = [0]
 
 # ── 注入配置（CLI 解析；默认 off，行为与历史版本一致）──
-INJECT_MODES = {'off', 'plain_text', 'empty_choices', 'invalid_json', 'truncate_stream'}
+INJECT_MODES = {'off', 'plain_text', 'empty_choices', 'invalid_json',
+                'truncate_stream', 'sse_empty', 'sse_bad_json'}
 INJECT_MATCHES = {'observation', 'nonstream', 'stream', 'all'}
 
 INJECT = {
@@ -421,6 +437,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def _serve_injected(self, req, stream):
         mode = INJECT['mode']
+        # SSE 形状（T-20261224-12）：与请求 stream 标记无关，回包本身就是 SSE。
+        if mode == 'sse_empty':
+            self._inject_sse_empty(req)
+            return
+        if mode == 'sse_bad_json':
+            self._inject_sse_bad_json(req)
+            return
         if stream and mode == 'truncate_stream':
             self._inject_truncate_stream(req)
             return
@@ -468,17 +491,48 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _inject_truncate_stream(self, req):
-        """流式中途截断：回 200 SSE，发首块后断流、不给 [DONE]。
-
-        --inject-forward 时先打上游，只中继首块即关闭；默认关闭则直接发
-        一个空 delta 首块后关闭。本批观察链路为非流式，此形态供主诊断流备用。
-        """
+    def _inject_sse_headers(self):
+        """200 + SSE 头（三种 SSE 注入形态共用，避免各抄一份漂移）。"""
         self.send_response(200)
         self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
         self.send_header('Cache-Control', 'no-cache')
         self.send_header('Connection', 'close')
         self.end_headers()
+
+    def _inject_sse_empty(self, req):
+        """形状①：SSE 合法帧、delta.content 为空，随后立刻 `data: [DONE]`。
+
+        reader 解析空帧不投递任何 token，[DONE] 后干净结束 ⇒ 零 emitted、done=true；
+        期望落到 empty_stream 出口（诊断流 fullContent 为空）。
+        """
+        self._inject_sse_headers()
+        chunk = {'choices': [{'delta': {'content': ''}, 'index': 0}],
+                 'model': req.get('model') or 'deepseek-v4-flash'}
+        self.wfile.write(('data: ' + json.dumps(chunk, ensure_ascii=False)
+                          + '\n\n').encode())
+        self.wfile.write(b'data: [DONE]\n\n')
+        self.wfile.flush()
+
+    def _inject_sse_bad_json(self, req):
+        """形状④：带 `data:` 前缀的畸形 JSON 帧，确保真进解码器后炸在解析上。
+
+        reader `_handleSseData` 对 jsonDecode 异常是 catch 静默忽略（llm_client.dart
+        :1059-1061），不向上抛；实测预计与空流归并 empty_stream。若设备取证确认
+        归并 ⇒ 产品侧未做该 distinction，按卡面如实上报代码坐标，不改产品迁就。
+        """
+        self._inject_sse_headers()
+        body = b'{"choices": [broken, "not-a-json"'
+        self.wfile.write(b'data: ' + body + b'\n\n')
+        self.wfile.flush()
+
+    def _inject_truncate_stream(self, req):
+        """形状②：SSE 有内容帧但不发 `[DONE]` 即断连。
+
+        --inject-forward 时先打上游，只中继首块即关闭；默认关闭则直接发一个
+        **非空**内容 delta 首块后关闭（故意不写 [DONE]）。本批观察链路为非流式，
+        此形态供主诊断流用。
+        """
+        self._inject_sse_headers()
         upstream_relayed = False
         conn = None
         try:
@@ -498,10 +552,12 @@ class Handler(BaseHTTPRequestHandler):
                         self.wfile.flush()
                         upstream_relayed = True
             if not upstream_relayed:
-                chunk = {'choices': [{'delta': {'content': ''}, 'index': 0}],
+                partial = ('本章雨夜场景刚写到一半，医生忽然起身推门，'
+                           '窗外雷声压过了走廊的脚步声。')
+                chunk = {'choices': [{'delta': {'content': partial}, 'index': 0}],
                          'model': req.get('model') or 'deepseek-v4-flash'}
                 self.wfile.write(('data: ' + json.dumps(chunk, ensure_ascii=False)
-                                   + '\n\n').encode())
+                                  + '\n\n').encode())
                 self.wfile.flush()
         except Exception:
             pass
