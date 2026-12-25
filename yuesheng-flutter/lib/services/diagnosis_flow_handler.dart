@@ -93,6 +93,8 @@ import 'package:writingcoach/services/message_injector.dart';
 import 'package:writingcoach/services/outline_service.dart';
 import 'package:writingcoach/services/p0_verify/anchor_probe.dart';
 import 'package:writingcoach/services/reply_receipt_guard.dart';
+import 'package:writingcoach/services/sse_bad_frame_trace.dart'
+    show shouldAbortEmptyContent;
 import 'package:writingcoach/services/syndrome_knowledge_base.dart'
     show kShortChainExcludedSyndromeIds, kNonDiagnosableSyndromeIds;
 import 'package:writingcoach/services/syndrome_quote_marking.dart';
@@ -137,19 +139,12 @@ typedef _ParsedOutput = ({
   bool hadTrainingProtocolBlock, // 关6 排查：块是否出现过（只进丢弃日志摘要）
 });
 
-/// S4b（R6，Q1 甲）：空正文判真（treatAsValid）时的升级占位文案，
-/// 替换病根文案「诊断完成。」——后者把「正常零点评」与「输出故障」
-/// 压成一个笼统说法（半静默比全静默更伤信任）。
+/// S4b（R6，Q1 甲）：空正文判真（treatAsValid）时的升级占位文案，替换病根文案
+/// 「诊断完成。」——后者把「正常零点评」与「输出故障」压成一个笼统说法。
 ///
-/// 按保存物分型（diagnosis 优先于大纲实体）：
-/// - 有诊断块：`诊断数据已保存（N 条症候），但这次教练没有附上文字点评——
-///   通常是网络或模型临时故障。`
-/// - 仅有大纲实体：`大纲实体已保存（N 条），但这次教练没有附上文字点评——
-///   通常是网络或模型临时故障。`
-///
-/// 硬约束（PRD §6.2）：①「数据已保存」+「缺文字点评」两件事齐说；
-/// ② 无「失败/错误」全盘否定措辞（数据其实落库成功）；③ 教学语气
-///（对齐 F05 免责句式的温和姿态）。
+/// 按保存物分型（diagnosis 优先于大纲实体）：有诊断块 → `诊断数据已保存（N 条症候）`；
+/// 仅有大纲实体 → `大纲实体已保存（N 条）`；两者都必带「缺文字点评 / 临时故障」。
+/// 硬约束（PRD §6.2）：①两件事齐说；②无「失败/错误」全盘否定措辞；③教学语气。
 String _emptyContentPlaceholder({int? syndromeCount, int? entityCount}) =>
     kEmptyContentSavedNotice(
       syndromeCount: syndromeCount,
@@ -1265,12 +1260,10 @@ class DiagnosisFlowHandler {
       '[ChatService] 步骤10: combinedContent 为空，触发 onError'
       '（坏帧=${bad.count}，首帧摘要=${bad.sample}）',
     );
-    callbacks.emitError(
-      bad.hadBadFrames ? 'AI 返回内容无法解析' : 'AI 返回为空',
-      bad.hadBadFrames
-          ? kDiagnosisFailureSseBadJson
-          : kDiagnosisFailureEmptyStream,
-    );
+    final reason = bad.hadBadFrames
+        ? kDiagnosisFailureSseBadJson
+        : kDiagnosisFailureEmptyStream;
+    callbacks.emitError(bad.hadBadFrames ? 'AI 返回内容无法解析' : 'AI 返回为空', reason);
   }
 
   /// 私有 helper：combinedContent + 空响应判真 + 写消息（parseAndPersist 后段）。
@@ -1287,6 +1280,7 @@ class DiagnosisFlowHandler {
       combinedContent: combinedContent,
       diagnosis: parsed.diagnosis,
       primaryRef: primaryRef,
+      hadBadFrames: _llmClient.lastSseBadFrames.hadBadFrames,
     );
     if (resolved.aborted) {
       _emitEmptyContentError(callbacks);
@@ -1333,6 +1327,7 @@ class DiagnosisFlowHandler {
     required String combinedContent,
     required ParsedDiagnosis? diagnosis,
     required ReferenceItem? primaryRef,
+    required bool hadBadFrames,
   }) async {
     // S4b：判真同时记下保存物计数，供占位文案分型（诊断块优先于大纲实体）
     final validity = await _resolveEmptyContentValidity(
@@ -1340,7 +1335,8 @@ class DiagnosisFlowHandler {
       diagnosis: diagnosis,
       primaryRef: primaryRef,
     );
-    if (validity.isEmptyContent && !validity.treatAsValid) {
+    if (validity.isEmptyContent &&
+        shouldAbortEmptyContent(validity.treatAsValid, hadBadFrames)) {
       return (
         aborted: true,
         finalContent: '',
@@ -1354,8 +1350,7 @@ class DiagnosisFlowHandler {
             entityCount: validity.entityCount,
           )
         : combinedContent;
-    // S4b：升级占位文案显式含「已保存」声明——诊断落库或大纲实体已持久化（treatAsValid
-    // 判真依据即实体计数 >0）均属事实，回执如实登记，防止 ReplyReceiptGuard 误降级为「建议保存」。
+    // S4b：占位文案显式含「已保存」声明（诊断落库或大纲实体已持久化均属事实），防 ReplyReceiptGuard 误降级。
     final performedActions = <ReceiptAction>{
       if (diagnosis != null || validity.entityCount != null)
         ReceiptAction.saved,

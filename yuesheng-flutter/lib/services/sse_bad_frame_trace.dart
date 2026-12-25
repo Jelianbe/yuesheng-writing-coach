@@ -48,3 +48,11 @@ class SseBadFrameTrace {
     );
   }
 }
+
+/// 关4 收口：空正文时是否必须走失败出口（`treatAsValid` = 旧「已有保存物」判真）。
+///
+/// 坏帧 ⇒ 一律失败。旧判据会因「该章上一轮已落的大纲实体数 > 0」把**本轮零产出**
+/// 洗成「数据已保存」占位成功卡（真机实测 contentLen=194 成功卡、新原因码不出现），
+/// 属半静默伪造结论；故坏帧优先于判真。放本文件是为免撑破 handler 的行数基线。
+bool shouldAbortEmptyContent(bool treatAsValid, bool hadBadFrames) =>
+    hadBadFrames || !treatAsValid;

@@ -25,12 +25,92 @@ Object? parseJsonLenient(String jsonStr) {
   } catch (originalError) {
     // 容错：LLM 偶发输出中文引号（U+201C 左双引号 / U+201D 右双引号）
     final fixed = jsonStr.replaceAll('\u201C', '"').replaceAll('\u201D', '"');
-    if (fixed == jsonStr) {
-      // 没有中文引号可替换，无法容错
-      rethrow;
+    if (fixed != jsonStr) {
+      try {
+        return jsonDecode(fixed);
+      } catch (_) {
+        // 落回下面「字符串内裸引号」修复
+      }
     }
-    return jsonDecode(fixed);
+    // 容错②：LLM 在字符串值里直接写未转义的 `"`（真机实测 teacherStream
+    //   `FormatException: Unexpected character (at line 3, character 86)`——
+    //   模型把学员原句 `"原样记下来…"` 原样嵌进 JSON 字符串）。
+    //   这一层若不做，teacher 建议卡整块被丢弃 ⇒ 练习入口消失 ⇒ 链断在关5。
+    final repaired = repairUnescapedInnerQuotes(fixed);
+    if (repaired == null) rethrow;
+    return jsonDecode(repaired);
   }
+}
+
+/// 修复 JSON **字符串值内**未转义的 `"` / 裸换行（修不了 ⇒ null，调用方照旧报错）。
+///
+/// 判据：字符串内遇到 `"` 时向后跳过空白看下一个字符——是 `:` `,` `}` `]` 或
+/// 文末才算真闭合；否则视为内容里的裸引号，转义成 `\"`。裸换行/制表符同样转义。
+String? repairUnescapedInnerQuotes(String s) {
+  final buf = StringBuffer();
+  var inString = false;
+  var escape = false;
+  var changed = false;
+  for (var i = 0; i < s.length; i++) {
+    final ch = s[i];
+    if (!inString) {
+      if (ch == '"') inString = true;
+      buf.write(ch);
+      continue;
+    }
+    if (escape) {
+      escape = false;
+      buf.write(ch);
+      continue;
+    }
+    if (ch == r'\') {
+      escape = true;
+      buf.write(ch);
+      continue;
+    }
+    if (ch == '\n') {
+      buf.write(r'\n');
+      changed = true;
+      continue;
+    }
+    if (ch == '\r') {
+      changed = true;
+      continue;
+    }
+    if (ch == '\t') {
+      buf.write(r'\t');
+      changed = true;
+      continue;
+    }
+    if (ch == '"') {
+      var j = i + 1;
+      while (j < s.length) {
+        final n = s[j];
+        if (n == ' ' || n == '\t' || n == '\n' || n == '\r') {
+          j++;
+          continue;
+        }
+        break;
+      }
+      final next = j < s.length ? s[j] : '';
+      final closes =
+          next.isEmpty ||
+          next == ':' ||
+          next == ',' ||
+          next == '}' ||
+          next == ']';
+      if (closes) {
+        inString = false;
+        buf.write(ch);
+      } else {
+        buf.write(r'\"');
+        changed = true;
+      }
+      continue;
+    }
+    buf.write(ch);
+  }
+  return changed ? buf.toString() : null;
 }
 
 /// 数组语义适配：取 JSON 里的**数组**候选文本；抽不出 ⇒ null。

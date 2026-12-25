@@ -30,6 +30,8 @@ import 'package:writingcoach/services/chat_message_types.dart'
     show SendMessageCallbacks, SendMessageOptions;
 import 'package:writingcoach/services/chat_service.dart';
 import 'package:writingcoach/services/diagnosis_committer.dart';
+import 'package:writingcoach/services/diagnosis_failure_reason.dart'
+    show kDiagnosisFailureSseBadJson;
 import 'package:writingcoach/services/diagnosis_flow_handler.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart'
     show DiagnosisCapabilityImpl;
@@ -77,6 +79,20 @@ class SeqFakeLlmClient extends LlmClient {
     if (response.isNotEmpty) {
       callback(LlmStreamResponse(content: response, isDone: false));
     }
+    callback(const LlmStreamResponse(content: '', isDone: true));
+  }
+}
+
+/// 关4 收口用：先记一笔坏帧（模拟流里全是坏 JSON 帧），再吐零 content。
+class BadFrameEmptyLlmClient extends LlmClient {
+  @override
+  Future<void> streamChat(
+    List<ChatMessage> messages,
+    void Function(LlmStreamResponse response) callback, {
+    CancelToken? cancelToken,
+    Map<String, dynamic>? extraBody,
+  }) async {
+    lastSseBadFrames.note('{"choi', const FormatException('坏帧'));
     callback(const LlmStreamResponse(content: '', isDone: true));
   }
 }
@@ -336,6 +352,122 @@ void main() {
       contains('AI 返回为空'),
       reason: 'M5: 无实体时兜底不成立，应 abort 触发 onError',
     );
+  });
+
+  // ─── 关4 收口（T-20261224-19）：坏帧不许被「旧保存物」洗成成功卡 ───
+  //
+  // 真机读数：注入 sse_bad_json 后 logcat 有 `[SseBadFrame]`，但 UI 仍出
+  //   `步骤10 … contentLen=194` 占位成功卡——因为上一轮已给该章落过大纲实体，
+  //   `_readOutlineEntityCount > 0` 把「本轮零产出」判成 treatAsValid=true。
+  //   判据：坏帧存在时，空正文必须走失败出口（reason=sse_bad_json），不写占位卡。
+
+  /// 记一笔坏帧再吐空正文：模拟「流里全是坏帧、零 content」。
+  test('#4 空响应 + 有 outline 实体 + 坏帧 → 必须 abort（reason=sse_bad_json）', () async {
+    final outlineRepo = OutlineRepository(db);
+    final chapterRepo = ChapterRepository(db);
+    final msRepo = ManuscriptRepository(db);
+    final refRepo = ReferenceRepository(db);
+
+    final manuscriptId = await msRepo.createManuscript(title: '关4 坏帧手稿');
+    final chapterId = await chapterRepo.createChapter(
+      manuscriptId,
+      title: '第一章',
+      content: '正文',
+    );
+    await refRepo.addReference(
+      sessionId,
+      'chapter',
+      chapterId,
+      isPrimary: true,
+    );
+    await outlineRepo.insertEntity(
+      manuscriptId: manuscriptId,
+      entityType: 'character',
+      entityKey: '林舟',
+    );
+
+    final messages = <String>[];
+    final reasons = <String>[];
+    final svc = buildService(
+      BadFrameEmptyLlmClient(),
+      outlineRepo: outlineRepo,
+    );
+    await svc.sendMessage(
+      sessionId,
+      '帮我诊断',
+      SendMessageCallbacks(
+        onStream: (_) {},
+        onComplete: (_, _) {},
+        onErrorWithReason: (m, r) {
+          messages.add(m);
+          reasons.add(r);
+        },
+      ),
+      options(),
+    );
+
+    expect(
+      reasons,
+      contains(kDiagnosisFailureSseBadJson),
+      reason: '关4: 坏帧存在时空正文必须报 sse_bad_json，不得静默',
+    );
+    expect(
+      messages,
+      contains('AI 返回内容无法解析'),
+      reason: '关4: 用户可见文案须指向「无法解析」而非「返回为空」',
+    );
+    final assistant = (await sessionRepo.listMessages(
+      sessionId,
+    )).where((m) => m.role == 'assistant').map((m) => m.content).toList();
+    expect(
+      assistant.where((c) => c.contains('已保存')),
+      isEmpty,
+      reason: '关4 收口: 坏帧导致的零内容不许写成「已保存」占位成功卡',
+    );
+  });
+
+  test('#5 对照：同一装配但无坏帧 → 旧兜底行为不变（仍写占位卡、不报错）', () async {
+    final outlineRepo = OutlineRepository(db);
+    final chapterRepo = ChapterRepository(db);
+    final msRepo = ManuscriptRepository(db);
+    final refRepo = ReferenceRepository(db);
+
+    final manuscriptId = await msRepo.createManuscript(title: '关4 对照手稿');
+    final chapterId = await chapterRepo.createChapter(
+      manuscriptId,
+      title: '第一章',
+      content: '正文',
+    );
+    await refRepo.addReference(
+      sessionId,
+      'chapter',
+      chapterId,
+      isPrimary: true,
+    );
+    await outlineRepo.insertEntity(
+      manuscriptId: manuscriptId,
+      entityType: 'character',
+      entityKey: '林舟',
+    );
+
+    final reasons = <String>[];
+    final svc = buildService(FakeLlmClient(''), outlineRepo: outlineRepo);
+    await svc.sendMessage(
+      sessionId,
+      '帮我诊断',
+      SendMessageCallbacks(
+        onStream: (_) {},
+        onComplete: (_, _) {},
+        onErrorWithReason: (m, r) => reasons.add(r),
+      ),
+      options(),
+    );
+
+    expect(reasons, isEmpty, reason: '对照: 无坏帧时 S4b 兜底不变');
+    final assistant = (await sessionRepo.listMessages(
+      sessionId,
+    )).where((m) => m.role == 'assistant').map((m) => m.content).toList();
+    expect(assistant.last, contains('大纲实体已保存'), reason: '对照: 占位分型不变');
   });
 
   test('#3 空响应 + 无诊断 + outline 实体存在但主引用非 chapter → 仍 abort', () async {
