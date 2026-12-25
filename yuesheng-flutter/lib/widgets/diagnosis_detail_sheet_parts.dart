@@ -28,6 +28,7 @@ import '../services/payloads/diagnosis_summary_card_payload.dart'
 import '../services/observation_tier.dart';
 import '../theme/app_typography.dart';
 import 'diagnosis_observation_item.dart';
+import 'diagnosis_plot_dropped_notice.dart';
 
 // ── DSS 尺寸（授权常量，逐字不可改）──
 const double kDetailMin = 0.34;
@@ -142,7 +143,7 @@ Widget detailPlotSection(
       const SizedBox(height: AppSpacing.sm),
       if (placeholder != null)
         placeholder
-      else
+      else ...[
         for (final group in groups)
           _plotGroup(
             context,
@@ -151,6 +152,9 @@ Widget detailPlotSection(
             tier: group.tier,
             label: group.label,
           ),
+        // 2026-12-25（回执 §二十六）：条目有剩余、但还被挡下几条时也要说。
+        detailDroppedNotice(context, payload),
+      ],
     ],
   );
 }

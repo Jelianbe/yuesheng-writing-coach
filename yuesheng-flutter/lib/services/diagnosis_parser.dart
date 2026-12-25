@@ -76,7 +76,6 @@ const List<String> kDiagnosisRejectReasons = [
   'syndromes_not_list', // syndromes 不是数组
   'syndrome_item_not_object', // syndromes[i] 不是对象
   'syndrome_id_not_string', // syndrome_id 不是字符串
-  'syndrome_name_not_string', // name 不是字符串
   'syndrome_severity_invalid', // severity 不在 L1/L2/L3
   'syndrome_evidence_invalid', // evidence 不是数组（元素级非 String 见裁定 C，不再整块拒）
   'syndrome_explanation_not_string', // explanation 不是字符串
@@ -97,6 +96,9 @@ const List<String> kDiagnosisParseNotes = [
   'blocking_layer_dropped', // T-20261214-06：blocking_layer 出现但越界/非字符串 → 按 none
   'syndrome_evidence_element_dropped', // T-20261220-09 裁定C：evidence 非 String 元素逐条丢弃
   'syndrome_intervention_value_invalid', // W-19-A：intervention_value 越界/非字符串 → 按缺失（补登记）
+  // 2026-12-25（回执 §二十六）：`name` 只是展示字段，注册表能按 `syndrome_id`
+  // 反查真名。此前属整块拒 —— 一次畸形输出丢掉整张卡。16 跑实测触发 1 次（6.3%）。
+  'syndrome_name_not_string', // name 非字符串 → 用注册表真名兜底，不整块拒
 ];
 
 /// `syndrome_id` 的严格格式（N5）。
@@ -353,7 +355,9 @@ String? _validateSyndromes(
     final evidence = s[kEvidenceKey];
     final explanation = s[kExplanationKey];
     if (syndromeId is! String) return 'syndrome_id_not_string';
-    if (name is! String) return 'syndrome_name_not_string';
+    // 2026-12-25（回执 §二十六）：`name` 不再整块拒 —— 它只是展示字段，
+    // `canonicalSyndromeName` 本就按 id 从注册表反查真名。16 跑实测触发率 6.3%。
+    if (name is! String) notes.add('syndrome_name_not_string');
     if (severity is! String || !kValidSeverities.contains(severity)) {
       return 'syndrome_severity_invalid';
     }
@@ -385,9 +389,12 @@ String? _validateSyndromes(
 /// （与 W-49 `_buildTailSlots` 同型的 spread 化清偿，非伪拆分）。
 ///
 /// 前置保证（调用方已逐字段校验，故此处 cast 安全）：
-/// `syndrome_id`/`name`/`explanation` 为 String、`severity` ∈
+/// `syndrome_id`/`explanation` 为 String、`severity` ∈
 /// `kValidSeverities`、`evidence` 为 `List`（非 String 元素已在
 /// [_validateSyndromes] 逐条丢弃并留痕，故此处 `whereType<String>()` 不再有损）。
+///
+/// 例外（2026-12-25，回执 §二十六）：`name` 可能不是 String，由
+/// [canonicalSyndromeName] 安全读取并按注册表兜底，本层不 cast。
 Syndrome _syndromeFromValidated(Map<String, dynamic> s, List<String> notes) {
   return Syndrome(
     syndromeId: s[kSyndromeIdKey] as String,

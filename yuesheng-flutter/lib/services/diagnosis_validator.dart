@@ -166,14 +166,18 @@ List<String> validateNextFocusWarnings(
 /// - 一致 ⇒ 原值返回（等价替换，零行为变化）；
 /// - 不一致 ⇒ 返回注册表值并追加 note（只记不用，不改行为/拦截）。
 ///
-/// 纯函数、不改注册表与 ID。[notes] 可空：parser 链传 notes 记账，
-/// validator 链传 null 只回填（避免同一 mismatch 被记两次）。
+/// 纯函数、不改注册表与 ID。[notes] 可空：parser 链传 notes 记账，validator 链传 null 只回填。
+///
+/// 2026-12-25（回执 §二十六）：`name` 非 String / 空串也走同一兜底 —— 原来这里是
+/// `as String` 硬 cast（非字符串抛 TypeError），只是被 parser 的整块拒掩盖了。有注册表名 ⇒
+/// 用注册表名（空串计入 `syndrome_name_mismatch`，不另立码）；无 ⇒ 退回 `syndrome_id`。
 String canonicalSyndromeName(Map<String, dynamic> s, List<String>? notes) {
   final id = s[kSyndromeIdKey] as String;
-  final modelName = s[kNameKey] as String;
+  final raw = s[kNameKey];
+  final modelName = raw is String ? raw.trim() : '';
   final canonical = syndromeNameOf(id);
-  if (canonical == null || canonical == modelName) return modelName;
-  notes?.add('syndrome_name_mismatch:$id');
+  if (canonical == null) return modelName.isEmpty ? id : modelName;
+  if (modelName != canonical) notes?.add('syndrome_name_mismatch:$id');
   return canonical;
 }
 
@@ -244,6 +248,10 @@ void _validateSyndromeEntry(
   } else {
     parsedSyndromeIds.add(s[kSyndromeIdKey] as String);
   }
+  // 2026-12-25（回执 §二十六）：**口径差异，有意保留**。
+  // parser（生产渲染主链）已把 `name` 非字符串降级为 note + 注册表真名兜底；
+  // 本层是「输出体检单」——报错用于生成一次性修复提示，不会丢诊断卡。
+  // 保持严格：真名兜底发生在落库/上屏，不在提示层，避免把畸形输出报成合格。
   if (s[kNameKey] is! String || (s[kNameKey] as String).isEmpty) {
     errors.add(
       ValidationError(field: 'syndromes[$i].name', message: '必须为非空字符串'),

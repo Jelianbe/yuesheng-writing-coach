@@ -2,8 +2,7 @@
 // DiagnosisSummaryCard — 诊断摘要卡（批 1 · 裁点 1 乙）
 //
 // 流内只放一句结论 + 三档计数（可点进详情对应分组）+ 详情入口；
-// 症候明细与剧情层观察全部迁入 DiagnosisDetailSheet。
-// 无观察数据时不渲染计数行（数据诚实，不造空区）。
+// 症候明细与剧情层观察全部迁入 DiagnosisDetailSheet。无观察数据时不渲染计数行。
 //
 // T-20261208-06：观察失败分型（格式不合规 / 截断 / 调用失败）出独立文案，
 // 与「本轮暂无记录」分开；失败态与无数据态提供「再观察一次」重试入口。
@@ -36,6 +35,7 @@ import 'user_goal_block.dart';
 import '../../services/observation_tier.dart';
 import '../../theme/app_typography.dart';
 import '../diagnosis_detail_sheet.dart';
+import '../diagnosis_plot_dropped_notice.dart';
 
 /// 详情入口文案（授权常量，逐字不可改）。
 const String kSummaryEntry = '查看详情';
@@ -289,6 +289,7 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
       children: [
         const SizedBox(height: AppSpacing.sm),
         _buildCountRow(context, payload),
+        plotDroppedNotice(context, payload),
       ],
     );
   }

@@ -9,7 +9,7 @@
 //
 // 四层结构：
 //   1. 语料自检（置顶，防空集假绿）
-//   2. 12 个整块被拒原因码逐一可触发
+//   2. 11 个整块被拒原因码逐一可触发
 //   3. 4 个非阻断观测码（N26-B 组字段静默丢弃 / N5 格式只观测不拦截）
 //   4. 零行为变更验证 + N8 两条路径等价性 + N40 崩溃回归
 //
@@ -66,7 +66,10 @@ Map<String, Object?> _validDiagnosis({
 
 String _block(Object json) => '$kStart${jsonEncode(json)}$kEnd';
 
-/// 12 个整块被拒原因码的触发语料。
+/// 11 个整块被拒原因码的触发语料。
+///
+/// `syndrome_name_not_string` 已于 2026-12-25 移出本清单（降级为 note，见第 3 层）：
+/// `name` 只是展示字段，注册表能按 id 反查真名，为它丢掉整块不划算。
 ///
 /// 顺序与 `kDiagnosisRejectReasons` 一致，与解析器的校验顺序
 /// （标记 → JSON → 根 → syndromes → actions → confidence）也一致。
@@ -79,10 +82,6 @@ final List<(String, String)> _rejectCases = [
   (
     'syndrome_id_not_string',
     _block(_validDiagnosis(syndromes: [_oneSyndrome(id: 123)])),
-  ),
-  (
-    'syndrome_name_not_string',
-    _block(_validDiagnosis(syndromes: [_oneSyndrome(name: 456)])),
   ),
   (
     'syndrome_severity_invalid',
@@ -139,7 +138,7 @@ void main() {
     });
   });
 
-  // ── 2. 12 个整块被拒原因码逐一可触发 ────────────────────────
+  // ── 2. 11 个整块被拒原因码逐一可触发 ────────────────────────
   group('整块被拒原因码', () {
     for (final c in _rejectCases) {
       test('${c.$1} → diagnosis=null 且 rejectReason 命中', () {
@@ -235,6 +234,39 @@ void main() {
       expect(r.diagnosis, isNotNull);
       expect(r.diagnosis!.syndromes.first.interventionValue, isNull);
       expect(r.notes, contains('syndrome_intervention_value_invalid'));
+    });
+
+    // 2026-12-25（回执 §二十六）：从整块拒降级为 note。
+    // 现场：16 跑漂移实验里 1 跑因此整张诊断卡丢失（6.3%），而 `name` 只是展示字段，
+    // 注册表能按 `syndrome_id` 反查真名 —— 为一个展示字段丢掉整块不划算。
+    test('syndrome_name_not_string：name 非字符串 → 整块通过 + 注册表真名兜底', () {
+      final r = parseDiagnosis(
+        _block(_validDiagnosis(syndromes: [_oneSyndrome(name: 456)])),
+      );
+      expect(r.rejectReason, isNull, reason: '不再整块拒');
+      expect(r.diagnosis, isNotNull);
+      expect(r.notes, contains('syndrome_name_not_string'));
+      expect(r.notes, contains('syndrome_name_mismatch:P001'));
+      expect(
+        r.diagnosis!.syndromes.first.name,
+        '情绪标签化',
+        reason: '用注册表真名，不留空、不留 456',
+      );
+    });
+
+    test('name 缺失（键都不给）同样走兜底，不崩', () {
+      final s = _oneSyndrome()..remove('name');
+      final r = parseDiagnosis(_block(_validDiagnosis(syndromes: [s])));
+      expect(r.diagnosis, isNotNull);
+      expect(r.diagnosis!.syndromes.first.name, '情绪标签化');
+    });
+
+    test('未知 syndrome_id + name 非字符串 → 退回 id 本身（不显示空白）', () {
+      final r = parseDiagnosis(
+        _block(_validDiagnosis(syndromes: [_oneSyndrome(id: 'P999', name: 1)])),
+      );
+      expect(r.diagnosis, isNotNull);
+      expect(r.diagnosis!.syndromes.first.name, 'P999');
     });
   });
 

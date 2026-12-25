@@ -21,7 +21,10 @@ import 'package:writingcoach/widgets/diagnosis_detail_sheet_parts.dart';
 import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.dart';
 
 DiagnosisSummaryCardPayload _pendingPayload({DateTime? now}) {
-  final base = now ?? DateTime(2026, 12, 25, 21, 0, 0);
+  // 2026-12-25 修：原为硬编码 DateTime(2026,12,25,21,0,0)，窗口 = 21:02:30。
+  // 仪器时钟一过那一刻，本组「窗口内」的用例就全部转红 —— 用例断言的是
+  // 「窗口内应说生成中」，不是「21 点那一刻」。故基准取真实 now。
+  final base = now ?? DateTime.now();
   return DiagnosisSummaryCardPayload(
     conclusion: '基本完整',
     keepCount: 0,
