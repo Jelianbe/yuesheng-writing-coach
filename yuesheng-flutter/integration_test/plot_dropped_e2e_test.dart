@@ -88,7 +88,9 @@ const String kEditorReply =
 /// 坏 name 诊断块：**唯一变量是 `name` 为数字**，其余逐字对齐 [kDiagReply]
 /// （含首句长度，避免把「回复过短」的失败口径混进来）。
 const String kBadNameDiagReply =
-    '诊断完成。本章情绪写得直，但场景立得住。'
+    // 首句与 kDiagReply 等长（20 字），但文案特意不同：这是**屏上唯一能区分
+    // 两例的标记** —— 抓屏时看到这句即证明"坏 name 那一轮"确实出卡了。
+    '坏名字兜底这一轮照样诊断完成，卡是正常的那张。'
     '\n[YS_DIAGNOSIS]'
     '\n{"syndromes":[{"syndrome_id":"P001","name":123,"severity":"L2",'
     '"evidence":["我非常难过"],"explanation":"直接说出情绪，未见动作或细节承载"}],'
@@ -411,85 +413,91 @@ void main() {
   });
 
   // ── ② name 非字符串：不许整块拒，名字由注册表兜底 ──────────────
-  testWidgets(
-    'syndrome name 非字符串时不整块拒，名字用注册表真名兜底',
-    (tester) async {
-      await boot(diagReply: kBadNameDiagReply);
-      try {
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: container,
-            child: MaterialApp(
-              home: Scaffold(
-                body: WritingCoachPanel(
-                  chapterId: chapterId,
-                  manuscriptId: manuscriptId,
-                  chapterTitle: '第一章：楼道',
-                  onClose: () {},
-                ),
+  testWidgets('syndrome name 非字符串时不整块拒，名字用注册表真名兜底', (tester) async {
+    await boot(diagReply: kBadNameDiagReply);
+    try {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Scaffold(
+              body: WritingCoachPanel(
+                chapterId: chapterId,
+                manuscriptId: manuscriptId,
+                chapterTitle: '第一章：楼道',
+                onClose: () {},
               ),
             ),
           ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('诊断本章'));
+      await tester.pump(const Duration(milliseconds: 300));
+      // 取证：等落定（卡或失败卡都算落定），把 error_logs 全量打出来定位断点
+      await tester.pump(const Duration(seconds: 12));
+      final logs = await db
+          .customSelect(
+            'SELECT level, category, message FROM error_logs LIMIT 12',
+          )
+          .get();
+      for (final r in logs) {
+        final msg = (r.data['message'] as String?) ?? '';
+        final cut = msg.length <= 300 ? msg : msg.substring(0, 300);
+        debugPrint(
+          '[BAD-NAME-ERR] ${r.data['level']}/${r.data['category']}: $cut',
         );
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('诊断本章'));
-        await tester.pump(const Duration(milliseconds: 300));
-        // 取证：等落定（卡或失败卡都算落定），把 error_logs 全量打出来定位断点
-        await tester.pump(const Duration(seconds: 12));
-        final logs = await db
-            .customSelect(
-              'SELECT level, category, message FROM error_logs LIMIT 12',
-            )
-            .get();
-        for (final r in logs) {
-          final msg = (r.data['message'] as String?) ?? '';
-          final cut = msg.length <= 300 ? msg : msg.substring(0, 300);
-          debugPrint(
-            '[BAD-NAME-ERR] ${r.data['level']}/${r.data['category']}: $cut',
-          );
-        }
-        final rows = await db
-            .customSelect(
-              "SELECT role, length(content) AS n FROM messages "
-              "ORDER BY timestamp DESC LIMIT 4",
-            )
-            .get();
-        for (final r in rows) {
-          debugPrint('[BAD-NAME-MSG] ${r.data['role']} n=${r.data['n']}');
-        }
-
-        await waitFor(
-          tester,
-          () => find.byType(DiagnosisSummaryCard).evaluate().isNotEmpty,
-          reason: 'name 非法导致了整块拒（卡没出）',
-        );
-
-        final diag = await db
-            .customSelect('SELECT syndromes FROM diagnosis_results')
-            .get();
-        expect(diag.length, 1, reason: '诊断结果应落 1 行，不许整块丢');
-        final syndromes = jsonDecode(diag.first.data['syndromes'] as String);
-        debugPrint('[BAD-NAME-DB] syndromes=$syndromes');
-        final first = (syndromes as List).first as Map;
-        expect(first['name'], '情绪标签化', reason: '名字应由注册表兜底，不是空白/数字');
-
-        final failed = await db
-            .customSelect(
-              "SELECT count(*) AS c FROM error_logs WHERE message LIKE '%parse_failed%'",
-            )
-            .getSingle();
-        debugPrint('[BAD-NAME-DB] parse_failed=${failed.data['c']}');
-        expect(failed.data['c'], 0, reason: '不该再走解析失败出口');
-
-        await tester.pump(const Duration(seconds: 4));
-      } finally {
-        await teardown(tester);
       }
-      // 2026-12-25 夜：解析层已收（真机日志 6 次一致：diagnosis=有(1 症候) +
-      // 静默丢弃=syndrome_name_not_string），但下游仍以「诊断没能完成（unknown）」
-      // 收尾且 error_logs 为空 ⇒ 断点未定位。按已知缺口跳过，不假绿。
-    },
-    skip: true, // 已知缺口：解析层已不整块拒，下游仍出 unknown 失败卡（回执 §二十七）
-  );
+      final rows = await db
+          .customSelect(
+            "SELECT role, length(content) AS n FROM messages "
+            "ORDER BY timestamp DESC LIMIT 4",
+          )
+          .get();
+      for (final r in rows) {
+        debugPrint('[BAD-NAME-MSG] ${r.data['role']} n=${r.data['n']}');
+      }
+
+      await waitFor(
+        tester,
+        () => find.byType(DiagnosisSummaryCard).evaluate().isNotEmpty,
+        reason: 'name 非法导致了整块拒（卡没出）',
+      );
+
+      final diag = await db
+          .customSelect('SELECT syndromes FROM diagnosis_results')
+          .get();
+      expect(diag.length, 1, reason: '诊断结果应落 1 行，不许整块丢');
+      final syndromes = jsonDecode(diag.first.data['syndromes'] as String);
+      debugPrint('[BAD-NAME-DB] syndromes=$syndromes');
+      final first = (syndromes as List).first as Map;
+      expect(first['name'], '情绪标签化', reason: '名字应由注册表兜底，不是空白/数字');
+
+      final failed = await db
+          .customSelect(
+            "SELECT count(*) AS c FROM error_logs WHERE message LIKE '%parse_failed%'",
+          )
+          .getSingle();
+      debugPrint('[BAD-NAME-DB] parse_failed=${failed.data['c']}');
+      expect(failed.data['c'], 0, reason: '不该再走解析失败出口');
+
+      // ── 三样之三：账本行（进程内用量累计器，恒收每一笔）──
+      final totals = kSharedLlmUsageMonitor.totals;
+      debugPrint(
+        '[BAD-NAME-账本] calls=${totals.calls} '
+        'prompt=${totals.promptTokens} completion=${totals.completionTokens}',
+      );
+      expect(totals.calls, greaterThan(0), reason: '账本应记到调用');
+
+      // 给外部抓屏留窗口（400ms 一张，10s ⇒ 约 8 个机会）
+      await tester.pump(const Duration(seconds: 10));
+    } finally {
+      await teardown(tester);
+    }
+    // 2026-12-26 收口：根因是 validator 的 schema 层仍把 name 非 String 记成 error
+    // ⇒ jsonValidation.valid=false ⇒ validateDiagnosisOutput 返回 diagnosis=null
+    // ⇒ flow 判 success=false 且 rejectReason=null ⇒ 失败卡 reason=unknown。
+    // 该 error 已删（与 parser 同口径：只观测不拦截），本用例现全绿。
+  });
 }

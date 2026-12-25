@@ -248,15 +248,14 @@ void _validateSyndromeEntry(
   } else {
     parsedSyndromeIds.add(s[kSyndromeIdKey] as String);
   }
-  // 2026-12-25（回执 §二十六）：**口径差异，有意保留**。
-  // parser（生产渲染主链）已把 `name` 非字符串降级为 note + 注册表真名兜底；
-  // 本层是「输出体检单」——报错用于生成一次性修复提示，不会丢诊断卡。
-  // 保持严格：真名兜底发生在落库/上屏，不在提示层，避免把畸形输出报成合格。
-  if (s[kNameKey] is! String || (s[kNameKey] as String).isEmpty) {
-    errors.add(
-      ValidationError(field: 'syndromes[$i].name', message: '必须为非空字符串'),
-    );
-  }
+  // ★ `name` 非空字符串**不再计入 errors**（2026-12-26，回执 §二十七 根因）：
+  // errors 非空 ⇒ `validateDiagnosisSchema.valid=false` ⇒ `validateDiagnosisOutput`
+  // 返回 `diagnosis=null` ⇒ flow 判 `success=false` 且 `rejectReason=null`
+  // ⇒ `classifyParseOutcome` 返回 null ⇒ 失败卡 reason=**unknown**（真机 6 次复现
+  // 「诊断没能完成（unknown）」+ 无 CommitChain + 无 V3 信号）。上一轮注释说
+  // 「报错不会丢诊断卡」是误判，errors 就是丢卡那一路。
+  // 现与 parser 同口径：畸形 name 由 `canonicalSyndromeName` 按 id 回填真名，
+  // 观测走 parser 链的 `syndrome_name_not_string` note，本层不再重复报错。
   final sev = s[kSeverityKey];
   if (sev is! String || !kValidSeverities.contains(sev)) {
     errors.add(
