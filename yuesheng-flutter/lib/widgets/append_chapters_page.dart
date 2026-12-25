@@ -12,15 +12,20 @@
 // 入口：稿件详情章节列表「导入」按钮（对齐 RN ChapterSection 导入按钮）
 // ─────────────────────────────────────────────────────────────
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../config/app_theme.dart';
+import 'chapter_batch_importer.dart';
 import 'yue_sheet.dart';
 import '../data/repositories/chapter_repository.dart';
 import '../data/repositories/volume_repository.dart';
 import '../providers/app_providers.dart';
+import '../providers/chapter_providers.dart';
+import '../providers/manuscript_providers.dart';
 import '../services/file_parser.dart';
 import 'import_success_sheet.dart';
 import '../theme/app_typography.dart';
@@ -188,7 +193,7 @@ class _AppendChaptersPageState extends ConsumerState<AppendChaptersPage> {
     setState(() => _importing = true);
     try {
       final db = ref.read(appDatabaseProvider);
-      final importer = _ChapterBatchImporter(
+      final importer = ChapterBatchImporter(
         chapterRepo: ChapterRepository(db),
         volumeRepo: VolumeRepository(db),
         manuscriptId: widget.manuscriptId,
@@ -197,7 +202,12 @@ class _AppendChaptersPageState extends ConsumerState<AppendChaptersPage> {
       // 传入顺序 = 选中顺序（已排序），决定入库顺序
       final selectedIndexes = _selected.toList()..sort();
       final totalImported = await importer.import([
-        for (final i in selectedIndexes) _chapters[i],
+        for (final i in selectedIndexes)
+          (
+            title: _chapters[i].title,
+            content: _chapters[i].content,
+            volumeTitle: _chapters[i].volumeTitle,
+          ),
       ]);
 
       if (!mounted) return;
@@ -234,7 +244,15 @@ class _AppendChaptersPageState extends ConsumerState<AppendChaptersPage> {
   }
 
   /// 回稿件详情（对齐 RN router.replace /manuscript-detail）
+  ///
+  /// T-20261225 真机（2026-12-25 02:47）：同一路由 `go` 不重建详情页 ⇒ 章条与
+  /// 卷头读的仍是进页时的旧缓存，用户看到「还是 3 章」，必须退出再进才见新章。
+  /// 故走之前先把两个真源打脏（详情页真源 store + 卷 FutureProvider），
+  /// 页面复用时读到新数据；DB 已入库，这里只是缓存新鲜度。
   void _goBackToDetail() {
+    final msId = widget.manuscriptId;
+    ref.invalidate(volumeListProvider(msId));
+    unawaited(ref.read(chapterStoreProvider(msId).notifier).loadChapters());
     context.go(
       '/manuscript-detail',
       extra: <String, dynamic>{
@@ -471,80 +489,6 @@ class _AppendChaptersPageState extends ConsumerState<AppendChaptersPage> {
               ),
             ),
     );
-  }
-}
-
-/// 追加导入的批量入库器：按「同卷连续段」切段，逐段批量入库。
-///
-/// 从 [_AppendChaptersPageState._handleConfirm] 职责级抽出（R-019）：
-/// 卷解析 + 切段循环内聚于此，页面只负责选中集合与 UI 反馈。
-class _ChapterBatchImporter {
-  final ChapterRepository chapterRepo;
-  final VolumeRepository volumeRepo;
-  final String manuscriptId;
-
-  /// 已有卷按标题索引，追加同名卷时复用而非新建重复卷
-  final Map<String, String> _volumeIdByTitle = {};
-
-  /// 本轮新建的卷，解析时优先于 [_volumeIdByTitle]
-  final Map<String, String> _createdVolumeCache = {};
-
-  _ChapterBatchImporter({
-    required this.chapterRepo,
-    required this.volumeRepo,
-    required this.manuscriptId,
-  });
-
-  /// 拉取已有卷，建立标题 → id 索引
-  Future<void> preload() async {
-    final existingVolumes = await volumeRepo.listVolumes(manuscriptId);
-    for (final v in existingVolumes) {
-      _volumeIdByTitle[v.title.trim()] = v.id;
-    }
-  }
-
-  /// 卷标题 → 卷 id（null / 空 = 未分卷）
-  Future<String?> _resolveVolumeId(String? volumeTitle) async {
-    if (volumeTitle == null || volumeTitle.trim().isEmpty) return null;
-    final key = volumeTitle.trim();
-    final cached = _createdVolumeCache[key] ?? _volumeIdByTitle[key];
-    if (cached != null) return cached;
-    final id = await volumeRepo.createVolume(manuscriptId, title: key);
-    _createdVolumeCache[key] = id;
-    return id;
-  }
-
-  /// 单段入库，返回该段实际入库条数（不是 batch.length）
-  Future<int> _flush(
-    List<({String title, String content})> batch,
-    String? batchVolumeTitle,
-  ) async {
-    if (batch.isEmpty) return 0;
-    final volumeId = await _resolveVolumeId(batchVolumeTitle);
-    return chapterRepo.createChaptersBatch(
-      manuscriptId,
-      batch,
-      volumeId: volumeId,
-    );
-  }
-
-  /// 按 items 顺序切同卷连续段，逐段批量入库后返回累计入库条数。
-  /// createChaptersBatch 每次取全局 MAX(sort_order)+1 递增，段间顺序不丢。
-  Future<int> import(List<AppendChapterItem> items) async {
-    var totalImported = 0;
-    var batch = <({String title, String content})>[];
-    String? batchVolumeTitle;
-    for (final item in items) {
-      final vt = item.volumeTitle;
-      if (batch.isNotEmpty && vt != batchVolumeTitle) {
-        totalImported += await _flush(batch, batchVolumeTitle);
-        batch = [];
-      }
-      batchVolumeTitle = vt;
-      batch.add((title: item.title, content: item.content));
-    }
-    totalImported += await _flush(batch, batchVolumeTitle);
-    return totalImported;
   }
 }
 

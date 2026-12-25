@@ -125,4 +125,18 @@ void main() {
 
     expect(find.text('未检测到明显问题'), findsOneWidget);
   });
+
+  // T-20261225（关4 真机分型表）：两个真机实见的码原先掉进 legacy 建议，
+  // 用户已经给了正文却被劝「上传一段文章」⇒ 错误归因。逐码钉住。
+  testWidgets('#8 empty_stream / sse_bad_json 不再用 legacy「上传一段」', (
+    tester,
+  ) async {
+    for (final reason in ['empty_stream', 'sse_bad_json']) {
+      await tester.pumpWidget(
+        buildCard(DiagnosisFailedCard(failureCount: 1, reason: reason)),
+      );
+      expect(find.text('上传一段你最近写的文章'), findsNothing, reason: reason);
+      expect(find.text('原样再试一次（这段不用改）'), findsOneWidget, reason: reason);
+    }
+  });
 }
