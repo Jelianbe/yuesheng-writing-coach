@@ -70,12 +70,17 @@ class ChatAttitudeController {
   /// 从消息中提取最新 diagnosis_result 的症候严重度列表作为诊断输入，
   /// 命中阈值且未在冷却期内则展示建议并记录建议时间。
   Future<void> checkAttitudeSuggestion() async {
+    // 本检查由 scheduleAttitudeCheck 的 500ms 延迟回调触发；页面在此期间被
+    // 销毁（切会话/返回/真机 E2E teardown）时 ref 已不可用，此处必须先挡，
+    // 否则抛 "Cannot use ref after the widget was disposed"（实测真机 E2E ①）。
+    if (!host.mounted) return;
     if (host.attitudeSuggestion != null) return; // 已有建议则跳过（对齐 RN）
     final bootstrap = host.ref.read(sessionBootstrapProvider).valueOrNull;
     if (bootstrap == null) return;
 
     final sessionRepo = SessionRepository(host.ref.read(appDatabaseProvider));
     final messages = await sessionRepo.listMessages(bootstrap.sessionId);
+    if (!host.mounted) return; // await 期间被销毁 → 后续 setState 同样要挡
     final syndromes = extractSeverities(messages);
 
     // B4：接入连续负反馈降档信号（否则降档逻辑为死代码）
