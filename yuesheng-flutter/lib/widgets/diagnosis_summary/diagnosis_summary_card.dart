@@ -51,6 +51,10 @@ const Key kPlotTruncatedKey = Key('plot-observation-truncated');
 const Key kPlotErrorKey = Key('plot-observation-error');
 const Key kPlotNoSourceKey = Key('plot-observation-no-source');
 
+/// 2026-12-25：观察仍在异步生成（回执 §二十五）。与「暂无」分置 ——
+/// 旧版把「还没跑完」显示成「暂无剧情观察记录」，舰长据此判过产品没有剧情层。
+const Key kPlotPendingKey = Key('plot-observation-pending');
+
 /// T-20261211-D4：有观察但全部被「可数事实」硬拦挡下时的带条数空态
 /// （与详情面板 `kDetailPlotRejectedKey` 同口径，只此一处差异：卡体是摘要行）。
 const Key kPlotRejectedKey = Key('plot-observation-rejected');
@@ -250,6 +254,7 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
     BuildContext context,
     DiagnosisSummaryCardPayload payload,
   ) {
+    if (payload.observationPendingNow()) return _buildPendingBlock(context);
     if (payload.observationUnavailable) {
       final (placeholder, key) = _unavailableCopy(payload.observationIssue);
       return Column(
@@ -287,6 +292,20 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
       ],
     );
   }
+
+  /// 剧情观察仍在异步生成：纯等待态，不给「再观察一次」（同 messageId 已有记录会
+  /// 被短路，点了也是空转）。回执 §二十五。
+  Widget _buildPendingBlock(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: AppSpacing.sm),
+      Text(
+        kPlotObservationPendingPlaceholder,
+        key: kPlotPendingKey,
+        style: context.text.caption,
+      ),
+    ],
+  );
 
   (String, Key) _unavailableCopy(String? issue) {
     switch (issue) {

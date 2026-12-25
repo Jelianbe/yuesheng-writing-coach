@@ -23,6 +23,7 @@ import '../services/payloads/diagnosis_summary_card_payload.dart'
         kPlotObservationErrorPlaceholder,
         kPlotObservationNoMarkerPlaceholder,
         kPlotObservationNoSourcePlaceholder,
+        kPlotObservationPendingPlaceholder,
         kPlotObservationTruncatedPlaceholder;
 import '../services/observation_tier.dart';
 import '../theme/app_typography.dart';
@@ -59,6 +60,9 @@ const Key kDetailPlotRejectedKey = Key('detail-plot-rejected');
 /// 2026-12-11：详情面板「全被引文校验挡下」的带条数空态（与卡体
 /// `kPlotUnbackedKey` 同口径，句面属面板侧独立占位）。
 const Key kDetailPlotUnbackedKey = Key('detail-plot-unbacked');
+
+/// 2026-12-25：异步观察仍在生成（与卡体 `kPlotPendingKey` 同口径，回执 §二十五）。
+const Key kDetailPlotPendingKey = Key('detail-plot-pending');
 
 /// 标题 + 顶部说明。
 Widget detailHeader(BuildContext context, DiagnosisSummaryCardPayload payload) {
@@ -151,6 +155,13 @@ Widget detailPlotSection(
   );
 }
 
+/// 观察仍在生成时的详情占位（回执 §二十五）。
+Text _plotPendingText(BuildContext context) => Text(
+  kPlotObservationPendingPlaceholder,
+  key: kDetailPlotPendingKey,
+  style: context.text.caption,
+);
+
 Widget? _plotPlaceholderBody(
   BuildContext context,
   DiagnosisSummaryCardPayload payload,
@@ -159,6 +170,8 @@ Widget? _plotPlaceholderBody(
   final absent = status == kObservationStatusAbsent;
   final unknown = status == kObservationStatusUnknown;
   final unavailable = payload.observationUnavailable;
+  // 2026-12-25：异步观察还没跑完 ⇒ 「生成中」，不落「未能获取」（回执 §二十五）。
+  if (payload.observationPendingNow()) return _plotPendingText(context);
   if (!absent && !unknown && !unavailable && payload.observations.isNotEmpty) {
     return null;
   }

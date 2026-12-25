@@ -1551,6 +1551,8 @@ class DiagnosisFlowHandler {
         discovery: discovery,
         chapterText: chapterText,
         chunkBreakdown: chunkBreakdown,
+        // 观察是异步尾任务：此刻它还没跑，落 absent 会把「还没跑完」说成「暂无」（回执 §二十五）。
+        observationPending: true,
       );
       await insertDiagnosisSummaryCard(_sessionRepo, sessionId, payload);
     } catch (e, s) {

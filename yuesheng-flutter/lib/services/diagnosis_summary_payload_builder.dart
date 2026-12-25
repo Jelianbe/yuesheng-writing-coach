@@ -28,12 +28,10 @@ class DiagnosisSummaryPayloadBuilder {
     DiscoverySectionCard? discovery,
     String? chapterText,
     ChunkDiagnosisBreakdown? chunkBreakdown,
+    bool observationPending = false,
+    DateTime? now,
   }) {
-    final observations = snapshot.items;
-    final keep = observations.where((o) => o.tier == 'keep').length;
-    final watch = observations.where((o) => o.tier == 'watch').length;
-    final style = observations.where((o) => o.tier == 'style').length;
-    final failedChunks = chunkBreakdown?.failedChunkCount ?? 0;
+    final (observations, keep, watch, style) = _tiers(snapshot);
     final outcome = _outcomeForCommitted(
       diagnosis: diagnosis,
       snapshot: snapshot,
@@ -51,6 +49,8 @@ class DiagnosisSummaryPayloadBuilder {
       observations: observations,
       observationStatus: snapshot.status,
       observationIssue: snapshot.issue,
+      // 观察是并发尾任务：只在快照仍 absent 时标「生成中」（回执 §二十五）。
+      observationPendingUntil: _pendingUntil(observationPending, snapshot, now),
       rejectedObservationCount: snapshot.rejectedCount,
       unbackedObservationCount: snapshot.unbackedCount,
       outlineSourcedCount: snapshot.outlineSourcedCount,
@@ -64,9 +64,35 @@ class DiagnosisSummaryPayloadBuilder {
       nextFocus: diagnosis.nextFocus,
       // T-20261219-21：本章练习项（可选 string[]）原样透传，不在此层判活。
       currentGoals: diagnosis.currentGoals,
-      failedChunks: failedChunks,
+      failedChunks: chunkBreakdown?.failedChunkCount ?? 0,
       diagnosisOutcome: outcome,
     );
+  }
+
+  /// 观察条目 + 三档计数（档位由读取器归类，这里只数，不重判）。
+  static (List<DiagnosisObservationCard>, int, int, int) _tiers(
+    SummaryObservationSnapshot snapshot,
+  ) {
+    final items = snapshot.items;
+    int countOf(String tier) => items.where((o) => o.tier == tier).length;
+    return (items, countOf('keep'), countOf('watch'), countOf('style'));
+  }
+
+  /// 建卡「生成中」的窗口截止（过期自动回落「暂无」，不靠定时器）。
+  ///
+  /// 只在快照仍 absent 时置：观察是**并发**尾任务，可能在本卡插入前就跑完并落了
+  /// 行（`test/services/diagnosis_entry_observation_test.dart` AC2 复现过这条时序），
+  /// 那时快照已是 unavailable/present，再标「生成中」就永远没人回填。
+  static int? _pendingUntil(
+    bool pending,
+    SummaryObservationSnapshot snapshot,
+    DateTime? now,
+  ) {
+    if (!pending || snapshot.status != kObservationStatusAbsent) return null;
+    return (now ?? DateTime.now())
+            .add(kPlotObservationPendingWindow)
+            .millisecondsSinceEpoch ~/
+        1000;
   }
 
   /// 分块失败码固定排序（并列时靠前的码胜出）；逐字取既有常量，不新造词。
@@ -165,6 +191,8 @@ class DiagnosisSummaryPayloadBuilder {
           ? kObservationStatusUnavailable
           : snapshot.status,
       observationIssue: forceUnavailable ? failureIssue : snapshot.issue,
+      // 回填落定（成功或失败分型）⇒ 不再是「生成中」。
+      observationPendingUntil: null,
       advice: current.advice,
       chapterTitle: current.chapterTitle,
       discovery: current.discovery,

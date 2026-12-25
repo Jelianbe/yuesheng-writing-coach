@@ -80,6 +80,13 @@ const String kObservationIssueNoSource = 'no_source';
 /// [kPlotObservationAbsentPlaceholder] 对应「本轮无剧情观察」（无数据）；
 /// [kPlotObservationClearPlaceholder] 对应「本轮剧情无异常」（有数据无条目）。
 const String kPlotObservationAbsentPlaceholder = '本章暂无剧情观察记录';
+
+/// 观察仍在异步生成时的等待文案（回执 §二十五）：观察是异步尾任务，卡片先出屏、
+/// 25–40s 后才回填。窗口内沿用「暂无」就是把「还没跑完」说成「没有」。
+const String kPlotObservationPendingPlaceholder = '剧情观察生成中（约 30–60 秒）';
+
+/// 等待窗口（比 `kEntryObservationBackfillTimeout` 2 min 留 30s 余量）。
+const Duration kPlotObservationPendingWindow = Duration(seconds: 150);
 const String kPlotObservationClearPlaceholder = '本章剧情暂无明显可留意之处';
 
 /// 失败分型文案（T-20261208-06 卡面 AC1/AC4 批，逐字不可改）。
@@ -218,6 +225,10 @@ class DiagnosisSummaryCardPayload {
   /// 教练建议（方向，不是改稿）；null / 空串 ⇒ 详情建议段整体不渲染。
   final String? advice;
 
+  /// 剧情观察**仍在异步生成**的窗口截止（epoch 秒）；null = 不在生成中。
+  /// 窗口内说「生成中」，过期即使没人回填也自动回落「暂无」；回填置 null。
+  final int? observationPendingUntil;
+
   /// 所属章节名（装配处由 sessions.chapterId → chapter.title 解析）；
   /// null / 空串 ⇒ 不落 key、详情标题回退字面「诊断详情」。
   final String? chapterTitle;
@@ -296,6 +307,7 @@ class DiagnosisSummaryCardPayload {
     this.observations = const [],
     this.observationStatus = kObservationStatusPresent,
     this.observationIssue,
+    this.observationPendingUntil,
     this.rejectedObservationCount = 0,
     this.unbackedObservationCount = 0,
     this.outlineSourcedCount = 0,
@@ -315,6 +327,20 @@ class DiagnosisSummaryCardPayload {
 
   /// 本轮窗口内是否有观察记录（false = 无数据；区别于「有数据但无条目」）。
   bool get hasObservationData => observationStatus != kObservationStatusAbsent;
+
+  /// 此刻是否应显示「剧情观察生成中」（未到期 true；过期为 false ⇒ 回落「暂无」）。
+  bool observationPendingNow([DateTime? now]) {
+    final until = observationPendingUntil;
+    if (until == null) return false;
+    return (now ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000 < until;
+  }
+
+  Map<String, dynamic> _optionalObservationKeys() => {
+    if (observationIssue != null && observationIssue!.isNotEmpty)
+      'observationIssue': observationIssue,
+    if (observationPendingUntil != null)
+      'observationPendingUntil': observationPendingUntil,
+  };
 
   /// 本轮观察尝试是否失败（失败态有独立文案与重试入口，不并入「暂无记录」）。
   bool get observationUnavailable =>
@@ -347,6 +373,8 @@ class DiagnosisSummaryCardPayload {
           .toList(),
       observationStatus: _observationStatusFromJson(json['observationStatus']),
       observationIssue: _firstNonEmpty(json['observationIssue'], null),
+      observationPendingUntil: (json['observationPendingUntil'] as num?)
+          ?.toInt(),
       rejectedObservationCount:
           (json['rejectedObservationCount'] as num?)?.toInt() ??
           (json['rejected_observation_count'] as num?)?.toInt() ??
@@ -411,8 +439,7 @@ class DiagnosisSummaryCardPayload {
       // absent / unavailable 时落 key ⇒ present 且条目为空（全被硬拦）的卡
       // 往返后退化成 absent，带条数空态永不成立。
       'observationStatus': observationStatus,
-      if (observationIssue != null && observationIssue!.isNotEmpty)
-        'observationIssue': observationIssue,
+      ..._optionalObservationKeys(),
       if (rejectedObservationCount > 0)
         'rejectedObservationCount': rejectedObservationCount,
       if (unbackedObservationCount > 0)
