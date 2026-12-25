@@ -234,6 +234,65 @@ void main() {
     expect(payload.diff, isNull, reason: '首次诊断无历史 ⇒ 对比节不渲染');
   });
 
+  // T-20261225（真机 2026-12-25 02:38 session da02634c 现场）：失败轮不得出收口卡。
+  // 失败轮里 latest 诊断是**上一轮的旧行**，卡面「本次收获 · 第 16 次诊断 / 本章报出 1 条」
+  // 会把上一轮数字说成本轮成果 —— 与失败卡同屏即等于伪造完整。
+  test('失败轮（末尾 diagnosis_failed）⇒ 不出收口卡', () async {
+    final sid = await sessionRepo.getOrCreateSessionForChapter(msId, chId);
+    await commitDiag(sid, '[$kSynA]', ts: 1);
+    await commitDiag(sid, '[$kSynA]', ts: 2);
+    // 本轮形状：user → 半截正文 → diagnosis_failed（与截断闸落库顺序一致）
+    await sessionRepo.addMessage(sid, 'user', '请诊断本章：《ch-1》');
+    await sessionRepo.addMessage(
+      sid,
+      'assistant',
+      '本章雨夜场景刚写到一半',
+      messageType: 'chat',
+    );
+    await sessionRepo.addMessage(
+      sid,
+      'assistant',
+      jsonEncode({'failureCount': 1, 'reason': 'llm_call_failed'}),
+      messageType: 'diagnosis_failed',
+    );
+    await assembler.assembleAndInsert(
+      sessionId: sid,
+      currentSyndromes: const [(id: 'P001', severity: 'L1')],
+    );
+    final msgs = await sessionRepo.listMessages(sid);
+    expect(
+      msgs.where((m) => m.messageType == 'session_harvest'),
+      isEmpty,
+      reason: '本轮诊断没落库 ⇒ 不得把上一轮数字说成本次收获',
+    );
+  });
+
+  test('失败轮之后再成功一轮 ⇒ 仍出卡（闸不误伤正常轮）', () async {
+    final sid = await sessionRepo.getOrCreateSessionForChapter(msId, chId);
+    await commitDiag(sid, '[$kSynA]', ts: 1);
+    await sessionRepo.addMessage(sid, 'user', '请诊断本章：《ch-1》');
+    await sessionRepo.addMessage(
+      sid,
+      'assistant',
+      jsonEncode({'failureCount': 1, 'reason': 'llm_call_failed'}),
+      messageType: 'diagnosis_failed',
+    );
+    // 第二轮正常收尾
+    await commitDiag(sid, '[$kSynA]', ts: 2);
+    await sessionRepo.addMessage(sid, 'user', '请诊断本章：《ch-1》');
+    await sessionRepo.addMessage(sid, 'assistant', '这回说清楚了三件事');
+    await assembler.assembleAndInsert(
+      sessionId: sid,
+      currentSyndromes: const [(id: 'P001', severity: 'L1')],
+    );
+    final msgs = await sessionRepo.listMessages(sid);
+    expect(
+      msgs.where((m) => m.messageType == 'session_harvest'),
+      hasLength(1),
+      reason: '最后一条 user 之后无失败行 ⇒ 正常出卡',
+    );
+  });
+
   test('payload 往返稳定：toJson→fromJson 逐键一致（空节不落 key）', () {
     const p = SessionHarvestPayload(
       diagnosisCount: 3,

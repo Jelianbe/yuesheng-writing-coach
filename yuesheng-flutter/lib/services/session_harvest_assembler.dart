@@ -30,7 +30,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
-import '../data/database/database.dart' show DiagnosisRow, TrainingResultRow;
+import '../data/database/database.dart'
+    show DiagnosisRow, Message, TrainingResultRow;
 import '../data/repositories/diagnosis_repository.dart';
 import '../data/repositories/session_repository.dart';
 import '../data/repositories/training_result_repository.dart';
@@ -81,6 +82,14 @@ class SessionHarvestAssembler {
     required List<({String id, String severity})> currentSyndromes,
     String? nextFocusId,
   }) async {
+    // T-20261225 失败轮闸（真机 2026-12-25 02:38 / session da02634c）：本轮已被判
+    // 失败时 `getLatestDiagnosis` 读到的是**上一轮**旧行，卡面「本次收获 · 第 N 次
+    // 诊断 / 本章报出 X 条」会把上一轮数字说成本轮成果 —— 与失败卡同屏即伪造完整。
+    // 失败行由发送链路在 onComplete **之前**落库（截断闸 / 传输失败同一条），故此刻
+    // 消息序已可判。
+    if (roundEndedInFailure(await sessionRepo.listMessages(sessionId))) {
+      return null;
+    }
     // 次数与「与上次相比」都要历史（含 replaced 旧行）：replace 标行不删行后，
     // 有效行只剩「每章一行」，若用有效行计数，同章第二次诊断会显示「第 1 次」
     // 且收口卡不触发（diagnosisCount >= 2 永假）。
@@ -200,4 +209,21 @@ class SessionHarvestAssembler {
       return const <String>{};
     }
   }
+}
+
+/// 本轮是否已被判失败：最后一条 user 消息之后出现过 `diagnosis_failed` 行。
+///
+/// 判据只读消息序（`listMessages` 按 timestamp 升序、同秒保持插入序）：
+/// 失败行由发送链路在 `onComplete` 之前落库，故失败轮必然排在最后一条 user 之后；
+/// 正常轮不产生该类型行。无 user 行（空会话 / 历史数据）⇒ 视为未失败，交既有
+/// 触发口径，不额外造判据。
+bool roundEndedInFailure(List<Message> messages) {
+  var lastUser = -1;
+  for (var i = 0; i < messages.length; i++) {
+    if (messages[i].role == 'user') lastUser = i;
+  }
+  for (var i = lastUser + 1; i < messages.length; i++) {
+    if (messages[i].messageType == 'diagnosis_failed') return true;
+  }
+  return false;
 }
