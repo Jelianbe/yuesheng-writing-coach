@@ -13,10 +13,12 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/chapter_repository.dart';
+import 'package:writingcoach/data/repositories/character_fact_repository.dart';
 import 'package:writingcoach/data/repositories/diagnosis_input.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
 import 'package:writingcoach/services/cross_chapter_ledger_reader.dart';
+import 'package:writingcoach/types/character_types.dart';
 
 void main() {
   group('readCrossChapterLedger（真 DB 往返）', () {
@@ -257,6 +259,79 @@ void main() {
           ledger.recurring.single.chapterOrders,
           [1, 2],
           reason: '现列表里 c2 是第 1 章、c3 是第 2 章；按 sort_order 会是 2、3',
+        );
+      });
+    });
+    // 第 2 件（人物跨章一致性）：读侧真 DB 往返 —— 只认 chapterSortOrder 身份，
+    // 章号出展示号；同值 / 单章 / 无身份 一律不出条目。
+    group('readCrossChapterCharacterAudit（真 DB 往返）', () {
+      Future<String> freshManuscript() => _createManuscript(db, '人物断稿');
+
+      Future<String> addChapter(String ms, String title) =>
+          chapterRepo.createChapter(ms, title: title, content: '$title 正文');
+
+      Future<void> addCharacter(
+        String ms,
+        String name,
+        List<CharacterAssertion> assertions,
+      ) async {
+        final facts = CharacterFactRepository(db);
+        await facts.upsertCharacter(
+          manuscriptId: ms,
+          name: name,
+          firstSeenChapter: 1,
+          assertions: assertions,
+        );
+      }
+
+      CharacterAssertion age(int? sortOrder, String value) =>
+          CharacterAssertion(
+            attribute: '年龄',
+            value: value,
+            chapterSortOrder: sortOrder,
+            timestamp: 1000 + (sortOrder ?? 0),
+          );
+
+      test('两章不同值 ⇒ 一条，章号是展示号', () async {
+        final ms = await freshManuscript();
+        await addChapter(ms, '第一章');
+        await addChapter(ms, '第二章');
+        await addChapter(ms, '第三章');
+        await addCharacter(ms, '黑山羊', [age(0, '17'), age(2, '19')]);
+
+        final audit = await readCrossChapterCharacterAudit(
+          db: db,
+          manuscriptId: ms,
+        );
+        expect(audit, isNotNull);
+        expect(audit!.totalChapters, 3);
+        expect(
+          audit.shifts.single.describe(audit.totalChapters),
+          '黑山羊 的年龄：第 1 章写「17」、第 3 章写「19」（2/3 章）',
+        );
+      });
+
+      test('同值 / 无身份 / 单章 ⇒ null（不猜章号、不造冲突）', () async {
+        final ms = await freshManuscript();
+        await addChapter(ms, '第一章');
+        await addChapter(ms, '第二章');
+        await addCharacter(ms, '甲', [age(0, '17'), age(1, '17')]);
+        await addCharacter(ms, '乙', [age(null, '20'), age(0, '21')]);
+        await addCharacter(ms, '丙', [age(1, '30'), age(null, '31')]);
+
+        expect(
+          await readCrossChapterCharacterAudit(db: db, manuscriptId: ms),
+          isNull,
+        );
+      });
+
+      test('只有一章 ⇒ 不读也不行（分母不足）', () async {
+        final ms = await freshManuscript();
+        await addChapter(ms, '唯一章');
+        await addCharacter(ms, '甲', [age(0, '17'), age(1, '19')]);
+        expect(
+          await readCrossChapterCharacterAudit(db: db, manuscriptId: ms),
+          isNull,
         );
       });
     });
