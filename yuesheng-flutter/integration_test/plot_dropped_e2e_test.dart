@@ -94,6 +94,43 @@ const String kEditorReply =
     '"overall_impression":"场景清楚，情绪直给","strengths":["character_agency"]}'
     '\n[/YS_EDITOR]';
 
+/// 三章同源观察块（回执 §三十二）。引文全部取自 `kCh1To3Text` 里真实存在的句子
+/// （与判词 evidence 同一批，已验证 exact 命中），用于回答「长文多章时剧情层
+/// 能不能上卡」——旧的 [kEditorReply] 引文来自《楼道》草稿，喂三章必然全被引文闸剔。
+/// 3 条 = schema 下限，维度取不同值以免被当作同维重复。
+///
+/// 现象句必须带**可数事实**（次数 / 位置分布 / 跨章呼应三选一，
+/// `utils/editor_countable_fact.dart`，舰长 2026-12-10 定稿），否则会被硬拦成
+/// 「未通过可数校验」——首版写「危险来时他能做的只有闭眼举手」，三条里两条被拦，
+/// 卡上出「另有 2 条观察未通过可数校验」。
+const String kEditorReply3Ch =
+    '[YS_EDITOR]'
+    '\n{"possible_intent":"想写一个被推着走的弱主角开局","intent_confidence":"moderate",'
+    '"observations":['
+    '{"dimension":"character_agency","dimension_name":"角色主动性",'
+    '"phenomenon":"三处危险里他能做的只有闭眼、举手、否认","evidence":["黑山羊闭上眼睛，手护在身前","黑山羊想都没想就把手举起来"],'
+    '"reader_impact":"读者只等他这回怎么被救","observation_visibility":"pronounced",'
+    '"intent_alignment":"aligned"},'
+    '{"dimension":"pacing_control","dimension_name":"节奏控制",'
+    '"phenomenon":"每章收尾都由黑蛇一句话定下来","evidence":["黑山羊甩了甩头，跟上黑蛇。"],'
+    '"reader_impact":"紧张感挂在配角身上","observation_visibility":"moderate",'
+    '"intent_alignment":"unclear"},'
+    '{"dimension":"dialogue_dynamics","dimension_name":"对话动力",'
+    '"phenomenon":"开头三句台词都在附和与否认","evidence":["我我我没有！"],'
+    '"reader_impact":"对话推不动他自己的选择","observation_visibility":"subtle",'
+    '"intent_alignment":"aligned"}],'
+    '"overall_impression":"开局立住了配角，主角还没伸手","strengths":["character_agency"]}'
+    '\n[/YS_EDITOR]';
+
+/// 分块回包（回执 §三十二）：长文会走渐进诊断分块，每块要 `notes` 那套 JSON，
+/// 不是整段 `[YS_DIAGNOSIS]`。缺这条时产品报 `chunk_json_invalid`
+/// ⇒ 卡上「本轮有 N 段内容未解析成功」。`evidence` 按块内正文过滤，
+/// 静态夹具命中不了就留空数组，不影响本用例「分块能不能被吃下」这一问。
+const String kChunkReply =
+    '{"notes":[{"syndromeId":"P028","description":"本片主角动作仍是被动承接",'
+    '"evidence":[],"severity":"L2","uncertain":false,"excluded":[],'
+    '"exception_quotes":[]}]}';
+
 /// 坏 name 诊断块：**唯一变量是 `name` 为数字**，其余逐字对齐 [kDiagReply]
 /// （含首句长度，避免把「回复过短」的失败口径混进来）。
 const String kBadNameDiagReply =
@@ -125,17 +162,29 @@ void _dumpReq(String kind, String body) {
 }
 
 class PlotUpstream {
-  PlotUpstream._(this._server, this.diagReply);
+  PlotUpstream._(
+    this._server,
+    this.diagReply,
+    this.editorReply,
+    this.chunkReply,
+  );
 
   final HttpServer _server;
   final String diagReply;
+  final String editorReply;
+  final String chunkReply;
   int diagHits = 0;
   int editorHits = 0;
   int teacherHits = 0;
+  int chunkHits = 0;
 
-  static Future<PlotUpstream> start({String diagReply = kDiagReply}) async {
+  static Future<PlotUpstream> start({
+    String diagReply = kDiagReply,
+    String editorReply = kEditorReply,
+    String chunkReply = kChunkReply,
+  }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final up = PlotUpstream._(server, diagReply);
+    final up = PlotUpstream._(server, diagReply, editorReply, chunkReply);
     server.listen(up._handle);
     return up;
   }
@@ -148,10 +197,24 @@ class PlotUpstream {
     // 于是产品把「主诊断回包」当教学建议拼在正文后 → 屏上同一段出现两遍。
     // 用产品自己的协议标记 [YS_TEACHER] 先分流，再判 editor / diag。
     final isTeacher = body.contains('YS_TEACHER');
-    final isEditor = !isTeacher && body.contains('YS_EDITOR');
+    // §三十二：长文走渐进诊断分块，分块请求的窗口元信息是「文本片段 i/N：」。
+    // 判据必须带数字与斜杠 —— 只认「文本片段 」四个字会误伤剧情观察请求
+    // （它的 prompt 里同样会出现「文本片段」字样），把观察回包错喂成 notes JSON。
+    final isChunk = !isTeacher && RegExp(r'文本片段 \d+/\d+：').hasMatch(body);
+    final isEditor = !isTeacher && !isChunk && body.contains('YS_EDITOR');
+    // §三十二（定因）：`文本片段 i/N：` 是**长文通用分片切口**，剧情观察在长文下
+    // 也可能分片 —— 只靠它分不出「诊断分块」与「观察分片」。这一行把每个请求的
+    // 三个标记都打出来，一次看清谁是谁（跑完保留，供后续调试）。
+    debugPrint(
+      '[REQ-KIND] len=${body.length} teacher=${body.contains('YS_TEACHER')} '
+      'editor=${body.contains('YS_EDITOR')} chunkMeta=${RegExp(r'文本片段 \d+/\d+：').hasMatch(body)} '
+      'notes=${body.contains('syndromeId')} obs=${body.contains('observations')}',
+    );
     final isStream = RegExp(r'"stream"\s*:\s*true').hasMatch(body);
     if (isTeacher) {
       teacherHits++;
+    } else if (isChunk) {
+      chunkHits++;
     } else if (isEditor) {
       editorHits++;
     } else {
@@ -161,10 +224,18 @@ class PlotUpstream {
     // 本轮 user 正文 + model 名）。base64 后按 1000 字符分段 print（单行过长会被截断），
     // outputs/multimodel_probe.py 解出来原样复用，比在 Python 里重抄 prompt 更真。零费用。
     // §三十一：teacher 请求不导（它含同一份 system，导了只是把日志灌长，探测用不到）。
-    if (!isTeacher) _dumpReq(isEditor ? 'editor' : 'diag', body);
+    // §三十二：chunk 请求同理不导（同一份大 system + 段落切片）。
+    final kind = isTeacher
+        ? 'teacher'
+        : isChunk
+        ? 'chunk'
+        : (isEditor ? 'editor' : 'diag');
+    if (!isTeacher && !isChunk) _dumpReq(kind, body);
     final payload = isTeacher
         ? kTeacherReply
-        : (isEditor ? kEditorReply : diagReply);
+        : isChunk
+        ? chunkReply
+        : (isEditor ? editorReply : diagReply);
     final res = req.response;
     try {
       // 观察链走非流式（chatCompletion），诊断链走 SSE —— 两种响应形状都要给对。
@@ -254,13 +325,17 @@ void main() {
   // 根本没被验到（引文校验基准 basis_chars=159，4 条判词全被剔成 not_found）。
   Future<void> boot({
     String diagReply = kDiagReply,
+    String editorReply = kEditorReply,
     String chapterText = kChapterText,
     String chapterTitle = '第一章：楼道',
     String manuscriptTitle = 'E2E 剧情层告知稿',
   }) async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     ErrorHandler.instance.attachRepository(ErrorLogRepository(db));
-    upstream = await PlotUpstream.start(diagReply: diagReply);
+    upstream = await PlotUpstream.start(
+      diagReply: diagReply,
+      editorReply: editorReply,
+    );
     final account = await AIAccountRepository(db).createAccount(
       name: 'e2e-plot',
       baseUrl: upstream.baseUrl,
@@ -656,6 +731,7 @@ void main() {
   testWidgets('多章正文：引文基准取自真章，判词不再被误剔', (tester) async {
     await boot(
       diagReply: kAltModelReply,
+      editorReply: kEditorReply3Ch,
       chapterText: kCh1To3Text,
       chapterTitle: '第1-3章',
       manuscriptTitle: '黑山羊前三章',
@@ -712,8 +788,14 @@ void main() {
       );
       debugPrint(
         '[MULTI-CH-分流] diag=${upstream.diagHits} '
-        'editor=${upstream.editorHits} teacher=${upstream.teacherHits}',
+        'editor=${upstream.editorHits} teacher=${upstream.teacherHits} '
+        'chunk=${upstream.chunkHits}',
       );
+      // §三十二：分块回包按 notes 协议给对之后，卡面不该再出现
+      // 「本轮有 N 段内容未解析成功」这条告警。
+      final failedNotice = find.byKey(kFailedChunksNoticeKey).evaluate();
+      debugPrint('[MULTI-CH-分块] 失败告警命中=${failedNotice.length}');
+      expect(failedNotice, isEmpty, reason: '分块已按 notes 协议回包，仍报「N 段未解析成功」');
 
       // 剧情观察是异步二段（长文链路）：屏上先说「生成中（约 30–60 秒）」，
       // 落库在之后。这里等它落库（最长 60s），再看它在不在——这就是舰长说的
@@ -738,6 +820,15 @@ void main() {
         debugPrint(
           '[MULTI-CH-观察] 条数=${parsedObs.length} '
           '维度=${parsedObs.map((e) => (e as Map)['dimension_name']).toList()}',
+        );
+        // 可数校验闸（utils/editor_countable_fact.dart，舰长 2026-12-10 定稿）：
+        // 现象句不带次数/位置/跨章三选一 ⇒ 落库时标 reject_reason，
+        // 卡上变成「另有 N 条观察未通过可数校验」而不上 chip。
+        debugPrint(
+          '[MULTI-CH-双闸] reject_reason='
+          '${parsedObs.map((e) => (e as Map)['reject_reason'] ?? '-').toList()} '
+          'visibility='
+          '${parsedObs.map((e) => (e as Map)['observation_visibility']).toList()}',
         );
         expect(parsedObs, isNotEmpty, reason: '剧情观察落库但为空');
       }
