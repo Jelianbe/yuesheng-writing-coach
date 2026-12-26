@@ -223,28 +223,25 @@ class Syndrome {
   };
 
   factory Syndrome.fromJson(Map<String, dynamic> json) {
-    // ⚠️ 前 5 处 cast 依赖 validateDiagnosisSchema 的必填校验
-    // （diagnosis_validator.dart:80-137）。schema 当前保证：syndromes 是非空
-    // List、元素是 Map、syndrome_id/name 非空 String、severity ∈ L1/L2/L3、
-    // evidence 是 List、explanation 是 String。
-    // 若未来放宽 schema 的必填校验，这 5 处会变成崩溃点——放宽时须同步
-    // 改为安全读取。见 ADR-C64 §2.3。
-    //
-    // reader_impact 是可选字段，schema 不校验其类型（ADR-C64 §2.2 #9），
-    // 故此字段必须安全读取：非 String 按缺失处理。硬 cast 会抛 TypeError，
-    // 而抛错点在 validateDiagnosisOutput 返回之前，会连带丢掉已经算好的
-    // NL 清洗结果——后果是 V-03 编号泄漏拦截失效（ADR-C64 §1.2 实测）。
+    // syndrome_id 仍硬 cast：注册表反查主键，schema 严格校验、坏 id 无法兜底。
+    // 其余必备字段均已改安全读取（2026-12-26，回执 §29.1）——见下。ADR-C64 §2.3。
     final readerImpact = json['reader_impact'];
+    // 2026-12-26（回执 §29）：name/severity/evidence/explanation 改**安全读取**。其中
+    // name 的 schema 报错已撤（由 `canonicalSyndromeName` 按 id 回填），其余三项
+    // schema 仍前置整块拒（与 parser 同口径）；本处安全读取只做防御，防「放进来再崩」。
+    final sevRaw = json['severity'];
+    final evRaw = json['evidence'];
+    final explRaw = json['explanation'];
+    final nameRaw = json['name'];
     return Syndrome(
       syndromeId: json['syndrome_id'] as String,
-      name: json['name'] as String,
-      severity: Severity.fromString(json['severity'] as String?) ?? Severity.l2,
-      evidence:
-          (json['evidence'] as List<dynamic>?)
-              ?.map((e) => e.toString())
-              .toList() ??
-          const [],
-      explanation: json['explanation'] as String? ?? '',
+      name: nameRaw is String ? nameRaw : '',
+      severity:
+          Severity.fromString(sevRaw is String ? sevRaw : null) ?? Severity.l2,
+      evidence: evRaw is List
+          ? evRaw.map((e) => e.toString()).toList()
+          : const <String>[],
+      explanation: explRaw is String ? explRaw : '',
       readerImpact: readerImpact is String ? readerImpact : null,
       // W-19-A：intervention_value 同 reader_impact 口径——可选、类型不校验、
       // 安全读取；档位越界（非 high/medium/low）按缺失处理（归一化为 null）。

@@ -25,7 +25,6 @@
 // ignore_for_file: prefer_initializing_formals
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:writingcoach/config/svc_copy.dart';
@@ -56,6 +55,7 @@ import 'package:writingcoach/services/chat_message_types.dart'
 import 'package:writingcoach/services/chat_training_parser.dart'
     show parseTrainingProtocol;
 import 'package:writingcoach/services/diagnosis_card_persistence.dart';
+import 'package:writingcoach/services/diagnosis_block_schema_validate.dart';
 import 'package:writingcoach/services/diagnosis_committer.dart';
 import 'package:writingcoach/services/diagnosis_attribution_key.dart';
 import 'package:writingcoach/services/diagnosis_drop_log.dart';
@@ -70,7 +70,7 @@ import 'package:writingcoach/services/diagnosis_summary_payload_builder.dart';
 import 'package:writingcoach/services/diagnosis_run_store.dart';
 import 'package:writingcoach/services/diagnosis_save_gap.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart'
-    show kDiagnosisEnd, kDiagnosisStart, ParseResult, stripDiagnosisBlock;
+    show ParseResult, stripDiagnosisBlock;
 import 'package:writingcoach/services/diagnosis_service.dart';
 import 'package:writingcoach/services/diagnosis_source.dart';
 import 'package:writingcoach/services/diagnosis_outcome.dart';
@@ -390,6 +390,10 @@ class DiagnosisFlowHandler {
     /// `T-20261210-03` AC1：这一轮的 raw 响应全文。**只用于失败分支算指纹**
     /// （长度 + 前缀 hash 落 `error_logs.context`），不落库、不进 prompt。
     String? failureContent,
+
+    /// 回执 §28.5：二次校验（schema）不通过时的首个出错字段名（由 tracker 合成拒因）。
+    /// parser 已拒时优先用 parser 的拒因（更具体）；两者皆无才算「归不了类」。
+    String? schemaErrorField,
   }) async {
     _recordBlockEmittedSignal(diagnosis, inDiagnosisBlock: attempted);
     await _failureTracker.record(
@@ -397,6 +401,7 @@ class DiagnosisFlowHandler {
       attempted: attempted,
       success: diagnosis != null,
       rejectReason: rawParse.rejectReason,
+      schemaErrorField: schemaErrorField,
       syndromeCount: diagnosis?.syndromes.length,
       onInsertFailed: _logSafeRun,
       failureContent: failureContent,
@@ -475,6 +480,7 @@ class DiagnosisFlowHandler {
       diagnosis: parsed.diagnosis,
       attempted: true,
       failureContent: fullContent,
+      schemaErrorField: parsed.schemaErrorField,
     );
     return messageId;
   }
@@ -630,7 +636,17 @@ class DiagnosisFlowHandler {
   }
 
   /// 私有 helper：解析 + 第二层 JSON 校验（提取自 commitDiagnosisFromContent）。
-  Future<({String displayContent, ParsedDiagnosis? diagnosis})>
+  ///
+  /// 函数体复用 `diagnosis_block_schema_validate.dart`（R-019：与短链路**同一实现**，
+  /// 此前两份拷贝、只差 attitude 透传）。[schemaErrorField] 让长文链路的 schema 失败
+  /// 也带字段级归因，不再落 `unknown`。
+  Future<
+    ({
+      String displayContent,
+      ParsedDiagnosis? diagnosis,
+      String? schemaErrorField,
+    })
+  >
   _parseDiagnosisFromContent({
     required String fullContent,
     required ParseResult rawParse,
@@ -640,35 +656,15 @@ class DiagnosisFlowHandler {
     if (dropLog.isNotEmpty) {
       debugPrint('[ChatService] commitDiagnosisFromContent 解析诊断$dropLog');
     }
-    String displayContent = rawParse.displayContent;
-    ParsedDiagnosis? diagnosis = rawParse.diagnosis;
-
-    if (diagnosis != null) {
-      final startIndex = fullContent.indexOf(kDiagnosisStart);
-      final endIndex = fullContent.indexOf(
-        kDiagnosisEnd,
-        startIndex + kDiagnosisStart.length,
-      );
-      if (startIndex != -1 && endIndex != -1) {
-        final jsonStr = fullContent
-            .substring(startIndex + kDiagnosisStart.length, endIndex)
-            .trim();
-        try {
-          // jsonDecode 返回 dynamic：本调用在 try 内，cast 失败与原先「传入非 Map
-          // 再由下游取键抛错」走同一个 catch ⇒ 零行为变更（严格模式 argument_type_not_assignable）。
-          final rawJson = jsonDecode(jsonStr) as Map<String, dynamic>;
-          final validation = _diagnosis.validateDiagnosisOutput(
-            rawParse.displayContent,
-            rawJson,
-          );
-          displayContent = validation.displayContent;
-          diagnosis = validation.diagnosis;
-        } catch (e, s) {
-          _logSafeRun('JSON 解析失败沿用 rawParse', e, s);
-        }
-      }
-    }
-    return (displayContent: displayContent, diagnosis: diagnosis);
+    return validateDiagnosisBlock(
+      fullContent: fullContent,
+      rawParse: rawParse,
+      displayContent: rawParse.displayContent,
+      diagnosis: rawParse.diagnosis,
+      attitude: null,
+      diagnosisCapability: _diagnosis,
+      onJsonDecodeFailed: _logSafeRun,
+    );
   }
 
   /// 私有 helper：大纲/事实沉淀 + 协议块剥离（提取自 commitDiagnosisFromContent）。
@@ -1048,17 +1044,16 @@ class DiagnosisFlowHandler {
     );
     displayContent = validated.displayContent;
     diagnosis = validated.diagnosis;
-
-    // ADR-C105 A1 / N6：协议层三项（剥离 / GenUI / 训练判定）聚合为一处。
+    // ADR-C105 A1/N6：协议层三项聚合一处 · B1/A2：成败记录与解析侧原因同处落地。
     final protocol = _resolveProtocolLayer(fullContent, displayContent);
     displayContent = protocol.displayContent;
-    // B1：诊断成败记录 · A2：解析侧原因随计数落日志。
     await _recordOutcomeFromParse(
       sessionId,
       rawParse: rawParse,
       diagnosis: diagnosis,
       attempted: inDiagnosisBlock,
       failureContent: fullContent,
+      schemaErrorField: validated.schemaErrorField,
     );
 
     return (
@@ -1153,42 +1148,29 @@ class DiagnosisFlowHandler {
   }
 
   /// 私有 helper：诊断块 JSON 二次校验（parseAndPersist 前段）。
-  ({String displayContent, ParsedDiagnosis? diagnosis})
+  ///
+  /// 函数体已整体迁到 `diagnosis_block_schema_validate.dart`（R-019 真分解：本文件
+  /// 是 1665 行存量超限文件、变胖容差 0）。此处只做依赖注入，**无逻辑**。
+  ({
+    String displayContent,
+    ParsedDiagnosis? diagnosis,
+    String? schemaErrorField,
+  })
   _validateDiagnosisBlock({
     required String fullContent,
     required ParseResult rawParse,
     required String displayContent,
     required ParsedDiagnosis? diagnosis,
     required AttitudeLevel attitude,
-  }) {
-    if (diagnosis != null) {
-      final startIndex = fullContent.indexOf(kDiagnosisStart);
-      final endIndex = fullContent.indexOf(
-        kDiagnosisEnd,
-        startIndex + kDiagnosisStart.length,
-      );
-      if (startIndex != -1 && endIndex != -1) {
-        final jsonStr = fullContent
-            .substring(startIndex + kDiagnosisStart.length, endIndex)
-            .trim();
-        try {
-          final rawJson = jsonDecode(jsonStr) as Map<String, dynamic>;
-          final validation = _diagnosis.validateDiagnosisOutput(
-            rawParse.displayContent,
-            rawJson,
-            attitude: attitude,
-          );
-          return (
-            displayContent: validation.displayContent,
-            diagnosis: validation.diagnosis,
-          );
-        } catch (e, s) {
-          _logSafeRun('JSON 解析失败沿用 rawParse', e, s);
-        }
-      }
-    }
-    return (displayContent: displayContent, diagnosis: diagnosis);
-  }
+  }) => validateDiagnosisBlock(
+    fullContent: fullContent,
+    rawParse: rawParse,
+    displayContent: displayContent,
+    diagnosis: diagnosis,
+    attitude: attitude,
+    diagnosisCapability: _diagnosis,
+    onJsonDecodeFailed: _logSafeRun,
+  );
 
   /// 私有 helper：Diagnosis → Teacher 条件触发（C3，parseAndPersist 中段）。
   Future<_TeacherOutcome> _triggerTeacherForDiagnosis({

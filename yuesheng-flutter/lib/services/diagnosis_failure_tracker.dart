@@ -144,13 +144,24 @@ class DiagnosisFailureTracker {
     int? syndromeCount,
     void Function(String stage, Object e, StackTrace s)? onInsertFailed,
 
+    /// 回执 §28.5：二次校验（schema）不通过时的**首个出错字段名**。与 [rejectReason]
+    /// 合成 `schema_invalid:<field>` —— 该路此前 `rejectReason=null` 且 `diagnosis=null`，
+    /// `classifyParseOutcome` 归不了类，失败卡 reason 落到 `unknown`（垃圾桶）。
+    String? schemaErrorField,
+
     /// `T-20261210-03` AC1：这一轮的 raw 响应全文（**只在失败分支用来算指纹**，
     /// 不落库、不进日志）。传 null ⇒ 两个指纹键不写（缺键不伪造）。
     String? failureContent,
   }) async {
     if (!attempted) return; // 非诊断轮次：不动计数
+    // parser 已拒时用 parser 的拒因（更具体）；parser 放行但 schema 不过 ⇒ 用字段名。
+    final reject =
+        rejectReason ??
+        (schemaErrorField == null || schemaErrorField.isEmpty
+            ? null
+            : 'schema_invalid:$schemaErrorField');
     final reason = classifyParseOutcome(
-      rejectReason: rejectReason,
+      rejectReason: reject,
       syndromeCount: syndromeCount,
     );
     if (success) {
@@ -163,12 +174,33 @@ class DiagnosisFailureTracker {
     }
     final count = (_consecutiveFails[sessionId] ?? 0) + 1;
     _consecutiveFails[sessionId] = count;
+    await _emitFailure(
+      sessionId: sessionId,
+      count: count,
+      reason: reason ?? kDiagnosisFailureUnknown,
+      detail: reject,
+      syndromeCount: syndromeCount,
+      failureContent: failureContent,
+      onInsertFailed: onInsertFailed,
+    );
+  }
+
+  /// 失败落痕 + 插卡（R-019 真分解：职责独立于归类，**判定口径一字未改**）。
+  Future<void> _emitFailure({
+    required String sessionId,
+    required int count,
+    required String reason,
+    String? detail,
+    int? syndromeCount,
+    String? failureContent,
+    void Function(String stage, Object e, StackTrace s)? onInsertFailed,
+  }) async {
     _log(
       sessionId: sessionId,
-      reason: reason ?? kDiagnosisFailureUnknown,
+      reason: reason,
       path: 'parse',
       failureCount: count,
-      detail: rejectReason,
+      detail: detail,
       syndromeCount: syndromeCount,
       failureContent: failureContent,
     );
@@ -178,7 +210,7 @@ class DiagnosisFailureTracker {
         _sessionRepo,
         sessionId,
         count,
-        reason: reason ?? kDiagnosisFailureUnknown,
+        reason: reason,
       );
     } catch (e, s) {
       // 插卡失败不阻断主流程（原逻辑一字未改：由调用方决定如何留痕）。
