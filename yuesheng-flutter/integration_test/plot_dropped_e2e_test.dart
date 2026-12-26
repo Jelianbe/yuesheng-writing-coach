@@ -44,8 +44,10 @@ import 'package:writingcoach/services/llm_usage_monitor.dart'
     show kSharedLlmUsageMonitor;
 import 'package:writingcoach/widgets/diagnosis_plot_dropped_notice.dart';
 import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.dart';
+import 'package:writingcoach/widgets/message_bubble.dart';
 
 import 'fixtures/alt_reply.dart';
+import 'fixtures/ch1_3_text.dart';
 
 /// 异模型回包注入（回执 §三十）：内容由 `outputs/multimodel_probe.py --emit-fixture`
 /// 生成到 fixtures/alt_reply.dart（走编译期常量，不用 --dart-define 传长串——
@@ -106,6 +108,10 @@ const String kBadNameDiagReply =
 
 /// 本机回环上游：按请求体里的 protocol 标记分流（诊断块 / 观察块）。
 /// 请求体 base64 分段打日志，供跨模型探测装置复用（见 _dumpReq）。
+/// 回执 §三十一：teacher 回包给一句**明确不同**的占位自然语言（不带块 ⇒
+/// teacher=null，不落教师卡），这样「正文 + 教学建议」两段在屏上必然相异——
+/// 若仍出现同一段重复，重复就一定另有来源。
+const String kTeacherReply = '（替身）教学建议占位：先让他自己动手一次。';
 void _dumpReq(String kind, String body) {
   final b64 = base64Encode(utf8.encode(body));
   const chunk = 1000;
@@ -125,6 +131,7 @@ class PlotUpstream {
   final String diagReply;
   int diagHits = 0;
   int editorHits = 0;
+  int teacherHits = 0;
 
   static Future<PlotUpstream> start({String diagReply = kDiagReply}) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -137,9 +144,15 @@ class PlotUpstream {
 
   Future<void> _handle(HttpRequest req) async {
     final body = await utf8.decoder.bind(req).join();
-    final isEditor = body.contains('YS_EDITOR');
+    // 回执 §三十一：teacher 请求此前被当成诊断请求（它不带 YS_EDITOR），
+    // 于是产品把「主诊断回包」当教学建议拼在正文后 → 屏上同一段出现两遍。
+    // 用产品自己的协议标记 [YS_TEACHER] 先分流，再判 editor / diag。
+    final isTeacher = body.contains('YS_TEACHER');
+    final isEditor = !isTeacher && body.contains('YS_EDITOR');
     final isStream = RegExp(r'"stream"\s*:\s*true').hasMatch(body);
-    if (isEditor) {
+    if (isTeacher) {
+      teacherHits++;
+    } else if (isEditor) {
       editorHits++;
     } else {
       diagHits++;
@@ -147,8 +160,11 @@ class PlotUpstream {
     // 跨模型探测装置（回执 §三十）：替身收到的是产品**真实请求体**（完整 system prompt +
     // 本轮 user 正文 + model 名）。base64 后按 1000 字符分段 print（单行过长会被截断），
     // outputs/multimodel_probe.py 解出来原样复用，比在 Python 里重抄 prompt 更真。零费用。
-    _dumpReq(isEditor ? 'editor' : 'diag', body);
-    final payload = isEditor ? kEditorReply : diagReply;
+    // §三十一：teacher 请求不导（它含同一份 system，导了只是把日志灌长，探测用不到）。
+    if (!isTeacher) _dumpReq(isEditor ? 'editor' : 'diag', body);
+    final payload = isTeacher
+        ? kTeacherReply
+        : (isEditor ? kEditorReply : diagReply);
     final res = req.response;
     try {
       // 观察链走非流式（chatCompletion），诊断链走 SSE —— 两种响应形状都要给对。
@@ -234,7 +250,14 @@ void main() {
   late String manuscriptId;
   late String chapterId;
 
-  Future<void> boot({String diagReply = kDiagReply}) async {
+  // §三十一：夹具参数化——原来章节正文写死 159 字草稿，导致「多章诊断」
+  // 根本没被验到（引文校验基准 basis_chars=159，4 条判词全被剔成 not_found）。
+  Future<void> boot({
+    String diagReply = kDiagReply,
+    String chapterText = kChapterText,
+    String chapterTitle = '第一章：楼道',
+    String manuscriptTitle = 'E2E 剧情层告知稿',
+  }) async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     ErrorHandler.instance.attachRepository(ErrorLogRepository(db));
     upstream = await PlotUpstream.start(diagReply: diagReply);
@@ -247,10 +270,10 @@ void main() {
     accountId = account.id;
     manuscriptId = await ManuscriptRepository(
       db,
-    ).createManuscript(title: 'E2E 剧情层告知稿');
+    ).createManuscript(title: manuscriptTitle);
     chapterId = await ChapterRepository(
       db,
-    ).createChapter(manuscriptId, title: '第一章：楼道', content: kChapterText);
+    ).createChapter(manuscriptId, title: chapterTitle, content: chapterText);
     container = ProviderContainer(
       overrides: [
         appDatabaseProvider.overrideWithValue(db),
@@ -577,11 +600,152 @@ void main() {
         '[ALT-MODEL-账本] calls=${totals.calls} '
         'prompt=${totals.promptTokens} completion=${totals.completionTokens}',
       );
+      debugPrint(
+        '[ALT-MODEL-分流] diag=${upstream.diagHits} '
+        'editor=${upstream.editorHits} teacher=${upstream.teacherHits}',
+      );
       expect(totals.calls, greaterThan(0));
+
+      // 观察① 定因（回执 §三十）：屏上同一段开场出现两遍，到底哪来的。
+      // 三种可能各对应一个读数：DB 里有两条 assistant / 流式气泡残留 / 渲染层重复。
+      final asst = await db
+          .customSelect("SELECT content FROM messages WHERE role='assistant'")
+          .get();
+      final lens = asst
+          .map((r) => (r.data['content'] as String).length)
+          .toList(growable: false);
+      debugPrint('[BUBBLE-DUP] dbAssistant=${asst.length} lens=$lens');
+      if (asst.isNotEmpty) {
+        final c0 = asst.first.data['content'] as String;
+        // §三十一：head/mid 都换成「不重叠」的读数——head 只取首行，另打整段
+        // 换行转义后的前 300 字，才看得出两段是「同一段重复」还是「正文+建议」。
+        final firstLine = c0.split('\n').first;
+        final second = c0.indexOf(firstLine, 1);
+        debugPrint(
+          '[BUBBLE-DUP] firstLineLen=${firstLine.length} '
+          'repeatAt=$second fullLen=${c0.length}',
+        );
+        debugPrint(
+          '[BUBBLE-DUP] escaped=${c0.substring(0, c0.length < 300 ? c0.length : 300).replaceAll('\n', '⏎')}',
+        );
+        // ignore: avoid_print
+        print('[BUBBLE-DUP-CONTENT] $c0');
+      }
+      final bubbleIds = find
+          .byType(MessageBubble)
+          .evaluate()
+          .map((e) => (e.widget as MessageBubble).message.id)
+          .toList(growable: false);
+      debugPrint('[BUBBLE-DUP] bubbleIds=$bubbleIds');
+      debugPrint(
+        '[BUBBLE-DUP] bubbles=${bubbleIds.length} '
+        'streamingItem=${find.byKey(const ValueKey('coach-item-__streaming__')).evaluate().length}',
+      );
 
       await tester.pump(const Duration(seconds: 8));
     } finally {
       await teardown(tester);
     }
   }, skip: kAltModelReply.isEmpty);
+
+  // ── ④ 多章正文：引文校验基准必须是真章（回执 §三十一）─────────────
+  // ③ 的读数暴露一件事：basis_chars=159 —— 产品拿 159 字草稿当本章正文去校验
+  // 引文，而回包是按 8256 字三章判的，于是 4 条判词全被剔成 not_found，
+  // 卡上只剩「0/0/2」。本用例把章节正文换成真三章，只问：基准会不会跟着变大、
+  // 判词会不会因此过闸。判词准不准不在此问（那是舰长裁的）。
+  testWidgets('多章正文：引文基准取自真章，判词不再被误剔', (tester) async {
+    await boot(
+      diagReply: kAltModelReply,
+      chapterText: kCh1To3Text,
+      chapterTitle: '第1-3章',
+      manuscriptTitle: '黑山羊前三章',
+    );
+    try {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Scaffold(
+              body: WritingCoachPanel(
+                chapterId: chapterId,
+                manuscriptId: manuscriptId,
+                chapterTitle: '第1-3章',
+                onClose: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('诊断本章'));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await waitFor(
+        tester,
+        () => find.byType(DiagnosisSummaryCard).evaluate().isNotEmpty,
+        reason: '多章回包被整块拒（摘要卡没出）',
+      );
+      final diag = await db
+          .customSelect('SELECT syndromes FROM diagnosis_results')
+          .get();
+      expect(diag.length, 1, reason: '多章回包应落 1 行诊断结果');
+      final raw = diag.first.data['syndromes'] as String;
+      // ignore: avoid_print
+      print('[MULTI-CH-DB] syndromes=$raw');
+
+      final basis = RegExp(
+        r'"basis_chars":(\d+)',
+      ).allMatches(raw).map((m) => int.parse(m.group(1)!)).toList();
+      debugPrint('[MULTI-CH-BASIS] basis_chars=$basis');
+      // 只钉一条硬边界：基准不得再是那份 159 字草稿。
+      expect(basis, isNotEmpty, reason: '未见引文校验读数');
+      expect(
+        basis.every((b) => b > 5000),
+        isTrue,
+        reason: '引文校验基准仍是短草稿（$basis），多章正文没进校验',
+      );
+
+      final totals = kSharedLlmUsageMonitor.totals;
+      debugPrint(
+        '[MULTI-CH-账本] calls=${totals.calls} '
+        'prompt=${totals.promptTokens} completion=${totals.completionTokens}',
+      );
+      debugPrint(
+        '[MULTI-CH-分流] diag=${upstream.diagHits} '
+        'editor=${upstream.editorHits} teacher=${upstream.teacherHits}',
+      );
+
+      // 剧情观察是异步二段（长文链路）：屏上先说「生成中（约 30–60 秒）」，
+      // 落库在之后。这里等它落库（最长 60s），再看它在不在——这就是舰长说的
+      // 「剧情层全空」要验的那一格。
+      final obsDeadline = DateTime.now().add(const Duration(seconds: 60));
+      var obsRows = -1;
+      while (DateTime.now().isBefore(obsDeadline)) {
+        await tester.pump(const Duration(seconds: 2));
+        final r = await db
+            .customSelect('SELECT count(*) AS c FROM editor_observation')
+            .getSingle();
+        obsRows = r.data['c'] as int;
+        if (obsRows > 0) break;
+      }
+      debugPrint('[MULTI-CH-观察] editor_observation 行数=$obsRows');
+      if (obsRows > 0) {
+        final obs = await db
+            .customSelect('SELECT observations FROM editor_observation')
+            .get();
+        final rawObs = obs.first.data['observations'] as String;
+        final parsedObs = jsonDecode(rawObs) as List<dynamic>;
+        debugPrint(
+          '[MULTI-CH-观察] 条数=${parsedObs.length} '
+          '维度=${parsedObs.map((e) => (e as Map)['dimension_name']).toList()}',
+        );
+        expect(parsedObs, isNotEmpty, reason: '剧情观察落库但为空');
+      }
+
+      // 给外部抓屏留窗口
+      await tester.pump(const Duration(seconds: 8));
+    } finally {
+      await teardown(tester);
+    }
+  }, skip: kAltModelReply.isEmpty || kCh1To3Text.isEmpty);
 }
