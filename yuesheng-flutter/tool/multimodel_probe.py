@@ -83,6 +83,28 @@ def load_requests(log_path: Path) -> dict:
     return out
 
 
+def input_coherence(messages) -> bool:
+    """system 里有没有引用到 user 的正文。
+
+    产品的注入块会把「当前章节主引用」嵌进 system。用 `--chapter` 只替 user、
+    不替 system 里的主引用时，输入就自相矛盾（子代理当场报过这个：system 里还是
+    「第一章：楼道」的草稿）。这种输入拿来比**稳定性**仍公平（同输入打不同模型），
+    但**绝对判词不可信** —— 所以这里显式标出来，别让它悄悄进结论。
+    """
+    sys_text = norm("".join(m["content"] for m in messages
+                            if m.get("role") == "system"))
+    users = [m["content"] for m in messages if m.get("role") == "user"]
+    if not users:
+        return False
+    u = norm(users[-1])
+    if len(u) < 30:
+        return False
+    # user 里既有正文也有大段输出要求，头/中/尾取样常落在指令上 ⇒ 按 20 字窗口滑全篇，
+    # 统计有多少窗口出现在 system 里（正文窗口会命中，指令窗口不会）。>=2 即同源。
+    hits = sum(1 for i in range(0, len(u) - 20, 20) if u[i:i + 20] in sys_text)
+    return hits >= 2
+
+
 # ---------------------------------------------------------------- 解析回包
 def extract_block(content: str):
     """返回 (ok, syndromes列表 或 None, 失败原因)。只做装置侧最小解析。"""
@@ -407,7 +429,11 @@ def main() -> int:
         cdir.mkdir(parents=True, exist_ok=True)
         (cdir / "diag_req.json").write_text(
             json.dumps(diag, ensure_ascii=False, indent=1), encoding="utf-8")
-        print(f"model={diag.get('model')}  messages={len(messages)}")
+        coherent = input_coherence(messages)
+        print(f"model={diag.get('model')}  messages={len(messages)}  "
+              f"主引用同源={coherent}")
+        if not coherent:
+            print("  ⚠ system 里的主引用与 user 不同源：稳定性可比，绝对判词不可信")
         for i, m in enumerate(messages):
             print(f"  [{i}] {m.get('role'):9s} {len(m.get('content') or ''):6d} 字")
         print(f"\n存：{cdir / 'diag_req.json'}")
@@ -418,7 +444,10 @@ def main() -> int:
         # 它读到什么就等同于模型收到什么，避免我手抄造成输入漂移。
         pdir = OUT_ROOT / "probes"
         pdir.mkdir(parents=True, exist_ok=True)
+        coherent = input_coherence(messages)
         out = ["# 探针输入：产品真机诊断请求（原样导出，勿改一字）", ""]
+        out.append(f"## ⚠ 主引用与 user 同源 = {coherent}")
+        out.append("")
         for i, m in enumerate(messages):
             body = m.get("content") or ""
             out.append(f"## messages[{i}] role={m.get('role')} len={len(body)}")
