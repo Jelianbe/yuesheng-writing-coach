@@ -27,14 +27,21 @@ const Key kDetailPlotDroppedKey = Key('detail-plot-dropped');
 /// 2026-12-25（回执 §二十六）：16 跑里 P002/剧情层都出现过「被挡下但不说」。
 /// 空态有「本章 N 条…」，非空时补「另有 N 条…」——「另有」是为了不与上面
 /// 已显示的条目数打架。
+///
+/// 2026-12-27（任务单第 4 件）：只说数量等于让作者猜。改成「挡它的那道闸说了什么」——
+/// 引文闸＝正文里找不到原句；可数闸＝现象句没写清次数或位置。只改说法，不动任何判据。
 String? droppedObservationNoticeOf(DiagnosisSummaryCardPayload payload) {
   final unbacked = payload.unbackedObservationCount;
   final rejected = payload.rejectedObservationCount;
   if (unbacked <= 0 && rejected <= 0) return null;
+  const quote = '的引文在本章正文里找不到原句';
+  const count = '没写清次数或位置';
   if (unbacked > 0 && rejected > 0) {
-    return '另有 $unbacked 条观察未通过引文校验、$rejected 条未通过可数校验';
+    return '另有 $unbacked 条观察$quote、$rejected 条$count，暂不判定';
   }
-  return unbacked > 0 ? '另有 $unbacked 条观察未通过引文校验' : '另有 $rejected 条观察未通过可数校验';
+  return unbacked > 0
+      ? '另有 $unbacked 条观察$quote，暂不判定'
+      : '另有 $rejected 条观察$count，暂不判定';
 }
 
 /// 卡体插入点（放在三档计数行之后）。
