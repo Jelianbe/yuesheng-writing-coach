@@ -35,6 +35,7 @@ import 'user_goal_block.dart';
 import '../../services/observation_tier.dart';
 import '../../theme/app_typography.dart';
 import '../diagnosis_detail_sheet.dart';
+import '../diagnosis_cross_chapter_notice.dart';
 import '../diagnosis_plot_dropped_notice.dart';
 
 /// 详情入口文案（授权常量，逐字不可改）。
@@ -240,8 +241,8 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
               ),
             ),
           _buildPlotBlock(context, payload),
-          // T-20261219-21：本章练习项（B 系统推荐 + A 就地勾选）。作用域键的口径
-          // 收在 UserGoalBlock.fromPayload 内（诊断 id + 章名 ⇒ 换章即清）。
+          crossChapterNotice(context, payload.crossChapter),
+          // T-20261219-21：本章练习项（B 系统推荐 + A 就地勾选）。作用域键口径收在 UserGoalBlock.fromPayload 内。
           UserGoalBlock.fromPayload(payload),
           const SizedBox(height: AppSpacing.sm),
           _buildEntry(context),
@@ -356,8 +357,7 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
         ],
       );
     }
-    // 2026-12-11：引文校验挡下的条数。**必须带条数**——静默变空会把
-    // 「全被挡」读成「本章没问题」，那正是这次要根除的误读。
+    // 2026-12-11：引文校验挡下的条数。**必须带条数**——静默变空会把「全被挡」读成「本章没问题」。
     if (payload.unbackedObservationCount > 0) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -67,6 +67,7 @@ import 'package:writingcoach/services/diagnosis_fingerprint.dart';
 import 'package:writingcoach/services/diagnosis_outline_material.dart';
 import 'package:writingcoach/services/diagnosis_read_prefetch.dart';
 import 'package:writingcoach/services/diagnosis_summary_payload_builder.dart';
+import 'package:writingcoach/services/cross_chapter_ledger_reader.dart';
 import 'package:writingcoach/services/diagnosis_run_store.dart';
 import 'package:writingcoach/services/diagnosis_save_gap.dart';
 import 'package:writingcoach/services/diagnosis_parser.dart'
@@ -1533,8 +1534,8 @@ class DiagnosisFlowHandler {
         discovery: discovery,
         chapterText: chapterText,
         chunkBreakdown: chunkBreakdown,
-        // 观察是异步尾任务：此刻它还没跑，落 absent 会把「还没跑完」说成「暂无」（回执 §二十五）。
         observationPending: true,
+        crossChapter: await _diagnosisRepo.crossChapterOf(marks.manuscriptId),
       );
       await insertDiagnosisSummaryCard(_sessionRepo, sessionId, payload);
     } catch (e, s) {

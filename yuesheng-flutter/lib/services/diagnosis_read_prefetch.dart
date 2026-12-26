@@ -16,6 +16,40 @@ import '../data/repositories/chapter_repository.dart';
 import '../data/repositories/diagnosis_repository.dart';
 import '../data/repositories/session_repository.dart';
 
+/// 会话绑定的章节 / 稿件坐标。先看 `sessions.chapter_id`，再看主引用
+/// （`refType='chapter'`）；取不到 ⇒ 双 null（调用方按「无数据」降级）。
+///
+/// 2026-12-26 抽出：跨章台账要的是**稿件 id**，别章正文要的是**章节 id + 稿件 id**。
+/// 同一段解析拆成一份，避免两处各写一份、日后一处改了另一处没改。
+Future<({String? chapterId, String? manuscriptId})> boundChapterTargetFor({
+  required SessionRepository sessionRepo,
+  required ChapterRepository chapterRepo,
+  required ReferenceCapability referenceRepo,
+  required String sessionId,
+}) async {
+  try {
+    final session = await sessionRepo.getSession(sessionId);
+    final boundChapterId = session?.chapterId?.trim();
+    if (boundChapterId != null && boundChapterId.isNotEmpty) {
+      final chapter = await chapterRepo.getChapter(boundChapterId);
+      if (chapter == null) return (chapterId: null, manuscriptId: null);
+      return (chapterId: chapter.id, manuscriptId: chapter.manuscriptId);
+    }
+    final refs = await referenceRepo.listReferences(sessionId);
+    final primary = refs.isEmpty
+        ? null
+        : refs.firstWhere((r) => r.isPrimary == 1, orElse: () => refs.first);
+    if (primary == null || primary.refType != 'chapter') {
+      return (chapterId: null, manuscriptId: null);
+    }
+    final chapter = await chapterRepo.getChapter(primary.refId);
+    if (chapter == null) return (chapterId: null, manuscriptId: null);
+    return (chapterId: chapter.id, manuscriptId: chapter.manuscriptId);
+  } catch (_) {
+    return (chapterId: null, manuscriptId: null);
+  }
+}
+
 /// 别章正文列表（跨章判定用）。失败 / 取不到稿件或当前章 ⇒ null。
 Future<List<String>?> otherChaptersTextFor({
   required SessionRepository sessionRepo,
@@ -23,30 +57,26 @@ Future<List<String>?> otherChaptersTextFor({
   required ReferenceCapability referenceRepo,
   required String sessionId,
 }) async {
+  final target = await boundChapterTargetFor(
+    sessionRepo: sessionRepo,
+    chapterRepo: chapterRepo,
+    referenceRepo: referenceRepo,
+    sessionId: sessionId,
+  );
+  return _otherChaptersTextOf(
+    chapterId: target.chapterId,
+    manuscriptId: target.manuscriptId,
+    chapterRepo: chapterRepo,
+  );
+}
+
+Future<List<String>?> _otherChaptersTextOf({
+  required String? chapterId,
+  required String? manuscriptId,
+  required ChapterRepository chapterRepo,
+}) async {
   try {
-    String? chapterId;
-    String? manuscriptId;
-
-    final session = await sessionRepo.getSession(sessionId);
-    final boundChapterId = session?.chapterId?.trim();
-    if (boundChapterId != null && boundChapterId.isNotEmpty) {
-      final chapter = await chapterRepo.getChapter(boundChapterId);
-      if (chapter == null) return null;
-      chapterId = chapter.id;
-      manuscriptId = chapter.manuscriptId;
-    } else {
-      final refs = await referenceRepo.listReferences(sessionId);
-      final primary = refs.isEmpty
-          ? null
-          : refs.firstWhere((r) => r.isPrimary == 1, orElse: () => refs.first);
-      if (primary == null || primary.refType != 'chapter') return null;
-      final chapter = await chapterRepo.getChapter(primary.refId);
-      if (chapter == null) return null;
-      chapterId = chapter.id;
-      manuscriptId = chapter.manuscriptId;
-    }
-
-    final manuscript = manuscriptId.trim();
+    final manuscript = (manuscriptId ?? '').trim();
     if (manuscript.isEmpty) return null;
     final chapters = await chapterRepo.listChapters(manuscript);
     return chapters
@@ -78,9 +108,16 @@ Future<Map<String, Map<String, dynamic>>?> markedSyndromeMap({
   }
 }
 
-/// 读侧一轮预取合并：别章正文 + 本轮标记对齐表（R-019 拆出，供摘要卡装配）。
+/// 读侧一轮预取合并：别章正文 + 本轮标记对齐表 + 稿件坐标（R-019 拆出，供摘要卡装配）。
+///
+/// 2026-12-26：补 `manuscriptId` —— 跨章台账按**稿件**聚合，会话已解析过一次，
+/// 不再多读一遍 session。
 Future<
-  ({List<String>? otherChaptersText, Map<String, Map<String, dynamic>>? marked})
+  ({
+    List<String>? otherChaptersText,
+    Map<String, Map<String, dynamic>>? marked,
+    String? manuscriptId,
+  })
 >
 readRoundMarks({
   required SessionRepository sessionRepo,
@@ -89,15 +126,24 @@ readRoundMarks({
   required DiagnosisRepository diagnosisRepo,
   required String sessionId,
 }) async {
-  final otherChaptersText = await otherChaptersTextFor(
+  final target = await boundChapterTargetFor(
     sessionRepo: sessionRepo,
     chapterRepo: chapterRepo,
     referenceRepo: referenceRepo,
     sessionId: sessionId,
   );
+  final otherChaptersText = await _otherChaptersTextOf(
+    chapterId: target.chapterId,
+    manuscriptId: target.manuscriptId,
+    chapterRepo: chapterRepo,
+  );
   final marked = await markedSyndromeMap(
     diagnosisRepo: diagnosisRepo,
     sessionId: sessionId,
   );
-  return (otherChaptersText: otherChaptersText, marked: marked);
+  return (
+    otherChaptersText: otherChaptersText,
+    marked: marked,
+    manuscriptId: target.manuscriptId,
+  );
 }

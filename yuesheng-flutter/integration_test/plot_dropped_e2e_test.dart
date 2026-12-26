@@ -42,6 +42,7 @@ import 'package:writingcoach/services/llm_config_storage.dart'
     show LlmConfigValues;
 import 'package:writingcoach/services/llm_usage_monitor.dart'
     show kSharedLlmUsageMonitor;
+import 'package:writingcoach/widgets/diagnosis_cross_chapter_notice.dart';
 import 'package:writingcoach/widgets/diagnosis_plot_dropped_notice.dart';
 import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.dart';
 import 'package:writingcoach/widgets/message_bubble.dart';
@@ -320,15 +321,19 @@ void main() {
   late String accountId;
   late String manuscriptId;
   late String chapterId;
+  // 用例⑤（跨章）：一本书建 N 章时按建章顺序记 id；单章用例里只有 1 个。
+  late List<String> chapterIds;
 
   // §三十一：夹具参数化——原来章节正文写死 159 字草稿，导致「多章诊断」
   // 根本没被验到（引文校验基准 basis_chars=159，4 条判词全被剔成 not_found）。
+  // 2026-12-26 用例⑤：再参数化「建几章」——跨章台账按稿件聚合，1 章永远出不来。
   Future<void> boot({
     String diagReply = kDiagReply,
     String editorReply = kEditorReply,
     String chapterText = kChapterText,
     String chapterTitle = '第一章：楼道',
     String manuscriptTitle = 'E2E 剧情层告知稿',
+    List<String>? chapterTexts,
   }) async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     ErrorHandler.instance.attachRepository(ErrorLogRepository(db));
@@ -346,9 +351,24 @@ void main() {
     manuscriptId = await ManuscriptRepository(
       db,
     ).createManuscript(title: manuscriptTitle);
-    chapterId = await ChapterRepository(
-      db,
-    ).createChapter(manuscriptId, title: chapterTitle, content: chapterText);
+    chapterIds = <String>[];
+    if (chapterTexts == null) {
+      chapterId = await ChapterRepository(
+        db,
+      ).createChapter(manuscriptId, title: chapterTitle, content: chapterText);
+      chapterIds.add(chapterId);
+    } else {
+      for (var i = 0; i < chapterTexts.length; i++) {
+        chapterIds.add(
+          await ChapterRepository(db).createChapter(
+            manuscriptId,
+            title: '第 ${i + 1} 章',
+            content: chapterTexts[i],
+          ),
+        );
+      }
+      chapterId = chapterIds.first;
+    }
     container = ProviderContainer(
       overrides: [
         appDatabaseProvider.overrideWithValue(db),
@@ -839,4 +859,113 @@ void main() {
       await teardown(tester);
     }
   }, skip: kAltModelReply.isEmpty || kCh1To3Text.isEmpty);
+
+  // ── ⑤ 跨章台账上屏：三章各诊断一次 ⇒ 卡上出「这本书的问题不止本章」──────
+  // 数据层（081e63f2）早已能把同一本书各章已落库的 `syndrome_id` 横向对齐，
+  // 但屏上一直看不见。本用例串行跑三次诊断（同一本书 3 章，替身回环零费用），
+  // 问三件事：
+  //   ① 第三张卡上有没有那一行（Key 存在）；
+  //   ② 那行有没有**分母**（「3/3 章」），并且文案只复述台账；
+  //   ③ DB 里三章是否各落 1 行 chapter 诊断 + 摘要卡 payload 里带着 3 章台账。
+  testWidgets('三章各诊断一次 ⇒ 卡上出跨章一行（带分母）', (tester) async {
+    await boot(
+      chapterTexts: const [kChapterText, kChapterText, kChapterText],
+      manuscriptTitle: '跨章三章稿',
+    );
+    try {
+      for (var i = 0; i < chapterIds.length; i++) {
+        final cid = chapterIds[i];
+        await container.read(writingStoreProvider(cid).notifier).loadChapter();
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              home: Scaffold(
+                body: WritingCoachPanel(
+                  chapterId: cid,
+                  manuscriptId: manuscriptId,
+                  chapterTitle: '第 ${i + 1} 章',
+                  onClose: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('诊断本章'));
+        await tester.pump(const Duration(milliseconds: 300));
+
+        await waitFor(
+          tester,
+          () => find.byType(DiagnosisSummaryCard).evaluate().isNotEmpty,
+          reason: '第 ${i + 1} 章诊断卡未出现',
+        );
+        await waitDb(tester, () async {
+          final r = await db
+              .customSelect(
+                "SELECT count(*) AS c FROM diagnosis_results "
+                "WHERE target_ref_type='chapter' AND status!='replaced'",
+              )
+              .getSingle();
+          return (r.data['c'] as int) == i + 1;
+        }, reason: '第 ${i + 1} 章诊断结果未落库');
+        debugPrint('[XCH-DB] 第 ${i + 1} 章落库完成');
+      }
+
+      // 第 1、2 章各自只有 1 章时不该有跨章行，这里只看最终那张（第 3 章）。
+      await tester.pump(const Duration(milliseconds: 800));
+
+      final notice = find.byKey(kCrossChapterNoticeKey);
+      expect(notice, findsOneWidget, reason: '跨章一行没上屏（数据层有、屏上没有）');
+      final text = tester.widget<Text>(notice).data ?? '';
+      // ignore: avoid_print
+      print('[XCH-屏] $text');
+      expect(text, contains('不止本章'));
+      expect(text, contains('（3/3 章）'), reason: '跨章行必须带分母');
+      // 代码是唯一键：判词名字会被注册表回填，跨章对齐只认 syndrome_id。
+      expect(text, contains('P001'));
+
+      // ── 三样之二：DB 行 ──
+      final perChapter = await db
+          .customSelect(
+            'SELECT c.sort_order AS ord, count(*) AS n '
+            'FROM diagnosis_results d JOIN chapters c ON c.id = d.target_ref_id '
+            "WHERE d.target_ref_type='chapter' AND d.status!='replaced' "
+            'GROUP BY c.sort_order ORDER BY c.sort_order',
+          )
+          .get();
+      debugPrint(
+        '[XCH-DB] 章序:条数=${perChapter.map((r) => '${r.data['ord']}:${r.data['n']}').toList()}',
+      );
+      expect(perChapter.length, 3, reason: '三章应各落 1 行诊断');
+      expect(perChapter.every((r) => (r.data['n'] as int) == 1), isTrue);
+
+      final sumRow = await db
+          .customSelect(
+            "SELECT content FROM messages WHERE message_type='diagnosis_summary' "
+            'ORDER BY timestamp DESC LIMIT 1',
+          )
+          .getSingle();
+      final card = jsonDecode(sumRow.data['content'] as String) as Map;
+      final cc = card['crossChapter'];
+      // ignore: avoid_print
+      print('[XCH-DB] crossChapter=$cc');
+      expect(cc, isNotNull, reason: '摘要卡 payload 未落跨章台账 ⇒ 刷新后行会消失');
+      expect(((cc as Map)['chapters'] as List).length, 3);
+      expect((cc['recurring'] as List).isNotEmpty, isTrue);
+
+      // ── 三样之三：账本行（进程内用量累计器，零费用回环）──
+      final totals = kSharedLlmUsageMonitor.totals;
+      debugPrint(
+        '[XCH-账本] calls=${totals.calls} '
+        'prompt=${totals.promptTokens} completion=${totals.completionTokens}',
+      );
+      expect(totals.calls, greaterThan(0), reason: '账本应记到调用');
+
+      // 给外部抓屏留窗口（真机三样里的截图）
+      await tester.pump(const Duration(seconds: 10));
+    } finally {
+      await teardown(tester);
+    }
+  });
 }

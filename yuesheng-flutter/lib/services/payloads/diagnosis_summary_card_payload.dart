@@ -8,6 +8,7 @@
 import 'dart:convert';
 
 import '../../data/repositories/session_repository.dart';
+import '../cross_chapter_ledger.dart';
 import '../diagnosis_outcome.dart';
 import '../discovery_card_payload.dart';
 import '../message_card_service.dart' show DiagnosisSyndromeCard;
@@ -113,11 +114,8 @@ class DiagnosisObservationCard {
   final String readerImpact;
   final String tier;
 
-  /// 判据标签的原生事实（设计稿 §4.2 要求条目上屏「违背意图」「显著」）。
-  ///
-  /// 2026-12-08 补：此前 DTO 只有 `tier`，界面上两枚判据标签整体丢失，
-  /// 「为什么这条例进需要留意」在 UI 上没有依据。这里只透传模型的
-  /// `intent_alignment` / `observation_visibility`，不新增判断。
+  /// 判据标签的原生事实（设计稿 §4.2：条目上屏要带「违背意图」「显著」）。
+  /// 2026-12-08 补：只透传模型的 `intent_alignment` / `observation_visibility`，不新增判断。
   final String intentAlignment;
   final String visibility;
 
@@ -162,16 +160,10 @@ class DiagnosisObservationCard {
     );
   }
 
-  /// 序列化唯一出口（读侧接受的全部键都在这里写出；空值不落 key）。
+  /// 序列化唯一出口（读侧接受的键都在这里写出；空值不落 key）。
   ///
-  /// 2026-12-10 修（真机取证暴露）：此前的写侧白名单只写七个键，
-  /// `intent_alignment` / `observation_visibility` **落库即失**——卡片是从消息
-  /// JSON 重建的，读回恒为空串，于是「[违背意图] / [显著]」整栏空白，全链路
-  /// 一声不响。根因不是「忘了写」，是写侧键表与读侧键表各写一份、互不校。
-  /// 因此这里补齐两键，并由
-  /// `test/services/diagnosis_summary_card_roundtrip_test.dart` 以「遍历全字段
-  /// 夹具的键必须原值返回」的方式反查：下次再加字段而漏写，那条用例会红，
-  /// 不靠人记。
+  /// 2026-12-10 真机取证：写侧键表曾漏 `intent_alignment` / `observation_visibility`，
+  /// 落库即失、读回恒空。写侧漏键由 roundtrip 夹具反查（遍历全字段、漏写就红）。
   Map<String, dynamic> toJson() => {
     'dimension': dimension,
     'dimension_name': dimensionName,
@@ -297,6 +289,9 @@ class DiagnosisSummaryCardPayload {
   /// 重试 `_mergePayload` 必须保留本键，否则「再观察一次」会把台账抹掉。
   final DiagnosisOutcome? diagnosisOutcome;
 
+  /// 跨章台账快照（2026-12-26）。只读、无模型；null = 无数据 / 读失败 / 旧消息缺键，
+  /// 三者同义：**跨章那一行不渲染**，不得读成「本书没问题」。重试与剧情层回填必须保留。
+  final CrossChapterLedger? crossChapter;
   const DiagnosisSummaryCardPayload({
     required this.conclusion,
     required this.keepCount,
@@ -315,6 +310,7 @@ class DiagnosisSummaryCardPayload {
     this.shortSkippedCount = 0,
     this.failedChunks = 0,
     this.diagnosisOutcome,
+    this.crossChapter,
     this.reviewNote,
     this.advice,
     this.chapterTitle,
@@ -395,6 +391,7 @@ class DiagnosisSummaryCardPayload {
             ? Map<String, dynamic>.from(json['diagnosisOutcome'] as Map)
             : null,
       ),
+      crossChapter: CrossChapterLedger.fromJson(json['crossChapter']),
       reviewNote: _firstNonEmpty(json['reviewNote'], null),
       advice: _firstNonEmpty(json['advice'], null),
       chapterTitle: _firstNonEmpty(json['chapterTitle'], json['chapter_title']),
@@ -451,6 +448,7 @@ class DiagnosisSummaryCardPayload {
       if (failedChunks > 0) 'failedChunks': failedChunks,
       if (diagnosisOutcome != null)
         'diagnosisOutcome': diagnosisOutcome!.toJson(),
+      if (crossChapter != null) 'crossChapter': crossChapter!.toJson(),
       if (trimmedReviewNote != null && trimmedReviewNote.isNotEmpty)
         'reviewNote': trimmedReviewNote,
       if (trimmedAdvice != null && trimmedAdvice.isNotEmpty)

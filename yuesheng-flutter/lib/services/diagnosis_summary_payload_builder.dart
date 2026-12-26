@@ -6,6 +6,7 @@
 // 读侧审计计数原样透传，不在此层造判断。
 // ─────────────────────────────────────────────────────────────
 
+import 'package:writingcoach/services/cross_chapter_ledger.dart';
 import 'package:writingcoach/services/cross_piece_review_gate.dart';
 import 'package:writingcoach/services/discovery_card_payload.dart';
 import 'package:writingcoach/services/diagnosis_outcome.dart';
@@ -30,14 +31,12 @@ class DiagnosisSummaryPayloadBuilder {
     ChunkDiagnosisBreakdown? chunkBreakdown,
     bool observationPending = false,
     DateTime? now,
+
+    /// 跨章台账快照（2026-12-26）：由调用方读库后传入，本层只透传不判断。
+    CrossChapterLedger? crossChapter,
   }) {
     final (observations, keep, watch, style) = _tiers(snapshot);
-    final outcome = _outcomeForCommitted(
-      diagnosis: diagnosis,
-      snapshot: snapshot,
-      chapterText: chapterText,
-      chunkBreakdown: chunkBreakdown,
-    );
+    final outcome = _outcome(diagnosis, snapshot, chapterText, chunkBreakdown);
     return DiagnosisSummaryCardPayload(
       conclusion: _conclusion(diagnosis),
       keepCount: keep,
@@ -49,7 +48,6 @@ class DiagnosisSummaryPayloadBuilder {
       observations: observations,
       observationStatus: snapshot.status,
       observationIssue: snapshot.issue,
-      // 观察是并发尾任务：只在快照仍 absent 时标「生成中」（回执 §二十五）。
       observationPendingUntil: _pendingUntil(observationPending, snapshot, now),
       rejectedObservationCount: snapshot.rejectedCount,
       unbackedObservationCount: snapshot.unbackedCount,
@@ -62,10 +60,10 @@ class DiagnosisSummaryPayloadBuilder {
       rootCauseAnalysis: diagnosis.rootCauseAnalysis,
       feedbackSummary: diagnosis.feedbackSummary,
       nextFocus: diagnosis.nextFocus,
-      // T-20261219-21：本章练习项（可选 string[]）原样透传，不在此层判活。
       currentGoals: diagnosis.currentGoals,
       failedChunks: chunkBreakdown?.failedChunkCount ?? 0,
       diagnosisOutcome: outcome,
+      crossChapter: crossChapter,
     );
   }
 
@@ -104,12 +102,12 @@ class DiagnosisSummaryPayloadBuilder {
   ];
 
   /// 收口轮次台账（ADR-0023 §3.1/§3.4）：装配 coverage 底数 + 落地 outcome。
-  DiagnosisOutcome _outcomeForCommitted({
-    required ParsedDiagnosis diagnosis,
-    required SummaryObservationSnapshot snapshot,
-    required String? chapterText,
+  DiagnosisOutcome _outcome(
+    ParsedDiagnosis diagnosis,
+    SummaryObservationSnapshot snapshot,
+    String? chapterText,
     ChunkDiagnosisBreakdown? chunkBreakdown,
-  }) {
+  ) {
     final issue = snapshot.issue;
     final reasons = chunkBreakdown?.failureReasons ?? const <String, int>{};
     final resolved = _resolveStage(issue: issue, reasons: reasons);
@@ -208,6 +206,9 @@ class DiagnosisSummaryPayloadBuilder {
           : snapshot.crossChapterSourcedCount,
       shortSkippedCount: forceUnavailable ? 0 : snapshot.shortSkippedCount,
       diagnosisOutcome: current.diagnosisOutcome,
+      // 2026-12-26：跨章台账与剧情层无关，回填必须原样保留（同 `diagnosisOutcome`
+      // 的理由：这里是**覆盖写回**，漏一个键就等于把它抹了）。
+      crossChapter: current.crossChapter,
     );
   }
 

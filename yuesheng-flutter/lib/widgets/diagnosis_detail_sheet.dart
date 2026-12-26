@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import '../services/payloads/diagnosis_summary_card_payload.dart';
+import 'diagnosis_cross_chapter_notice.dart';
 import 'diagnosis_detail_sheet_expr_parts.dart';
 import 'diagnosis_detail_sheet_parts.dart';
 import 'discovery_folded_section.dart';
@@ -84,6 +85,11 @@ class _DiagnosisDetailSheetState extends State<_DiagnosisDetailSheet> {
       initialChildSize: kDetailInitial,
       maxChildSize: kDetailMax,
       builder: (context, scrollController) {
+        // 2026-12-26：跨章逐条（分母不足 / 无台账 ⇒ null，不留空段）。
+        final crossChapter = detailCrossChapterSection(
+          context,
+          _payload.crossChapter,
+        );
         return SingleChildScrollView(
           controller: scrollController,
           padding: const EdgeInsets.fromLTRB(
@@ -97,6 +103,11 @@ class _DiagnosisDetailSheetState extends State<_DiagnosisDetailSheet> {
             children: [
               detailHeader(context, _payload),
               detailPlotSection(context, _payload, groupKeys: _groupKeys),
+              // 2026-12-26：跨章逐条（分母不足 / 无台账 ⇒ null，不留空段）。
+              if (crossChapter != null) ...[
+                detailDivider(context),
+                crossChapter,
+              ],
               if (_payload.syndromes.isNotEmpty) ...[
                 detailDivider(context),
                 detailExprSection(context, _payload),

@@ -76,8 +76,27 @@ class CrossChapterSyndrome {
   /// [diagnosedChapterCount] 是分母：只说「3/3 章」，不说「反复出现」这种
   /// 没有分母的说法。
   String describe(int diagnosedChapterCount) {
-    final where = chapterOrders.map((o) => '第 $o 章').join('、');
+    final where = chapterOrders.isEmpty
+        ? '本书'
+        : '第 ${chapterOrders.join('、')} 章';
     return '$syndromeId 出现在$where（$chapterCount/$diagnosedChapterCount 章）';
+  }
+
+  /// 序列化（payload 落库用）。只写两个渲染需要的字段。
+  Map<String, dynamic> toJson() => {'id': syndromeId, 'orders': chapterOrders};
+
+  /// 宽容反序列化：坏条目 ⇒ null（调用方跳过该条，不丢整表）。
+  static CrossChapterSyndrome? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id'];
+    if (id is! String || id.trim().isEmpty) return null;
+    final ordersRaw = raw['orders'];
+    if (ordersRaw is! List) return null;
+    final orders =
+        ordersRaw.whereType<num>().map((e) => e.toInt()).toSet().toList()
+          ..sort();
+    if (orders.isEmpty) return null;
+    return CrossChapterSyndrome(syndromeId: id.trim(), chapterOrders: orders);
   }
 }
 
@@ -110,6 +129,52 @@ class CrossChapterLedger {
 
   /// 本书是否一个问题都没查出来（全空轮）。空表不等于「没问题」，见调用方文案。
   bool get isEmpty => recurring.isEmpty && oneOff.isEmpty;
+
+  /// 序列化（payload 落库用）：分母 + 两类分布。
+  ///
+  /// `enoughChapters` 不单独落键 —— 它由 `chapters` 长度推出，落第二份就是
+  /// 制造「两个源各说一套」的漂移面。
+  Map<String, dynamic> toJson() => {
+    'chapters': diagnosedChapterOrders,
+    if (recurring.isNotEmpty)
+      'recurring': recurring.map((s) => s.toJson()).toList(),
+    if (oneOff.isNotEmpty) 'oneOff': oneOff.map((s) => s.toJson()).toList(),
+  };
+
+  /// 宽容反序列化：整体坏 / 分母为空 ⇒ null（与读侧失败同义）。
+  ///
+  /// null 的语义是「无跨章数据，不渲染跨章行」，**不得**被调用方读成
+  /// 「这本书没问题」。
+  static CrossChapterLedger? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final chaptersRaw = raw['chapters'];
+    if (chaptersRaw is! List) return null;
+    final chapters =
+        chaptersRaw.whereType<num>().map((e) => e.toInt()).toSet().toList()
+          ..sort();
+    if (chapters.isEmpty) return null;
+    final recurring = _syndromesOf(raw['recurring']);
+    final oneOff = _syndromesOf(raw['oneOff']);
+    recurring.sort((a, b) {
+      final byChapters = b.chapterCount.compareTo(a.chapterCount);
+      if (byChapters != 0) return byChapters;
+      return a.syndromeId.compareTo(b.syndromeId);
+    });
+    oneOff.sort((a, b) => a.syndromeId.compareTo(b.syndromeId));
+    return CrossChapterLedger(
+      diagnosedChapterOrders: chapters,
+      recurring: recurring,
+      oneOff: oneOff,
+    );
+  }
+
+  static List<CrossChapterSyndrome> _syndromesOf(Object? raw) {
+    if (raw is! List) return <CrossChapterSyndrome>[];
+    return raw
+        .map(CrossChapterSyndrome.fromJson)
+        .whereType<CrossChapterSyndrome>()
+        .toList();
+  }
 }
 
 /// 把一章多轮压成最新一轮（key = chapterId）。

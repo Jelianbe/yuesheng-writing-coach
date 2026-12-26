@@ -7,6 +7,8 @@
 //   3. 不产生新结论 —— 只在给定台账上计数与排序。
 // ─────────────────────────────────────────────────────────────
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/services/cross_chapter_ledger.dart';
 
@@ -157,7 +159,7 @@ void main() {
       ]);
       expect(
         ledger.recurring.single.describe(ledger.diagnosedChapterCount),
-        'P028 出现在第 1 章、第 2 章、第 3 章（3/3 章）',
+        'P028 出现在第 1、2、3 章（3/3 章）',
       );
     });
 
@@ -171,7 +173,7 @@ void main() {
       ]);
       expect(
         ledger.recurring.single.describe(ledger.diagnosedChapterCount),
-        'P028 出现在第 1 章、第 2 章、第 3 章（3/5 章）',
+        'P028 出现在第 1、2、3 章（3/5 章）',
       );
     });
   });
@@ -185,6 +187,98 @@ void main() {
       ]);
       expect(out.length, 2);
       expect(out.firstWhere((r) => r.chapterId == 'c1').syndromeIds, {'C'});
+    });
+  });
+
+  // 2026-12-26：摘要卡 payload 把台账落库（卡片从消息 JSON 重建），
+  // 序列化若丢字段，屏上「跨章一行」会在刷新后退化成空 —— 与 F2 pill 同族。
+  group('payload 往返（跨章上屏用）', () {
+    CrossChapterLedger sample() => buildCrossChapterLedger([
+      _run('c1', 1, {'P028', 'P002'}),
+      _run('c2', 2, {'P028'}),
+      _run('c3', 3, {'P028', 'P007'}),
+    ]);
+
+    test('toJson → jsonEncode → fromJson：分母与两类分布逐项复原', () {
+      final ledger = sample();
+      final restored = CrossChapterLedger.fromJson(
+        jsonDecode(jsonEncode(ledger.toJson())),
+      );
+      expect(restored, isNotNull);
+      expect(restored!.diagnosedChapterOrders, [1, 2, 3]);
+      expect(restored.diagnosedChapterCount, 3);
+      expect(restored.enoughChapters, isTrue);
+      expect(restored.recurring.map((s) => s.syndromeId), ['P028']);
+      expect(restored.recurring.single.chapterOrders, [1, 2, 3]);
+      expect(restored.oneOff.map((s) => s.syndromeId), ['P002', 'P007']);
+      expect(restored.structural.single.syndromeId, 'P028');
+      // 文案必须逐字还原（上屏就是这一句）
+      expect(
+        restored.recurring.single.describe(restored.diagnosedChapterCount),
+        ledger.recurring.single.describe(ledger.diagnosedChapterCount),
+      );
+    });
+
+    test('二次往返幂等（toJson 结果逐键相等）', () {
+      final first = jsonDecode(jsonEncode(sample().toJson()));
+      final second = CrossChapterLedger.fromJson(first)!.toJson();
+      expect(second, first);
+    });
+
+    test('坏输入 ⇒ null，不产 0 章也不产「没问题」', () {
+      expect(CrossChapterLedger.fromJson(null), isNull);
+      expect(CrossChapterLedger.fromJson('oops'), isNull);
+      expect(CrossChapterLedger.fromJson(const {}), isNull);
+      expect(CrossChapterLedger.fromJson(const {'chapters': <int>[]}), isNull);
+      expect(
+        CrossChapterLedger.fromJson(const {
+          'chapters': ['x', null],
+        }),
+        isNull,
+        reason: '分母不是数字 ⇒ 无从谈跨章，必须整表 null 而不是 0 章',
+      );
+    });
+
+    test('坏单条跳过，不丢整表', () {
+      final restored = CrossChapterLedger.fromJson(const {
+        'chapters': [1, 2],
+        'recurring': [
+          {
+            'id': 'P028',
+            'orders': [1, 2],
+          },
+          {
+            'id': '',
+            'orders': [1, 2],
+          },
+          {'id': 'P002'},
+          'garbage',
+        ],
+      });
+      expect(restored, isNotNull);
+      expect(restored!.recurring.map((s) => s.syndromeId), ['P028']);
+    });
+
+    test('章号去重且升序；写侧不落空表键', () {
+      final ledger = CrossChapterLedger.fromJson(const {
+        'chapters': [3, 1, 3],
+        'recurring': [
+          {
+            'id': 'P028',
+            'orders': [3, 1, 3],
+          },
+        ],
+      })!;
+      expect(ledger.diagnosedChapterOrders, [1, 3]);
+      expect(ledger.recurring.single.chapterOrders, [1, 3]);
+      final onlyOneChapter = buildCrossChapterLedger([
+        _run('c1', 1, {'P001'}),
+      ]);
+      expect(
+        onlyOneChapter.toJson().containsKey('recurring'),
+        isFalse,
+        reason: '单章数据全在 oneOff，跨章键不该落空表',
+      );
     });
   });
 }

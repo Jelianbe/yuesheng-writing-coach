@@ -194,14 +194,80 @@ void main() {
       expect(ledger!.isEmpty, isTrue);
       expect(ledger.diagnosedChapterCount, 2);
     });
+
+    // 2026-12-26 真机撞到的坑：首版把 `sort_order` 直接当章号 ⇒ 屏上写
+    // 「第 0、1、2 章」。`sort_order` 是 0 基身份键（ADR-C95），展示号只能取自
+    // 「章节当前列表的序位 + 1」，且**禁止** `+1` 兜底（删过首章的稿会错）。
+    group('章号取展示号（ADR-C95）', () {
+      Future<String> freshManuscript() => _createManuscript(db, '章号口径稿');
+
+      Future<String> addChapter(String ms, String title) =>
+          chapterRepo.createChapter(ms, title: title, content: '$title 正文');
+
+      Future<void> commit(String cid, List<String> ids) async {
+        final sid = await sessionRepo.createBlankSession();
+        await diagRepo.commitDiagnosis(
+          DiagnosisInput(
+            sessionId: sid,
+            messageId: 'msg-$cid',
+            syndromes: [
+              for (final id in ids)
+                {'syndrome_id': id, 'name': id, 'severity': 'L2'},
+            ],
+            suggestedActions: const [],
+            confidence: 0.6,
+            targetRefType: 'chapter',
+            targetRefId: cid,
+          ),
+        );
+      }
+
+      test('默认建章（sort_order 从 0 起）⇒ 章号 1,2,3，不出现「第 0 章」', () async {
+        final ms = await freshManuscript();
+        final c1 = await addChapter(ms, '第一章');
+        final c2 = await addChapter(ms, '第二章');
+        final c3 = await addChapter(ms, '第三章');
+        for (final cid in [c1, c2, c3]) {
+          await commit(cid, ['P028']);
+        }
+
+        final ledger = await readCrossChapterLedger(db: db, manuscriptId: ms);
+        expect(ledger, isNotNull);
+        expect(ledger!.recurring.single.chapterOrders, [1, 2, 3]);
+        expect(
+          ledger.recurring.single.describe(ledger.diagnosedChapterCount),
+          'P028 出现在第 1、2、3 章（3/3 章）',
+        );
+      });
+
+      test('删过首章 ⇒ 按现列表序位重排（不是 sort_order+1），已删章不回表', () async {
+        final ms = await freshManuscript();
+        final c1 = await addChapter(ms, '第一章');
+        final c2 = await addChapter(ms, '第二章');
+        final c3 = await addChapter(ms, '第三章');
+        for (final cid in [c1, c2, c3]) {
+          await commit(cid, ['P028']);
+        }
+        await chapterRepo.softDeleteChapter(c1);
+
+        final ledger = await readCrossChapterLedger(db: db, manuscriptId: ms);
+        expect(ledger, isNotNull);
+        expect(ledger!.diagnosedChapterCount, 2, reason: '回收站章不进分母');
+        expect(
+          ledger.recurring.single.chapterOrders,
+          [1, 2],
+          reason: '现列表里 c2 是第 1 章、c3 是第 2 章；按 sort_order 会是 2、3',
+        );
+      });
+    });
   });
 }
 
-Future<String> _createManuscript(AppDatabase db) async {
-  final id = 'ms-test-1';
+Future<String> _createManuscript(AppDatabase db, [String title = '测试稿']) async {
+  final id = 'ms-test-${DateTime.now().microsecondsSinceEpoch}';
   await db.customInsert(
     'INSERT INTO manuscripts (id, title) VALUES (?, ?)',
-    variables: [Variable.withString(id), Variable.withString('测试稿')],
+    variables: [Variable.withString(id), Variable.withString(title)],
   );
   return id;
 }
