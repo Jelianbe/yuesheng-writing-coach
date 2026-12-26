@@ -28,6 +28,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/ai_account_repository.dart';
 import 'package:writingcoach/data/repositories/chapter_repository.dart';
+import 'package:writingcoach/data/repositories/character_fact_repository.dart';
 import 'package:writingcoach/data/repositories/error_log_repository.dart';
 import 'package:writingcoach/data/repositories/manuscript_repository.dart';
 import 'package:writingcoach/features/writing/writing_coach_panel.dart';
@@ -42,6 +43,7 @@ import 'package:writingcoach/services/llm_config_storage.dart'
     show LlmConfigValues;
 import 'package:writingcoach/services/llm_usage_monitor.dart'
     show kSharedLlmUsageMonitor;
+import 'package:writingcoach/types/character_types.dart';
 import 'package:writingcoach/widgets/diagnosis_cross_chapter_notice.dart';
 import 'package:writingcoach/widgets/diagnosis_plot_dropped_notice.dart';
 import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.dart';
@@ -963,6 +965,103 @@ void main() {
       expect(totals.calls, greaterThan(0), reason: '账本应记到调用');
 
       // 给外部抓屏留窗口（真机三样里的截图）
+      await tester.pump(const Duration(seconds: 10));
+    } finally {
+      await teardown(tester);
+    }
+  });
+
+  // ── ⑥ 人物取值跨章变化上屏（第 2 件）─────────────────────────────
+  // 判据层（`detectCharacterConflicts`）早已存在，但只喂 prompt，屏上一直看不见。
+  // 本用例直接写两章 `confirmed` 的旁白断言（AI 抽取路径落在 pending，
+  // 不进 `isActiveAssertion`，见 `DiagnosisCommitter._asAiPending`），再诊断第 3 章，
+  // 问三件事：① 人物行上屏、逐字带号带值；② payload 里落着 `crossChapterCharacters`；
+  // ③ 零费用回环账本有记账（同一处截屏窗口留给外部抓帧）。
+  testWidgets('两章人物取值不同 ⇒ 卡上出人物跨章一行（带分母）', (tester) async {
+    await boot(
+      chapterTexts: const [kChapterText, kChapterText, kChapterText],
+      manuscriptTitle: '人物跨章稿',
+    );
+    try {
+      await CharacterFactRepository(db).upsertCharacter(
+        manuscriptId: manuscriptId,
+        name: '黑山羊',
+        firstSeenChapter: 1,
+        assertions: [
+          CharacterAssertion(
+            attribute: '年龄',
+            value: '17',
+            chapterSortOrder: 0,
+            timestamp: 1000,
+          ),
+          CharacterAssertion(
+            attribute: '年龄',
+            value: '19',
+            chapterSortOrder: 2,
+            timestamp: 2000,
+          ),
+        ],
+      );
+
+      final cid = chapterIds.last;
+      await container.read(writingStoreProvider(cid).notifier).loadChapter();
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Scaffold(
+              body: WritingCoachPanel(
+                chapterId: cid,
+                manuscriptId: manuscriptId,
+                chapterTitle: '第 3 章',
+                onClose: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('诊断本章'));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await waitFor(
+        tester,
+        () => find.byType(DiagnosisSummaryCard).evaluate().isNotEmpty,
+        reason: '第三章诊断卡未出现',
+      );
+      await tester.pump(const Duration(milliseconds: 800));
+
+      final notice = find.byKey(kCrossChapterCharacterKey);
+      expect(notice, findsOneWidget, reason: '人物跨章一行没上屏（数据层有、屏上没有）');
+      final text = tester.widget<Text>(notice).data ?? '';
+      // ignore: avoid_print
+      print('[XCC-屏] $text');
+      expect(text, contains('黑山羊 的年龄：第 1 章写「17」、第 3 章写「19」'));
+      expect(text, contains('（2/3 章）'), reason: '人物行必须带分母');
+      // 只诊断过 1 章 ⇒ 症候层没东西可说，不许蹭出「不止本章」行。
+      expect(find.byKey(kCrossChapterNoticeKey), findsNothing);
+
+      // ── 三样之二：DB 行（payload 落库，刷新后不消失）──
+      final sumRow = await db
+          .customSelect(
+            "SELECT content FROM messages WHERE message_type='diagnosis_summary' "
+            'ORDER BY timestamp DESC LIMIT 1',
+          )
+          .getSingle();
+      final card = jsonDecode(sumRow.data['content'] as String) as Map;
+      final chars = card['crossChapterCharacters'];
+      debugPrint('[XCC-DB] crossChapterCharacters=$chars');
+      expect(chars, isNotNull, reason: '摘要卡 payload 未落人物审计 ⇒ 刷新后行会消失');
+      expect(((chars as Map)['shifts'] as List).length, 1);
+
+      // ── 三样之三：账本行（进程内用量累计器，零费用回环）──
+      final totals = kSharedLlmUsageMonitor.totals;
+      debugPrint(
+        '[XCC-账本] calls=${totals.calls} '
+        'prompt=${totals.promptTokens} completion=${totals.completionTokens}',
+      );
+      expect(totals.calls, greaterThan(0), reason: '账本应记到调用');
+
       await tester.pump(const Duration(seconds: 10));
     } finally {
       await teardown(tester);

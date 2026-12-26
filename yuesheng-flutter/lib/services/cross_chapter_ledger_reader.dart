@@ -34,6 +34,13 @@ import 'cross_chapter_ledger.dart';
 extension CrossChapterLedgerOnRepo on DiagnosisRepository {
   Future<CrossChapterLedger?> crossChapterOf(String? manuscriptId) =>
       readCrossChapterLedger(db: db, manuscriptId: manuscriptId);
+
+  /// 一次拿两层（跨章症候 + 人物跨章取值），出卡处一行调用。
+  Future<({CrossChapterLedger? symptoms, CrossChapterCharacterAudit? chars})>
+  crossChapterPairOf(String? manuscriptId) async => (
+    symptoms: await crossChapterOf(manuscriptId),
+    chars: await crossChapterCharactersOf(manuscriptId),
+  );
 }
 
 /// 读一本书的人物跨章审计（`character_fact.assertions` 按章对齐）。

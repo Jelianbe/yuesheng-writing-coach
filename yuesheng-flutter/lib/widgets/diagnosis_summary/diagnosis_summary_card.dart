@@ -241,7 +241,7 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
               ),
             ),
           _buildPlotBlock(context, payload),
-          crossChapterNotice(context, payload.crossChapter),
+          crossChapterForCard(context, payload),
           // T-20261219-21：本章练习项（B 系统推荐 + A 就地勾选）。作用域键口径收在 UserGoalBlock.fromPayload 内。
           UserGoalBlock.fromPayload(payload),
           const SizedBox(height: AppSpacing.sm),

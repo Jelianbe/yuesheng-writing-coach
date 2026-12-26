@@ -108,18 +108,18 @@ Future<Map<String, Map<String, dynamic>>?> markedSyndromeMap({
   }
 }
 
+/// 一轮读侧标记（`readRoundMarks` 的返回形状；具名 typedef 只为出卡 helper 好写类型）。
+typedef RoundMarks = ({
+  List<String>? otherChaptersText,
+  Map<String, Map<String, dynamic>>? marked,
+  String? manuscriptId,
+});
+
 /// 读侧一轮预取合并：别章正文 + 本轮标记对齐表 + 稿件坐标（R-019 拆出，供摘要卡装配）。
 ///
 /// 2026-12-26：补 `manuscriptId` —— 跨章台账按**稿件**聚合，会话已解析过一次，
 /// 不再多读一遍 session。
-Future<
-  ({
-    List<String>? otherChaptersText,
-    Map<String, Map<String, dynamic>>? marked,
-    String? manuscriptId,
-  })
->
-readRoundMarks({
+Future<RoundMarks> readRoundMarks({
   required SessionRepository sessionRepo,
   required ChapterRepository chapterRepo,
   required ReferenceCapability referenceRepo,

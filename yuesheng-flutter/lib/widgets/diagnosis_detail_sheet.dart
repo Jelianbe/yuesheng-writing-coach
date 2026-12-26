@@ -85,11 +85,8 @@ class _DiagnosisDetailSheetState extends State<_DiagnosisDetailSheet> {
       initialChildSize: kDetailInitial,
       maxChildSize: kDetailMax,
       builder: (context, scrollController) {
-        // 2026-12-26：跨章逐条（分母不足 / 无台账 ⇒ null，不留空段）。
-        final crossChapter = detailCrossChapterSection(
-          context,
-          _payload.crossChapter,
-        );
+        // 2026-12-26：跨章两段（症候逐条 / 人物取值；都无 ⇒ null，不留空段）。
+        final crossChapter = crossChapterForDetail(context, _payload);
         return SingleChildScrollView(
           controller: scrollController,
           padding: const EdgeInsets.fromLTRB(

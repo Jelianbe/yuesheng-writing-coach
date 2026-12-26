@@ -8,6 +8,7 @@
 import 'dart:convert';
 
 import '../../data/repositories/session_repository.dart';
+import '../cross_chapter_character_audit.dart';
 import '../cross_chapter_ledger.dart';
 import '../diagnosis_outcome.dart';
 import '../discovery_card_payload.dart';
@@ -34,11 +35,8 @@ List<String>? _stringListOrNull(Object? raw) {
 }
 
 /// 解析观察数据状态：**只认显式值，缺键 / 未知值一律 [kObservationStatusUnknown]**。
-///
-/// T-20261210-11（舰长 2026-12-10 裁）：此前缺键时按条目数回推
-/// `absent / present`，等价于「用 observations 的值伪造 observationStatus」——
-/// 结果是「有数据但全被硬拦」的卡在往返后退化成「本轮无数据」，
-/// 带条数空态（`kDetailPlotRejectedKey`）永不成立。契约缺字段时**不许推默认**。
+/// T-20261210-11（舰长 2026-12-10 裁）：缺键**不许**按条目数回推 —— 那等于用
+/// observations 伪造 observationStatus（「有数据但全被硬拦」会退化成「本轮无数据」）。
 String _observationStatusFromJson(Object? raw) {
   if (raw == kObservationStatusAbsent) return kObservationStatusAbsent;
   if (raw == kObservationStatusPresent) return kObservationStatusPresent;
@@ -49,15 +47,10 @@ String _observationStatusFromJson(Object? raw) {
 }
 
 /// 剧情层观察数据状态（落库 / 往返字符串，稳定不随文案改）。
-///
-/// [kObservationStatusAbsent] = 本轮窗口内无观察记录（无数据）；
-/// [kObservationStatusPresent] = 本轮窗口内有观察记录（条目数组仍可能为空：
-/// 解析失败 / 空观察列表 —— 属「有数据但无条目」，不是「无数据」）；
-/// [kObservationStatusUnavailable] = 本轮观察尝试失败（格式不合规 / 截断 /
-/// 调用异常），失败原因落 [DiagnosisSummaryCardPayload.observationIssue]，
-/// 与「本轮真没观察」分开表述；
-/// [kObservationStatusUnknown] = 落库契约缺该字段（或值不在上表）——
-/// 只在**读**侧出现：读侧不猜，交由上游补写；写侧必须显式写四值之一。
+/// present = 窗口内有观察记录（数组可为空：属「有数据无条目」，不是「无数据」）；
+/// absent = 真无记录；unavailable = 观察尝试失败（原因落 `observationIssue`，
+/// 与「真没观察」分开说）；unknown = 落库契约缺该字段（只在**读**侧出现，读侧不猜；
+/// 写侧必须显式写四值之一）。
 const String kObservationStatusPresent = 'present';
 const String kObservationStatusAbsent = 'absent';
 const String kObservationStatusUnavailable = 'unavailable';
@@ -289,9 +282,12 @@ class DiagnosisSummaryCardPayload {
   /// 重试 `_mergePayload` 必须保留本键，否则「再观察一次」会把台账抹掉。
   final DiagnosisOutcome? diagnosisOutcome;
 
-  /// 跨章台账快照（2026-12-26）。只读、无模型；null = 无数据 / 读失败 / 旧消息缺键，
-  /// 三者同义：**跨章那一行不渲染**，不得读成「本书没问题」。重试与剧情层回填必须保留。
+  /// 跨章台账快照（2026-12-26）：只读无模型；null = 无数据 / 读失败 / 旧键，三者同义：
+  /// 跨章行不渲染（不得读成「本书没问题」）；重试与剧情层回填必须保留本键。
   final CrossChapterLedger? crossChapter;
+
+  /// 人物跨章取值（第 2 件）：与台账同源、独立 JSON 键；缺键 ⇒ 该行不渲染。
+  final CrossChapterCharacterAudit? crossChapterCharacters;
   const DiagnosisSummaryCardPayload({
     required this.conclusion,
     required this.keepCount,
@@ -311,6 +307,7 @@ class DiagnosisSummaryCardPayload {
     this.failedChunks = 0,
     this.diagnosisOutcome,
     this.crossChapter,
+    this.crossChapterCharacters,
     this.reviewNote,
     this.advice,
     this.chapterTitle,
@@ -392,6 +389,9 @@ class DiagnosisSummaryCardPayload {
             : null,
       ),
       crossChapter: CrossChapterLedger.fromJson(json['crossChapter']),
+      crossChapterCharacters: CrossChapterCharacterAudit.fromJson(
+        json['crossChapterCharacters'],
+      ),
       reviewNote: _firstNonEmpty(json['reviewNote'], null),
       advice: _firstNonEmpty(json['advice'], null),
       chapterTitle: _firstNonEmpty(json['chapterTitle'], json['chapter_title']),
@@ -432,9 +432,7 @@ class DiagnosisSummaryCardPayload {
         'syndromes': syndromes.map((s) => s.toJson()).toList(),
       if (observations.isNotEmpty)
         'observations': observations.map((o) => o.toJson()).toList(),
-      // T-20261210-11：状态**恒写**（含 present / unknown）。此前只在
-      // absent / unavailable 时落 key ⇒ present 且条目为空（全被硬拦）的卡
-      // 往返后退化成 absent，带条数空态永不成立。
+      // T-20261210-11：状态恒写（含 present），否则空条目卡往返退化成 absent。
       'observationStatus': observationStatus,
       ..._optionalObservationKeys(),
       if (rejectedObservationCount > 0)
@@ -449,6 +447,8 @@ class DiagnosisSummaryCardPayload {
       if (diagnosisOutcome != null)
         'diagnosisOutcome': diagnosisOutcome!.toJson(),
       if (crossChapter != null) 'crossChapter': crossChapter!.toJson(),
+      if (crossChapterCharacters != null)
+        'crossChapterCharacters': crossChapterCharacters!.toJson(),
       if (trimmedReviewNote != null && trimmedReviewNote.isNotEmpty)
         'reviewNote': trimmedReviewNote,
       if (trimmedAdvice != null && trimmedAdvice.isNotEmpty)

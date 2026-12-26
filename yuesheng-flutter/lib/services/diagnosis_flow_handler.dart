@@ -1502,19 +1502,10 @@ class DiagnosisFlowHandler {
     ChunkDiagnosisBreakdown? chunkBreakdown,
   }) async {
     try {
-      final marks = await readRoundMarks(
-        sessionRepo: _sessionRepo,
-        chapterRepo: _chapterRepo,
-        referenceRepo: _referenceRepo,
-        diagnosisRepo: _diagnosisRepo,
-        sessionId: sessionId,
-      );
-      final snapshot = await _summaryObservationSnapshot(
+      final (:marks, :snapshot) = await _cardInputs(
         sessionId: sessionId,
         messageId: messageId,
         chapterText: chapterText,
-        outlineMaterial: await _outlineMaterialReader.read(sessionId),
-        otherChaptersText: marks.otherChaptersText,
       );
       final removedIds = await _diagnosisRepo.removedSyndromeIds(sessionId);
       final diagEff = dropRemovedSyndromes(diagnosis, removedIds);
@@ -1524,6 +1515,7 @@ class DiagnosisFlowHandler {
         chapterText,
         markedBySyndromeId: marks.marked,
       );
+      final cross = await _diagnosisRepo.crossChapterPairOf(marks.manuscriptId);
       final payload = _summaryPayloadBuilder.build(
         diagnosisId: messageId,
         diagnosis: diagEff,
@@ -1535,12 +1527,38 @@ class DiagnosisFlowHandler {
         chapterText: chapterText,
         chunkBreakdown: chunkBreakdown,
         observationPending: true,
-        crossChapter: await _diagnosisRepo.crossChapterOf(marks.manuscriptId),
+        crossChapter: cross.symptoms,
+        crossChapterCharacters: cross.chars,
       );
       await insertDiagnosisSummaryCard(_sessionRepo, sessionId, payload);
     } catch (e, s) {
       _logSafeRun('诊断摘要卡插入失败不阻断主流程', e, s, messageId);
     }
+  }
+
+  /// 出卡前置读：轮次标记（章绑定 / 别章全文 / 已标症候）+ 观察快照。
+  /// 抽出来只为压 R-019 函数行数；两步读的语义与顺序不变。
+  Future<({RoundMarks marks, SummaryObservationSnapshot snapshot})>
+  _cardInputs({
+    required String sessionId,
+    required String messageId,
+    String? chapterText,
+  }) async {
+    final marks = await readRoundMarks(
+      sessionRepo: _sessionRepo,
+      chapterRepo: _chapterRepo,
+      referenceRepo: _referenceRepo,
+      diagnosisRepo: _diagnosisRepo,
+      sessionId: sessionId,
+    );
+    final snapshot = await _summaryObservationSnapshot(
+      sessionId: sessionId,
+      messageId: messageId,
+      chapterText: chapterText,
+      outlineMaterial: await _outlineMaterialReader.read(sessionId),
+      otherChaptersText: marks.otherChaptersText,
+    );
+    return (marks: marks, snapshot: snapshot);
   }
 
   /// 解析会话所属章节标题；章节 ID 取自主引用 refType='chapter' 的 refId；失败 / 无章节 / 读库失败 ⇒ null（不阻断卡片插入，详情标题回退字面）。

@@ -10,8 +10,11 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:writingcoach/services/cross_chapter_character_audit.dart';
 import 'package:writingcoach/services/cross_chapter_ledger.dart';
+import 'package:writingcoach/services/diagnosis_summary_payload_builder.dart';
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
+import 'package:writingcoach/services/summary_observation_reader.dart';
 import 'package:writingcoach/widgets/diagnosis_cross_chapter_notice.dart';
 import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.dart';
 
@@ -217,4 +220,192 @@ void main() {
       expect(_payload(null).toJson().containsKey('crossChapter'), isFalse);
     });
   });
+
+  group('人物跨章一行（第 2 件）', () {
+    testWidgets('两章写了不同年龄 ⇒ 卡上出人物行，号与值逐字可对', (tester) async {
+      await tester.pumpWidget(
+        _wrap(DiagnosisSummaryCard(payload: _payloadWithChars(_ageShift()))),
+      );
+
+      expect(find.byKey(kCrossChapterCharacterKey), findsOneWidget);
+      expect(
+        find.text('人物前后不一致：黑山羊 的年龄：第 1 章写「17」、第 3 章写「19」（2/3 章）'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('两行同在 ⇒ 各占一个 Key，互不吞并', (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          DiagnosisSummaryCard(
+            payload: _payloadWithChars(
+              _ageShift(),
+              ledger: _threeChaptersSameSyndrome(),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byKey(kCrossChapterNoticeKey), findsOneWidget);
+      expect(find.byKey(kCrossChapterCharacterKey), findsOneWidget);
+    });
+
+    testWidgets('只有一章有断言 ⇒ 不渲染人物行（分母不足不说话）', (tester) async {
+      final oneChapter = buildCrossChapterCharacterAudit(
+        totalChapters: 3,
+        claims: [(name: '黑山羊', attribute: '年龄', chapterOrder: 1, value: '17')],
+      );
+      await tester.pumpWidget(
+        _wrap(DiagnosisSummaryCard(payload: _payloadWithChars(oneChapter))),
+      );
+
+      expect(find.byKey(kCrossChapterCharacterKey), findsNothing);
+      expect(find.textContaining('人物前后不一致'), findsNothing);
+    });
+
+    test('null / 空条目 ⇒ 文案 null；超过 3 条收口成「另有 N 个」', () {
+      expect(characterShiftLineOf(null), isNull);
+      expect(
+        characterShiftLineOf(
+          const CrossChapterCharacterAudit(totalChapters: 5, shifts: []),
+        ),
+        isNull,
+      );
+
+      final many = buildCrossChapterCharacterAudit(
+        totalChapters: 4,
+        claims: [
+          for (final attr in ['年龄', '身高', '职业', '籍贯'])
+            (name: '黑山羊', attribute: attr, chapterOrder: 1, value: '旧$attr'),
+          for (final attr in ['年龄', '身高', '职业', '籍贯'])
+            (name: '黑山羊', attribute: attr, chapterOrder: 4, value: '新$attr'),
+        ],
+      );
+      final line = characterShiftLineOf(many)!;
+      expect(line, startsWith('人物前后不一致：'));
+      // 3 条明细两两之间 2 个「；」，加收口句 1 个 = 3（第 4 条不上屏）。
+      expect('；'.allMatches(line).length, 3);
+      expect(line, contains('另有 1 个属性也跨章变了'));
+    });
+  });
+
+  group('详情面板：人物跨章逐条', () {
+    testWidgets('每条一行 + 分母口径说明；与卡面同源', (tester) async {
+      final audit = _ageShift();
+      await tester.pumpWidget(
+        _wrap(
+          Builder(
+            builder: (context) => Column(
+              children: [
+                detailCharacterShiftSection(context, audit) ??
+                    const SizedBox.shrink(),
+                crossChapterForCard(context, _payloadWithChars(audit)),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byKey(kDetailCrossChapterCharacterKey), findsOneWidget);
+      expect(find.text('黑山羊 的年龄：第 1 章写「17」、第 3 章写「19」（2/3 章）'), findsOneWidget);
+      expect(find.textContaining('分母是全书章数'), findsOneWidget);
+      expect(find.text(characterShiftLineOf(audit)!), findsOneWidget);
+    });
+
+    testWidgets('两段都无 ⇒ 组合插入点返回 null（不留空段）', (tester) async {
+      Widget? built;
+      await tester.pumpWidget(
+        _wrap(
+          Builder(
+            builder: (context) {
+              built = crossChapterForDetail(context, _payloadWithChars(null));
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+
+      expect(built, isNull);
+    });
+
+    testWidgets('只有人物段 ⇒ 详情出人物段、不出分隔线空壳', (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          Builder(
+            builder: (context) =>
+                crossChapterForDetail(
+                  context,
+                  _payloadWithChars(_ageShift()),
+                ) ??
+                const SizedBox.shrink(),
+          ),
+        ),
+      );
+
+      expect(find.byKey(kDetailCrossChapterCharacterKey), findsOneWidget);
+      expect(find.byKey(kDetailCrossChapterKey), findsNothing);
+    });
+  });
+
+  group('payload 往返：人物审计不许落库即失', () {
+    test('toJson → fromJson 复原且文案不变', () {
+      final audit = _ageShift();
+      final back = DiagnosisSummaryCardPayload.fromJson(
+        _payloadWithChars(audit).toJson(),
+      );
+
+      expect(back.crossChapterCharacters, isNotNull);
+      expect(
+        characterShiftLineOf(back.crossChapterCharacters),
+        characterShiftLineOf(audit),
+      );
+    });
+
+    test('无审计 ⇒ 不落 crossChapterCharacters 键', () {
+      final json = _payloadWithChars(null).toJson();
+      expect(json.containsKey('crossChapterCharacters'), isFalse);
+    });
+
+    test('剧情层回填（mergePlotLayer）不许把人物审计抹掉', () {
+      final merged = const DiagnosisSummaryPayloadBuilder().mergePlotLayer(
+        _payloadWithChars(_ageShift()),
+        const SummaryObservationSnapshot(
+          items: [],
+          hasData: true,
+          status: kObservationStatusPresent,
+        ),
+        forceUnavailable: false,
+        failureIssue: null,
+      );
+
+      expect(merged.crossChapterCharacters, isNotNull);
+      expect(
+        characterShiftLineOf(merged.crossChapterCharacters),
+        characterShiftLineOf(_ageShift()),
+      );
+    });
+  });
 }
+
+/// 黑山羊的年龄：第 1 章 17、第 3 章 19（全书 3 章）。
+CrossChapterCharacterAudit? _ageShift() => buildCrossChapterCharacterAudit(
+  totalChapters: 3,
+  claims: [
+    (name: '黑山羊', attribute: '年龄', chapterOrder: 1, value: '17'),
+    (name: '黑山羊', attribute: '年龄', chapterOrder: 3, value: '19'),
+  ],
+);
+
+DiagnosisSummaryCardPayload _payloadWithChars(
+  CrossChapterCharacterAudit? audit, {
+  CrossChapterLedger? ledger,
+}) => DiagnosisSummaryCardPayload(
+  conclusion: '本章配角立得住，主角还没伸手',
+  keepCount: 0,
+  watchCount: 0,
+  styleCount: 0,
+  diagnosisId: 'msg-char',
+  observationStatus: kObservationStatusPresent,
+  crossChapter: ledger,
+  crossChapterCharacters: audit,
+);

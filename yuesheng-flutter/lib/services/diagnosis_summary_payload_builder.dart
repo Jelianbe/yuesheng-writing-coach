@@ -6,6 +6,7 @@
 // 读侧审计计数原样透传，不在此层造判断。
 // ─────────────────────────────────────────────────────────────
 
+import 'package:writingcoach/services/cross_chapter_character_audit.dart';
 import 'package:writingcoach/services/cross_chapter_ledger.dart';
 import 'package:writingcoach/services/cross_piece_review_gate.dart';
 import 'package:writingcoach/services/discovery_card_payload.dart';
@@ -32,8 +33,9 @@ class DiagnosisSummaryPayloadBuilder {
     bool observationPending = false,
     DateTime? now,
 
-    /// 跨章台账快照（2026-12-26）：由调用方读库后传入，本层只透传不判断。
+    /// 跨章两层（2026-12-26）：调用方读库后传入，本层只透传不判断。
     CrossChapterLedger? crossChapter,
+    CrossChapterCharacterAudit? crossChapterCharacters,
   }) {
     final (observations, keep, watch, style) = _tiers(snapshot);
     final outcome = _outcome(diagnosis, snapshot, chapterText, chunkBreakdown);
@@ -64,6 +66,7 @@ class DiagnosisSummaryPayloadBuilder {
       failedChunks: chunkBreakdown?.failedChunkCount ?? 0,
       diagnosisOutcome: outcome,
       crossChapter: crossChapter,
+      crossChapterCharacters: crossChapterCharacters,
     );
   }
 
@@ -206,9 +209,10 @@ class DiagnosisSummaryPayloadBuilder {
           : snapshot.crossChapterSourcedCount,
       shortSkippedCount: forceUnavailable ? 0 : snapshot.shortSkippedCount,
       diagnosisOutcome: current.diagnosisOutcome,
-      // 2026-12-26：跨章台账与剧情层无关，回填必须原样保留（同 `diagnosisOutcome`
+      // 2026-12-26：跨章两层与剧情层无关，回填必须原样保留（同 `diagnosisOutcome`
       // 的理由：这里是**覆盖写回**，漏一个键就等于把它抹了）。
       crossChapter: current.crossChapter,
+      crossChapterCharacters: current.crossChapterCharacters,
     );
   }
 

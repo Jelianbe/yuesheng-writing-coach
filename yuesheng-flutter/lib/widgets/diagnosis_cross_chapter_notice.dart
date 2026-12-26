@@ -20,15 +20,26 @@ import 'package:flutter/material.dart';
 import '../config/app_palette.dart';
 import '../config/app_theme.dart';
 import '../config/diagnosis_style.dart' show sectionBarColor;
+import '../services/cross_chapter_character_audit.dart';
 import '../services/cross_chapter_ledger.dart';
+import '../services/payloads/diagnosis_summary_card_payload.dart';
 import '../theme/app_typography.dart';
-import 'diagnosis_detail_sheet_parts.dart' show detailSectionTitle;
+import 'diagnosis_detail_sheet_parts.dart'
+    show detailDivider, detailSectionTitle;
 
 /// 卡面：跨章一行（与详情面板分置两个 Key，语义相同但位置不同）。
 const Key kCrossChapterNoticeKey = Key('cross-chapter-notice');
 
 /// 详情面板：跨章逐条。
 const Key kDetailCrossChapterKey = Key('detail-cross-chapter');
+
+/// 卡面：人物跨章一行（第 2 件；与症候行同一插入点，各自独立 Key）。
+const Key kCrossChapterCharacterKey = Key('cross-chapter-character');
+
+/// 详情面板：人物跨章逐条。
+const Key kDetailCrossChapterCharacterKey = Key(
+  'detail-cross-chapter-character',
+);
 
 /// 卡面最多列几个症候：再多就把一行撑成一段，剩下的用「另有 N 个」收口。
 /// 详情面板不受此限（那里本来就是逐条列表）。
@@ -91,6 +102,108 @@ Widget? detailCrossChapterSection(
         '该条引文当时已在该章正文里逐字命中。',
         style: context.text.caption,
       ),
+    ],
+  );
+}
+
+/// 人物跨章一行文案；无审计 / 分母不足 / 无条目 ⇒ null（整行不渲染）。
+///
+/// 逐字口径：`人物前后不一致：黑山羊 的年龄：第 1 章写「17」、第 3 章写「19」（2/3 章）`。
+String? characterShiftLineOf(CrossChapterCharacterAudit? audit) {
+  if (audit == null || !audit.enoughChapters || audit.shifts.isEmpty) {
+    return null;
+  }
+  final total = audit.totalChapters;
+  final shown = audit.shifts.take(kCharacterShiftMaxOnCard).toList();
+  final body = shown.map((s) => s.describe(total)).join('；');
+  final rest = audit.shifts.length - shown.length;
+  return '人物前后不一致：$body${rest > 0 ? '；另有 $rest 个属性也跨章变了' : ''}';
+}
+
+/// 卡体插入点：人物跨章一行。
+Widget characterShiftNotice(
+  BuildContext context,
+  CrossChapterCharacterAudit? audit,
+) {
+  final text = characterShiftLineOf(audit);
+  if (text == null) return const SizedBox.shrink();
+  return Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.xs),
+    child: Text(
+      text,
+      key: kCrossChapterCharacterKey,
+      style: context.text.caption,
+    ),
+  );
+}
+
+/// 详情面板插入点：人物跨章逐条 + 分母说明。
+Widget? detailCharacterShiftSection(
+  BuildContext context,
+  CrossChapterCharacterAudit? audit,
+) {
+  if (audit == null || !audit.enoughChapters || audit.shifts.isEmpty) {
+    return null;
+  }
+  final total = audit.totalChapters;
+  return Column(
+    key: kDetailCrossChapterCharacterKey,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      detailSectionTitle(
+        context,
+        '人物跨章',
+        '同一个属性在几章写成了不同值',
+        accent: sectionBarColor(context.palette),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      for (final s in audit.shifts)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
+          child: Text(s.describe(total), style: context.text.body),
+        ),
+      const SizedBox(height: AppSpacing.xxs),
+      Text(
+        '分母是全书章数（$total 章）；括号里是「该属性有断言的章数」。'
+        '只比对已确认、带章身份的设定断言，同章内改过几次不算跨章。',
+        style: context.text.caption,
+      ),
+    ],
+  );
+}
+
+/// 卡面组合插入点：症候行 + 人物行（都无 ⇒ 不留空壳）。给调用方一个入口，省得两处接线。
+Widget crossChapterForCard(
+  BuildContext context,
+  DiagnosisSummaryCardPayload payload,
+) {
+  final rows = <Widget>[
+    if (crossChapterNoticeOf(payload.crossChapter) != null)
+      crossChapterNotice(context, payload.crossChapter),
+    if (characterShiftLineOf(payload.crossChapterCharacters) != null)
+      characterShiftNotice(context, payload.crossChapterCharacters),
+  ];
+  if (rows.isEmpty) return const SizedBox.shrink();
+  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows);
+}
+
+/// 详情面板组合插入点：两段各有则各出，中间一条分隔线；都无 ⇒ null。
+Widget? crossChapterForDetail(
+  BuildContext context,
+  DiagnosisSummaryCardPayload payload,
+) {
+  final parts = <Widget>[
+    ?detailCrossChapterSection(context, payload.crossChapter),
+    ?detailCharacterShiftSection(context, payload.crossChapterCharacters),
+  ];
+  if (parts.isEmpty) return null;
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (var i = 0; i < parts.length; i++) ...[
+        if (i > 0) detailDivider(context),
+        parts[i],
+      ],
     ],
   );
 }
