@@ -45,6 +45,13 @@ import 'package:writingcoach/services/llm_usage_monitor.dart'
 import 'package:writingcoach/widgets/diagnosis_plot_dropped_notice.dart';
 import 'package:writingcoach/widgets/diagnosis_summary/diagnosis_summary_card.dart';
 
+import 'fixtures/alt_reply.dart';
+
+/// 异模型回包注入（回执 §三十）：内容由 `outputs/multimodel_probe.py --emit-fixture`
+/// 生成到 fixtures/alt_reply.dart（走编译期常量，不用 --dart-define 传长串——
+/// 那个会让 Gradle 报「文件名太长」）。作用是把**别的模型对同一份真 prompt 的原样
+/// 回包**喂进产品，回答「产品能不能吃下异模型输出」；不校验判词对错。
+
 /// 正文夹具：两条 observation 的引文一条命中、一条不命中。
 const String kChapterText =
     '那天晚上我非常难过，也非常害怕。雨很大，我站在楼道口，看着门牌号上的数字被雨水冲得发亮。'
@@ -98,6 +105,19 @@ const String kBadNameDiagReply =
     '\n[/YS_DIAGNOSIS]';
 
 /// 本机回环上游：按请求体里的 protocol 标记分流（诊断块 / 观察块）。
+/// 请求体 base64 分段打日志，供跨模型探测装置复用（见 _dumpReq）。
+void _dumpReq(String kind, String body) {
+  final b64 = base64Encode(utf8.encode(body));
+  const chunk = 1000;
+  final total = (b64.length + chunk - 1) ~/ chunk;
+  for (var i = 0; i < total; i++) {
+    final s = i * chunk;
+    final e = s + chunk > b64.length ? b64.length : s + chunk;
+    // ignore: avoid_print 刻意走 print：debugPrint 长行会被截断，这里要完整分段
+    print('[REQ-B64 $kind $i/$total] ${b64.substring(s, e)}');
+  }
+}
+
 class PlotUpstream {
   PlotUpstream._(this._server, this.diagReply);
 
@@ -124,6 +144,10 @@ class PlotUpstream {
     } else {
       diagHits++;
     }
+    // 跨模型探测装置（回执 §三十）：替身收到的是产品**真实请求体**（完整 system prompt +
+    // 本轮 user 正文 + model 名）。base64 后按 1000 字符分段 print（单行过长会被截断），
+    // outputs/multimodel_probe.py 解出来原样复用，比在 Python 里重抄 prompt 更真。零费用。
+    _dumpReq(isEditor ? 'editor' : 'diag', body);
     final payload = isEditor ? kEditorReply : diagReply;
     final res = req.response;
     try {
@@ -458,6 +482,8 @@ void main() {
       for (final r in rows) {
         debugPrint('[BAD-NAME-MSG] ${r.data['role']} n=${r.data['n']}');
       }
+      // 跨模型探测装置（回执 §三十）：产品拼给模型的 prompt 不进 messages 表，
+      // 请求体改由替身直接打 stdout（见 _handle 里的 [REQ-B64]），此处不再落 DB dump。
 
       await waitFor(
         tester,
@@ -500,4 +526,62 @@ void main() {
     // ⇒ flow 判 success=false 且 rejectReason=null ⇒ 失败卡 reason=unknown。
     // 该 error 已删（与 parser 同口径：只观测不拦截），本用例现全绿。
   });
+
+  // ── ③ 异模型回包：能不能吃下去（回执 §三十）────────────────────
+  // 回包由 --dart-define=YS_ALT_REPLY_B64 注入，内容来自对同一份真 prompt 的另一次
+  // 模型调用（子代理采样 / 探测装置跑出来的原始 content）。这里只问一件事：
+  // 产品解析链会不会把异模型输出整块拒掉；判词准不准不在此问。
+  testWidgets('异模型回包能被解析并落库（只验吃得下，不验判词）', (tester) async {
+    await boot(diagReply: kAltModelReply);
+    try {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Scaffold(
+              body: WritingCoachPanel(
+                chapterId: chapterId,
+                manuscriptId: manuscriptId,
+                chapterTitle: '第一章：楼道',
+                onClose: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('诊断本章'));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await waitFor(
+        tester,
+        () => find.byType(DiagnosisSummaryCard).evaluate().isNotEmpty,
+        reason: '异模型回包被整块拒（摘要卡没出）',
+      );
+      final diag = await db
+          .customSelect('SELECT syndromes FROM diagnosis_results')
+          .get();
+      expect(diag.length, 1, reason: '异模型回包应落 1 行诊断结果');
+      debugPrint('[ALT-MODEL-DB] syndromes=${diag.first.data['syndromes']}');
+
+      final failed = await db
+          .customSelect(
+            "SELECT count(*) AS c FROM error_logs "
+            "WHERE message LIKE '%parse_failed%' OR message LIKE '%schema_invalid%'",
+          )
+          .getSingle();
+      debugPrint('[ALT-MODEL-DB] rejected=${failed.data['c']}');
+
+      final totals = kSharedLlmUsageMonitor.totals;
+      debugPrint(
+        '[ALT-MODEL-账本] calls=${totals.calls} '
+        'prompt=${totals.promptTokens} completion=${totals.completionTokens}',
+      );
+      expect(totals.calls, greaterThan(0));
+
+      await tester.pump(const Duration(seconds: 8));
+    } finally {
+      await teardown(tester);
+    }
+  }, skip: kAltModelReply.isEmpty);
 }
