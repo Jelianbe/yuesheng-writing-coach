@@ -205,6 +205,37 @@ Map<String, dynamic> _sessionToJson(SessionRow s) {
   };
 }
 
+/// 累加卡行（`rangeRuns[].rows[].evidence`）也是「诊断引文」：剔除原文时同样
+/// 换占位。2026-12-28 真机取证发现此处曾漏剔——勾上「剔除作品原文」后消息与
+/// `diagnoses[].syndromes[].evidence` 都换成了占位，唯独累加视图的行引文仍带
+/// 原文，等于把承诺「引文换成占位」破了口。只在剔除态下改写，其余原样透传。
+List<Map<String, dynamic>> _redactedRangeRuns(
+  List<Map<String, dynamic>> runs,
+  bool redactContent,
+) {
+  if (!redactContent) return runs;
+  return [
+    for (final run in runs)
+      {
+        ...run,
+        if (run['rows'] is List)
+          'rows': [
+            for (final row in run['rows'] as List)
+              if (row is Map)
+                {
+                  ...row,
+                  'evidence': switch (row['evidence']) {
+                    final String s => _redactPlaceholder(s.length),
+                    final other => other,
+                  },
+                }
+              else
+                row,
+          ],
+      },
+  ];
+}
+
 /// 组装会话导出 JSON（纯函数，可单测）。
 ///
 /// 结构：
@@ -252,7 +283,7 @@ String buildSessionsExportJson({
               .map((t) => _trainingToJson(t, redactContent))
               .toList(),
           'characterFacts': b.characterFacts.map(_characterToJson).toList(),
-          'rangeRuns': b.rangeRuns,
+          'rangeRuns': _redactedRangeRuns(b.rangeRuns, redactContent),
           'crossChapter': b.crossChapter,
           'errors': b.errors,
           'llmStats': b.llmStats,

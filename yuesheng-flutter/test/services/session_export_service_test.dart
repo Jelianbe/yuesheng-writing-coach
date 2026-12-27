@@ -423,4 +423,66 @@ void main() {
     final sid = (decoded['sessions'][0] as Map)['session']['id'];
     expect(sid, 's1');
   });
+
+  test('#10 剔除原文 → 累加卡行引文也换占位（rangeRuns.rows.evidence）', () async {
+    await seedFullSession();
+    final session = (await SessionRepository(db).listSessions()).first;
+    final messages = await SessionRepository(db).listMessages(session.id);
+    const quote = '原文引文一段';
+    final bundle = SessionExportBundle(
+      session: session,
+      messages: messages,
+      diagnoses: const [],
+      trainingResults: const [],
+      characterFacts: const [],
+      rangeRuns: const [
+        {
+          'run': {'status': 'completed', 'fromNo': 1, 'toNo': 3},
+          'rows': [
+            {
+              'syndromeId': 'P002',
+              'name': '信息倾泻',
+              'severity': 'L2',
+              'chapterOrders': [1, 2],
+              'evidence': quote,
+            },
+          ],
+        },
+      ],
+      crossChapter: const [],
+      errors: const [],
+      llmStats: const {},
+    );
+
+    final kept =
+        jsonDecode(
+              buildSessionsExportJson(
+                bundles: [bundle],
+                appVersion: '0.6.5',
+                platform: 'android',
+                exportedAt: 1700000300,
+              ),
+            )
+            as Map<String, dynamic>;
+    final keptRuns = (kept['sessions'][0] as Map)['rangeRuns'] as List;
+    expect(((keptRuns[0] as Map)['rows'][0] as Map)['evidence'], quote);
+
+    final redacted =
+        jsonDecode(
+              buildSessionsExportJson(
+                bundles: [bundle],
+                appVersion: '0.6.5',
+                platform: 'android',
+                redactContent: true,
+                exportedAt: 1700000301,
+              ),
+            )
+            as Map<String, dynamic>;
+    final runs = (redacted['sessions'][0] as Map)['rangeRuns'] as List;
+    final row = (runs[0] as Map)['rows'][0] as Map;
+    expect(row['evidence'], '[已剔除·${quote.length} 字]');
+    // 结构列（章号 / 症候 id）不受剔除影响，仍可读。
+    expect(row['chapterOrders'], [1, 2]);
+    expect(row['syndromeId'], 'P002');
+  });
 }
