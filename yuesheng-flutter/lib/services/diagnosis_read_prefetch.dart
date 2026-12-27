@@ -17,10 +17,17 @@ import '../data/repositories/diagnosis_repository.dart';
 import '../data/repositories/session_repository.dart';
 
 /// 会话绑定的章节 / 稿件坐标。先看 `sessions.chapter_id`，再看主引用
-/// （`refType='chapter'`）；取不到 ⇒ 双 null（调用方按「无数据」降级）。
+/// （`refType='chapter'` 取章节，`refType='manuscript'` 取稿件）。
+/// 取不到 ⇒ 双 null（调用方按「无数据」降级）。
 ///
 /// 2026-12-26 抽出：跨章台账要的是**稿件 id**，别章正文要的是**章节 id + 稿件 id**。
 /// 同一段解析拆成一份，避免两处各写一份、日后一处改了另一处没改。
+///
+/// 2026-12-27（舰长盲点轮）：书作主引用（@整本书 / 书级会话）时此前直接返回双 null
+/// —— `primary.refId` 就是稿件 id，却被整条丢掉，连带跨章台账分母、跨章人物判据
+/// 全失效。现改为「章节 id 仍 null，稿件 id 接住」。注意 `chapterId` 仍为 null：
+/// 没有诊断章就谈不上「别章」，`_otherChaptersTextOf` 会据此返回 null（不把本章
+/// 正文混进别章集合，避免引文错章）。
 Future<({String? chapterId, String? manuscriptId})> boundChapterTargetFor({
   required SessionRepository sessionRepo,
   required ChapterRepository chapterRepo,
@@ -39,7 +46,11 @@ Future<({String? chapterId, String? manuscriptId})> boundChapterTargetFor({
     final primary = refs.isEmpty
         ? null
         : refs.firstWhere((r) => r.isPrimary == 1, orElse: () => refs.first);
-    if (primary == null || primary.refType != 'chapter') {
+    if (primary == null) return (chapterId: null, manuscriptId: null);
+    if (primary.refType == 'manuscript') {
+      return (chapterId: null, manuscriptId: primary.refId);
+    }
+    if (primary.refType != 'chapter') {
       return (chapterId: null, manuscriptId: null);
     }
     final chapter = await chapterRepo.getChapter(primary.refId);
@@ -78,9 +89,13 @@ Future<List<String>?> _otherChaptersTextOf({
   try {
     final manuscript = (manuscriptId ?? '').trim();
     if (manuscript.isEmpty) return null;
+    // 2026-12-27：没有「当前章」就谈不到「别章」——书级会话现在能拿到稿件 id 了，
+    // 但若照旧列出全部章节，本章正文会混进别章集合，引文判定就会错章。宁可 null。
+    final current = (chapterId ?? '').trim();
+    if (current.isEmpty) return null;
     final chapters = await chapterRepo.listChapters(manuscript);
     return chapters
-        .where((c) => c.id != chapterId)
+        .where((c) => c.id != current)
         .map((c) => c.content.trim())
         .where((t) => t.isNotEmpty)
         .toList();

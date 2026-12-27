@@ -34,6 +34,7 @@ import '../../services/image_attachment.dart';
 import '../../services/message_card_service.dart';
 import '../../services/work_import_service.dart';
 import '../../types/teaching_types.dart';
+import '../growth/diagnosis_picker_sheet.dart';
 import 'abandon_practice_modal.dart';
 import 'chat_page_host.dart';
 import 'chat_session_controller.dart';
@@ -82,6 +83,9 @@ class ChatReferenceController {
 
   /// 导入完成：显示成功引导弹层（对齐 RN ImportSuccessSheet），
   /// 并刷新消息/引用（主引用已建，下轮对话注入引用上下文）
+  ///
+  /// 2026-12-27（舰长盲点轮）：诊断目标不再暗默认第一章 —— 弹层按钮直接写
+  /// 「诊断《第一章》」，多章时给「换一章诊断」，让用户看得见、改得动。
   void handleUploadComplete(WorkImportResult result) {
     if (!host.mounted) return;
     showYueModalBottomSheet<void>(
@@ -92,13 +96,36 @@ class ChatReferenceController {
         chapterCount: result.chapterCount,
         manuscriptId: result.manuscriptId,
         chapterId: result.firstChapterId,
+        chapterTitle: result.firstChapterTitle,
+        onPickChapter: result.chapterCount > 1
+            ? () => _pickChapterToDiagnose(result)
+            : null,
         onClose: refreshAfterUpload,
         onDiagnose: () {
           // 立即诊断：记录待诊断章节 → 自动诊断（对齐 RN startDiagnosis=true&chapterId=X）
-          if (result.firstChapterId.isNotEmpty) {
-            host.ref.read(pendingDiagnosisChapterProvider.notifier).state =
-                result.firstChapterId;
-          }
+          _scheduleDiagnosis(result.firstChapterId);
+          refreshAfterUpload();
+        },
+      ),
+    );
+  }
+
+  /// 记录待诊断章并刷新（空 id 不动，避免触发一次空诊断）。
+  void _scheduleDiagnosis(String chapterId) {
+    if (chapterId.isEmpty) return;
+    host.ref.read(pendingDiagnosisChapterProvider.notifier).state = chapterId;
+  }
+
+  /// 「换一章诊断」：只列刚导入这本书的章节，选完照常走自动诊断。
+  void _pickChapterToDiagnose(WorkImportResult result) {
+    if (!host.mounted) return;
+    showYueModalBottomSheet<void>(
+      context: host.context,
+      isScrollControlled: true,
+      builder: (_) => DiagnosisPickerSheet(
+        onlyManuscriptId: result.manuscriptId,
+        onSelect: (_, chapter) {
+          _scheduleDiagnosis(chapter.id);
           refreshAfterUpload();
         },
       ),

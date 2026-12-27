@@ -25,6 +25,13 @@ class ImportSuccessSheet extends StatelessWidget {
   /// 首章 ID（「立即诊断」诊断目标）
   final String? chapterId;
 
+  /// 首章标题（2026-12-27 舰长盲点轮）：有就把诊断目标写进按钮与引导文案，
+  /// 不让「立即诊断」暗默认落在第一章。
+  final String? chapterTitle;
+
+  /// 「换一章诊断」：给了才显示该副按钮（多章时由调用方提供选章入口）。
+  final VoidCallback? onPickChapter;
+
   /// 「稍后再说」/ 遮罩关闭（对齐 RN handleLater）
   final VoidCallback onClose;
 
@@ -42,6 +49,8 @@ class ImportSuccessSheet extends StatelessWidget {
     required this.chapterCount,
     required this.manuscriptId,
     this.chapterId,
+    this.chapterTitle,
+    this.onPickChapter,
     required this.onClose,
     required this.onDiagnose,
     this.diagnoseEnabled = true,
@@ -69,6 +78,8 @@ class ImportSuccessSheet extends StatelessWidget {
             const SizedBox(height: 16),
             if (diagnoseEnabled) ..._buildDiagnosePrompt(context),
             _buildPrimaryButton(context),
+            if (diagnoseEnabled && onPickChapter != null)
+              _buildPickChapterButton(context),
             if (diagnoseEnabled) ..._buildLaterButton(context),
           ],
         ),
@@ -128,17 +139,30 @@ class ImportSuccessSheet extends StatelessWidget {
   }
 
   List<Widget> _buildDiagnosePrompt(BuildContext context) {
+    final title = chapterTitle;
     return [
       Text(
         '是否立即发送给月笙诊断？',
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 14, color: context.palette.textTertiary),
       ),
+      if (title != null && title.isNotEmpty) ...[
+        const SizedBox(height: 6),
+        Text(
+          '诊断范围：《$title》（本书共 $chapterCount 章）',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 13, color: context.palette.textSecondary),
+        ),
+      ],
       const SizedBox(height: 20),
     ];
   }
 
   Widget _buildPrimaryButton(BuildContext context) {
+    final title = chapterTitle;
+    final label = !diagnoseEnabled
+        ? '返回作品'
+        : (title != null && title.isNotEmpty ? '诊断《$title》' : '立即诊断');
     return FilledButton(
       onPressed: () {
         Navigator.of(context).pop();
@@ -152,12 +176,30 @@ class ImportSuccessSheet extends StatelessWidget {
         ),
       ),
       child: Text(
-        diagnoseEnabled ? '立即诊断' : '返回作品',
+        label,
         style: TextStyle(
           fontSize: 16,
           fontWeight: FontWeight.w600,
           color: context.palette.onPrimary,
         ),
+      ),
+    );
+  }
+
+  /// 「换一章诊断」（多章导入时才有）：把「默认第一章」从暗默认变成可改。
+  Widget _buildPickChapterButton(BuildContext context) {
+    return TextButton(
+      onPressed: () {
+        Navigator.of(context).pop();
+        onPickChapter!();
+      },
+      style: TextButton.styleFrom(
+        minimumSize: const Size.fromHeight(40),
+        foregroundColor: context.palette.primary,
+      ),
+      child: const Text(
+        '换一章诊断',
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
       ),
     );
   }

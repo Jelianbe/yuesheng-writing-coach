@@ -28,7 +28,15 @@ typedef DiagnosisChapterCallback =
 class DiagnosisPickerSheet extends ConsumerStatefulWidget {
   final DiagnosisChapterCallback onSelect;
 
-  const DiagnosisPickerSheet({super.key, required this.onSelect});
+  /// 只列这一本书的章节并自动展开（2026-12-27：导入成功弹层「换一章诊断」
+  /// 复用本弹层，用户刚导入一本书，没必要让他先从全库作品里再挑一次）。
+  final String? onlyManuscriptId;
+
+  const DiagnosisPickerSheet({
+    super.key,
+    required this.onSelect,
+    this.onlyManuscriptId,
+  });
 
   @override
   ConsumerState<DiagnosisPickerSheet> createState() =>
@@ -51,15 +59,38 @@ class _DiagnosisPickerSheetState extends ConsumerState<DiagnosisPickerSheet> {
   Future<void> _load() async {
     try {
       final db = ref.read(appDatabaseProvider);
-      final list = await ManuscriptRepository(db).listManuscripts();
+      final only = widget.onlyManuscriptId;
+      final list = only == null
+          ? await ManuscriptRepository(db).listManuscripts()
+          : (await ManuscriptRepository(
+              db,
+            ).listManuscripts()).where((m) => m.id == only).toList();
       if (!mounted) return;
       setState(() {
         _manuscripts = list;
         _loading = false;
+        // 单书模式直接展开该书章节，省一次点击。
+        if (only != null && list.length == 1) _expandedMsId = only;
       });
+      if (only != null && list.length == 1) await _toggleExpandLoaded(only);
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// 已确定展开目标时加载章节（不触发 `_toggleExpand` 的收起语义）。
+  Future<void> _toggleExpandLoaded(String manuscriptId) async {
+    if (_chaptersMap.containsKey(manuscriptId)) return;
+    final db = ref.read(appDatabaseProvider);
+    final chapters = await ChapterRepository(db).listChapters(manuscriptId);
+    if (!mounted) return;
+    setState(() {
+      _chaptersMap = {..._chaptersMap, manuscriptId: chapters};
+      _visibleCountMap = {
+        ..._visibleCountMap,
+        manuscriptId: UILimits.chapterListInitial,
+      };
+    });
   }
 
   Future<void> _toggleExpand(String manuscriptId) async {

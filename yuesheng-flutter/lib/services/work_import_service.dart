@@ -20,6 +20,10 @@ class WorkImportResult {
   final String title;
   final String manuscriptId;
   final String firstChapterId;
+
+  /// 首章标题（2026-12-27）：导入成功弹层要把诊断目标**说出来**
+  /// （「诊断《第一章》」），不能再让用户对着「立即诊断」猜落在哪一章。
+  final String firstChapterTitle;
   final int chapterCount;
   final int totalWords;
 
@@ -27,6 +31,7 @@ class WorkImportResult {
     required this.title,
     required this.manuscriptId,
     required this.firstChapterId,
+    this.firstChapterTitle = '',
     required this.chapterCount,
     required this.totalWords,
   });
@@ -139,17 +144,13 @@ class WorkImportService {
         if (i == 0) firstChapterId = chapterId;
       }
       if (firstChapterId.isNotEmpty && sessionId != null) {
-        await _referenceRepo.addReference(
-          sessionId,
-          'chapter',
-          firstChapterId,
-          isPrimary: true,
-        );
+        await _bindFirstChapter(sessionId, firstChapterId);
       }
       return WorkImportResult(
         title: parsed.title,
         manuscriptId: manuscriptId,
         firstChapterId: firstChapterId,
+        firstChapterTitle: parsed.chapters.first.title,
         chapterCount: parsed.chapters.length,
         totalWords: parsed.chapters.fold<int>(
           0,
@@ -158,4 +159,13 @@ class WorkImportService {
       );
     });
   }
+
+  /// 对话页导入：第一章设为主引用（书架导入 sessionId 为 null，不建引用）。
+  Future<void> _bindFirstChapter(String sessionId, String chapterId) =>
+      _referenceRepo.addReference(
+        sessionId,
+        'chapter',
+        chapterId,
+        isPrimary: true,
+      );
 }

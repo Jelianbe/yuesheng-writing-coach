@@ -25,7 +25,10 @@ void main() {
 
   tearDown(() async => db.close());
 
-  Widget buildSheet({required DiagnosisChapterCallback onSelect}) {
+  Widget buildSheet({
+    required DiagnosisChapterCallback onSelect,
+    String? onlyManuscriptId,
+  }) {
     return ProviderScope(
       overrides: [appDatabaseProvider.overrideWithValue(db)],
       child: MaterialApp(
@@ -35,7 +38,10 @@ void main() {
               child: ElevatedButton(
                 onPressed: () => showModalBottomSheet<void>(
                   context: context,
-                  builder: (_) => DiagnosisPickerSheet(onSelect: onSelect),
+                  builder: (_) => DiagnosisPickerSheet(
+                    onSelect: onSelect,
+                    onlyManuscriptId: onlyManuscriptId,
+                  ),
                 ),
                 child: const Text('打开'),
               ),
@@ -119,6 +125,34 @@ void main() {
     expect(find.text('章节内容少于 100 字，请先编辑章节'), findsOneWidget);
     expect(called, isFalse);
     expect(shortChapterId, isNotEmpty);
+  });
+
+  testWidgets('onlyManuscriptId：只列这一本，且章节已自动展开', (tester) async {
+    final msRepo = ManuscriptRepository(db);
+    final chRepo = ChapterRepository(db);
+    final target = await msRepo.createManuscript(title: '刚导入的书');
+    await chRepo.createChapter(target, title: '第一章', content: longContent);
+    await chRepo.createChapter(target, title: '第三章', content: longContent);
+    await msRepo.createManuscript(title: '别的书');
+
+    String? picked;
+    await tester.pumpWidget(
+      buildSheet(
+        onSelect: (_, chapter) => picked = chapter.id,
+        onlyManuscriptId: target,
+      ),
+    );
+    await openSheet(tester);
+
+    expect(find.text('刚导入的书'), findsOneWidget);
+    expect(find.text('别的书'), findsNothing, reason: '范围外作品不列');
+    // 无需再点一次作品行，章节已经展开
+    expect(find.text('第一章'), findsOneWidget);
+    expect(find.text('第三章'), findsOneWidget);
+
+    await tester.tap(find.text('第三章'));
+    await tester.pumpAndSettle();
+    expect(picked, isNotNull, reason: '换一章诊断要能选中非首章');
   });
 
   testWidgets('空库 → 显示「还没有作品」引导', (tester) async {

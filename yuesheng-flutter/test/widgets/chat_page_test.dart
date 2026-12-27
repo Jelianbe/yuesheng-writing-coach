@@ -1529,7 +1529,9 @@ void main() {
 
       expect(find.text('导入成功！'), findsOneWidget);
       expect(find.textContaining('已成功导入 1 个章节到'), findsOneWidget);
-      expect(find.text('立即诊断'), findsOneWidget);
+      // 2026-12-27：按钮写明诊断落在哪一章（不再是含糊的「立即诊断」）
+      expect(find.textContaining('诊断《第一章 启程》'), findsOneWidget);
+      expect(find.textContaining('诊断范围：'), findsOneWidget);
       expect(find.text('稍后再说'), findsOneWidget);
     });
 
@@ -1538,7 +1540,7 @@ void main() {
       final container = await pumpChat(tester);
 
       await importViaSheet(tester);
-      await tester.tap(find.text('立即诊断'));
+      await tester.tap(find.textContaining('诊断《第一章 启程》'));
       await tester.pumpAndSettle(const Duration(milliseconds: 600));
 
       // 弹层关闭 + 自动诊断 user 消息落库

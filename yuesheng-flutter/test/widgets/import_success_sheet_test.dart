@@ -15,6 +15,8 @@ void main() {
     required VoidCallback onDiagnose,
     required VoidCallback onClose,
     bool diagnoseEnabled = true,
+    String? chapterTitle,
+    VoidCallback? onPickChapter,
   }) {
     return MaterialApp(
       home: Scaffold(
@@ -29,6 +31,8 @@ void main() {
                   chapterCount: 3,
                   manuscriptId: 'm1',
                   chapterId: 'c1',
+                  chapterTitle: chapterTitle,
+                  onPickChapter: onPickChapter,
                   diagnoseEnabled: diagnoseEnabled,
                   onDiagnose: onDiagnose,
                   onClose: onClose,
@@ -98,5 +102,44 @@ void main() {
     expect(find.text('立即诊断'), findsNothing);
     expect(find.text('稍后再说'), findsNothing);
     expect(find.text('返回作品'), findsOneWidget);
+  });
+
+  // ── 2026-12-27 舰长盲点轮：诊断目标必须说得出来 ──
+  testWidgets('给了首章标题 ⇒ 按钮写明「诊断《第一章》」+ 范围一行', (tester) async {
+    await tester.pumpWidget(
+      buildHost(onDiagnose: () {}, onClose: () {}, chapterTitle: '第一章'),
+    );
+    await openSheet(tester);
+
+    expect(find.text('诊断《第一章》'), findsOneWidget);
+    expect(find.text('立即诊断'), findsNothing, reason: '不再让用户猜落在哪一章');
+    expect(find.text('诊断范围：《第一章》（本书共 3 章）'), findsOneWidget);
+  });
+
+  testWidgets('多章给 onPickChapter ⇒ 出现「换一章诊断」，点了走回调', (tester) async {
+    var picked = false;
+    await tester.pumpWidget(
+      buildHost(
+        onDiagnose: () {},
+        onClose: () {},
+        chapterTitle: '第一章',
+        onPickChapter: () => picked = true,
+      ),
+    );
+    await openSheet(tester);
+
+    expect(find.text('换一章诊断'), findsOneWidget);
+    await tester.tap(find.text('换一章诊断'));
+    await tester.pumpAndSettle();
+    expect(picked, isTrue);
+    expect(find.text('导入成功！'), findsNothing);
+  });
+
+  testWidgets('单章（无 onPickChapter）⇒ 不出现「换一章诊断」', (tester) async {
+    await tester.pumpWidget(
+      buildHost(onDiagnose: () {}, onClose: () {}, chapterTitle: '第一章'),
+    );
+    await openSheet(tester);
+    expect(find.text('换一章诊断'), findsNothing);
   });
 }
