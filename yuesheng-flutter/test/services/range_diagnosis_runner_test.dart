@@ -40,7 +40,7 @@ void main() {
 
     final outcome = await runner.run(
       newRun(),
-      onProgress: (run) => progresses.add(run.progressLabel),
+      onProgress: (run) async => progresses.add(run.progressLabel),
     );
 
     expect(seen, ['c1', 'c2', 'c3']);

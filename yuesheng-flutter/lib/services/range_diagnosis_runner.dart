@@ -39,11 +39,12 @@ class RangeDiagnosisRunner {
   /// 跑完 [run] 范围内还没跑的章。
   ///
   /// [shouldStop] 每章结束后问一次（用户按停 ⇒ 返回 true）；
-  /// [onProgress] 每完成一章回调一次（卡面刷新用）。
+  /// [onProgress] 每完成一章回调一次（卡面刷新用）。回调是**异步**的：
+  /// 累加卡要重新读库算概要，同步回调里读不了。
   Future<RangeRunOutcome> run(
     DiagnosisRun run, {
     bool Function()? shouldStop,
-    void Function(DiagnosisRun)? onProgress,
+    Future<void> Function(DiagnosisRun)? onProgress,
   }) async {
     var current = run;
     for (final chapterId in run.pendingChapterIds) {
@@ -66,7 +67,7 @@ class RangeDiagnosisRunner {
       }
       current = current.markDone(chapterId);
       await store.save(current);
-      onProgress?.call(current);
+      await onProgress?.call(current);
     }
     return _finish(
       current,
