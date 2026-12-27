@@ -32,6 +32,8 @@ import 'chat_page_sections.dart';
 import 'chat_reference_controller.dart';
 import 'chat_session_controller.dart';
 import 'chat_teaching_controller.dart';
+import 'package:writingcoach/widgets/diagnosis_range_card.dart';
+import 'package:writingcoach/providers/range_diagnosis_providers.dart';
 import 'encouragement_text.dart';
 import 'task_panel.dart';
 
@@ -132,8 +134,20 @@ class ChatPageBody extends ConsumerWidget {
           ),
         ),
         if (chatState.error != null) buildChatErrorBar(ref, messages),
+        _buildRangeDiagCard(ref),
         _buildComposer(ref, context, reasoningTier),
       ],
+    );
+  }
+
+  /// 范围诊断累加卡：有进度才出现，跑完保留最后一版（总评那一帧）。
+  /// 卡面只读 `run` 给的进度与章号，不在这层另算。
+  Widget _buildRangeDiagCard(WidgetRef ref) {
+    final progress = ref.watch(rangeDiagnosisProgressProvider);
+    if (progress == null) return const SizedBox.shrink();
+    return DiagnosisRangeCard(
+      progress: progress,
+      onStop: () => ref.read(rangeDiagnosisStopProvider.notifier).state = true,
     );
   }
 

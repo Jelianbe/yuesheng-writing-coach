@@ -22,6 +22,7 @@ import '../../types/teaching_types.dart';
 import '../onboarding/api_config_nudge.dart';
 import 'chat_mention_resolver.dart';
 import 'chat_page_host.dart';
+import 'chat_range_diagnosis_controller.dart';
 import 'tier_correction_confirm.dart';
 import '../writing/writing_coach_panel_interactions.dart';
 
@@ -41,7 +42,19 @@ class ChatTeachingController {
   /// 旧 run 的回调在新 run 开始后全部失效（与 A4 isCurrentSession 同模式）。
   int _generation = 0;
 
-  ChatTeachingController(this.host);
+  ChatTeachingController(this.host) {
+    // 「诊断」这类整句命令先过范围诊断分流：谁拥有这条发送漏斗，谁负责分流。
+    // 放在构造里而不是 chat 页 initState——`chat_page.dart` 已顶到 R-019 行数线，
+    // 再加装配行会撞线，而分流本身是漏斗的职责而非页面状态。
+    rangeDiagnosisTaker = ChatRangeDiagnosisController(host).tryStart;
+  }
+
+  /// 范围诊断分流（chat 页装配；null = 不启用）。
+  ///
+  /// 放在这里而不是 UI 的 `onSendOverride`：那条路一改会把快问快答通道和新手模式
+  /// 一起关掉。`handleSend` 是所有发送的唯一漏斗，挂这里最省事也最少副作用。
+  /// 返回 true = 这句话已由范围诊断接管，别再发普通消息。
+  Future<bool> Function(String text)? rangeDiagnosisTaker;
 
   /// 发送消息（含 @ 引用解析、流式回调装配、取消令牌生命周期）。
   Future<void> handleSend(
@@ -55,6 +68,8 @@ class ChatTeachingController {
     TrainingSelfAssessment? trainingSelfAssessment,
   }) async {
     if (text.isEmpty) return;
+    final taker = rangeDiagnosisTaker;
+    if (taker != null && await taker(text)) return;
     await _maybeShowApiNudge(text);
     final bootstrap = host.ref.read(sessionBootstrapProvider).valueOrNull;
     if (bootstrap == null) return;
@@ -98,6 +113,7 @@ class ChatTeachingController {
       ref: host.ref,
       text: text,
     );
+    if (!host.context.mounted) return;
     return maybeShowApiConfigNudge(
       host.context,
       host.ref.read(appDatabaseProvider),

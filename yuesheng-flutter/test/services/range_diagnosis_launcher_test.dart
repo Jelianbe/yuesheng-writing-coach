@@ -1,0 +1,180 @@
+// ─────────────────────────────────────────────────────────────
+// range_diagnosis_launcher 测试 — 「书 → 范围 → run」这一段
+//
+// 守四条口径：
+//   1. 免打扰线内（≤3 章且 ≤1.2 万字）直接跑全书，**不弹确认**；
+//   2. 超线必须问；用户说不上就不跑（不偷偷退回前几章）；
+//   3. 用户填的起止非法 ⇒ 按放弃处理；
+//   4. 没有可诊断的正文 ⇒ nothingToRun，不建 run（别谎称已开始）。
+// ─────────────────────────────────────────────────────────────
+
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:writingcoach/data/database/database.dart';
+import 'package:writingcoach/data/repositories/chapter_repository.dart';
+import 'package:writingcoach/data/repositories/manuscript_repository.dart';
+import 'package:writingcoach/services/chapter_diagnosis_service.dart';
+import 'package:writingcoach/services/diagnosis_run.dart';
+import 'package:writingcoach/services/llm_client.dart';
+import 'package:writingcoach/services/range_diagnosis_launcher.dart';
+import 'package:writingcoach/services/range_diagnosis_runner.dart';
+
+/// 短文路线不会碰模型；长文也不该真调（本轮全部用短文夹具）。
+class _DeadLlmClient implements LlmClient {
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw StateError('测试不该发模型请求：${invocation.memberName}');
+}
+
+void main() {
+  late AppDatabase db;
+  late String msId;
+  late ChapterRepository chRepo;
+  late DiagnosisRunStore store;
+
+  setUp(() async {
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    msId = await ManuscriptRepository(db).createManuscript(title: '测试书');
+    chRepo = ChapterRepository(db);
+    store = DiagnosisRunStore(db);
+    await db
+        .into(db.sessions)
+        .insert(SessionsCompanion.insert(id: 's1', manuscriptId: Value(msId)));
+  });
+
+  tearDown(() async => db.close());
+
+  Future<List<String>> seed(int n, {int words = 40}) async {
+    final ids = <String>[];
+    for (var i = 0; i < n; i++) {
+      ids.add(
+        await chRepo.createChapter(
+          msId,
+          title: '第${i + 1}章',
+          content: '正' * words,
+        ),
+      );
+    }
+    return ids;
+  }
+
+  RangeDiagnosisLauncher launcher() => RangeDiagnosisLauncher(
+    db: db,
+    store: store,
+    service: ChapterDiagnosisService(
+      db: db,
+      llmClient: _DeadLlmClient(),
+      commit:
+          ({
+            required String sessionId,
+            required String fullContent,
+            String? chapterContent,
+            dynamic discovery,
+            dynamic chunkBreakdown,
+          }) async => throw StateError('短文不该落库'),
+      applyDisabled: (_) {},
+    ),
+  );
+
+  test('免打扰线内：直接跑全书，不问范围', () async {
+    await seed(3);
+    var asked = 0;
+    final r = await launcher().launch(
+      sessionId: 's1',
+      manuscriptId: msId,
+      askRange: (scope) async {
+        asked++;
+        return null;
+      },
+    );
+
+    expect(asked, 0, reason: '3 章 / 小字数不许弹确认卡');
+    expect(r.isRan, isTrue);
+    expect(r.scope!.fromNo, 1);
+    expect(r.scope!.toNo, 3);
+    expect(r.outcome!.isCompleted, isTrue);
+  });
+
+  test('超阈值：问了用户说不上 ⇒ 不跑、不建 run', () async {
+    await seed(5);
+    final r = await launcher().launch(
+      sessionId: 's1',
+      manuscriptId: msId,
+      askRange: (scope) async {
+        expect(scope.chapterCount, 5, reason: '默认范围就是整本，不许偷偷收窄');
+        return null;
+      },
+    );
+
+    expect(r.kind, RangeLaunchKind.cancelled);
+    expect(await store.load('s1'), isNull, reason: '放弃时不许留下一个「在跑」的 run');
+  });
+
+  test('超阈值：用户选第 2–3 章 ⇒ run 只含这两章', () async {
+    final ids = await seed(5);
+    final r = await launcher().launch(
+      sessionId: 's1',
+      manuscriptId: msId,
+      askRange: (scope) async => (fromNo: 2, toNo: 3),
+    );
+
+    expect(r.isRan, isTrue);
+    expect(r.outcome!.run.chapterIds, [ids[1], ids[2]]);
+    expect(r.scope!.label, contains('第 2–3 章'));
+    expect(r.outcome!.run.rangeLabel, '第 2–3 章');
+  });
+
+  test('超阈值：起止非法（0–99）⇒ 按放弃处理，不退回前几章', () async {
+    await seed(5);
+    final r = await launcher().launch(
+      sessionId: 's1',
+      manuscriptId: msId,
+      askRange: (scope) async => (fromNo: 0, toNo: 99),
+    );
+
+    expect(r.kind, RangeLaunchKind.cancelled);
+    expect(await store.load('s1'), isNull);
+  });
+
+  test('没有可诊断正文 ⇒ nothingToRun，不建 run', () async {
+    await chRepo.createChapter(msId, title: '空章', content: '   ');
+    final r = await launcher().launch(
+      sessionId: 's1',
+      manuscriptId: msId,
+      askRange: (scope) async => null,
+    );
+
+    expect(r.kind, RangeLaunchKind.nothingToRun);
+    expect(await store.load('s1'), isNull);
+  });
+
+  test('空正文章不进范围：分母不会被空章撑大', () async {
+    final ids = await seed(2);
+    await chRepo.createChapter(msId, title: '空章', content: '');
+    final r = await launcher().launch(
+      sessionId: 's1',
+      manuscriptId: msId,
+      askRange: (scope) async => null,
+    );
+
+    expect(r.scope!.chapterCount, 2);
+    expect(r.outcome!.run.chapterIds, ids);
+  });
+
+  test('跑中按停 ⇒ cancelled，已跑章保留在 run 里', () async {
+    await seed(3);
+    var done = 0;
+    final r = await launcher().launch(
+      sessionId: 's1',
+      manuscriptId: msId,
+      askRange: (scope) async => null,
+      shouldStop: () => ++done > 1,
+    );
+
+    expect(r.outcome!.kind, RangeRunOutcomeKind.cancelled);
+    expect(r.outcome!.run.doneCount, greaterThan(0));
+    expect((await store.load('s1'))!.doneCount, r.outcome!.run.doneCount);
+  });
+}
