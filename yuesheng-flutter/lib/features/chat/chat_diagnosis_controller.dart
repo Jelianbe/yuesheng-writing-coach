@@ -2,9 +2,10 @@
 // chat_diagnosis_controller — 聊天页诊断/活跃问题动作控制器
 //
 // 从 chat_teaching.dart（原 part/extension）真分解而来：handleAutoDiagnose /
-//   loadSyndromeHistorySection / loadActiveProblems / handleMarkComplete /
-//   handleRemoveProblem。原 76 行超限方法拆为 handleAutoDiagnose +
-//   _showTooShortSnack + _runDiagnosis + _finalizeDiagnosis（R-019）。
+//   loadActiveProblems / handleMarkComplete / handleRemoveProblem。原 76 行超限方法拆为
+//   handleAutoDiagnose + _showTooShortSnack + _runDiagnosis + _finalizeDiagnosis（R-019）。
+// 2026-12-27：单章诊断的取料/跑/落库搬进 [ChapterDiagnosisService]（范围诊断要循环调用），
+//   本文件只剩装配 + 流式增量 + 按去向分派（分块链已落库 / 短文链交老师）。
 // 依赖经 [ChatPageHost] 显式注入；回退发送委托 [ChatTeachingController]。
 // ─────────────────────────────────────────────────────────────
 
@@ -14,26 +15,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/app_theme.dart';
-import '../../config/diagnosis_temperature.dart';
 import '../../config/shared_constants.dart';
 import '../../data/database/database.dart';
-import '../../data/repositories/app_state_repository.dart';
 import '../../data/repositories/chapter_repository.dart';
 import '../../data/repositories/diagnosis_repository.dart';
-import '../../data/repositories/event_fact_repository.dart';
 import '../../data/repositories/session_repository.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/chat_store.dart';
 import '../../providers/growth_dirty_signal.dart';
 import '../../providers/session_providers.dart';
-import '../../services/chapter_position.dart';
-import '../../services/discovery_card_payload.dart';
+import '../../services/chapter_diagnosis_service.dart';
 import '../../services/discovery_chat_pilot.dart';
-import '../../services/discovery_note.dart';
 import '../../services/progressive_diagnosis.dart';
 import '../../services/source_plane_capture.dart';
-import '../../services/story_structure_profile.dart';
-import '../../services/syndrome_tracker.dart';
 import '../../services/verification_gate.dart';
 import 'chat_page_host.dart';
 import 'chat_teaching_controller.dart';
@@ -125,86 +119,42 @@ class ChatDiagnosisController {
     );
   }
 
-  /// 本书结构画像文本（ADR-0006：覆盖度不足/事件表空/异常 ⇒ 空串）。
-  Future<String> _structureProfileText(Chapter chapter) async {
-    final db = host.ref.read(appDatabaseProvider);
-    final text = await buildStoryStructureProfileText(
-      eventFactRepo: EventFactRepository(db),
-      chapterRepo: ChapterRepository(db),
-      diagnosisRepo: DiagnosisRepository(db),
-      manuscriptId: chapter.manuscriptId,
-    );
-    return text ?? '';
-  }
-
-  /// W-15-B B1 级序 b：会话活跃症候 ID 集（merge 超预算降级过滤判据；加载失败返空集=级序 b 跳过）。
-  Future<Set<String>> _activeSyndromeIds(String sessionId) async {
-    try {
-      final problems = await DiagnosisRepository(
-        host.ref.read(appDatabaseProvider),
-      ).listActiveProblems(sessionId);
-      return problems.map((p) => p.syndromeId).toSet();
-    } catch (_) {
-      return const {};
-    }
-  }
-
-  /// W-18 用户温度档（merge 段；灵活档 ⇒ null ⇒ 请求体逐字节不变）。
-  Future<double?> _mergeTemperature() async => mergeTemperatureFor(
-    await AppStateRepository(
-      host.ref.read(appDatabaseProvider),
-    ).getDiagnosisTemperature(),
-  );
-
+  /// 单章诊断：取料/跑/落库在 [ChapterDiagnosisService]（可循环调用），
+  /// 这里只做「接流式增量 + 按去向分派」——范围诊断要循环，所以这层必须薄。
   Future<void> _runDiagnosis(
     Chapter chapter,
     SessionBootstrapState bootstrap,
   ) async {
-    final historySection = await loadSyndromeHistorySection(
-      bootstrap.sessionId,
-    );
-    final diagPrefs = await AppStateRepository(
-      host.ref.read(appDatabaseProvider),
-    ).getDiagnosisPrefs();
-    host.ref.read(chatServiceProvider).disabledSyndromeIds =
-        diagPrefs?.effectiveDisabledIds ?? const {};
-    final position = await _positionOf(chapter);
-    final configured = await discoveryConfigured(); // S3（R-027 已批）：三键齐轮次快照。
-    DiscoveryParseResult? discoveryResult;
-    final progressive = await runProgressiveDiagnosis(
-      content: chapter.content,
-      title: chapter.title,
-      llmClient: host.ref.read(llmClientProvider),
+    final outcome = await diagnosisService().diagnose(
+      chapter: chapter,
       sessionId: bootstrap.sessionId,
-      diagnosisContext: historySection,
-      structureProfile: await _structureProfileText(chapter),
-      disabledSyndromeIds: diagPrefs?.effectiveDisabledIds ?? const {},
-      chapterOrder: position?.order,
-      totalChapters: position?.total,
-      mergeTemperature: await _mergeTemperature(),
-      activeSyndromeIds: await _activeSyndromeIds(bootstrap.sessionId),
-      verificationGate: productionVerificationGate(),
-      onDiscovery: (r) => discoveryResult = r,
-      onContent: (delta) {
-        host.ref.read(chatStoreProvider.notifier).appendStreamingContent(delta);
-      },
+      onDelta: (delta) => host.ref
+          .read(chatStoreProvider.notifier)
+          .appendStreamingContent(delta),
     );
-    if (progressive != null) {
-      await _commitChunkedDiagnosis(
-        progressive,
-        chapter,
-        bootstrap.sessionId,
-        discoverySectionOf(configured, discoveryResult),
-      );
-    } else {
+    if (outcome.route == ChapterDiagnosisRoute.teaching) {
       await teaching.handleSend(
         '请诊断本章：《${chapter.title}》',
         stageLabel: '正在诊断本章…',
         chapterFullText: chapter.content,
-        chapterPosition: position,
+        chapterPosition: outcome.position,
       );
       unawaited(_runDiscoveryPilot(chapter));
     }
+  }
+
+  /// 装配单章诊断服务（chat 页侧的依赖注入点；范围诊断复用同一个实例）。
+  ///
+  /// 只把「落库」和「禁用症候」两件事以函数形式递进去——服务不认 ChatService 那七件依赖，
+  /// 这样范围诊断循环调用时不必再拖 chat 页的装配。
+  ChapterDiagnosisService diagnosisService() {
+    final chatService = host.ref.read(chatServiceProvider);
+    return ChapterDiagnosisService(
+      db: host.ref.read(appDatabaseProvider),
+      llmClient: host.ref.read(llmClientProvider),
+      commit: chatService.commitDiagnosisFromContent,
+      applyDisabled: (ids) => chatService.disabledSyndromeIds = ids,
+    );
   }
 
   /// 落点乙试点（裁点甲 · R-027 已批 · T-20261109-01）：短链发现调用入候选区。
@@ -216,32 +166,6 @@ class ChatDiagnosisController {
     );
   }
 
-  /// 分块链路收尾：解析合并结果 + 持久化 + 卡片插入（R-019 自 `_runDiagnosis` 拆出）。
-  Future<void> _commitChunkedDiagnosis(
-    ProgressiveResult progressive,
-    Chapter chapter,
-    String sessionId,
-    DiscoverySectionCard? discovery,
-  ) async {
-    await host.ref
-        .read(chatServiceProvider)
-        .commitDiagnosisFromContent(
-          sessionId: sessionId,
-          fullContent: progressive.fullContent,
-          chapterContent: chapter.content,
-          // S3：出口三折叠条数据随诊断卡落库（null ⇒ 不落 key ⇒ S0）。
-          discovery: discovery,
-          chunkBreakdown: progressive.breakdown,
-        );
-  }
-
-  /// 真实位次的本地入口（仓库构造注入 `resolveChapterPosition`，R-019 计数留白）。
-  Future<({int order, int total})?> _positionOf(Chapter chapter) =>
-      resolveChapterPosition(
-        ChapterRepository(host.ref.read(appDatabaseProvider)),
-        chapter,
-      );
-
   /// 诊断收尾：复位流式标志并回读消息列表。
   Future<void> _finalizeDiagnosis(String sessionId) async {
     host.ref.read(chatStoreProvider.notifier).setStreaming(false);
@@ -249,19 +173,6 @@ class ChatDiagnosisController {
       host.ref.read(appDatabaseProvider),
     ).listMessages(sessionId);
     host.ref.read(chatStoreProvider.notifier).setMessages(messages);
-  }
-
-  /// B 档：跨轮次症候历史 → 注入文本。加载失败返回空串（不阻断主流程）。
-  Future<String> loadSyndromeHistorySection(String sessionId) async {
-    try {
-      final tracker = SyndromeTracker(
-        DiagnosisRepository(host.ref.read(appDatabaseProvider)),
-      );
-      final tracked = await tracker.loadSyndromeTrends(sessionId);
-      return formatSyndromeHistory(tracked);
-    } catch (_) {
-      return '';
-    }
   }
 
   /// 批次 18 活跃问题面板：加载当前会话活跃问题列表。

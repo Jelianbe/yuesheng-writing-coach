@@ -407,18 +407,41 @@ void main() {
 
     test('★#B4-2 两条链都以「传参」形态接上（不只是 import）', () {
       final r = scan();
-      expect(r.called.length, 3, reason: '1 处定义 + 两条链各 1 处调用');
-      for (final f in const [
+      // 分母是「引用该函数的 lib 文件」：定义处 1 + chat 链 2（控制器还留着发现试点的
+      // gate 装配）+ 写作面板链 1 = 4。多一个文件就是要多一处装配，必须显式改这里。
+      expect(r.called.toSet(), {
+        'lib/services/verification_gate.dart',
         'lib/features/chat/chat_diagnosis_controller.dart',
+        'lib/services/chapter_diagnosis_service.dart',
         'lib/features/writing/writing_coach_panel_diagnosis_runner.dart',
-      ]) {
-        final src = File(f).readAsStringSync();
-        expect(
-          src.contains('verificationGate: productionVerificationGate()'),
-          isTrue,
-          reason: '$f 必须把 gate 作为 runProgressiveDiagnosis 的参数传入',
-        );
-      }
+      }, reason: 'V-1：引用集合固定；新增文件即新增装配点，须同时说明理由');
+      // 2026-12-27：chat 链的单章诊断搬进 chapter_diagnosis_service（范围诊断要循环调用），
+      // 装配点随调用一起搬。判据跟着搬而**不是放宽**：候选文件里恰有 1 处持有传参——
+      // 搬走可以，复制一份出来就是分叉，照样判红。
+      const chatCandidates = [
+        'lib/features/chat/chat_diagnosis_controller.dart',
+        'lib/services/chapter_diagnosis_service.dart',
+      ];
+      final holders = [
+        for (final f in chatCandidates)
+          if (File(f).readAsStringSync().contains(
+            'verificationGate: productionVerificationGate()',
+          ))
+            f,
+      ];
+      expect(
+        holders.length,
+        1,
+        reason: 'chat 链的 gate 装配点必须恰 1 处（$chatCandidates）',
+      );
+      final writingSrc = File(
+        'lib/features/writing/writing_coach_panel_diagnosis_runner.dart',
+      ).readAsStringSync();
+      expect(
+        writingSrc.contains('verificationGate: productionVerificationGate()'),
+        isTrue,
+        reason: '写作面板链必须把 gate 作为 runProgressiveDiagnosis 的参数传入',
+      );
     });
 
     test('★#B4-3 装配结果可用，且三键读取是惰性的（构造期不碰 storage）', () {
@@ -430,17 +453,33 @@ void main() {
     });
 
     test('★#B4-4 两条入口都把 progressive.breakdown 透传给诊断落库（R-027 · A 口径）', () {
-      for (final f in const [
+      // chat 链的落库调用 2026-12-27 搬进 chapter_diagnosis_service，判据跟着搬：
+      // 候选里恰 1 处持有「chunkBreakdown = 某处 progressive.breakdown」，丢了照样红。
+      final breakdownOf = RegExp(
+        r'chunkBreakdown:\s*\w*\.?progressive\.breakdown',
+      );
+      const chatCandidates = [
         'lib/features/chat/chat_diagnosis_controller.dart',
-        'lib/features/writing/writing_coach_panel_diagnosis_runner.dart',
-      ]) {
-        final src = File(f).readAsStringSync();
-        expect(
-          src.contains('chunkBreakdown: progressive.breakdown'),
-          isTrue,
-          reason: '$f 这条入口不再透传 breakdown ⇒ 分块部分失败信号到不了摘要卡',
-        );
-      }
+        'lib/services/chapter_diagnosis_service.dart',
+      ];
+      final holders = [
+        for (final f in chatCandidates)
+          if (breakdownOf.hasMatch(File(f).readAsStringSync())) f,
+      ];
+      expect(
+        holders.length,
+        1,
+        reason: 'chat 链的 breakdown 透传点必须恰 1 处（$chatCandidates）',
+      );
+      expect(
+        breakdownOf.hasMatch(
+          File(
+            'lib/features/writing/writing_coach_panel_diagnosis_runner.dart',
+          ).readAsStringSync(),
+        ),
+        isTrue,
+        reason: '写作面板链不再透传 breakdown ⇒ 分块部分失败信号到不了摘要卡',
+      );
     });
   });
 
