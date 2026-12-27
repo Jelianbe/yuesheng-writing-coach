@@ -26,5 +26,11 @@ void main() {
     test('只差一个字（诊断全书吧）不算——宁可不接管', () {
       expect(isRangeDiagnosisCommand('诊断全书吧'), isFalse);
     });
+
+    test('带 @ 书引用也要认（真机用户发的就是「@《书名》诊断」）', () {
+      expect(isRangeDiagnosisCommand('@《长夜》诊断'), isTrue);
+      expect(isRangeDiagnosisCommand('@《长夜》 诊断 全书'), isTrue);
+      expect(isRangeDiagnosisCommand('@《长夜》这段诊断说得对吗'), isFalse);
+    });
   });
 }

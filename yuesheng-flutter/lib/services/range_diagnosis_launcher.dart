@@ -12,10 +12,14 @@
 //   · 不预估金额 —— `llm_cost.dart` 已裁定不折算金额。
 // ─────────────────────────────────────────────────────────────
 
+import 'package:drift/drift.dart' show Variable;
+
 import '../data/database/database.dart';
 import '../data/repositories/chapter_repository.dart';
 import 'chapter_diagnosis_service.dart';
+import 'diagnosis_fingerprint.dart' show buildDiagnosisFingerprint;
 import 'diagnosis_run.dart';
+import 'diagnosis_run_stale.dart';
 import 'diagnosis_scope.dart';
 import 'range_diagnosis_progress.dart';
 import 'range_diagnosis_runner.dart';
@@ -58,7 +62,12 @@ typedef RangeAsk =
 /// 只认**整句就是命令**（去空白后 ≤12 字且命中固定说法），不做关键词包含——
 /// 否则「这段诊断说得对吗」也会被劫走。宁可不接管（走普通聊天），也不误抢。
 bool isRangeDiagnosisCommand(String raw) {
-  final text = raw.replaceAll(RegExp(r'\s+'), '').trim();
+  // 防御：@ 解析器异常时 `resolve` 会原样吐回带引用标记的句子（catch 分支），
+  // 这里再剥一次「@《…》」形式的书引用，免那条支路静默失配。
+  final text = raw
+      .replaceAll(RegExp(r'@《[^》]*》'), '')
+      .replaceAll(RegExp(r'\s+'), '')
+      .trim();
   if (text.isEmpty || text.length > 12) return false;
   return const {
     '诊断',
@@ -119,13 +128,7 @@ class RangeDiagnosisLauncher {
     bool Function()? shouldStop,
     void Function(RangeDiagnosisProgress)? onProgress,
   ) async {
-    final run = DiagnosisRun(
-      sessionId: sessionId,
-      manuscriptId: chosen.manuscriptId,
-      chapterIds: chosen.chapterIds,
-      fromNo: chosen.fromNo,
-      toNo: chosen.toNo,
-    );
+    final run = await _resumeOrNew(chosen, sessionId);
     await store.save(run);
 
     final coord = RangeDiagnosisCoordinator(
@@ -162,6 +165,73 @@ class RangeDiagnosisLauncher {
       fromNo: picked.fromNo,
       toNo: picked.toNo,
     );
+  }
+
+  /// 接着上次跑，还是从头建一轮。
+  ///
+  /// 只有「同一本书 + 同一范围 + 上次是被中断/被叫停」才续跑（用户真按过停，
+  /// 或中途失败，已诊断的章不该白花第二次钱）。但**「跑过」不等于「跑的是现在这版正文」**：
+  /// 用户停下去改了某一章再来说「诊断」，那章的旧判词已经对不上现在的字，
+  /// 必须退回重跑 —— 判据是 `diagnosis_results.chapter_hash` 与当前正文指纹等值。
+  Future<DiagnosisRun> _resumeOrNew(
+    DiagnosisScope chosen,
+    String sessionId,
+  ) async {
+    final fresh = DiagnosisRun(
+      sessionId: sessionId,
+      manuscriptId: chosen.manuscriptId,
+      chapterIds: chosen.chapterIds,
+      fromNo: chosen.fromNo,
+      toNo: chosen.toNo,
+    );
+    final saved = await store.load(sessionId);
+    if (saved == null || !_resumable(saved, chosen)) return fresh;
+    final resumed = retargetStale(
+      run: saved,
+      currentHashes: await _currentHashes(chosen),
+      diagnosedHashes: await _diagnosedHashes(chosen.chapterIds),
+    );
+    return resumed.withStatus(DiagnosisRunStatus.running);
+  }
+
+  bool _resumable(DiagnosisRun saved, DiagnosisScope chosen) {
+    if (saved.status == DiagnosisRunStatus.completed) return false;
+    if (saved.status == DiagnosisRunStatus.running) return false; // 上一轮没结束，另起
+    if (saved.manuscriptId != chosen.manuscriptId) return false;
+    if (saved.fromNo != chosen.fromNo || saved.toNo != chosen.toNo) {
+      return false;
+    }
+    return saved.chapterIds.join(',') == chosen.chapterIds.join(',');
+  }
+
+  /// 章 id → 当前正文指纹（**与 `diagnosis_results.chapter_hash` 同一算法**）。
+  Future<Map<String, String>> _currentHashes(DiagnosisScope chosen) async {
+    final chapters = await ChapterRepository(
+      db,
+    ).listChapters(chosen.manuscriptId);
+    final inScope = chosen.chapterIds.toSet();
+    return {
+      for (final ch in chapters)
+        if (inScope.contains(ch.id))
+          ch.id: buildDiagnosisFingerprint(chapterText: ch.content).chapterHash,
+    };
+  }
+
+  /// 章 id → 上次诊断时记下的指纹（同章多行取**最后一条**；旧行不算）。
+  Future<Map<String, String?>> _diagnosedHashes(List<String> chapterIds) async {
+    if (chapterIds.isEmpty) return const {};
+    final marks = List.filled(chapterIds.length, '?').join(',');
+    final rows = await db
+        .customSelect(
+          'SELECT target_ref_id AS id, chapter_hash AS h FROM diagnosis_results '
+          "WHERE target_ref_type = 'chapter' AND status != 'replaced' "
+          'AND target_ref_id IN ($marks) ORDER BY timestamp ASC',
+          variables: [for (final id in chapterIds) Variable.withString(id)],
+        )
+        .get();
+    return {
+      for (final r in rows) r.read<String>('id'): r.readNullable<String>('h'),
+    };
   }
 
   /// 单章诊断：范围跑批时不往聊天消息里写增量（onDelta 不传）。

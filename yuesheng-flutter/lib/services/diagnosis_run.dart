@@ -75,6 +75,10 @@ class DiagnosisRun {
   DiagnosisRun withStatus(DiagnosisRunStatus next) =>
       _copy(done: null, status: next);
 
+  /// 用一批章 id **替换**「已完成」（不是追加）。
+  /// 唯一用途：正文被改过 ⇒ 把那几章从 done 里摘回去重跑（见 `diagnosis_run_stale.dart`）。
+  DiagnosisRun onlyDone(List<String> ids) => _copy(done: ids, status: null);
+
   DiagnosisRun _copy({List<String>? done, DiagnosisRunStatus? status}) =>
       DiagnosisRun(
         sessionId: sessionId,

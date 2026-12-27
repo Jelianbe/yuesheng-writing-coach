@@ -68,13 +68,15 @@ class ChatTeachingController {
     TrainingSelfAssessment? trainingSelfAssessment,
   }) async {
     if (text.isEmpty) return;
-    final taker = rangeDiagnosisTaker;
-    if (taker != null && await taker(text)) return;
-    await _maybeShowApiNudge(text);
     final bootstrap = host.ref.read(sessionBootstrapProvider).valueOrNull;
     if (bootstrap == null) return;
     final mention = await _mentions.resolve(text, bootstrap.sessionId);
     if (mention.text.trim().isEmpty) return;
+    // 判命令要用**去 @ 之后**的文本（原始句含 `@《书名》` 永不算命中）；
+    // 此处 @ 已落成主引用，下游才拿得到 manuscriptId。
+    final taker = rangeDiagnosisTaker;
+    if (taker != null && await taker(mention.text)) return;
+    await _maybeShowApiNudge(text);
     _mentions.showFeedback(mention);
     _beginSendUi(stageLabel);
 
