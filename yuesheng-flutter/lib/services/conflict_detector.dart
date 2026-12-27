@@ -66,9 +66,15 @@ typedef CharacterFactInput = ({
 List<ConflictObservation> detectCharacterConflicts(
   List<CharacterFactInput> characters, {
 
-  /// 章号口径表（`buildChapterNoMap` 的产物）：给了就**只认** `chapterSortOrder`
-  /// 换展示号，不给则退回旧口径（`chapter` 列）——存量调用与字节冻结测试不变。
+  /// 章号口径表（`buildChapterNoMap` 的产物）：给了就把**有身份**的断言换成
+  /// 展示号，无身份的回退旧列标称号——存量调用与字节冻结测试不变。
   Map<int, int>? chapterNoMap,
+
+  /// 只在注入侧开（2026-12-27 舰长盲点轮）：`true` ⇒ 同章两值不算「前后不一致」，
+  /// 每章只取最早一条再比，读起来才真是「跨章」。**默认关**——详情页
+  /// 「两处描述不一致」卡要的正是同章两值也提示（同章自相矛盾也是矛盾），
+  /// 全局开会把那张卡整块打空。
+  bool crossChapterOnly = false,
 }) {
   final observations = <ConflictObservation>[];
 
@@ -77,7 +83,10 @@ List<ConflictObservation> detectCharacterConflicts(
       // I-5：矛盾只在档案层（narrator × narrator）之间产生；台词/内心组
       // 永不进矛盾判据（跨层永不出「矛盾」，只走 [detectSpeechLayerObservations]）。
       if (entry.key.$2 != 'narrator') continue;
-      final ordered = _earliestTwoDistinct(entry.value);
+      final ordered = _earliestTwoDistinct(
+        entry.value,
+        crossChapterOnly: crossChapterOnly,
+      );
       if (ordered == null) continue;
       observations.add(
         ConflictObservation(
@@ -399,16 +408,29 @@ Map<(String, String), List<CharacterAssertion>> _groupActiveByModality(
   return byKey;
 }
 
-/// 按（章节 → 时间戳）升序，取**两个不同章**的不同值；不足 → null。
+/// 按（章节 → 时间戳）升序，取两个不同值的断言；不足 → null。
 ///
-/// 2026-12-27：补跨章守卫——同章两条异值此前会报成「第3章「17」→ 第3章「19」」，
-/// 读起来像「跨章不一致」其实同章，属误述；现在每章只取最早一条再比较。
+/// [crossChapterOnly] 关（默认）＝旧判据逐字语义：全体按时间排，取最早两个不同值
+/// ——同章两值照报（详情页「两处描述不一致」就靠这个）。
+///
+/// 开 ＝ 跨章守卫（2026-12-27）：同章两条异值此前会报成「第3章「17」→ 第3章「19」」，
+/// 读起来像「跨章不一致」其实同章，属误述；此时每章只取最早一条再比较。
 /// 章身份优先 `chapterSortOrder`（ADR-C96 裁定 1），其次 `chapter`；两者皆无
 /// 的断言按各自时间戳独立成组，**不伪造章号**（这样「早期→早期」的真前后不一仍报）。
 List<CharacterAssertion>? _earliestTwoDistinct(
-  List<CharacterAssertion> values,
-) {
+  List<CharacterAssertion> values, {
+  bool crossChapterOnly = false,
+}) {
   final sorted = List<CharacterAssertion>.from(values)..sort(_byTimeAsc);
+  if (!crossChapterOnly) {
+    final seen = <String>{};
+    final ordered = <CharacterAssertion>[];
+    for (final v in sorted) {
+      if (seen.add(v.value)) ordered.add(v);
+      if (ordered.length >= 2) break;
+    }
+    return ordered.length < 2 ? null : ordered;
+  }
   final firstOfChapter = <Object, CharacterAssertion>{};
   for (final v in sorted) {
     firstOfChapter.putIfAbsent(_chapterKeyOf(v), () => v);
@@ -440,11 +462,14 @@ int _byTimeAsc(CharacterAssertion a, CharacterAssertion b) {
 int _chapterOrderOf(CharacterAssertion a) =>
     a.chapterSortOrder ?? a.chapter ?? (1 << 30);
 
-/// 一行断言描述。给了 [chapterNoMap] 就**只认** `chapterSortOrder` 并换成展示号
-/// （无身份 ⇒ 「早期」，不拿 `chapter` 那列多源混写的数凑数）；不给则退回旧口径。
+/// 一行断言描述。有真身份（`chapterSortOrder` + 给了表）⇒ 换成展示号；
+/// 没身份但有 `chapter` 列 ⇒ 仍按它打印标称号（**不吞数字**：存量行只有这一列，
+/// 打「早期」等于把可读信息抹掉，且注入侧 prompt 会从「第3章→第15章」退化成
+/// 「早期→早期」，模型读不出时间关系）。两列皆无 ⇒ 「早期」。
 String _describeAssertion(CharacterAssertion a, [Map<int, int>? chapterNoMap]) {
-  final chapter = chapterNoMap == null
-      ? a.chapter
+  final byIdentity = chapterNoMap == null
+      ? null
       : displayChapterNo(chapterNoMap, a.chapterSortOrder);
+  final chapter = byIdentity ?? a.chapter;
   return chapter != null ? '第$chapter章「${a.value}」' : '早期「${a.value}」';
 }

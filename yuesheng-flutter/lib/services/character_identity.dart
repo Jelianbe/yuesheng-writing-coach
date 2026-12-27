@@ -82,9 +82,11 @@ List<EventFact> filterEventsByIdentity(
 List<ConflictObservation> detectConflictsForFacts(
   List<CharacterFact> facts, {
   Map<int, int>? chapterNoMap,
+  bool crossChapterOnly = false,
 }) => detectCharacterConflicts(
   groupByIdentity(facts),
   chapterNoMap: chapterNoMap,
+  crossChapterOnly: crossChapterOnly,
 );
 
 /// 话语层判据入口：身份合并 + 自述↔档案 / 自述↔自述检测。

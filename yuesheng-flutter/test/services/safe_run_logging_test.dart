@@ -241,6 +241,8 @@ void main() {
       //   经 _logSafeRun 留痕）⇒ 总数 40 → 41（dg：4 → 5）。**口径未放宽**：
       //   仍是「每个降级点都必须经 _logSafeRun」，只是清点多了一处；该点默认
       //   不参与装配（kEnableDiagnosisEvidenceInjection=false）。
+      // ★ 2026-12-27 章号口径批：`message_injector_fact` 新增 `_chapterNoMapOf`
+      //   的读库失败降级点（退回旧章号口径、不阻断注入）⇒ 总数 41 → 42（mi +1）。
       final dis = File(
         'lib/services/diagnosis_injection_service.dart',
       ).readAsStringSync();
@@ -266,7 +268,7 @@ void main() {
             dfCalls +
             disCalls +
             asmCalls,
-        41,
+        42,
         reason:
             'CR-53 应覆盖全部降级点'
             '（实际 mi=$miCalls pr=$prCalls st=$stCalls wd=$wdCalls '

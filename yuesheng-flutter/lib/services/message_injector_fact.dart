@@ -183,14 +183,17 @@ class FactObservationSupport {
       );
       if (facts.isEmpty) return;
       // C78 批次2b（§5.3）：改走共享判据入口——先按身份合并（别名行不漏检），
-      // 再检测；摘录仍在本地填（AI 侧用当前诊断章节正文，与判据刻意分离）。
-      // 逐行等价于原 .map() 构造 inputs + detectCharacterConflicts + 填 excerpt，
-      // 零行为变更，唯一差别是**先做了身份合并**（原逻辑漏掉的一环）。
-      // 2026-12-27：章号改走「现列表序位」（ADR-C95/C96）——此前用 `chapter`
-      // 那列（AI 标称号 / 用户手填数 / 旧机器链路 sort_order 混写）印「第N章」，
-      // 删过首章的稿会把章号说错。读列表失败就不给表，退回旧口径（不阻断注入）。
+      // 再检测；摘录仍本地填（AI 侧用当前诊断章节正文，与判据刻意分离）。
+      // 2026-12-27：章号走「现列表序位」（ADR-C95/C96）——此前用 `chapter` 那列
+      // （AI 标称号/手填数/旧链路 sort_order 混写）印「第N章」，删过首章即说错；
+      // 读列表失败就不给表，退回旧口径（不阻断注入）。
       final chapterNoMap = await _chapterNoMapOf(chapter.manuscriptId);
-      final raw = detectConflictsForFacts(facts, chapterNoMap: chapterNoMap);
+      // 注入侧只要「跨章前后不一致」：同章两值不进 prompt（否则读出「第3章→第3章」）。
+      final raw = detectConflictsForFacts(
+        facts,
+        chapterNoMap: chapterNoMap,
+        crossChapterOnly: true,
+      );
       final observations = fillConflictExcerpts(raw, chapter.content);
       final ctx = buildConflictObservationsContext(observations);
       if (ctx != null) {

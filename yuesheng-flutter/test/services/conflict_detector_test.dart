@@ -364,7 +364,10 @@ void main() {
   });
 
   // ── 2026-12-27：跨章守卫 + 章号口径（屏侧已通，这两处是判据债）──
-  group('跨章守卫：同章两值不算「跨章不一致」', () {
+  //  守卫**只对注入侧开**（`crossChapterOnly: true`）：详情页「两处描述不一致」
+  //  卡要的就是同章两值也提示，全局开会把那块打空（本轮门禁真红过，见
+  //  character_detail_page_test「F05 冲突卡自渲染的章标只吃身份」）。
+  group('跨章守卫（crossChapterOnly）：同章两值不算「跨章不一致」', () {
     CharacterAssertion age(int? sortOrder, String v, int ts, {int? chapter}) =>
         CharacterAssertion(
           attribute: '年龄',
@@ -374,20 +377,30 @@ void main() {
           timestamp: ts,
         );
 
-    test('同一章两条异值 ⇒ 不报（此前会打成「第3章→第3章」）', () {
+    List<ConflictObservation> detect(
+      List<CharacterAssertion> assertions, {
+      Map<int, int>? chapterNoMap,
+    }) => detectCharacterConflicts(
+      [(name: '黑山羊', assertions: assertions)],
+      chapterNoMap: chapterNoMap,
+      crossChapterOnly: true,
+    );
+
+    test('默认关：同一章两条异值照报（详情页卡靠这个）', () {
       final out = detectCharacterConflicts([
         (name: '黑山羊', assertions: [age(2, '17', 1), age(2, '19', 2)]),
       ]);
+      expect(out, hasLength(1), reason: '同章自相矛盾也是矛盾，详情页要提示');
+      expect(out.single.description, '早期「17」→ 早期「19」');
+    });
+
+    test('同一章两条异值 ⇒ 不报（此前会打成「第3章→第3章」）', () {
+      final out = detect([age(2, '17', 1), age(2, '19', 2)]);
       expect(out, isEmpty);
     });
 
     test('同章两条 + 另一章一条 ⇒ 报，且两条来自不同章', () {
-      final out = detectCharacterConflicts([
-        (
-          name: '黑山羊',
-          assertions: [age(0, '17', 1), age(0, '18', 2), age(2, '19', 3)],
-        ),
-      ]);
+      final out = detect([age(0, '17', 1), age(0, '18', 2), age(2, '19', 3)]);
       expect(out, hasLength(1));
       final vals = out.single.orderedValues;
       expect(vals.map((a) => a.value).toList(), [
@@ -398,44 +411,31 @@ void main() {
     });
 
     test('两条都无章身份 ⇒ 仍报（不伪造章号，描述为「早期」）', () {
-      final out = detectCharacterConflicts([
-        (name: '黑山羊', assertions: [age(null, '17', 1), age(null, '19', 2)]),
-      ]);
+      final out = detect([age(null, '17', 1), age(null, '19', 2)]);
       expect(out, hasLength(1));
       expect(out.single.description, '早期「17」→ 早期「19」');
     });
 
-    test('给了章号表 ⇒ 描述用展示号，且不拿 chapter 那列凑数', () {
-      // 删过首章：现列表第 1、2 章是 sortOrder 1、2。
-      final out = detectCharacterConflicts(
-        [
-          (
-            name: '黑山羊',
-            assertions: [
-              age(1, '17', 1, chapter: 99),
-              age(2, '19', 2, chapter: 99),
-            ],
-          ),
-        ],
+    test('给了章号表 ⇒ 描述用展示号，不拿 chapter 那列凑数', () {
+      // 删过首章：现列表第 1、2 章是 sortOrder 1、2；chapter 列故意写成 99 的假号。
+      final out = detect(
+        [age(1, '17', 1, chapter: 99), age(2, '19', 2, chapter: 99)],
         chapterNoMap: const {1: 1, 2: 2},
       );
       expect(out.single.description, '第1章「17」→ 第2章「19」');
     });
 
-    test('给了章号表但断言无 sortOrder ⇒ 说「早期」，不回头用 chapter 猜号', () {
-      final out = detectCharacterConflicts(
-        [
-          (
-            name: '黑山羊',
-            assertions: [age(null, '17', 1, chapter: 5), age(2, '19', 2)],
-          ),
-        ],
+    test('无 sortOrder ⇒ 仍用 chapter 标称号（有身份才认身份，不吞数字）', () {
+      final out = detect(
+        [age(null, '17', 1, chapter: 5), age(2, '19', 2)],
         chapterNoMap: const {2: 3},
       );
       expect(
         out.single.description,
-        '第3章「19」→ 早期「17」',
-        reason: '无身份那条按既有规则排最后（null 排最后），但绝不回头用 chapter 猜号',
+        '第3章「19」→ 第5章「17」',
+        reason:
+            '排序按章序（旧列 5 > 身份 2）；有身份那条用展示号，'
+            '无身份的存量行只剩 chapter 这一列可读',
       );
     });
   });
