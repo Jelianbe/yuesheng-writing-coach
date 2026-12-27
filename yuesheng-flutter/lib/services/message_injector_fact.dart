@@ -12,6 +12,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'package:writingcoach/config/token_budget_table.dart';
+import 'package:writingcoach/data/chapter_number.dart' show buildChapterNoMap;
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/character_fact_repository.dart';
 import 'package:writingcoach/data/repositories/chapter_repository.dart';
@@ -185,7 +186,11 @@ class FactObservationSupport {
       // 再检测；摘录仍在本地填（AI 侧用当前诊断章节正文，与判据刻意分离）。
       // 逐行等价于原 .map() 构造 inputs + detectCharacterConflicts + 填 excerpt，
       // 零行为变更，唯一差别是**先做了身份合并**（原逻辑漏掉的一环）。
-      final raw = detectConflictsForFacts(facts);
+      // 2026-12-27：章号改走「现列表序位」（ADR-C95/C96）——此前用 `chapter`
+      // 那列（AI 标称号 / 用户手填数 / 旧机器链路 sort_order 混写）印「第N章」，
+      // 删过首章的稿会把章号说错。读列表失败就不给表，退回旧口径（不阻断注入）。
+      final chapterNoMap = await _chapterNoMapOf(chapter.manuscriptId);
+      final raw = detectConflictsForFacts(facts, chapterNoMap: chapterNoMap);
       final observations = fillConflictExcerpts(raw, chapter.content);
       final ctx = buildConflictObservationsContext(observations);
       if (ctx != null) {
@@ -204,6 +209,16 @@ class FactObservationSupport {
       }
     } catch (e, st) {
       _logSafeRun('冲突检测失败不阻断主流程', e, st);
+    }
+  }
+
+  /// 稿件章号表（sortOrder → 展示号）；读库失败 / 无章 ⇒ null（调用方退回旧口径）。
+  Future<Map<int, int>?> _chapterNoMapOf(String manuscriptId) async {
+    try {
+      return buildChapterNoMap(await _chapterRepo.listChapters(manuscriptId));
+    } catch (e, st) {
+      _logSafeRun('章号表读取失败，F05 退回旧章号口径', e, st);
+      return null;
     }
   }
 

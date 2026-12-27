@@ -15,6 +15,7 @@
 //   （纪律来源：syndrome_recurrence.dart:1-7 记录的同款抽取动机）。
 // ─────────────────────────────────────────────────────────────
 
+import '../data/chapter_number.dart' show displayChapterNo;
 import '../types/character_types.dart';
 import 'evidence_in_chapter.dart';
 
@@ -63,8 +64,12 @@ typedef CharacterFactInput = ({
 /// 以及所出章节已被删/已改写的（stale），一律不参与检测，否则报出来的是
 /// **根本不存在的矛盾**（幽灵 F05）。
 List<ConflictObservation> detectCharacterConflicts(
-  List<CharacterFactInput> characters,
-) {
+  List<CharacterFactInput> characters, {
+
+  /// 章号口径表（`buildChapterNoMap` 的产物）：给了就**只认** `chapterSortOrder`
+  /// 换展示号，不给则退回旧口径（`chapter` 列）——存量调用与字节冻结测试不变。
+  Map<int, int>? chapterNoMap,
+}) {
   final observations = <ConflictObservation>[];
 
   for (final character in characters) {
@@ -79,7 +84,9 @@ List<ConflictObservation> detectCharacterConflicts(
           characterName: character.name,
           attribute: entry.key.$1,
           orderedValues: ordered,
-          description: ordered.map(_describeAssertion).join('→ '),
+          description: ordered
+              .map((a) => _describeAssertion(a, chapterNoMap))
+              .join('→ '),
         ),
       );
     }
@@ -392,32 +399,52 @@ Map<(String, String), List<CharacterAssertion>> _groupActiveByModality(
   return byKey;
 }
 
-/// 按（章节 → 时间戳）升序取**最早的两个不同值**；不足两个不同值 → null。
+/// 按（章节 → 时间戳）升序，取**两个不同章**的不同值；不足 → null。
 ///
-/// 顺序不可调换：先按时间排序、再去重，才能保证留下的两个是「最早出现的」；
-/// 若先去重会篡改「最早」的判定，把真矛盾洗成单值。
+/// 2026-12-27：补跨章守卫——同章两条异值此前会报成「第3章「17」→ 第3章「19」」，
+/// 读起来像「跨章不一致」其实同章，属误述；现在每章只取最早一条再比较。
+/// 章身份优先 `chapterSortOrder`（ADR-C96 裁定 1），其次 `chapter`；两者皆无
+/// 的断言按各自时间戳独立成组，**不伪造章号**（这样「早期→早期」的真前后不一仍报）。
 List<CharacterAssertion>? _earliestTwoDistinct(
   List<CharacterAssertion> values,
 ) {
   final sorted = List<CharacterAssertion>.from(values)..sort(_byTimeAsc);
+  final firstOfChapter = <Object, CharacterAssertion>{};
+  for (final v in sorted) {
+    firstOfChapter.putIfAbsent(_chapterKeyOf(v), () => v);
+  }
   final seen = <String>{};
   final ordered = <CharacterAssertion>[];
-  for (final v in sorted) {
+  for (final v in firstOfChapter.values) {
     if (seen.add(v.value)) ordered.add(v);
     if (ordered.length >= 2) break;
   }
   return ordered.length < 2 ? null : ordered;
 }
 
-/// 断言时间序：章节（null 排最后）→ 时间戳
+/// 章身份键：`s:` = 真身份（sortOrder），`c:` = 旧列，`t:` = 无章身份（各自独立）。
+Object _chapterKeyOf(CharacterAssertion a) {
+  if (a.chapterSortOrder != null) return 's:${a.chapterSortOrder}';
+  if (a.chapter != null) return 'c:${a.chapter}';
+  return 't:${a.timestamp}';
+}
+
+/// 断言时间序：章节（null 排最后）→ 时间戳；章节优先真身份 sortOrder。
 int _byTimeAsc(CharacterAssertion a, CharacterAssertion b) {
-  final ca = a.chapter ?? (1 << 30);
-  final cb = b.chapter ?? (1 << 30);
+  final ca = _chapterOrderOf(a);
+  final cb = _chapterOrderOf(b);
   if (ca != cb) return ca.compareTo(cb);
   return a.timestamp.compareTo(b.timestamp);
 }
 
-String _describeAssertion(CharacterAssertion a) {
-  final chapter = a.chapter;
+int _chapterOrderOf(CharacterAssertion a) =>
+    a.chapterSortOrder ?? a.chapter ?? (1 << 30);
+
+/// 一行断言描述。给了 [chapterNoMap] 就**只认** `chapterSortOrder` 并换成展示号
+/// （无身份 ⇒ 「早期」，不拿 `chapter` 那列多源混写的数凑数）；不给则退回旧口径。
+String _describeAssertion(CharacterAssertion a, [Map<int, int>? chapterNoMap]) {
+  final chapter = chapterNoMap == null
+      ? a.chapter
+      : displayChapterNo(chapterNoMap, a.chapterSortOrder);
   return chapter != null ? '第$chapter章「${a.value}」' : '早期「${a.value}」';
 }

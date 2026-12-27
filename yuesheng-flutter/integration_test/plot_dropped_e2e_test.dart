@@ -181,6 +181,10 @@ class PlotUpstream {
   int teacherHits = 0;
   int chunkHits = 0;
 
+  /// 最近一次诊断请求体（原文）：F05 冲突段这类**只剩 prompt 的地方**，
+  /// 屏上验不了，只能验请求体字节（2026-12-27 章号口径轮）。
+  String lastDiagBody = '';
+
   static Future<PlotUpstream> start({
     String diagReply = kDiagReply,
     String editorReply = kEditorReply,
@@ -234,6 +238,7 @@ class PlotUpstream {
         ? 'chunk'
         : (isEditor ? 'editor' : 'diag');
     if (!isTeacher && !isChunk) _dumpReq(kind, body);
+    if (kind == 'diag') lastDiagBody = body;
     final payload = isTeacher
         ? kTeacherReply
         : isChunk
@@ -1040,6 +1045,10 @@ void main() {
       expect(text, contains('（2/3 章）'), reason: '人物行必须带分母');
       // 只诊断过 1 章 ⇒ 症候层没东西可说，不许蹭出「不止本章」行。
       expect(find.byKey(kCrossChapterNoticeKey), findsNothing);
+      // 注：F05 冲突段（prompt 侧）**不在本用例覆盖范围** ——「诊断本章」按钮发出的
+      // user 消息不含 `kDiagnosisRequestMarker`（『写作诊断分析』），事实观察注入器
+      // 整段跳过（实测 lastDiagBody 无该 marker、无「时序矛盾」段）。章号口径由
+      // `cross_chapter_ledger_reader_test` 的真 DB 用例证明，不在这里假装验过。
 
       // ── 三样之二：DB 行（payload 落库，刷新后不消失）──
       final sumRow = await db

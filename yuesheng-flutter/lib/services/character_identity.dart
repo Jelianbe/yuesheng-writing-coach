@@ -79,8 +79,13 @@ List<EventFact> filterEventsByIdentity(
 /// 对外**只暴露本函数**（与 [fillConflictExcerpts]），不允许调用方自行组合
 /// groupByIdentity + detectCharacterConflicts——一旦漏掉「先合并」这一环，
 /// 就退化成按人物名分组、别名行矛盾重新漏检（批次 3 的 UI 侧尤其容易漏）。
-List<ConflictObservation> detectConflictsForFacts(List<CharacterFact> facts) =>
-    detectCharacterConflicts(groupByIdentity(facts));
+List<ConflictObservation> detectConflictsForFacts(
+  List<CharacterFact> facts, {
+  Map<int, int>? chapterNoMap,
+}) => detectCharacterConflicts(
+  groupByIdentity(facts),
+  chapterNoMap: chapterNoMap,
+);
 
 /// 话语层判据入口：身份合并 + 自述↔档案 / 自述↔自述检测。
 ///

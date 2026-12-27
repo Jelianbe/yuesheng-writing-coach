@@ -12,11 +12,14 @@ import 'package:drift/drift.dart' show Variable;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
+import 'package:writingcoach/data/chapter_number.dart' show buildChapterNoMap;
 import 'package:writingcoach/data/repositories/chapter_repository.dart';
 import 'package:writingcoach/data/repositories/character_fact_repository.dart';
 import 'package:writingcoach/data/repositories/diagnosis_input.dart';
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/session_repository.dart';
+import 'package:writingcoach/services/character_identity.dart'
+    show detectConflictsForFacts;
 import 'package:writingcoach/services/cross_chapter_ledger_reader.dart';
 import 'package:writingcoach/types/character_types.dart';
 
@@ -334,6 +337,75 @@ void main() {
           isNull,
         );
       });
+    });
+
+    // 2026-12-27：F05 冲突段的章号口径（prompt 侧唯一能落证据的地方——
+    // 「诊断本章」按钮不带 `kDiagnosisRequestMarker`，注入器整段跳过，屏上验不到）。
+    // 这里走真 DB：章节表 → buildChapterNoMap → 检测器，描述必须是展示号。
+    group('F05 章号口径（真 DB：章节表 → 章号表 → 描述）', () {
+      Future<String> msWithChapters(List<String> titles) async {
+        final ms = await _createManuscript(db, '章号口径稿');
+        for (final t in titles) {
+          await ChapterRepository(
+            db,
+          ).createChapter(ms, title: t, content: '$t 正文');
+        }
+        return ms;
+      }
+
+      CharacterAssertion at(int sortOrder, String value) => CharacterAssertion(
+        attribute: '年龄',
+        value: value,
+        chapterSortOrder: sortOrder,
+        timestamp: 100 + sortOrder,
+      );
+
+      test('三章书：sortOrder 0/2 ⇒ 说「第1章」「第3章」，不是 0/2 也不是 +1', () async {
+        final ms = await msWithChapters(['第一章', '第二章', '第三章']);
+        final facts = await CharacterFactRepository(db).listCharacters(ms);
+        await CharacterFactRepository(db).upsertCharacter(
+          manuscriptId: ms,
+          name: '黑山羊',
+          firstSeenChapter: 1,
+          assertions: [at(0, '17'), at(2, '19')],
+        );
+        final noMap = buildChapterNoMap(
+          await ChapterRepository(db).listChapters(ms),
+        );
+        final out = detectConflictsForFacts(
+          facts.isEmpty
+              ? await CharacterFactRepository(db).listCharacters(ms)
+              : facts,
+          chapterNoMap: noMap,
+        );
+        expect(out, hasLength(1));
+        expect(out.single.description, '第1章「17」→ 第3章「19」');
+      });
+
+      test(
+        '删过首章：现列表第 1、2 章是 sortOrder 1、2 ⇒ 说第1章/第2章（不回落 chapter 列）',
+        () async {
+          final ms = await msWithChapters(['第一章', '第二章', '第三章']);
+          // 删首章（建稿后删，sortOrder 保留 0 基身份，列表序位重排为 1、2）
+          final first = (await ChapterRepository(db).listChapters(ms)).first;
+          await ChapterRepository(db).deleteChapter(first.id);
+          await CharacterFactRepository(db).upsertCharacter(
+            manuscriptId: ms,
+            name: '黑山羊',
+            firstSeenChapter: 1,
+            assertions: [at(1, '17'), at(2, '19')],
+          );
+          final noMap = buildChapterNoMap(
+            await ChapterRepository(db).listChapters(ms),
+          );
+          final out = detectConflictsForFacts(
+            await CharacterFactRepository(db).listCharacters(ms),
+            chapterNoMap: noMap,
+          );
+          expect(out, hasLength(1));
+          expect(out.single.description, '第1章「17」→ 第2章「19」');
+        },
+      );
     });
   });
 }
