@@ -152,6 +152,51 @@ void main() {
     expect(find.textContaining('继续往下看'), findsOneWidget);
   });
 
+  testWidgets('0 章判词（跑完）：不说「没检出问题」，明示本轮没落下判词', (tester) async {
+    await tester.pumpWidget(
+      host(
+        DiagnosisRangeCard(
+          progress: RangeDiagnosisProgress(
+            run: run(done: 0, status: DiagnosisRunStatus.completed),
+            summary: summary(diagnosed: 0),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('这个范围里没检出问题。'), findsNothing);
+    expect(find.textContaining('没有落下判词'), findsOneWidget);
+
+    // summary 为 null 同口径：0 章判词也不许说「没检出问题」。
+    await tester.pumpWidget(
+      host(
+        DiagnosisRangeCard(
+          progress: RangeDiagnosisProgress(
+            run: run(done: 0, status: DiagnosisRunStatus.completed),
+            summary: null,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('这个范围里没检出问题。'), findsNothing);
+    expect(find.textContaining('没有落下判词'), findsOneWidget);
+  });
+
+  testWidgets('读过章但没报问题：保留「这个范围里没检出问题。」原句', (tester) async {
+    await tester.pumpWidget(
+      host(
+        DiagnosisRangeCard(
+          progress: RangeDiagnosisProgress(
+            run: run(done: 3, status: DiagnosisRunStatus.completed),
+            summary: summary(diagnosed: 3),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('这个范围里没检出问题。'), findsOneWidget);
+  });
+
   testWidgets('问题过多时按上限收口，并说明「另有 N 个」', (tester) async {
     await tester.pumpWidget(
       host(

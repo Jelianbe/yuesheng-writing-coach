@@ -114,12 +114,17 @@ class DiagnosisRangeCard extends StatelessWidget {
 
   List<Widget> _body(AppTypography t, RangeDiagnosisSummary? summary) {
     final rows = summary?.rows ?? const <RangeSyndromeRow>[];
+    final diagnosed = summary?.diagnosedChapters ?? 0;
     if (rows.isEmpty) {
+      // 0 章落下判词时不许说「没检出问题」——那可能是这一轮根本没跑成，
+      // 不是这本书没问题；只有真读过章却没报问题时才保留原句。
+      final emptyText = diagnosed == 0
+          ? (progress.isRunning
+                ? '这一章还没看出问题，继续往下看。'
+                : '这一轮没有落下判词（0 章有结果），不是这本书没问题。')
+          : (progress.isRunning ? '这一章还没看出问题，继续往下看。' : '这个范围里没检出问题。');
       return [
-        Text(
-          progress.isRunning ? '这一章还没看出问题，继续往下看。' : '这个范围里没检出问题。',
-          style: t.caption,
-        ),
+        Text(emptyText, style: t.caption),
         if (progress.earlyNote != null) ...[
           const SizedBox(height: AppSpacing.sm),
           Text(progress.earlyNote!, style: t.caption),

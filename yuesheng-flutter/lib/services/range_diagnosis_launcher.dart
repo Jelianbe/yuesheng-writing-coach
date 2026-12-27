@@ -235,12 +235,26 @@ class RangeDiagnosisLauncher {
   }
 
   /// 单章诊断：范围跑批时不往聊天消息里写增量（onDelta 不传）。
+  ///
+  /// 范围跑批强制走分块链（[ChapterDiagnosisService.diagnose] 的 `forceChunked`）；
+  /// 若结果仍是教学路线（短文短路），说明这一轮没落下判词——抛错让 runner 走
+  /// failed/paused，绝不允许把没诊断的章 markDone 假绿。
   Future<void> _diagnoseOne(String chapterId, String sessionId) async {
     final chapter = await ChapterRepository(db).getChapter(chapterId);
     if (chapter == null) {
       throw StateError('章节不存在：$chapterId');
     }
-    await service.diagnose(chapter: chapter, sessionId: sessionId);
+    final outcome = await service.diagnose(
+      chapter: chapter,
+      sessionId: sessionId,
+      forceChunked: true,
+    );
+    if (outcome.route != ChapterDiagnosisRoute.chunked) {
+      throw StateError(
+        '章节「${chapter.title}」未走分块诊断（route=${outcome.route.name}），'
+        '本轮不落下判词',
+      );
+    }
   }
 
   /// 书内可诊断章（按阅读序）。空正文的章不进范围——诊断它只会白花一次调用。

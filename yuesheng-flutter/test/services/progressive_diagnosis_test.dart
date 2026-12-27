@@ -513,6 +513,44 @@ void main() {
       expect(result, isNull);
     });
 
+    test('#5b forceChunked=true 短文也走分块链（单块），真发请求并返回结果', () async {
+      const short = '这是一段不足 4000 字的短文，强制分块时也必须走分块链。';
+      final streamResponse =
+          '诊断完成。[YS_DIAGNOSIS]{"syndromes":[],"suggested_actions":[],"confidence":0.8}[/YS_DIAGNOSIS]';
+      final fake = _FakeLlmClient(streamResponse: streamResponse);
+
+      final result = await runProgressiveDiagnosis(
+        content: short,
+        title: '短文强制分块',
+        llmClient: fake,
+        onContent: (_) {},
+        forceChunked: true,
+      );
+
+      expect(result, isNotNull);
+      expect(result!.chunkCount, 1, reason: '短文强制分块应是单块');
+      expect(fake.chatMessages, isNotEmpty, reason: '分片分析必须真发请求');
+      expect(fake.streamMessages, hasLength(1), reason: 'merge 必须真发一次请求');
+      expect(result.fullContent, contains('[YS_DIAGNOSIS]'));
+    });
+
+    test('#5c forceChunked=false（默认）短文仍短路返回 null，且不发任何请求', () async {
+      const short = '这是一段不足 4000 字的短文，默认必须短路返回 null。';
+      final fake = _FakeLlmClient();
+
+      final result = await runProgressiveDiagnosis(
+        content: short,
+        title: '短文默认短路',
+        llmClient: fake,
+        onContent: (_) {},
+        forceChunked: false,
+      );
+
+      expect(result, isNull);
+      expect(fake.chatMessages, isEmpty, reason: '短路不得发分片请求');
+      expect(fake.streamMessages, isEmpty, reason: '短路不得发 merge 请求');
+    });
+
     test('#6 长文本（> THRESHOLD=4000）走分块链路 → 返回 ProgressiveResult', () async {
       // 构造 > 4000 字的长文本
       final paragraphs = <String>[];

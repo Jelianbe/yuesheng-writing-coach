@@ -87,6 +87,7 @@ class ChapterDiagnosisService {
     required Chapter chapter,
     required String sessionId,
     void Function(String delta)? onDelta,
+    bool forceChunked = false,
   }) async {
     final position = await resolveChapterPosition(
       ChapterRepository(db),
@@ -97,6 +98,7 @@ class ChapterDiagnosisService {
       sessionId: sessionId,
       position: position,
       onDelta: onDelta,
+      forceChunked: forceChunked,
     );
     if (chain == null) {
       return ChapterDiagnosisOutcome(
@@ -125,6 +127,7 @@ class ChapterDiagnosisService {
     required String sessionId,
     required ({int order, int total})? position,
     void Function(String delta)? onDelta,
+    bool forceChunked = false,
   }) async {
     final prefs = await AppStateRepository(db).getDiagnosisPrefs();
     final disabled = prefs?.effectiveDisabledIds ?? const <String>{};
@@ -148,6 +151,7 @@ class ChapterDiagnosisService {
       verificationGate: productionVerificationGate(),
       onDiscovery: (r) => discoveryResult = r,
       onContent: (delta) => onDelta?.call(delta),
+      forceChunked: forceChunked,
     );
     if (progressive == null) return null;
     return (

@@ -28,6 +28,35 @@ class _DeadLlmClient implements LlmClient {
       throw StateError('测试不该发模型请求：${invocation.memberName}');
 }
 
+/// 单章诊断替身：不碰模型，按工厂返预定路线；记录被诊断的章供抛错口径断言。
+class _StubDiagnosisService extends ChapterDiagnosisService {
+  final ChapterDiagnosisOutcome Function() outcomeFactory;
+  final List<Chapter> diagnosed = [];
+
+  _StubDiagnosisService({
+    required super.db,
+    required super.llmClient,
+    required super.commit,
+    required super.applyDisabled,
+    required this.outcomeFactory,
+  });
+
+  @override
+  Future<ChapterDiagnosisOutcome> diagnose({
+    required Chapter chapter,
+    required String sessionId,
+    void Function(String delta)? onDelta,
+    bool forceChunked = false,
+  }) async {
+    diagnosed.add(chapter);
+    return outcomeFactory();
+  }
+}
+
+const _chunkedOutcome = ChapterDiagnosisOutcome(
+  route: ChapterDiagnosisRoute.chunked,
+);
+
 void main() {
   late AppDatabase db;
   late String msId;
@@ -63,7 +92,7 @@ void main() {
   RangeDiagnosisLauncher launcher() => RangeDiagnosisLauncher(
     db: db,
     store: store,
-    service: ChapterDiagnosisService(
+    service: _StubDiagnosisService(
       db: db,
       llmClient: _DeadLlmClient(),
       commit:
@@ -73,8 +102,9 @@ void main() {
             String? chapterContent,
             dynamic discovery,
             dynamic chunkBreakdown,
-          }) async => throw StateError('短文不该落库'),
+          }) async {},
       applyDisabled: (_) {},
+      outcomeFactory: () => _chunkedOutcome,
     ),
   );
 
@@ -177,4 +207,44 @@ void main() {
     expect(r.outcome!.run.doneCount, greaterThan(0));
     expect((await store.load('s1'))!.doneCount, r.outcome!.run.doneCount);
   });
+
+  test(
+    'service 仍回 teaching 路线 ⇒ 抛错，runner 走 failed/paused，不 completed（不假绿）',
+    () async {
+      await seed(2);
+      final stub = _StubDiagnosisService(
+        db: db,
+        llmClient: _DeadLlmClient(),
+        commit:
+            ({
+              required String sessionId,
+              required String fullContent,
+              String? chapterContent,
+              dynamic discovery,
+              dynamic chunkBreakdown,
+            }) async {},
+        applyDisabled: (_) {},
+        outcomeFactory: () => const ChapterDiagnosisOutcome(
+          route: ChapterDiagnosisRoute.teaching,
+        ),
+      );
+      final launcher = RangeDiagnosisLauncher(
+        db: db,
+        store: store,
+        service: stub,
+      );
+
+      final r = await launcher.launch(
+        sessionId: 's1',
+        manuscriptId: msId,
+        askRange: (scope) async => null,
+      );
+
+      expect(r.isRan, isTrue);
+      expect(r.outcome!.kind, RangeRunOutcomeKind.failed);
+      expect(r.outcome!.run.status, DiagnosisRunStatus.paused);
+      expect(r.outcome!.isCompleted, isFalse);
+      expect(stub.diagnosed.length, 1, reason: '第一章教学链即抛错，不该继续跑第二章');
+    },
+  );
 }

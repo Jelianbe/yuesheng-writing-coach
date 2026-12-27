@@ -951,6 +951,9 @@ typedef ProgressCallback = void Function(String phase, int current, int total);
 /// [activeSyndromeIds]（W-15-B B1 级序 b）：活跃症候 ID 集，仅 merge 超预算降级时过滤 diagnosisContext；空集 = 跳级序 b。
 ///
 /// [snapshotWriter]（W-15-B B3）：merge prompt 快照出口，缺省 `emitMergePromptSnapshot`（error_logs）。
+///
+/// [forceChunked]：true 时跳过 4000 字短路，短文也照常走分块链（单块）；
+/// 范围诊断跑批专用，默认 false 时短路行为一字不变。
 Future<ProgressiveResult?> runProgressiveDiagnosis({
   required String content,
   required String title,
@@ -970,8 +973,11 @@ Future<ProgressiveResult?> runProgressiveDiagnosis({
   MergePromptSnapshotWriter? snapshotWriter,
   VerificationGate? verificationGate,
   void Function(DiscoveryParseResult)? onDiscovery,
+  bool forceChunked = false,
 }) async {
-  if (content.length <= kDiagnosisChunkThreshold) {
+  // [forceChunked] 强制走分块链（短文即 1 块）：范围诊断跑批不允许落到教学链。
+  // 默认 false 保持原短路：短文返回 null，交回单次教学链路。
+  if (!forceChunked && content.length <= kDiagnosisChunkThreshold) {
     return null;
   }
 

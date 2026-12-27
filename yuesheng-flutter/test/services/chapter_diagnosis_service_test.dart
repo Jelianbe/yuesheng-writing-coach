@@ -7,6 +7,7 @@
 //   3. 服务不依赖 UI：onDelta 不传时不炸；取料失败降级成空串/空集而不抛。
 // ─────────────────────────────────────────────────────────────
 
+import 'package:dio/dio.dart' show CancelToken;
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,42 @@ class _DeadLlmClient implements LlmClient {
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw StateError('测试不该发模型请求：${invocation.memberName}');
+}
+
+/// 走通分块链的假客户端：分片返空笔记、merge 返一条空判词的标准 JSON。
+/// 仅用于 forceChunked 强制分块这条线的接线断言，不花真模型钱。
+class _ChunkedLlmClient extends LlmClient {
+  int chatCalls = 0;
+  int streamCalls = 0;
+
+  @override
+  Future<String> chatCompletion(
+    List<ChatMessage> messages, {
+    int? maxTokens,
+    Map<String, dynamic>? extraBody,
+    CancelToken? cancelToken,
+  }) async {
+    chatCalls++;
+    return '{"notes":[]}';
+  }
+
+  @override
+  Future<void> streamChat(
+    List<ChatMessage> messages,
+    void Function(LlmStreamResponse response) callback, {
+    CancelToken? cancelToken,
+    Map<String, dynamic>? extraBody,
+  }) async {
+    streamCalls++;
+    callback(
+      const LlmStreamResponse(
+        content:
+            '诊断完成。[YS_DIAGNOSIS]{"syndromes":[],"suggested_actions":[]}[/YS_DIAGNOSIS]',
+        isDone: false,
+      ),
+    );
+    callback(const LlmStreamResponse(content: '', isDone: true));
+  }
 }
 
 void main() {
@@ -98,6 +135,41 @@ void main() {
     final chapter = (await chRepo.getChapter(ids[0]))!;
     await service(applied: applied).diagnose(chapter: chapter, sessionId: 's1');
     expect(applied.length, 1, reason: '每次诊断都要按当前偏好重灌一次');
+  });
+
+  test('forceChunked=true 短文强制走分块链 ⇒ route=chunked 并落库', () async {
+    final committed = <String>[];
+    final llm = _ChunkedLlmClient();
+    final svc = ChapterDiagnosisService(
+      db: db,
+      llmClient: llm,
+      commit:
+          ({
+            required String sessionId,
+            required String fullContent,
+            String? chapterContent,
+            dynamic discovery,
+            dynamic chunkBreakdown,
+          }) async => committed.add(sessionId),
+      applyDisabled: (_) {},
+    );
+    final chapter = (await chRepo.getChapter(ids[0]))!;
+    expect(
+      chapter.content.length <= kDiagnosisChunkThreshold,
+      isTrue,
+      reason: '前提：这篇是短文',
+    );
+
+    final outcome = await svc.diagnose(
+      chapter: chapter,
+      sessionId: 's1',
+      forceChunked: true,
+    );
+
+    expect(outcome.route, ChapterDiagnosisRoute.chunked);
+    expect(committed, ['s1'], reason: '分块链结果必须落库，不许落空');
+    expect(llm.chatCalls, greaterThan(0), reason: '分片分析必须真发请求');
+    expect(llm.streamCalls, 1, reason: 'merge 必须真发一次请求');
   });
 
   test('取料降级：无历史/无活跃问题时返空串与空集，不抛', () async {
