@@ -452,6 +452,7 @@ class DiagnosisFlowHandler {
     ChunkDiagnosisBreakdown? chunkBreakdown,
     String? targetRefType,
     String? targetRefId,
+    bool deferEntryObservation = false,
   }) async {
     // 合并 / 跨章唯一出口：排 P031+P022（乙-2：P022 入 kNonDiagnosableSyndromeIds，三侧统一不报）。
     final rawParse = _filterDisabled(
@@ -462,19 +463,10 @@ class DiagnosisFlowHandler {
       fullContent: fullContent,
       rawParse: rawParse,
     );
-    final persisted = await _persistOutlineAndStrip(
+    final messageId = await _persistAndWriteMessage(
       sessionId: sessionId,
       fullContent: fullContent,
       displayContent: parsed.displayContent,
-    );
-    final messageId = await _writeAssistantMessage(
-      sessionId,
-      persisted.cleaned,
-    );
-    _notifyFactBatch(
-      messageId: messageId,
-      count: persisted.factCount,
-      manuscriptId: persisted.factManuscriptId,
     );
     await _emitDiagnosisDownstream(
       sessionId: sessionId,
@@ -486,6 +478,7 @@ class DiagnosisFlowHandler {
       chunkBreakdown: chunkBreakdown,
       targetRefType: targetRefType,
       targetRefId: targetRefId,
+      deferEntryObservation: deferEntryObservation,
     );
     // V3 埋点（ADR-0005）：长文链路同样出块 ⇒ 分母必须含此路径（否则质疑率虚高）；A2：出块埋点与成败记录同处收口，原因随之落日志。本路径 attempted 恒 true。
     await _recordOutcomeFromParse(
@@ -495,6 +488,29 @@ class DiagnosisFlowHandler {
       attempted: true,
       failureContent: fullContent,
       schemaErrorField: parsed.schemaErrorField,
+    );
+    return messageId;
+  }
+
+  /// 落大纲 / 剥协议块 → 写助手消息 → 通知事实批次，返回消息 id。
+  Future<String> _persistAndWriteMessage({
+    required String sessionId,
+    required String fullContent,
+    required String displayContent,
+  }) async {
+    final persisted = await _persistOutlineAndStrip(
+      sessionId: sessionId,
+      fullContent: fullContent,
+      displayContent: displayContent,
+    );
+    final messageId = await _writeAssistantMessage(
+      sessionId,
+      persisted.cleaned,
+    );
+    _notifyFactBatch(
+      messageId: messageId,
+      count: persisted.factCount,
+      manuscriptId: persisted.factManuscriptId,
     );
     return messageId;
   }
@@ -512,6 +528,7 @@ class DiagnosisFlowHandler {
     ChunkDiagnosisBreakdown? chunkBreakdown,
     String? targetRefType,
     String? targetRefId,
+    bool deferEntryObservation = false,
   }) async {
     // C103：长文链路补齐 GenUI 卡片（短链路在 commit 前插入，卡片顺序一致）。
     await _insertGenuiCardFromContent(sessionId, fullContent);
@@ -528,6 +545,7 @@ class DiagnosisFlowHandler {
       chunkBreakdown: chunkBreakdown,
       targetRefType: targetRefType,
       targetRefId: targetRefId,
+      deferEntryObservation: deferEntryObservation,
     );
   }
 
@@ -575,6 +593,7 @@ class DiagnosisFlowHandler {
     ChunkDiagnosisBreakdown? chunkBreakdown,
     String? targetRefType,
     String? targetRefId,
+    bool deferEntryObservation = false,
   }) async {
     // 显式引用优先（范围跑批传章节 ref）；没传才回落会话主引用（chat 单章老路径）。
     final ref = targetRefType != null && targetRefId != null
@@ -591,6 +610,7 @@ class DiagnosisFlowHandler {
         materialText: source?.text,
         quoteBasis: source?.quoteBasis,
         chunkBreakdown: chunkBreakdown,
+        deferEntryObservation: deferEntryObservation,
       );
     });
     if (source != null) {
@@ -599,6 +619,16 @@ class DiagnosisFlowHandler {
         messageId: messageId,
         diagnosis: diagnosis,
         chapterContent: source.text,
+      );
+    }
+    // 批量路径：教师流落库后再起步观察尾，避免观察尾抢全局闸门导致教师流快速失败。
+    if (deferEntryObservation) {
+      pendingEntryObservation = _startEntryObservationTail(
+        sessionId: sessionId,
+        messageId: messageId,
+        materialText: source?.text,
+        refType: ref.refType,
+        refId: ref.refId,
       );
     }
   }
@@ -820,32 +850,31 @@ class DiagnosisFlowHandler {
     String? advice,
     QuoteBasis? quoteBasis,
     ChunkDiagnosisBreakdown? chunkBreakdown,
+    bool deferEntryObservation = false,
   }) async {
     try {
-      await _diagnosisService.commitDiagnosisWithHistory(
-        await _buildDiagnosisInput(
+      await _commitHistoryAndFingerprint(
+        sessionId: sessionId,
+        messageId: messageId,
+        diagnosis: diagnosis,
+        refType: refType,
+        refId: refId,
+        isTeachingRound: isTeachingRound,
+        materialText: materialText,
+        quoteBasis: quoteBasis,
+      );
+      // T-20261223-01：入口观察为异步尾任务，落库后即推进摘要卡/迁移；批量路径可后置
+      // （deferEntryObservation），避免观察尾抢全局闸门导致教师流快速失败、建议卡丢失。
+      if (!deferEntryObservation) {
+        pendingEntryObservation = _startEntryObservationTail(
           sessionId: sessionId,
           messageId: messageId,
-          diagnosis: diagnosis,
+          materialText: materialText,
           refType: refType,
           refId: refId,
-          isTeachingRound: isTeachingRound,
-          chapterText: materialText,
-          quoteBasis: quoteBasis,
-        ),
-      );
-      await _reportFingerprintGroup(sessionId);
-      // T-20261223-01：入口观察移出主链等待链——主链落库后即推进摘要卡 / 迁移；
-      // 观察作为异步尾任务跑，完成后回读快照、覆盖写回摘要卡剧情层（失败态不落 present）。
-      pendingEntryObservation = _entryObservationBackfill.run(
-        sessionId: sessionId,
-        diagnosisMessageId: messageId,
-        materialText: materialText,
-        targetRefType: refType,
-        targetRefId: refId,
-      );
-      await _resetSubphaseQuietly(sessionId);
-      await _afterDiagnosisCommitted(
+        );
+      }
+      await _finalizeCommitted(
         sessionId: sessionId,
         messageId: messageId,
         diagnosis: diagnosis,
@@ -858,6 +887,69 @@ class DiagnosisFlowHandler {
       _logSafeRun('诊断写入', e, s, messageId);
     }
   }
+
+  /// 落库成功后的收尾：安静重置子阶段 → 摘要卡 / 阶段迁移 / 风格画像。
+  Future<void> _finalizeCommitted({
+    required String sessionId,
+    required String messageId,
+    required ParsedDiagnosis diagnosis,
+    String? advice,
+    DiscoverySectionCard? discovery,
+    String? materialText,
+    ChunkDiagnosisBreakdown? chunkBreakdown,
+  }) async {
+    await _resetSubphaseQuietly(sessionId);
+    await _afterDiagnosisCommitted(
+      sessionId: sessionId,
+      messageId: messageId,
+      diagnosis: diagnosis,
+      advice: advice,
+      discovery: discovery,
+      materialText: materialText,
+      chunkBreakdown: chunkBreakdown,
+    );
+  }
+
+  /// 写诊断历史并回读指纹组；与观察尾 / 收尾段解耦。
+  Future<void> _commitHistoryAndFingerprint({
+    required String sessionId,
+    required String messageId,
+    required ParsedDiagnosis diagnosis,
+    required String? refType,
+    required String? refId,
+    required bool isTeachingRound,
+    required String? materialText,
+    required QuoteBasis? quoteBasis,
+  }) async {
+    await _diagnosisService.commitDiagnosisWithHistory(
+      await _buildDiagnosisInput(
+        sessionId: sessionId,
+        messageId: messageId,
+        diagnosis: diagnosis,
+        refType: refType,
+        refId: refId,
+        isTeachingRound: isTeachingRound,
+        chapterText: materialText,
+        quoteBasis: quoteBasis,
+      ),
+    );
+    await _reportFingerprintGroup(sessionId);
+  }
+
+  /// 起步入口观察尾任务（批量后置路径在教师流落库后显式调用）。
+  Future<void> _startEntryObservationTail({
+    required String sessionId,
+    required String messageId,
+    String? materialText,
+    String? refType,
+    String? refId,
+  }) => _entryObservationBackfill.run(
+    sessionId: sessionId,
+    diagnosisMessageId: messageId,
+    materialText: materialText,
+    targetRefType: refType,
+    targetRefId: refId,
+  );
 
   /// 诊断成功后安静重置子阶段；失败只记日志、不阻断主链（原内联 try/catch 提取，事务语义不变）。
   Future<void> _resetSubphaseQuietly(String sessionId) async {

@@ -239,6 +239,101 @@ void main() {
     expect(find.text('选择引用'), findsNothing);
   });
 
+  // 回归（外发级硬伤）：整本书 chip 原是嵌套在行级展开 InkWell 内的
+  // GestureDetector，真机手势 arena 里外层展开先胜出，点 chip 只会展开/收起章节、
+  // 从不选中；改为兄弟并列 InkWell 后，点 chip 必须选中整本书且不触发展开。
+  testWidgets('#7 整本书 chip：选中整本书且不展开章节', (tester) async {
+    final msId = await msRepo.createManuscript(title: '测试小说');
+    await chRepo.createChapter(
+      msId,
+      title: '第一章 启程',
+      content: '正文',
+      sortOrder: 1,
+    );
+    String? gotType;
+    String? gotId;
+
+    await openPicker(tester, (t, id, title) {
+      gotType = t;
+      gotId = id;
+    });
+
+    // 章节尚未展开
+    expect(find.text('第一章 启程'), findsNothing);
+
+    await tester.tap(find.text('引用整本书'));
+    await tester.pumpAndSettle();
+
+    expect(gotType, 'manuscript');
+    expect(gotId, msId);
+    // 未触发行级展开：章节行未出现在树里
+    expect(find.text('第一章 启程'), findsNothing);
+    expect(find.text('选择引用'), findsNothing);
+  });
+
+  testWidgets('#7b mention 模式：点整本书 chip 插入 @标题路径并关闭', (tester) async {
+    final msId = await msRepo.createManuscript(title: '测试小说');
+    await chRepo.createChapter(msId, title: '第一章', content: '正文', sortOrder: 0);
+    String? gotPath;
+    String? gotTitle;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: TextButton(
+                  onPressed: () => showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    builder: (_) => ReferencePicker(
+                      mode: 'mention',
+                      onSelectMention: (path, title) {
+                        gotPath = path;
+                        gotTitle = title;
+                      },
+                    ),
+                  ),
+                  child: const Text('打开'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('引用整本书'));
+    await tester.pumpAndSettle();
+
+    expect(gotPath, '@测试小说');
+    expect(gotTitle, '测试小说');
+    expect(find.text('选择引用'), findsNothing);
+  });
+
+  testWidgets('#7c 行标题/箭头：展开章节但不选中整本书', (tester) async {
+    final msId = await msRepo.createManuscript(title: '测试小说');
+    await chRepo.createChapter(
+      msId,
+      title: '第一章 启程',
+      content: '正文',
+      sortOrder: 1,
+    );
+    var selected = false;
+
+    await openPicker(tester, (t, id, title) => selected = true);
+
+    await tester.tap(find.text('测试小说'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('第一章 启程'), findsOneWidget);
+    expect(selected, isFalse);
+  });
+
   testWidgets('#3 展开章节 → 点章节 → onSelect(chapter)', (tester) async {
     final msId = await msRepo.createManuscript(title: '测试小说');
     final chId = await chRepo.createChapter(

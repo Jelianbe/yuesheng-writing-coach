@@ -20,7 +20,14 @@ class RangeDiagnosisProgress {
   final DiagnosisRun run;
   final RangeDiagnosisSummary? summary;
 
-  const RangeDiagnosisProgress({required this.run, this.summary});
+  /// 本轮正文总字数低于短章阈值（[kScopeMinWords]）：判词只作参考。
+  final bool shortContent;
+
+  const RangeDiagnosisProgress({
+    required this.run,
+    this.summary,
+    this.shortContent = false,
+  });
 
   /// 进度句只认 run（与 `DiagnosisRun.progressLabel` 同源）。
   String get progressLabel => run.progressLabel;
@@ -31,6 +38,9 @@ class RangeDiagnosisProgress {
 
   /// 早评尾句；没有「后面还在看」的语义时返回 null（不硬凑一句）。
   String? get earlyNote => rangeEarlyNote(run);
+
+  /// 短章提示：正文偏短时明示「判词只作参考」；非短章不出这句。
+  String? get shortNote => shortContent ? '正文偏短，下面的判词只作参考，不代表这本书没问题。' : null;
 }
 
 /// 「这是我目前看到第 1–3 章的结论，后面的内容还在看，后面会一起汇总发给你。」
@@ -55,11 +65,13 @@ class RangeDiagnosisCoordinator {
   final AppDatabase db;
   final DiagnosisRunStore store;
   final ChapterDiagnoser diagnoseChapter;
+  final bool shortContent;
 
   RangeDiagnosisCoordinator({
     required this.db,
     required this.store,
     required this.diagnoseChapter,
+    this.shortContent = false,
   });
 
   Future<RangeRunOutcome> run(
@@ -69,7 +81,13 @@ class RangeDiagnosisCoordinator {
   }) async {
     Future<void> emit(DiagnosisRun current) async {
       final summary = await buildRangeDiagnosisSummary(db: db, run: current);
-      onProgress?.call(RangeDiagnosisProgress(run: current, summary: summary));
+      onProgress?.call(
+        RangeDiagnosisProgress(
+          run: current,
+          summary: summary,
+          shortContent: shortContent,
+        ),
+      );
     }
 
     final runner = RangeDiagnosisRunner(

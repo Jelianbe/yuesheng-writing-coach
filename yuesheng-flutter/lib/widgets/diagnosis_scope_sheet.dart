@@ -90,7 +90,8 @@ class _DiagnosisScopeSheetState extends State<DiagnosisScopeSheet> {
             _title(context),
             const SizedBox(height: 6),
             Text(
-              '《${widget.manuscriptTitle}》共 $total 章。范围越大，调用次数与耗时按章累加。',
+              '《${widget.manuscriptTitle}》共 $total 章。先选要诊断的范围，'
+              '范围越大，调用次数与耗时按章累加。',
               style: TextStyle(
                 fontSize: 13,
                 color: context.palette.textSecondary,

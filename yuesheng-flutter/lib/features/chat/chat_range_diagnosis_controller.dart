@@ -58,6 +58,7 @@ class ChatRangeDiagnosisController {
         .setStreaming(true, stageLabel: '正在准备范围诊断…');
     host.ref.read(rangeDiagnosisStopProvider.notifier).state = false;
     host.ref.read(rangeDiagnosisProgressProvider.notifier).state = null;
+    host.ref.read(rangeDiagnosisNoticeProvider.notifier).state = null;
     try {
       final result = await _launcher(db).launch(
         sessionId: sessionId,
@@ -67,17 +68,32 @@ class ChatRangeDiagnosisController {
         onProgress: (p) =>
             host.ref.read(rangeDiagnosisProgressProvider.notifier).state = p,
       );
-      if (result.kind == RangeLaunchKind.nothingToRun && host.mounted) {
-        host.setInputText('');
-        host.ref.read(chatStoreProvider.notifier).cancelStreaming();
-        return true;
-      }
+      if (!host.mounted) return true;
+      _applyNotice(result.kind);
     } finally {
       if (host.mounted) {
         host.ref.read(chatStoreProvider.notifier).setStreaming(false);
       }
     }
     return true;
+  }
+
+  /// 按启动结局置告知文案（空书 / 取消两类不落判词；ran 不提示）。
+  void _applyNotice(RangeLaunchKind kind) {
+    final chat = host.ref.read(chatStoreProvider.notifier);
+    switch (kind) {
+      case RangeLaunchKind.nothingToRun:
+        chat.cancelStreaming();
+        host.setInputText('');
+        host.ref.read(rangeDiagnosisNoticeProvider.notifier).state =
+            '这本书还没有可诊断的正文，这一轮没有开始诊断。';
+      case RangeLaunchKind.cancelled:
+        chat.cancelStreaming();
+        host.ref.read(rangeDiagnosisNoticeProvider.notifier).state =
+            '这一轮没跑，没有落下判词。';
+      case RangeLaunchKind.ran:
+        break;
+    }
   }
 
   /// 用户按「先停在这里」：只置旗，当前章跑完就停（已跑的章保留）。
@@ -133,6 +149,8 @@ class ChatRangeDiagnosisController {
               chunkBreakdown: chunkBreakdown,
               targetRefType: targetRefType,
               targetRefId: targetRefId,
+              // 批量跑批：教师流落库后再起步观察尾，避免观察尾抢闸门导致教师建议卡丢失。
+              deferEntryObservation: true,
             );
             // 等上一章的观察尾任务收尾再放下一章进闸门：尾任务持全局闸门跑入口
             // 观察，不等它收尾就进下一章，分块请求会撞闸门快速失败（假跑/暂停）。

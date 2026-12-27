@@ -10,6 +10,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'package:drift/native.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/data/database/database.dart';
 import 'package:writingcoach/data/repositories/chapter_repository.dart';
@@ -102,6 +103,23 @@ void main() {
       final t = await resolve(sid);
       expect(t.chapterId, isNull);
       expect(t.manuscriptId, isNull);
+    });
+
+    test('会话绑稿件但无 session_reference 行 ⇒ 回退 manuscript_id 起整本诊断', () async {
+      // 外发级硬伤回归：真实新用户首启 @整本书挂会话后，sessions.manuscript_id 已设、
+      // 但引用行可能缺失；此前 boundChapterTargetFor 直接返回双 null，范围诊断被普通
+      // 聊天接住。兜底：无主引用时回退会话绑定稿件，章节范围交 launcher 按全书 1..N。
+      final sid = await sessionRepo.createBlankSession(title: '书级会话无引用');
+      await (db.update(db.sessions)..where((t) => t.id.equals(sid))).write(
+        SessionsCompanion(manuscriptId: Value(manuscriptId)),
+      );
+      final t = await resolve(sid);
+      expect(
+        t.manuscriptId,
+        manuscriptId,
+        reason: '缺引用行也应回退到 sessions.manuscript_id，否则整本书诊断进不去',
+      );
+      expect(t.chapterId, isNull, reason: '没有诊断章就不能编一个出来');
     });
 
     // 注：`ref_type` 受 DB CHECK 限三种（manuscript/chapter/file），file 引用需先

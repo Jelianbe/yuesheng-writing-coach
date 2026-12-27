@@ -28,6 +28,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import 'package:writingcoach/config/app_palette.dart';
 import 'package:writingcoach/config/app_theme.dart' show AppColors;
@@ -408,8 +409,8 @@ void main() {
       // API 区在首屏：入口行（表单已下沉到子页，本页只有账号列表 + 入口）
       expect(find.text('添加 / 编辑 API 配置'), findsOneWidget);
 
-      await scrollTo(tester, '导出会话记录（JSON）');
-      expect(find.text('导出会话记录（JSON）'), findsOneWidget);
+      await scrollTo(tester, '导出会话记录…');
+      expect(find.text('导出会话记录…'), findsOneWidget);
 
       await scrollTo(tester, '隐私与费用说明');
       expect(find.text('隐私与费用说明'), findsOneWidget);
@@ -423,23 +424,23 @@ void main() {
       await tester.tap(find.text('隐私与费用说明'));
       await tester.pumpAndSettle();
 
-      expect(find.text('开始之前，请了解'), findsOneWidget);
+      expect(find.text('开始之前，请了解下面几点'), findsOneWidget);
       expect(find.textContaining('发送至你所选的 AI 服务商 API'), findsOneWidget);
-      await tester.tap(find.text('我知道了'));
+      await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pumpAndSettle();
-      expect(find.text('开始之前，请了解'), findsNothing);
+      expect(find.text('开始之前，请了解下面几点'), findsNothing);
     });
 
-    testWidgets('#E4 导出：确认框含作品内容提示 + 取消不动', (tester) async {
+    testWidgets('#E4 导出：选择器含作品原文剔除勾选 + 取消不动', (tester) async {
       await tester.pumpWidget(buildSettings());
       await tester.pumpAndSettle();
 
-      await scrollTo(tester, '导出会话记录（JSON）');
-      await tester.tap(find.text('导出会话记录（JSON）'));
+      await scrollTo(tester, '导出会话记录…');
+      await tester.tap(find.text('导出会话记录…'));
       await tester.pumpAndSettle();
 
       expect(find.text('导出会话记录'), findsOneWidget);
-      expect(find.textContaining('作品原文与练习内容'), findsOneWidget);
+      expect(find.textContaining('剔除作品原文'), findsOneWidget);
 
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
@@ -448,42 +449,64 @@ void main() {
       expect(find.textContaining('还没有可导出的会话'), findsNothing);
     });
 
-    testWidgets('#E5 导出：空库 → 提示无会话', (tester) async {
+    testWidgets('#E5 导出：空库 → 选择器提示无会话', (tester) async {
       await tester.pumpWidget(buildSettings());
       await tester.pumpAndSettle();
 
-      await scrollTo(tester, '导出会话记录（JSON）');
-      await tester.tap(find.text('导出会话记录（JSON）'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('导出'));
+      await scrollTo(tester, '导出会话记录…');
+      await tester.tap(find.text('导出会话记录…'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('还没有可导出的会话'), findsOneWidget);
+      expect(find.text('该时间范围内没有会话。'), findsOneWidget);
+      // 空选时导出按钮禁用（onPressed 为 null）。
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, '导出'))
+            .onPressed,
+        isNull,
+      );
     });
 
-    testWidgets('#E6 导出：临时目录通道失败 → 失败提示（R-028）', (tester) async {
+    testWidgets('#E6 导出：分享通道失败 → 失败提示（R-028）', (tester) async {
       await SessionRepository(db).createBlankSession(title: '反馈素材');
 
-      // share_plus 对平台层失败静默降级（返回 unavailable，不抛），
-      // 故让更前置的 path_provider 通道抛异常，真正走导出层 catch。
-      const channel = MethodChannel('plugins.flutter.io/path_provider');
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(
-            channel,
-            (call) async => throw PlatformException(code: 'unavailable'),
-          );
-      addTearDown(
-        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(channel, null),
+      // PackageInfo 走平台通道，测试环境无通道会挂起：用官方测试替身喂值。
+      PackageInfo.setMockInitialValues(
+        appName: 'writingcoach',
+        packageName: 'com.yuesheng.writingcoach',
+        version: '0.6.5',
+        buildNumber: '4047',
+        buildSignature: '',
       );
+
+      // 分享 / 临时目录平台通道均不可用：导出层 catch 出失败提示。
+      const shareChannel = MethodChannel('dev.fluttercommunity.plus/share');
+      const tempChannel = MethodChannel('plugins.flutter.io/path_provider');
+      Future<dynamic> throwUnavailable(MethodCall call) =>
+          throw PlatformException(code: 'unavailable');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(shareChannel, throwUnavailable);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(tempChannel, throwUnavailable);
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(shareChannel, null);
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(tempChannel, null);
+      });
 
       await tester.pumpWidget(buildSettings());
       await tester.pumpAndSettle();
 
-      await scrollTo(tester, '导出会话记录（JSON）');
-      await tester.tap(find.text('导出会话记录（JSON）'));
+      await scrollTo(tester, '导出会话记录…');
+      await tester.tap(find.text('导出会话记录…'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('导出'));
+
+      // 勾选该会话后导出；测试环境通道抛错，导出层 catch 出失败提示。
+      await tester.tap(find.text('反馈素材'));
+      await tester.pumpAndSettle();
+      final exportBtn = find.widgetWithText(TextButton, '导出');
+      await tester.tap(exportBtn);
       await tester.pumpAndSettle();
 
       expect(find.text('导出失败，请稍后重试'), findsOneWidget);

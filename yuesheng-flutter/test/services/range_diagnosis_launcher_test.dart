@@ -142,6 +142,19 @@ void main() {
     ),
   );
 
+  test('正文过短：仍真跑，scope 标记 isShort（判词只作参考）', () async {
+    await seed(3, words: 20); // 总字数 60 < kScopeMinWords(300)
+    final r = await launcher().launch(
+      sessionId: 's1',
+      manuscriptId: msId,
+      askRange: (scope) async => null,
+    );
+
+    expect(r.isRan, isTrue);
+    expect(r.scope!.isShort, isTrue, reason: '总字数低于短章阈值必须标记');
+    expect(r.outcome!.isCompleted, isTrue);
+  });
+
   test('免打扰线内：直接跑全书，不问范围', () async {
     await seed(3);
     var asked = 0;

@@ -15,6 +15,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'package:drift/native.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,7 @@ import 'package:writingcoach/data/repositories/app_state_repository.dart';
 import 'package:writingcoach/features/chat/chat_page.dart';
 import 'package:writingcoach/providers/app_providers.dart';
 import 'package:writingcoach/providers/session_providers.dart';
+import 'package:writingcoach/services/llm_client.dart';
 
 import '../helpers/mock_last_session_storage.dart';
 import '../helpers/seed_api_configured.dart';
@@ -38,10 +40,27 @@ const _book = '''
 客栈的火盆快灭了。她说，你走错路了，往东才是你要去的地方。
 ''';
 
+/// 测试替身：不联网，诊断调用立即失败（不触发退避睡眠、不挂在平台通道上）。
+/// 本冒烟只验「命令被范围诊断接住 + run 落库」，模型质量不在此验证。
+class _FailingLlmClient extends LlmClient {
+  _FailingLlmClient() : super(null, null, () async => null);
+
+  @override
+  Future<void> streamChat(
+    List<ChatMessage> messages,
+    void Function(LlmStreamResponse response) callback, {
+    CancelToken? cancelToken,
+    Map<String, dynamic>? extraBody,
+  }) async {
+    throw Exception('smoke-test: LLM 不可用（单测不联网）');
+  }
+}
+
 Widget _buildChatPage(AppDatabase db) => ProviderScope(
   overrides: [
     appDatabaseProvider.overrideWithValue(db),
     lastSessionStorageProvider.overrideWithValue(MemoryLastSessionStorage()),
+    llmClientProvider.overrideWithValue(_FailingLlmClient()),
   ],
   child: const MaterialApp(home: ChatPage()),
 );
@@ -94,7 +113,6 @@ void main() {
     await tester.enterText(find.byType(TextField), '诊断');
     await tester.pump();
     await tester.tap(find.widgetWithIcon(FilledButton, Icons.arrow_upward));
-    await tester.pump();
     await tester.pumpAndSettle(const Duration(milliseconds: 500));
 
     // ① 没走普通聊天：一条 user 消息都没新增

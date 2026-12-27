@@ -179,17 +179,17 @@ class ErrorHandler {
     Map<String, dynamic>? context,
   }) {
     return (
-      message: _redactSensitive(message),
-      // 注意：stack 为可空列，缺失时必须保留 null，不得经 _redactSensitive
+      message: redactSensitive(message),
+      // 注意：stack 为可空列，缺失时必须保留 null，不得经 redactSensitive
       // 的 `?? ''` 路径被 coerce 成空串（否则 error_logs.stack 会写入 '' 而非 NULL）。
       // A12 脱敏只针对非空 stack，空栈原样置 null。
-      stack: stack == null ? null : _redactSensitive(stack),
+      stack: stack == null ? null : redactSensitive(stack),
       context: context == null
           ? null
           : {
               for (final e in context.entries)
                 e.key: e.value is String
-                    ? _redactSensitive(e.value as String)
+                    ? redactSensitive(e.value as String)
                     : e.value,
             },
     );
@@ -222,7 +222,8 @@ class ErrorHandler {
   /// A12 安全脱敏：抹除错误文本中的 API Key / Authorization 头。
   /// 覆盖 `Bearer <token>`、`Authorization: <val>`、`api_key: <val>` 三种常见形态。
   /// 注：Dart 的 RegExp 不支持内联 (?i)，用 caseSensitive:false 实现忽略大小写。
-  static String _redactSensitive(String? input) {
+  /// 导出等其它出口也复用同一口径（公开静态，避免双实现漂移）。
+  static String redactSensitive(String? input) {
     if (input == null || input.isEmpty) return input ?? '';
     final patterns = [
       RegExp(r'(Bearer\s+)[A-Za-z0-9._\-]+', caseSensitive: false),

@@ -277,4 +277,67 @@ void main() {
     await tester.pump();
     expect(stops, 1);
   });
+
+  testWidgets('短章：挂「判词只作参考」，非短章不出这句', (tester) async {
+    await tester.pumpWidget(
+      host(
+        DiagnosisRangeCard(
+          progress: RangeDiagnosisProgress(
+            run: run(done: 1),
+            summary: summary(diagnosed: 1),
+            shortContent: true,
+          ),
+        ),
+      ),
+    );
+    expect(find.textContaining('判词只作参考'), findsOneWidget);
+
+    await tester.pumpWidget(
+      host(
+        DiagnosisRangeCard(
+          progress: RangeDiagnosisProgress(
+            run: run(done: 1),
+            summary: summary(diagnosed: 1),
+          ),
+        ),
+      ),
+    );
+    expect(find.textContaining('判词只作参考'), findsNothing);
+  });
+
+  testWidgets('告知卡：只展示一句实话，无交互', (tester) async {
+    await tester.pumpWidget(
+      host(const DiagnosisRangeNoticeCard(message: '这一轮没跑，没有落下判词。')),
+    );
+    expect(find.text('这一轮没跑，没有落下判词。'), findsOneWidget);
+  });
+
+  testWidgets('长名称/长句在 1080×2340 逻辑尺寸下不抛 RenderFlex 溢出', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      host(
+        DiagnosisRangeCard(
+          progress: RangeDiagnosisProgress(
+            run: run(done: 3, total: 14),
+            summary: summary(
+              diagnosed: 3,
+              rows: [
+                row(
+                  'P012',
+                  Severity.l3,
+                  [1, 2, 3],
+                  evidence: '这段证据句子被刻意写得很长很长，用来压一行在窄宽度下自动换行，验证不会把横向或纵向空间撑爆',
+                ),
+              ],
+            ),
+            shortContent: true,
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull, reason: '卡面任何一行都不该 RenderFlex 溢出');
+  });
 }

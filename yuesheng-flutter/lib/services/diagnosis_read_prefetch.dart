@@ -17,7 +17,8 @@ import '../data/repositories/diagnosis_repository.dart';
 import '../data/repositories/session_repository.dart';
 
 /// 会话绑定的章节 / 稿件坐标。先看 `sessions.chapter_id`，再看主引用
-/// （`refType='chapter'` 取章节，`refType='manuscript'` 取稿件）。
+/// （`refType='chapter'` 取章节，`refType='manuscript'` 取稿件），最后回退
+/// `sessions.manuscript_id`（书级会话但无 `session_reference` 主引用行）。
 /// 取不到 ⇒ 双 null（调用方按「无数据」降级）。
 ///
 /// 2026-12-26 抽出：跨章台账要的是**稿件 id**，别章正文要的是**章节 id + 稿件 id**。
@@ -28,6 +29,11 @@ import '../data/repositories/session_repository.dart';
 /// 全失效。现改为「章节 id 仍 null，稿件 id 接住」。注意 `chapterId` 仍为 null：
 /// 没有诊断章就谈不上「别章」，`_otherChaptersTextOf` 会据此返回 null（不把本章
 /// 正文混进别章集合，避免引文错章）。
+///
+/// 2026-12-28（外发级硬伤）：真实新用户首启把整本书挂到会话后，
+/// `sessions.manuscript_id` 已设但 `session_reference` 行可能缺失；此前这条
+/// 兜底没读，整本书范围诊断被普通聊天接住（「我这儿还没看到你的文字」）。
+/// 现补「无主引用 ⇒ 回退 `sessions.manuscript_id`」，章节范围交 launcher 按全书 1..N。
 Future<({String? chapterId, String? manuscriptId})> boundChapterTargetFor({
   required SessionRepository sessionRepo,
   required ChapterRepository chapterRepo,
@@ -46,16 +52,21 @@ Future<({String? chapterId, String? manuscriptId})> boundChapterTargetFor({
     final primary = refs.isEmpty
         ? null
         : refs.firstWhere((r) => r.isPrimary == 1, orElse: () => refs.first);
-    if (primary == null) return (chapterId: null, manuscriptId: null);
-    if (primary.refType == 'manuscript') {
-      return (chapterId: null, manuscriptId: primary.refId);
+    String? manuscriptId;
+    if (primary?.refType == 'manuscript') {
+      manuscriptId = primary!.refId;
+    } else if (primary?.refType == 'chapter') {
+      final chapter = await chapterRepo.getChapter(primary!.refId);
+      if (chapter != null) {
+        return (chapterId: chapter.id, manuscriptId: chapter.manuscriptId);
+      }
     }
-    if (primary.refType != 'chapter') {
-      return (chapterId: null, manuscriptId: null);
+    // 书级会话兜底：会话绑了稿件、但缺 session_reference 主引用行（新用户首启路径）。
+    final boundManuscript = (session?.manuscriptId ?? '').trim();
+    if (manuscriptId == null && boundManuscript.isNotEmpty) {
+      manuscriptId = boundManuscript;
     }
-    final chapter = await chapterRepo.getChapter(primary.refId);
-    if (chapter == null) return (chapterId: null, manuscriptId: null);
-    return (chapterId: chapter.id, manuscriptId: chapter.manuscriptId);
+    return (chapterId: null, manuscriptId: manuscriptId);
   } catch (_) {
     return (chapterId: null, manuscriptId: null);
   }

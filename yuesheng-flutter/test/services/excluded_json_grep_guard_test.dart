@@ -8,6 +8,8 @@
 //   ② lib/data/database/database.g.dart           （build_runner 生成物，不手改）
 //   ③ lib/data/repositories/diagnosis_repository.dart
 //      （commitDiagnosis 写入 + _parseExcludedList/excludedOf 读回——唯一 sanctioned 消费点）
+//   ④ lib/services/session_export_service.dart
+//      （导出反馈面：把历史排除记录原样落进导出 JSON，不进教学注入 prompt；非注入装配面）
 // 其余任何文件（重点：message_injector_diagnosis.dart:336 读 listDiagnosisHistory 的注入装配面）
 // 出现 excludedJson ⇒ 红（历史排除记录被读进教学注入 prompt 的第一道机器闸）。
 //
@@ -35,10 +37,11 @@ const Set<String> _allowed = {
   'lib/data/database/tables_diagnosis.dart',
   'lib/data/database/database.g.dart',
   'lib/data/repositories/diagnosis_repository.dart',
+  'lib/services/session_export_service.dart',
 };
 
 void main() {
-  test('excludedJson 引用点只在白名单三文件出现（防注入面误读）', () {
+  test('excludedJson 引用点只在白名单四文件出现（防注入面误读）', () {
     final root = _findPackageRoot();
     final hits = <String>{};
     for (final entity in Directory(

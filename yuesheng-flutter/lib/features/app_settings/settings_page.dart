@@ -44,8 +44,9 @@ import '../../services/llm_config_storage.dart';
 import '../../services/llm_cost.dart';
 import '../../services/llm_usage_report.dart';
 import '../../services/progress_service.dart';
-import '../../services/session_export_service.dart';
-import '../../widgets/privacy_notice_dialog.dart';
+import '../../services/session_export_io.dart';
+import 'session_export_dialog.dart';
+import '../../widgets/privacy_notice_page.dart';
 import '../landing/landing_gate.dart';
 import '../../theme/app_typography.dart';
 import 'chat_experience_section.dart';
@@ -339,33 +340,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     );
   }
 
-  /// 导出会话记录（JSON）：确认（含作品内容提示）→ 收集最新会话 → 系统分享
+  /// 导出会话记录（JSON）：多选会话 → 收集 → 系统分享。
   Future<void> _handleExportSession() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('导出会话记录', style: context.text.titleLg),
-        content: Text(
-          '将导出最近一个会话的完整记录（JSON 文件），其中包含你的作品原文与练习内容。\n\n'
-          '是否脱敏由你自行判断；文件发给谁也由你决定。继续导出吗？',
-          style: context.text.body,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('导出'),
-          ),
-        ],
-      ),
+    final selection = await SessionExportDialog.show(
+      context,
+      db: ref.read(appDatabaseProvider),
     );
-    if (confirmed != true) return;
+    if (selection == null) return;
     try {
-      final result = await collectLatestSessionExport(
+      final result = await collectSessionExport(
         ref.read(appDatabaseProvider),
+        sessions: selection.sessions,
+        redactContent: selection.redactContent,
       );
       if (!mounted) return;
       if (result == null) {
@@ -375,8 +361,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       await shareSessionExport(
         json: result.json,
         fileName: result.fileName,
-        subject: '月笙写作教练 — 会话记录（${result.sessionTitle}）',
+        subject: '月笙写作教练 — 会话记录（${result.sessionCount} 个会话）',
       );
+      if (mounted) {
+        _notify(
+          '已导出 ${result.sessionCount} 个会话（${result.messageCount} 条消息）· ${result.fileName}',
+        );
+      }
     } catch (e, st) {
       ErrorHandler.instance.captureError(
         level: 'error',
@@ -1001,7 +992,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       title: '维护',
       child: Column(
         children: [
-          ActionRow(label: '导出会话记录（JSON）', onTap: _handleExportSession),
+          ActionRow(label: '导出会话记录…', onTap: _handleExportSession),
           Divider(height: 1, color: context.palette.borderSoft),
           ActionRow(label: '清除缓存', onTap: _handleClearCache),
           Divider(height: 1, color: context.palette.borderSoft),
@@ -1025,8 +1016,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           Divider(height: 1, color: context.palette.borderSoft),
           ActionRow(
             label: '隐私与费用说明',
-            onTap: () =>
-                showPrivacyNoticeDialog(context, isWeb: isWebSurface()),
+            onTap: () => PrivacyNoticePage.show(context, isWeb: isWebSurface()),
           ),
           ActionRow(label: '重看新手引导', onTap: _replayOnboarding),
         ],

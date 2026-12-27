@@ -46,6 +46,10 @@ class DiagnosisScope {
 
   bool get isEmpty => chapters.isEmpty;
 
+  /// 正文过短（总字数 < [kScopeMinWords]）：仍真跑，但判词只能作参考，
+  /// 卡面必须明示「正文偏短」，不许据此说「没检出问题」。
+  bool get isShort => wordCount < kScopeMinWords;
+
   /// 「第 3–14 章（共 12 章 · 9.8 万字）」——范围声明，卡面与早评共用同一句。
   String get label {
     final words = wordCount >= 10000
@@ -59,6 +63,9 @@ class DiagnosisScope {
 /// 两个数都是**可调的产品口径**，不是物理上限；改这里即可整体收紧/放宽。
 const int kScopeAutoMaxChapters = 3;
 const int kScopeAutoMaxWords = 12000;
+
+/// 正文过短阈值：总字数低于此值仍真跑，但判词只作参考（口径见 [DiagnosisScope.isShort]）。
+const int kScopeMinWords = 300;
 
 /// 该范围是否要先出「范围与开销确认」。
 bool needsScopeConfirm(DiagnosisScope scope) =>

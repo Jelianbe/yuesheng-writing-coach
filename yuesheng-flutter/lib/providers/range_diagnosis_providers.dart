@@ -16,3 +16,7 @@ final rangeDiagnosisProgressProvider = StateProvider<RangeDiagnosisProgress?>(
 
 /// 用户是否按了「先停在这里」（chat 页在启动时读它，每章后问一次）。
 final rangeDiagnosisStopProvider = StateProvider<bool>((_) => false);
+
+/// 跑批前的一次性告知（空书 / 选范围后放弃）：null = 不出现。
+/// 这些结局不建 run，累加卡不会出现，故单列一句告知，不许静默吞掉。
+final rangeDiagnosisNoticeProvider = StateProvider<String?>((_) => null);

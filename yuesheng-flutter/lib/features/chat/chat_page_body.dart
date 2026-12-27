@@ -141,14 +141,20 @@ class ChatPageBody extends ConsumerWidget {
   }
 
   /// 范围诊断累加卡：有进度才出现，跑完保留最后一版（总评那一帧）。
-  /// 卡面只读 `run` 给的进度与章号，不在这层另算。
+  /// 跑批前的结局（空书 / 选范围后放弃）不建 run，由 [rangeDiagnosisNoticeProvider]
+  /// 挂一句告知，不许静默吞掉。
   Widget _buildRangeDiagCard(WidgetRef ref) {
     final progress = ref.watch(rangeDiagnosisProgressProvider);
-    if (progress == null) return const SizedBox.shrink();
-    return DiagnosisRangeCard(
-      progress: progress,
-      onStop: () => ref.read(rangeDiagnosisStopProvider.notifier).state = true,
-    );
+    if (progress != null) {
+      return DiagnosisRangeCard(
+        progress: progress,
+        onStop: () =>
+            ref.read(rangeDiagnosisStopProvider.notifier).state = true,
+      );
+    }
+    final notice = ref.watch(rangeDiagnosisNoticeProvider);
+    if (notice == null) return const SizedBox.shrink();
+    return DiagnosisRangeNoticeCard(message: notice);
   }
 
   /// 头部区（含「更多」菜单的思考档位写入口）。

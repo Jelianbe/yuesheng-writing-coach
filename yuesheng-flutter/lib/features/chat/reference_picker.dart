@@ -316,16 +316,16 @@ class _ReferencePickerState extends ConsumerState<ReferencePicker> {
   }
 
   Widget _buildManuscriptHeader(Manuscript m, bool expanded) {
-    return InkWell(
-      onTap: () => _toggleExpand(m.id),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg,
-          vertical: AppSpacing.md,
-        ),
-        child: Row(
-          children: [
-            Expanded(
+    return Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            onTap: () => _toggleExpand(m.id),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.md,
+              ),
               child: Row(
                 children: [
                   Flexible(
@@ -347,21 +347,27 @@ class _ReferencePickerState extends ConsumerState<ReferencePicker> {
                 ],
               ),
             ),
-            _buildWholeBookBtn(m),
-            const SizedBox(width: 8),
-            Icon(
+          ),
+        ),
+        _buildWholeBookBtn(m),
+        InkWell(
+          onTap: () => _toggleExpand(m.id),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            child: Icon(
               expanded ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_right,
               size: 18,
               color: context.palette.disabledText,
             ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 
   Widget _buildWholeBookBtn(Manuscript m) {
-    return GestureDetector(
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadius.sm),
       onTap: () =>
           _handleSelect('manuscript', m.id, m.title, buildMentionPath(m.title)),
       child: Container(

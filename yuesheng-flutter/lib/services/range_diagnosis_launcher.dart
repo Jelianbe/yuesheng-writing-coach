@@ -135,6 +135,7 @@ class RangeDiagnosisLauncher {
       db: db,
       store: store,
       diagnoseChapter: (chapterId) => _diagnoseOne(chapterId, sessionId),
+      shortContent: chosen.isShort,
     );
     final outcome = await coord.run(
       run,

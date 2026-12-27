@@ -144,6 +144,7 @@ class DiagnosisRangeCard extends StatelessWidget {
           : (progress.isRunning ? '这一章还没看出问题，继续往下看。' : '这个范围里没检出问题。');
       return [
         Text(emptyText, style: t.caption),
+        ..._shortNote(t),
         ..._stoppedNote(t, run),
         if (progress.earlyNote != null) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -160,11 +161,22 @@ class DiagnosisRangeCard extends StatelessWidget {
           padding: const EdgeInsets.only(top: AppSpacing.xs),
           child: Text('另有 $rest 个问题，展开看全部', style: t.caption),
         ),
+      ..._shortNote(t),
       ..._stoppedNote(t, run),
       if (progress.earlyNote != null) ...[
         const SizedBox(height: AppSpacing.sm),
         Text(progress.earlyNote!, style: t.caption),
       ],
+    ];
+  }
+
+  /// 短章提示：正文偏短时挂一句「判词只作参考」，非短章不出。
+  List<Widget> _shortNote(AppTypography t) {
+    final note = progress.shortNote;
+    if (note == null) return const [];
+    return [
+      const SizedBox(height: AppSpacing.sm),
+      Text(note, style: t.caption),
     ];
   }
 
@@ -226,6 +238,37 @@ class DiagnosisRangeCard extends StatelessWidget {
       child: Text(
         s.value,
         style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: fg),
+      ),
+    );
+  }
+}
+
+/// 跑批前结局的告知卡（空书 / 选范围后放弃）：不建 run，只挂一句实话。
+class DiagnosisRangeNoticeCard extends StatelessWidget {
+  final String message;
+
+  const DiagnosisRangeNoticeCard({super.key, required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final t = context.text;
+    return Container(
+      key: const Key('diagnosis-range-notice'),
+      margin: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: p.surfaceWhite,
+        borderRadius: BorderRadius.circular(AppSpacing.md),
+        border: Border.all(color: p.borderSoft),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, size: 18, color: p.textSecondary),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: Text(message, style: t.caption)),
+        ],
       ),
     );
   }

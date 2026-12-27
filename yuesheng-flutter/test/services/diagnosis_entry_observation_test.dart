@@ -123,13 +123,18 @@ String _diagnosisResp() =>
 
 /// 计数 Fake LLM：覆盖非流式入口，记录调用次数与入参。
 class _CountingLlm extends LlmClient {
-  _CountingLlm({this.response, this.error});
+  _CountingLlm({this.response, this.error, this.teacherPayload});
 
   final Exception? error;
   String? response;
+  String? teacherPayload;
   int metaCalls = 0;
   int? lastMaxTokens;
   List<ChatMessage> captured = [];
+
+  /// 教师流（streamChat）与观察尾（chatCompletionWithMeta）的调用先后，用于断言
+  /// 批量路径里观察尾在教师流之后起步。
+  final List<String> order = [];
 
   /// 观察调用闸门：非空时观察 LLM 在返回前先等闸门放行，用于验证主链不被阻塞。
   Completer<void>? observationGate;
@@ -142,6 +147,7 @@ class _CountingLlm extends LlmClient {
     CancelToken? cancelToken,
     LlmRetryPolicy retryPolicy = LlmRetryPolicy.standard,
   }) async {
+    order.add('observation');
     metaCalls++;
     lastMaxTokens = maxTokens;
     captured = messages;
@@ -157,6 +163,10 @@ class _CountingLlm extends LlmClient {
     CancelToken? cancelToken,
     Map<String, dynamic>? extraBody,
   }) async {
+    order.add('teacher');
+    if (teacherPayload != null) {
+      callback(LlmStreamResponse(content: teacherPayload!, isDone: false));
+    }
     callback(const LlmStreamResponse(content: '', isDone: true));
   }
 }
@@ -177,6 +187,7 @@ void main() {
   late DiagnosisRepository diagnosisRepo;
   late StudentModelRepository studentModelRepo;
   late EditorObservationRepository observationRepo;
+  late TeacherSuggestionRepository teacherSuggestionRepo;
   late String sessionId;
 
   setUp(() async {
@@ -186,6 +197,7 @@ void main() {
     diagnosisRepo = DiagnosisRepository(db);
     studentModelRepo = StudentModelRepository(db);
     observationRepo = EditorObservationRepository(db);
+    teacherSuggestionRepo = TeacherSuggestionRepository(db);
     sessionId = await sessionRepo.createBlankSession();
     await stateRepo.updatePhase(sessionId, TeachingPhase.p0Engage.value);
     await stateRepo.updateBeginnerLevel(
@@ -296,7 +308,7 @@ void main() {
     studentModelRepo: studentModelRepo,
     referenceRepo: ReferenceRepository(db),
     chapterRepo: ChapterRepository(db),
-    teacherSuggestionRepo: TeacherSuggestionRepository(db),
+    teacherSuggestionRepo: teacherSuggestionRepo,
     llmClient: llm,
     messageInjector: MessageInjector(
       sessionRepo: sessionRepo,
@@ -901,5 +913,55 @@ void main() {
     expect(payload, isNotNull);
     expect(payload!.observationStatus, kObservationStatusPresent);
     expect(await observationRepo.countObservations(sessionId), 1);
+  });
+
+  // ── 批量路径：观察尾后置到教师流之后（避免观察尾抢全局闸门导致教师流降级）──
+
+  test('批量路径 deferEntryObservation：教师流先触发，观察尾在其后起步且照常落库', () async {
+    const diagnosisWithP002 =
+        '诊断完成。\n[YS_DIAGNOSIS]\n{"syndromes":[{"syndrome_id":"P002",'
+        '"name":"信息倾泻","severity":"L2","evidence":["雨夜，主角独自走在长街上"],'
+        '"explanation":"测试"}],"suggested_actions":[],"confidence":0.8}\n[/YS_DIAGNOSIS]';
+    const teacherPayload =
+        '[YS_TEACHER]{"teaching_decision":"train","teaching_reason":"设定成块交代",'
+        '"natural_language":"设定别硬塞，借角色行动带出来。",'
+        '"training_task":{"target_syndrome_id":"P002","target_dimension":null,'
+        '"task_type":"rewrite","task_description":"用角色行动带出设定",'
+        '"difficulty":"medium","evaluation_criteria":["设定通过行动引出"]}}'
+        '[/YS_TEACHER]';
+    final llm = _CountingLlm(
+      response:
+          '[YS_EDITOR]\n${_editorJson('character_agency', '人物能动性', '后置尾任务现象，出现两处')}\n[/YS_EDITOR]',
+      teacherPayload: teacherPayload,
+    );
+    final handler = _buildHandler(llm);
+
+    await handler.commitDiagnosisFromContent(
+      sessionId: sessionId,
+      fullContent: diagnosisWithP002,
+      chapterContent: '待观察正文：雨夜，主角独自走在长街上。',
+      deferEntryObservation: true,
+    );
+
+    expect(llm.order.contains('teacher'), isTrue, reason: '教师建议流仍须触发，不许被观察尾挤掉');
+    expect(handler.pendingEntryObservation, isNotNull);
+
+    // 教师建议卡在教师流内落库（train 档 + 训练任务 ⇒ 写 teacher_suggestion）。
+    final suggestions = await teacherSuggestionRepo.getActiveSuggestions(
+      sessionId,
+    );
+    expect(suggestions.length, 1, reason: '批量路径每章教师建议卡必须落一行');
+    expect(suggestions.first.taskType, 'rewrite');
+    expect(suggestions.first.difficulty, 'medium');
+
+    // 观察尾照常跑完并落库，后置不得吞掉观察回填。
+    await handler.pendingEntryObservation;
+    expect(await observationRepo.countObservations(sessionId), 1);
+    // 教师流先于观察尾起步，顺序不能颠倒（观察尾不得抢在教师前面占闸门）。
+    expect(
+      llm.order.indexOf('teacher'),
+      lessThan(llm.order.indexOf('observation')),
+      reason: '观察尾必须在教师流之后起步，不能抢在教师前面占闸门',
+    );
   });
 }

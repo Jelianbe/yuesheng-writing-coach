@@ -161,6 +161,7 @@ class ChatService {
     ChunkDiagnosisBreakdown? chunkBreakdown,
     String? targetRefType,
     String? targetRefId,
+    bool deferEntryObservation = false,
   }) async {
     _diagnosisFlowHandler.disabledSyndromeIds = disabledSyndromeIds;
     return _diagnosisFlowHandler.commitDiagnosisFromContent(
@@ -171,6 +172,7 @@ class ChatService {
       chunkBreakdown: chunkBreakdown,
       targetRefType: targetRefType,
       targetRefId: targetRefId,
+      deferEntryObservation: deferEntryObservation,
     );
   }
 
