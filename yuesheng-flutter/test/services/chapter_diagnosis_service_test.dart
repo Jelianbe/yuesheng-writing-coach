@@ -7,6 +7,8 @@
 //   3. 服务不依赖 UI：onDelta 不传时不炸；取料失败降级成空串/空集而不抛。
 // ─────────────────────────────────────────────────────────────
 
+import 'dart:async';
+
 import 'package:dio/dio.dart' show CancelToken;
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -170,6 +172,44 @@ void main() {
     expect(committed, ['s1'], reason: '分块链结果必须落库，不许落空');
     expect(llm.chatCalls, greaterThan(0), reason: '分片分析必须真发请求');
     expect(llm.streamCalls, 1, reason: 'merge 必须真发一次请求');
+  });
+
+  test('串行不变量：commit（含其收尾尾任务）完成前，diagnose 不返回', () async {
+    final committed = Completer<void>();
+    var commitInvoked = false;
+    final svc = ChapterDiagnosisService(
+      db: db,
+      llmClient: _ChunkedLlmClient(),
+      commit:
+          ({
+            required String sessionId,
+            required String fullContent,
+            String? chapterContent,
+            dynamic discovery,
+            dynamic chunkBreakdown,
+          }) async {
+            commitInvoked = true;
+            await committed.future;
+          },
+      applyDisabled: (_) {},
+    );
+    final chapter = (await chRepo.getChapter(ids[0]))!;
+
+    var returned = false;
+    final pending = svc
+        .diagnose(chapter: chapter, sessionId: 's1', forceChunked: true)
+        .then((outcome) {
+          returned = true;
+          return outcome;
+        });
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(commitInvoked, isTrue);
+    expect(returned, false, reason: 'commit 收尾没完，diagnose 不该返回');
+
+    committed.complete();
+    final outcome = await pending;
+    expect(returned, true);
+    expect(outcome.route, ChapterDiagnosisRoute.chunked);
   });
 
   test('取料降级：无历史/无活跃问题时返空串与空集，不抛', () async {

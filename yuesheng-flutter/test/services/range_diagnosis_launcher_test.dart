@@ -8,6 +8,8 @@
 //   4. 没有可诊断的正文 ⇒ nothingToRun，不建 run（别谎称已开始）。
 // ─────────────────────────────────────────────────────────────
 
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,6 +52,32 @@ class _StubDiagnosisService extends ChapterDiagnosisService {
   }) async {
     diagnosed.add(chapter);
     return outcomeFactory();
+  }
+}
+
+/// 首章诊断挂在闸门上的替身：第一章不返回前，第二章不该被发起。
+class _BlockingStub extends ChapterDiagnosisService {
+  final List<Chapter> diagnosed = [];
+  final Completer<void>? gate;
+
+  _BlockingStub({
+    required super.db,
+    required super.llmClient,
+    required super.commit,
+    required super.applyDisabled,
+    this.gate,
+  });
+
+  @override
+  Future<ChapterDiagnosisOutcome> diagnose({
+    required Chapter chapter,
+    required String sessionId,
+    void Function(String delta)? onDelta,
+    bool forceChunked = false,
+  }) async {
+    diagnosed.add(chapter);
+    if (gate != null && diagnosed.length == 1) await gate!.future;
+    return const ChapterDiagnosisOutcome(route: ChapterDiagnosisRoute.chunked);
   }
 }
 
@@ -247,4 +275,41 @@ void main() {
       expect(stub.diagnosed.length, 1, reason: '第一章教学链即抛错，不该继续跑第二章');
     },
   );
+
+  test('串行：第一章收尾返回后，第二章才开始诊断', () async {
+    await seed(3);
+    final gate = Completer<void>();
+    final stub = _BlockingStub(
+      db: db,
+      llmClient: _DeadLlmClient(),
+      commit:
+          ({
+            required String sessionId,
+            required String fullContent,
+            String? chapterContent,
+            dynamic discovery,
+            dynamic chunkBreakdown,
+          }) async {},
+      applyDisabled: (_) {},
+      gate: gate,
+    );
+    final launcher = RangeDiagnosisLauncher(
+      db: db,
+      store: store,
+      service: stub,
+    );
+
+    final launched = launcher.launch(
+      sessionId: 's1',
+      manuscriptId: msId,
+      askRange: (scope) async => null,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(stub.diagnosed.length, 1, reason: '第一章还没收尾，第二章不该开始');
+
+    gate.complete();
+    final r = await launched;
+    expect(r.outcome!.isCompleted, isTrue);
+    expect(stub.diagnosed.length, 3);
+  });
 }

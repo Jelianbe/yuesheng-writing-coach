@@ -170,6 +170,13 @@ class ChatService {
     );
   }
 
+  /// 等诊断挂起的观察尾任务收尾（范围跑批串行用）。
+  ///
+  /// 尾任务持全局闸门跑入口观察；不等它收尾就进下一章，下一章分块请求会
+  /// 撞闸门快速失败。没有在途尾任务时立即返回，不影响 chat 单章链路。
+  Future<void> drainPendingDiagnosisTail() =>
+      _diagnosisFlowHandler.drainPendingTail();
+
   ChatService({
     required SessionRepository sessionRepo,
     required TeachingStateRepository stateRepo,

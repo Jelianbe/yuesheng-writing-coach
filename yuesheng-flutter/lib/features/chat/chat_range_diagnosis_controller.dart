@@ -115,7 +115,25 @@ class ChatRangeDiagnosisController {
     return ChapterDiagnosisService(
       db: host.ref.read(appDatabaseProvider),
       llmClient: host.ref.read(llmClientProvider),
-      commit: chatService.commitDiagnosisFromContent,
+      commit:
+          ({
+            required sessionId,
+            required fullContent,
+            chapterContent,
+            discovery,
+            chunkBreakdown,
+          }) async {
+            await chatService.commitDiagnosisFromContent(
+              sessionId: sessionId,
+              fullContent: fullContent,
+              chapterContent: chapterContent,
+              discovery: discovery,
+              chunkBreakdown: chunkBreakdown,
+            );
+            // 等上一章的观察尾任务收尾再放下一章进闸门：尾任务持全局闸门跑入口
+            // 观察，不等它收尾就进下一章，分块请求会撞闸门快速失败（假跑/暂停）。
+            await chatService.drainPendingDiagnosisTail();
+          },
       applyDisabled: (ids) => chatService.disabledSyndromeIds = ids,
     );
   }

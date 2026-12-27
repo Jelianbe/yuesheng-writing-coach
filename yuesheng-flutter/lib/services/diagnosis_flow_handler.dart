@@ -279,6 +279,15 @@ class DiagnosisFlowHandler {
   @visibleForTesting
   Future<void>? pendingEntryObservation;
 
+  /// 等当前挂起的入口观察尾任务收尾；没有在途尾任务时直接返回。
+  ///
+  /// 范围跑批串行用：尾任务持全局闸门跑入口观察，若不等它收尾就进下一章，
+  /// 下一章分块请求会撞闸门抛 [LlmInFlightException]。chat 单章链路不受影响。
+  Future<void> drainPendingTail() async {
+    final tail = pendingEntryObservation;
+    if (tail != null) await tail;
+  }
+
   /// G10：归因键读数（模型 id / 温度档）；appState 未装配 ⇒ 温度档为 null。
   final AppStateRepository? _appStateRepo;
   late final DiagnosisAttributionKeyReader _attributionKeyReader =

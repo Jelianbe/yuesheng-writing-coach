@@ -65,7 +65,7 @@ class DiagnosisRangeCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           _bar(context, run),
           const SizedBox(height: AppSpacing.md),
-          ..._body(t, summary),
+          ..._body(t, summary, run),
           if (progress.isRunning && onStop != null) ...[
             const SizedBox(height: AppSpacing.sm),
             Align(
@@ -81,13 +81,25 @@ class DiagnosisRangeCard extends StatelessWidget {
     );
   }
 
-  /// 抬头：跑着说「正在逐章看」，跑完说「范围内看完了」。
+  /// 抬头：跑着说「正在逐章看」，跑完说「范围内看完了」；中途停/失败必须如实
+  /// 说停在哪一章，不许继续挂「正在逐章诊断」。
   Widget _head(BuildContext context, DiagnosisRun run) {
     final t = context.text;
-    final done = run.status == DiagnosisRunStatus.completed;
-    final title = done
-        ? '范围诊断完成 · ${run.rangeLabel}'
-        : '正在逐章诊断 · ${run.rangeLabel}';
+    String title;
+    switch (run.status) {
+      case DiagnosisRunStatus.completed:
+        title = '范围诊断完成 · ${run.rangeLabel}';
+      case DiagnosisRunStatus.running:
+        title = '正在逐章诊断 · ${run.rangeLabel}';
+      case DiagnosisRunStatus.paused:
+        title = run.doneCount > 0
+            ? '已停在 第 ${_lastSeenNo(run)} 章 · ${run.rangeLabel}'
+            : '诊断未能继续 · ${run.rangeLabel}';
+      case DiagnosisRunStatus.cancelled:
+        title = run.doneCount > 0
+            ? '已停在 第 ${_lastSeenNo(run)} 章 · ${run.rangeLabel}'
+            : '已取消 · ${run.rangeLabel}';
+    }
     return Row(
       children: [
         Expanded(child: Text(title, style: t.title)),
@@ -95,6 +107,9 @@ class DiagnosisRangeCard extends StatelessWidget {
       ],
     );
   }
+
+  /// 最后已跑完的章号（阅读序）；doneCount=0 时无意义，调用方先判 doneCount。
+  int _lastSeenNo(DiagnosisRun run) => run.fromNo + run.doneCount - 1;
 
   /// 进度条：只读 run，卡面不另算。
   Widget _bar(BuildContext context, DiagnosisRun run) {
@@ -112,7 +127,11 @@ class DiagnosisRangeCard extends StatelessWidget {
     );
   }
 
-  List<Widget> _body(AppTypography t, RangeDiagnosisSummary? summary) {
+  List<Widget> _body(
+    AppTypography t,
+    RangeDiagnosisSummary? summary,
+    DiagnosisRun run,
+  ) {
     final rows = summary?.rows ?? const <RangeSyndromeRow>[];
     final diagnosed = summary?.diagnosedChapters ?? 0;
     if (rows.isEmpty) {
@@ -125,6 +144,7 @@ class DiagnosisRangeCard extends StatelessWidget {
           : (progress.isRunning ? '这一章还没看出问题，继续往下看。' : '这个范围里没检出问题。');
       return [
         Text(emptyText, style: t.caption),
+        ..._stoppedNote(t, run),
         if (progress.earlyNote != null) ...[
           const SizedBox(height: AppSpacing.sm),
           Text(progress.earlyNote!, style: t.caption),
@@ -140,10 +160,25 @@ class DiagnosisRangeCard extends StatelessWidget {
           padding: const EdgeInsets.only(top: AppSpacing.xs),
           child: Text('另有 $rest 个问题，展开看全部', style: t.caption),
         ),
+      ..._stoppedNote(t, run),
       if (progress.earlyNote != null) ...[
         const SizedBox(height: AppSpacing.sm),
         Text(progress.earlyNote!, style: t.caption),
       ],
+    ];
+  }
+
+  /// 中途停/失败：如实写还剩几章没跑；running/completed 不出这句。
+  List<Widget> _stoppedNote(AppTypography t, DiagnosisRun run) {
+    final stopped =
+        run.status == DiagnosisRunStatus.paused ||
+        run.status == DiagnosisRunStatus.cancelled;
+    if (!stopped) return const [];
+    final remaining = run.pendingChapterIds.length;
+    if (remaining == 0) return const [];
+    return [
+      const SizedBox(height: AppSpacing.sm),
+      Text('已停在这里，后面 $remaining 章还没跑。', style: t.caption),
     ];
   }
 

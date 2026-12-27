@@ -197,6 +197,46 @@ void main() {
     expect(find.text('这个范围里没检出问题。'), findsOneWidget);
   });
 
+  testWidgets('中途失败暂停：不说正在逐章诊断，如实说停在哪章、剩几章没跑', (tester) async {
+    await tester.pumpWidget(
+      host(
+        DiagnosisRangeCard(
+          progress: RangeDiagnosisProgress(
+            run: run(done: 1, total: 3, status: DiagnosisRunStatus.paused),
+            summary: summary(
+              diagnosed: 1,
+              total: 3,
+              rows: [
+                row('P012', Severity.l2, [1]),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.textContaining('正在逐章诊断'), findsNothing);
+    expect(find.textContaining('已停在 第 1 章'), findsOneWidget);
+    expect(find.text('已停在这里，后面 2 章还没跑。'), findsOneWidget);
+  });
+
+  testWidgets('一章都没跑完就暂停：抬头不挂「正在逐章诊断」，明示剩余章数', (tester) async {
+    await tester.pumpWidget(
+      host(
+        DiagnosisRangeCard(
+          progress: RangeDiagnosisProgress(
+            run: run(done: 0, total: 3, status: DiagnosisRunStatus.paused),
+            summary: summary(diagnosed: 0, total: 3),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.textContaining('正在逐章诊断'), findsNothing);
+    expect(find.textContaining('诊断未能继续'), findsOneWidget);
+    expect(find.text('已停在这里，后面 3 章还没跑。'), findsOneWidget);
+  });
+
   testWidgets('问题过多时按上限收口，并说明「另有 N 个」', (tester) async {
     await tester.pumpWidget(
       host(
