@@ -34,6 +34,7 @@ class _DeadLlmClient implements LlmClient {
 class _StubDiagnosisService extends ChapterDiagnosisService {
   final ChapterDiagnosisOutcome Function() outcomeFactory;
   final List<Chapter> diagnosed = [];
+  final List<({String refType, String refId})?> refs = [];
 
   _StubDiagnosisService({
     required super.db,
@@ -49,8 +50,10 @@ class _StubDiagnosisService extends ChapterDiagnosisService {
     required String sessionId,
     void Function(String delta)? onDelta,
     bool forceChunked = false,
+    ({String refType, String refId})? targetRef,
   }) async {
     diagnosed.add(chapter);
+    refs.add(targetRef);
     return outcomeFactory();
   }
 }
@@ -74,6 +77,7 @@ class _BlockingStub extends ChapterDiagnosisService {
     required String sessionId,
     void Function(String delta)? onDelta,
     bool forceChunked = false,
+    ({String refType, String refId})? targetRef,
   }) async {
     diagnosed.add(chapter);
     if (gate != null && diagnosed.length == 1) await gate!.future;
@@ -130,6 +134,8 @@ void main() {
             String? chapterContent,
             dynamic discovery,
             dynamic chunkBreakdown,
+            String? targetRefType,
+            String? targetRefId,
           }) async {},
       applyDisabled: (_) {},
       outcomeFactory: () => _chunkedOutcome,
@@ -250,6 +256,8 @@ void main() {
               String? chapterContent,
               dynamic discovery,
               dynamic chunkBreakdown,
+              String? targetRefType,
+              String? targetRefId,
             }) async {},
         applyDisabled: (_) {},
         outcomeFactory: () => const ChapterDiagnosisOutcome(
@@ -276,6 +284,44 @@ void main() {
     },
   );
 
+  test('跑批传给服务的 targetRef 是章节 ref（不回落会话作品引用）', () async {
+    final ids = await seed(3);
+    final stub = _StubDiagnosisService(
+      db: db,
+      llmClient: _DeadLlmClient(),
+      commit:
+          ({
+            required String sessionId,
+            required String fullContent,
+            String? chapterContent,
+            dynamic discovery,
+            dynamic chunkBreakdown,
+            String? targetRefType,
+            String? targetRefId,
+          }) async {},
+      applyDisabled: (_) {},
+      outcomeFactory: () => _chunkedOutcome,
+    );
+    final launcher = RangeDiagnosisLauncher(
+      db: db,
+      store: store,
+      service: stub,
+    );
+
+    final r = await launcher.launch(
+      sessionId: 's1',
+      manuscriptId: msId,
+      askRange: (scope) async => null,
+    );
+
+    expect(r.outcome!.isCompleted, isTrue);
+    expect(stub.diagnosed.length, 3);
+    for (var i = 0; i < 3; i++) {
+      expect(stub.refs[i]?.refType, 'chapter', reason: '判词必须落在章节上');
+      expect(stub.refs[i]?.refId, ids[i]);
+    }
+  });
+
   test('串行：第一章收尾返回后，第二章才开始诊断', () async {
     await seed(3);
     final gate = Completer<void>();
@@ -289,6 +335,8 @@ void main() {
             String? chapterContent,
             dynamic discovery,
             dynamic chunkBreakdown,
+            String? targetRefType,
+            String? targetRefId,
           }) async {},
       applyDisabled: (_) {},
       gate: gate,

@@ -53,6 +53,9 @@ class ChapterDiagnosisOutcome {
 
 /// 落库动作：分块链解析完把结果写成消息 + 诊断卡（真实实现是
 /// `ChatService.commitDiagnosisFromContent`；测试接假实现，不牵 ChatService 的七件依赖）。
+///
+/// [targetRefType]/[targetRefId] 显式指定这一章判词落在哪条引用上；不传则由真实
+/// 实现回落会话主引用（chat 单章链路老行为不变）。
 typedef ChapterDiagnosisCommitter =
     Future<void> Function({
       required String sessionId,
@@ -60,6 +63,8 @@ typedef ChapterDiagnosisCommitter =
       String? chapterContent,
       DiscoverySectionCard? discovery,
       ChunkDiagnosisBreakdown? chunkBreakdown,
+      String? targetRefType,
+      String? targetRefId,
     });
 
 /// 把诊断偏好里的禁用症候灌进请求侧（真实实现写 `ChatService.disabledSyndromeIds`）。
@@ -83,11 +88,14 @@ class ChapterDiagnosisService {
   ///
   /// [onDelta] 流式增量（chat 页接 `appendStreamingContent`；范围诊断跑批时传 null，
   /// 因为那一轮不往正在看的那条消息里写）。
+  /// [targetRef] 显式指定判词落在哪条引用上（范围跑批传 `('chapter', chapter.id)`）；
+  /// 不传则回落会话主引用（chat 单章链路老行为不变）。
   Future<ChapterDiagnosisOutcome> diagnose({
     required Chapter chapter,
     required String sessionId,
     void Function(String delta)? onDelta,
     bool forceChunked = false,
+    ({String refType, String refId})? targetRef,
   }) async {
     final position = await resolveChapterPosition(
       ChapterRepository(db),
@@ -113,6 +121,8 @@ class ChapterDiagnosisService {
       // S3：出口三折叠条数据随诊断卡落库（null ⇒ 不落 key ⇒ S0）。
       discovery: chain.discovery,
       chunkBreakdown: chain.progressive.breakdown,
+      targetRefType: targetRef?.refType,
+      targetRefId: targetRef?.refId,
     );
     return ChapterDiagnosisOutcome(
       route: ChapterDiagnosisRoute.chunked,

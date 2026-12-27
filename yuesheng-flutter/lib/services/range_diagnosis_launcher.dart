@@ -248,6 +248,8 @@ class RangeDiagnosisLauncher {
       chapter: chapter,
       sessionId: sessionId,
       forceChunked: true,
+      // 判词显式落在章节上：会话主引用绑的是作品，靠它解析会把三章全记成同一作品行。
+      targetRef: (refType: 'chapter', refId: chapter.id),
     );
     if (outcome.route != ChapterDiagnosisRoute.chunked) {
       throw StateError(

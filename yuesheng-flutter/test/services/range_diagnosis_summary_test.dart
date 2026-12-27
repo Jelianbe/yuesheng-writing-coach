@@ -49,6 +49,7 @@ void main() {
     String chapterId, {
     required String syndromesJson,
     int timestamp = 100,
+    String? targetRefType = 'chapter',
   }) => db
       .into(db.diagnosisResults)
       .insert(
@@ -57,7 +58,7 @@ void main() {
           sessionId: 's1',
           messageId: 'm-$chapterId-$timestamp',
           syndromes: Value(syndromesJson),
-          targetRefType: const Value('chapter'),
+          targetRefType: Value(targetRefType),
           targetRefId: Value(chapterId),
           timestamp: Value(timestamp),
         ),
@@ -121,6 +122,19 @@ void main() {
     expect(s.diagnosedChapters, 1);
     expect(s.rows.single.chapterOrders, [1]);
     expect(s.canSpeakCrossChapter, isFalse, reason: '分母 1 章不许说跨章');
+  });
+
+  test('作品 ref 的判词不计入累加（只统计章节 ref）', () async {
+    await seedDiag(
+      chapterIds[0],
+      syndromesJson: one('P021', 'L3'),
+      targetRefType: 'manuscript',
+    );
+    await seedDiag(chapterIds[1], syndromesJson: one('P012', 'L2'));
+
+    final s = (await buildRangeDiagnosisSummary(db: db, run: runOver(1, 3)))!;
+    expect(s.diagnosedChapters, 1, reason: '作品行 JOIN 不上章节，不计入');
+    expect(s.rows.map((r) => r.syndromeId), ['P012']);
   });
 
   test('空轮也算已诊断（没查出问题的章也是样本）', () async {

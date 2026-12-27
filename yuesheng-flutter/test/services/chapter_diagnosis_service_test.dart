@@ -102,6 +102,8 @@ void main() {
               String? chapterContent,
               dynamic discovery,
               dynamic chunkBreakdown,
+              String? targetRefType,
+              String? targetRefId,
             }) async => throw StateError('短文路线不该走分块落库'),
         applyDisabled: (s) => applied?.add(s),
       );
@@ -152,6 +154,8 @@ void main() {
             String? chapterContent,
             dynamic discovery,
             dynamic chunkBreakdown,
+            String? targetRefType,
+            String? targetRefId,
           }) async => committed.add(sessionId),
       applyDisabled: (_) {},
     );
@@ -174,6 +178,65 @@ void main() {
     expect(llm.streamCalls, 1, reason: 'merge 必须真发一次请求');
   });
 
+  test('显式 targetRef 透传到 commit（章节 ref 不被丢掉）', () async {
+    final refs = <({String? type, String? id})>[];
+    final svc = ChapterDiagnosisService(
+      db: db,
+      llmClient: _ChunkedLlmClient(),
+      commit:
+          ({
+            required String sessionId,
+            required String fullContent,
+            String? chapterContent,
+            dynamic discovery,
+            dynamic chunkBreakdown,
+            String? targetRefType,
+            String? targetRefId,
+          }) async {
+            refs.add((type: targetRefType, id: targetRefId));
+          },
+      applyDisabled: (_) {},
+    );
+    final chapter = (await chRepo.getChapter(ids[0]))!;
+
+    await svc.diagnose(
+      chapter: chapter,
+      sessionId: 's1',
+      forceChunked: true,
+      targetRef: (refType: 'chapter', refId: chapter.id),
+    );
+
+    expect(refs.single.type, 'chapter');
+    expect(refs.single.id, chapter.id);
+  });
+
+  test('不传 targetRef 时 commit 侧收到 null（chat 单章老路径回落会话解析）', () async {
+    final refs = <({String? type, String? id})>[];
+    final svc = ChapterDiagnosisService(
+      db: db,
+      llmClient: _ChunkedLlmClient(),
+      commit:
+          ({
+            required String sessionId,
+            required String fullContent,
+            String? chapterContent,
+            dynamic discovery,
+            dynamic chunkBreakdown,
+            String? targetRefType,
+            String? targetRefId,
+          }) async {
+            refs.add((type: targetRefType, id: targetRefId));
+          },
+      applyDisabled: (_) {},
+    );
+    final chapter = (await chRepo.getChapter(ids[0]))!;
+
+    await svc.diagnose(chapter: chapter, sessionId: 's1', forceChunked: true);
+
+    expect(refs.single.type, isNull);
+    expect(refs.single.id, isNull);
+  });
+
   test('串行不变量：commit（含其收尾尾任务）完成前，diagnose 不返回', () async {
     final committed = Completer<void>();
     var commitInvoked = false;
@@ -187,6 +250,8 @@ void main() {
             String? chapterContent,
             dynamic discovery,
             dynamic chunkBreakdown,
+            String? targetRefType,
+            String? targetRefId,
           }) async {
             commitInvoked = true;
             await committed.future;

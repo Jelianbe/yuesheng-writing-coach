@@ -159,6 +159,8 @@ class ChatService {
     String? chapterContent,
     DiscoverySectionCard? discovery,
     ChunkDiagnosisBreakdown? chunkBreakdown,
+    String? targetRefType,
+    String? targetRefId,
   }) async {
     _diagnosisFlowHandler.disabledSyndromeIds = disabledSyndromeIds;
     return _diagnosisFlowHandler.commitDiagnosisFromContent(
@@ -167,6 +169,8 @@ class ChatService {
       chapterContent: chapterContent,
       discovery: discovery,
       chunkBreakdown: chunkBreakdown,
+      targetRefType: targetRefType,
+      targetRefId: targetRefId,
     );
   }
 

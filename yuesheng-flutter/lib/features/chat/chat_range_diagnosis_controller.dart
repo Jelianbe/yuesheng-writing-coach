@@ -122,6 +122,8 @@ class ChatRangeDiagnosisController {
             chapterContent,
             discovery,
             chunkBreakdown,
+            targetRefType,
+            targetRefId,
           }) async {
             await chatService.commitDiagnosisFromContent(
               sessionId: sessionId,
@@ -129,6 +131,8 @@ class ChatRangeDiagnosisController {
               chapterContent: chapterContent,
               discovery: discovery,
               chunkBreakdown: chunkBreakdown,
+              targetRefType: targetRefType,
+              targetRefId: targetRefId,
             );
             // 等上一章的观察尾任务收尾再放下一章进闸门：尾任务持全局闸门跑入口
             // 观察，不等它收尾就进下一章，分块请求会撞闸门快速失败（假跑/暂停）。

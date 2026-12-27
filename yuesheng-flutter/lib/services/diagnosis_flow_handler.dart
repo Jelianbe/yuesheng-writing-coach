@@ -450,6 +450,8 @@ class DiagnosisFlowHandler {
     String? chapterContent,
     DiscoverySectionCard? discovery, // S3：null = 未走到发现层 ⇒ 卡片不落 key ⇒ S0
     ChunkDiagnosisBreakdown? chunkBreakdown,
+    String? targetRefType,
+    String? targetRefId,
   }) async {
     // 合并 / 跨章唯一出口：排 P031+P022（乙-2：P022 入 kNonDiagnosableSyndromeIds，三侧统一不报）。
     final rawParse = _filterDisabled(
@@ -482,6 +484,8 @@ class DiagnosisFlowHandler {
       source: diagnosisSourceFromInjection(chapterContent: chapterContent),
       discovery: discovery,
       chunkBreakdown: chunkBreakdown,
+      targetRefType: targetRefType,
+      targetRefId: targetRefId,
     );
     // V3 埋点（ADR-0005）：长文链路同样出块 ⇒ 分母必须含此路径（否则质疑率虚高）；A2：出块埋点与成败记录同处收口，原因随之落日志。本路径 attempted 恒 true。
     await _recordOutcomeFromParse(
@@ -506,6 +510,8 @@ class DiagnosisFlowHandler {
     required DiagnosisSource? source,
     required DiscoverySectionCard? discovery,
     ChunkDiagnosisBreakdown? chunkBreakdown,
+    String? targetRefType,
+    String? targetRefId,
   }) async {
     // C103：长文链路补齐 GenUI 卡片（短链路在 commit 前插入，卡片顺序一致）。
     await _insertGenuiCardFromContent(sessionId, fullContent);
@@ -520,6 +526,8 @@ class DiagnosisFlowHandler {
       source: source,
       discovery: discovery,
       chunkBreakdown: chunkBreakdown,
+      targetRefType: targetRefType,
+      targetRefId: targetRefId,
     );
   }
 
@@ -565,8 +573,13 @@ class DiagnosisFlowHandler {
     required DiagnosisSource? source,
     required DiscoverySectionCard? discovery,
     ChunkDiagnosisBreakdown? chunkBreakdown,
+    String? targetRefType,
+    String? targetRefId,
   }) async {
-    final ref = await _resolvePrimaryRef(sessionId);
+    // 显式引用优先（范围跑批传章节 ref）；没传才回落会话主引用（chat 单章老路径）。
+    final ref = targetRefType != null && targetRefId != null
+        ? (refType: targetRefType, refId: targetRefId)
+        : await _resolvePrimaryRef(sessionId);
     await commitOrObserveCognitive(diagnosis, sessionId, messageId, () async {
       await _runDiagnosisCommitSequence(
         sessionId: sessionId,
