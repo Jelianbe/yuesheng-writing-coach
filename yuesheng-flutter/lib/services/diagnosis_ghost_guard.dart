@@ -1,39 +1,42 @@
 // ─────────────────────────────────────────────────────────────
-// diagnosis_ghost_guard — V-01 R-009 代写段守卫（真降级：改写 cleaned）
+// diagnosis_ghost_guard — V-01 R-009 代写段守卫（只记录、不改写）
 //
-// 【为什么从 DiagnosisValidator 迁出】
-//   `diagnosis_validator.dart` 是 776 行的存量超限文件，门禁 5 的文件级判据
-//   （≤300 行，基线模式**变胖容差 0 行**）下，A1 的相邻去重逻辑一旦内联就要红。
-//   本块是**纯函数 + 三个私有常量**（零 IO、零副作用、唯一的公共依赖是
-//   `NlFix` / `DiagnosisLimits`），整体迁出即净减，且判据可继续被外部单测覆盖。
+// 【口径变更 2026-12-28】
+//   旧实现：命中段整段替换为固定降级话术（`kV01Downgrade`），连同有效点评一起被抹掉。
+//   现实现：守卫**不改写 assistant 原话**——返回 text 与入参逐字相等；命中只记一条
+//   NlFix(type:'V-01') 供观测，聊天与诊断卡上原样呈现模型输出。用户可见文本不再出现
+//   任何固定故障话术。
 //
-// 【判据：同时满足才拦，宁漏勿伤】
-//   1. 段落 > [_kRewriteThreshold] 字（80）；
-//   2. 无引号（"「『）—— 引用学员原文/例句不算代写；
-//   3. 无教练元话语（[_kCoachMetaMarkers]）—— 长段点评学员文本不算代写。
-//   命中即把整段替换为 [_kV01Downgrade]，并产出 V-01 fix 供观测。
+// 【判据：组合特征，宁漏勿伤 · 不确定就不判】
+//   前置（任一不满足 ⇒ 不判）：
+//     1. 段长 > [_kRewriteThreshold] 字（80）；
+//     2. 无教练元话语标记（[_kCoachMetaMarkers]，点评学员文本不算代写）；
+//     3. 不含「你/您」（点评常态用第二人称，一律不判）；
+//     4. 不含指导语（[_kCoachingMarkers]：应该/可以/建议/注意/其实/问题在/这说明/我建议）。
+//   叙事特征（须同时命中 ≥[_kNarrativeMinHits] 项，共 5 项）：
+//     ① 动作链：第三人称主事者（他/她/它/那人/少年/少女…）；
+//     ② 对白：引号台词（「」『』""''）；
+//     ③ 场景意象：夜/风/光/尘土/门/声音/气味/月光/长廊/青砖…；
+//     ④ 身体细节：指节/额/眼/肩/喉咙/手/眉/唇/背影/指尖…；
+//     ⑤ 连续叙述：句末标点 ≥2 且段首不是裸指令。
 //
-// 【A1（2026-11-16）：相邻降级块去重】
-//   改造前 `split('\n').map(...).join()` 对每个命中行各自替换、**无相邻去重** ⇒
-//   模型连续输出两段长代写（导出 `740d27bf` 实测 4 次、`a54e43a9` 2 次）时，
-//   用户会看到两个**一字不差**的占位符块紧挨着，像是系统坏了。
-//   去重规则（只压输出，不动观测）：连续命中的多行 → 只保留**第一个**
-//   [_kV01Downgrade] 块，其余命中的行整行丢弃；`fixes` 仍**逐条全记**
-//   （观测口径不变 —— 抹掉 fix 会让「模型代写了几段」这个读数失真）。
-//   段之间只要夹了一个非命中行就不算相邻，各自保留。
-//
-// 【零文案改动】
-//   [_kV01Downgrade] 常量**一字未动**（含全角括号与标点）⇒ 不触 R-027，
-//   历史按该常量字符串计数的受控组读数保持可比。
+// 【产物】
+//   命中：text 原样；NlFix.original=前 60 字预览，replacement 记
+//   `[未改写·仅记录] len=<段长> hits=<标签>`；另 debugPrint 一行（段长 + 命中项）。
+//   NlFix 契约（type/original/replacement）未改。
 // ─────────────────────────────────────────────────────────────
 
+import 'package:flutter/foundation.dart';
 import 'package:writingcoach/config/shared_constants.dart' show DiagnosisLimits;
 import 'package:writingcoach/contracts/diagnosis_capability.dart' show NlFix;
 
-/// V-01 触发阈值：段落长度 > 该值才考虑降级（80 字）。
+/// V-01 触发阈值：段落长度 > 该值才考虑判定（80 字）。
 const int _kRewriteThreshold = 80;
 
-/// V-01 教练元话语标记：段落命中即说明在「点评学员文本」而非「替学员成文」→ 不拦。
+/// 叙事特征最少命中项数：不足 [_kNarrativeMinHits] 项 ⇒ 不判（宁漏勿伤）。
+const int _kNarrativeMinHits = 3;
+
+/// V-01 教练元话语标记：段落命中即说明在「点评学员文本」而非「替学员成文」→ 不判。
 ///
 /// 指示词用明确复合形式（这句/这段/这里…），**不裸匹配「这一」**——否则
 /// 叙述里的「这一次/这一刻」会被误判成点评（C123 实测 P1 误伤）。
@@ -43,46 +46,70 @@ final RegExp _kCoachMetaMarkers = RegExp(
   r'为什么|节奏|动机|镜头感|比喻|铺垫|转折',
 );
 
-/// V-01 降级文案（R-009 合规）：不替学员落笔、不贴标签，改为邀请其自己写。
-///
-/// ★ R-027 受控：**逐字不可改**（含全角括号与句末句号）。
-const String kV01Downgrade = '（这段我不替你落笔：这一段请你自己先写一稿，写完我们一起逐句回看。）';
+/// 第二人称：点评常态用「你/您」，一律不判。
+final RegExp _kSecondPerson = RegExp(r'你|您');
 
-/// V-01 代写段守卫：命中段落整段替换为 [kV01Downgrade]，连续命中只输出一块。
+/// 指导语护栏：段内出现指导/评判口吻 ⇒ 是教练反馈而非代写，不判。
+final RegExp _kCoachingMarkers = RegExp(r'应该|可以|建议|注意|其实|问题在|这说明|我建议');
+
+/// 叙事特征 ①：第三人称主事者（动作链）。
+final RegExp _kActorChain = RegExp(r'他|她|它|那人|少年|少女|青年|老者|众人|两人');
+
+/// 叙事特征 ②：对白/引号台词。
+final RegExp _kDialogue = RegExp(r'[「『"]');
+
+/// 叙事特征 ③：场景意象词。
+final RegExp _kSceneImage = RegExp(
+  r'夜|风|光|尘土|门|声音|气味|月光|长廊|青砖|蛛网|湖面|芦苇|雨|霓虹|雾|雪|灯|影|台阶|巷|窗',
+);
+
+/// 叙事特征 ④：身体细节。
+final RegExp _kBodyDetail = RegExp(r'指节|额|眼|肩|喉咙|手|眉|唇|背影|指尖|脸颊|拳头|呼吸|心跳');
+
+/// 叙事特征 ⑤ 的裸指令段首（前置已排「你」，这里再保险一道）。
+final RegExp _kBareCommandStart = RegExp(r'^\s*(你应该|你务必|你必须|你应当)');
+
+/// 返回一段命中的叙事特征标签（顺序固定，便于观测比对）。
+List<String> _narrativeHits(String para) {
+  final hits = <String>[];
+  if (_kActorChain.hasMatch(para)) hits.add('动作链');
+  if (_kDialogue.hasMatch(para)) hits.add('对白');
+  if (_kSceneImage.hasMatch(para)) hits.add('场景意象');
+  if (_kBodyDetail.hasMatch(para)) hits.add('身体细节');
+  final sentenceEnds = RegExp(r'[。！？；]').allMatches(para).length;
+  if (sentenceEnds >= 2 && !_kBareCommandStart.hasMatch(para)) hits.add('连续叙述');
+  return hits;
+}
+
+/// V-01 代写段观测守卫：命中段落**原样保留**，只逐条记 V-01 fix 供观测。
 ///
-/// [cleaned] 是已过 V-02 等前置清洗的展示文本。
-/// 返回改写后的文本 + 逐条 fix（fix 的条数 = 命中段数，**不因去重而减少**）。
-({String text, List<NlFix> fixes}) applyGhostRewriteGuard(String cleaned) {
+/// [cleaned] 是已过 V-03 等前置清洗的展示文本；返回 text 与入参逐字相等。
+/// fixes 条数 = 命中段数（观测口径，不做相邻去重压缩）。
+({String text, List<NlFix> fixes}) detectGhostWriteSegments(String cleaned) {
   final fixes = <NlFix>[];
-  final outLines = <String>[];
-  // 上一个**输出行**是否是降级块 —— 用它判相邻（而不是判上一个输入行）。
-  var prevWasDowngrade = false;
   for (final line in cleaned.split('\n')) {
     final para = line.trim();
-    final hit =
-        para.length > _kRewriteThreshold &&
-        !para.contains('"') &&
-        !para.contains('「') &&
-        !para.contains('『') &&
-        !_kCoachMetaMarkers.hasMatch(para);
-    if (!hit) {
-      outLines.add(line);
-      prevWasDowngrade = false;
-      continue;
-    }
-    // 观测不丢：命中一次记一条 fix（与改造前逐行记的行为一致）。
+    if (para.length <= _kRewriteThreshold) continue;
+    if (_kCoachMetaMarkers.hasMatch(para)) continue;
+    if (_kSecondPerson.hasMatch(para)) continue;
+    if (_kCoachingMarkers.hasMatch(para)) continue;
+    final hits = _narrativeHits(para);
+    if (hits.length < _kNarrativeMinHits) continue;
+
+    final preview = para.length > DiagnosisLimits.rewritePreviewLength
+        ? '${para.substring(0, DiagnosisLimits.rewritePreviewLength)}...'
+        : para;
     fixes.add(
       NlFix(
         type: 'V-01',
-        original: para.length > DiagnosisLimits.rewritePreviewLength
-            ? '${para.substring(0, DiagnosisLimits.rewritePreviewLength)}...'
-            : para,
-        replacement: kV01Downgrade,
+        original: preview,
+        replacement: '[未改写·仅记录] len=${para.length} hits=${hits.join('|')}',
       ),
     );
-    if (prevWasDowngrade) continue; // 相邻重复块：不再输出第二个
-    outLines.add(kV01Downgrade);
-    prevWasDowngrade = true;
+    assert(() {
+      debugPrint('[V-01] 仅记录不改写 len=${para.length} hits=${hits.join('|')}');
+      return true;
+    }(), 'V-01 观测记录');
   }
-  return (text: outLines.join('\n'), fixes: fixes);
+  return (text: cleaned, fixes: fixes);
 }

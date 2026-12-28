@@ -4,10 +4,10 @@
 //   1. JSON schema 校验（字段白名单）
 //   2. 自然语言校验（V-01/V-02/V-03/V-04）
 // V-03（编号泄漏）真回填；V-04（sensei 糖水词）阻断；
-// V-01/V-02（C123 任务4，R-009）由「仅记录」升级为「真降级 cleaned」——
-//   因 .fixes/.valid 无运行路径消费，照 V-03 模式直接改写 displayContent 才生效。
+// V-01/V-02（2026-12-28 起）均只记录不改写：命中句/段原样透传，仅记 fix 观测。
 // ─────────────────────────────────────────────────────────────
 
+import 'package:flutter/foundation.dart';
 import '../config/shared_constants.dart';
 import '../config/teaching_labels.dart' show kValidSeverities;
 import '../types/teaching_types.dart';
@@ -56,13 +56,14 @@ const List<String> _kSugaryWords = [
   '继续努力',
 ];
 
-// ── R-009（C123 任务4）：V-01/V-02 由「仅记录」升级为「真降级 cleaned」──────
+// ── R-009（C123 任务4）：V-01/V-02 判决守卫 ─────────────────────────────
 // 背景：V-01/V-02 命中后只造 NlFix，而全 lib 无运行路径消费 .fixes/.valid
 // （formatValidationErrors 无人调；flow_handler 只取 displayContent=cleaned）。
-// 故照 V-03 模式直接改写 cleaned——该路才是真被消费的那一路。
 // 精度原则：只拦「确定性违规」，宁漏勿伤。
-//  V-01：整段 >80 字、无引号、且无教练元话语 = 替学员成文（ghostwrite）。
-//  V-02：句首裸指令（你应该/你务必…）或 同句「全局量词+全局贬判」= 替下结论。
+//  V-01：2026-12-28 回退为**只记录不改写**——命中段原样透传，仅记 V-01 fix 观测；
+//        组合叙事特征 ≥3 项才判，不整段替换模型原话（见 diagnosis_ghost_guard.dart）。
+//  V-02：2026-12-28 同口径**只记录不改写**——命中句原样透传，仅记 V-02 fix 观测；
+//        判据：句首裸指令（你应该/你务必…）或 同句「全局量词+全局贬判」= 替下结论。
 
 /// V-02b 全局量词：整篇/通篇/整体而言等「覆盖全篇」的措辞。
 final RegExp _kGlobalQuantifier = RegExp(r'整篇|全文|通篇|全篇|整个(?:故事|章节|小说)?|整体而言');
@@ -74,9 +75,6 @@ final RegExp _kGlobalVerdict = RegExp(
   r'很差|太烂|平庸|失败|拖沓|空洞|毫无(?:亮点|逻辑|意义)|'
   r'完全(?:失败|不行|垮掉)|一无是处|不知所云|没救了',
 );
-
-/// V-02 降级文案（R-009 合规）：不替学员下结论，改为邀请一起逐段定位。
-const String _kV02Downgrade = '（这个判断我先不下：我们把这一段拆开，一起看它具体卡在哪里。）';
 
 /// 批次4（4.1 O6）：症候互斥对（原为知识库软约束，迁移到代码层防漂移）。
 /// 与 syndrome_knowledge_base 手册中的互斥/前置/区分规则对齐：
@@ -341,8 +339,8 @@ NlValidationResult validateNaturalLanguage(
       ),
     );
   }
-  // V-01 R-009：代写段整段降级（照 V-03 真改写 cleaned）
-  final v01 = applyGhostRewriteGuard(cleaned);
+  // V-01 R-009：代写段只记录不改写（text 原样透传，命中记 V-01 fix）
+  final v01 = detectGhostWriteSegments(cleaned);
   cleaned = v01.text;
   fixes.addAll(v01.fixes);
   fixes.addAll(_detectSugaryWords(cleaned, attitude));
@@ -406,9 +404,13 @@ List<NlFix> _detectSugaryWords(String cleaned, AttitudeLevel? attitude) {
   return fixes;
 }
 
-/// V-02 R-009 判决句守卫（真降级：改写 cleaned）。
+/// V-02 R-009 判决句守卫（只记录、不改写）。
 ///
-/// 按句切分后逐句判两类（命中即整句替换为 [_kV02Downgrade]）：
+/// 【口径变更 2026-12-28 晚】与 V-01 同口径：守卫**不改写 assistant 原话**，
+/// 返回 text 与入参逐字相等；命中只记 NlFix(type:'V-02') 供观测，用户可见文本
+/// 不再出现固定降级话术。R-009「不贴标签」是标签政策，不等于必须塞一句固定文案。
+///
+/// 逐句判两类（命中即记一条，宁漏勿伤）：
 ///   - V-02a 句首裸指令：trim 后以 diagnosisVerdictPhrases 之一开头
 ///     （引号包裹的教学例句句首是引号，天然豁免）；
 ///   - V-02b 全局定性：同句内 [_kGlobalQuantifier] 与 [_kGlobalVerdict] 共现。
@@ -433,14 +435,23 @@ List<NlFix> _detectSugaryWords(String cleaned, AttitudeLevel? attitude) {
           _kGlobalQuantifier.hasMatch(trimmed) &&
           _kGlobalVerdict.hasMatch(trimmed);
       if (phrase == null && !global) return sentence;
+
+      final kind = phrase != null ? '句首指令' : '全局定性';
+      final preview = trimmed.length > DiagnosisLimits.rewritePreviewLength
+          ? '${trimmed.substring(0, DiagnosisLimits.rewritePreviewLength)}...'
+          : trimmed;
       fixes.add(
         NlFix(
           type: 'V-02',
-          original: phrase ?? '（全局定性）',
-          replacement: _kV02Downgrade,
+          original: preview,
+          replacement: '[未改写·仅记录] kind=$kind',
         ),
       );
-      return '$_kV02Downgrade$tail';
+      assert(() {
+        debugPrint('[V-02] 仅记录不改写 kind=$kind sentence=$preview');
+        return true;
+      }(), '[V-02] 记录项应原样透传句段');
+      return sentence;
     },
   );
   return (text: out, fixes: fixes);

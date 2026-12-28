@@ -113,20 +113,25 @@ void main() {
   });
 
   group('validateNaturalLanguage V-02 判决词（4.6 共享常量）', () {
-    test('"你应该" → 命中 V-02（仅记录不阻断）', () {
-      final result = validateNaturalLanguage('你应该调整一下这段的结构');
-      final v02 = result.fixes.where((f) => f.type == 'V-02');
-      expect(v02, isNotEmpty);
-      expect(v02.first.original, '你应该');
+    test('"你应该" → 命中 V-02（仅记录不阻断、不改写）', () {
+      const input = '你应该调整一下这段的结构';
+      final result = validateNaturalLanguage(input);
+      final v02 = result.fixes.where((f) => f.type == 'V-02').toList();
+      expect(v02, hasLength(1));
+      expect(result.cleaned, input, reason: '判决句被改写');
+      expect(v02.first.original, contains('你应该'));
+      expect(v02.first.replacement, contains('kind=句首指令'));
       expect(result.valid, isTrue); // V-02 非真拦截
     });
 
-    test('"你务必" → 命中 V-02', () {
-      final result = validateNaturalLanguage('你务必先写完这个情节');
-      expect(
-        result.fixes.any((f) => f.type == 'V-02' && f.original == '你务必'),
-        isTrue,
-      );
+    test('"你务必" → 命中 V-02（原话保留、记一条 fix）', () {
+      const input = '你务必先写完这个情节';
+      final result = validateNaturalLanguage(input);
+      final v02 = result.fixes.where((f) => f.type == 'V-02').toList();
+      expect(v02, hasLength(1));
+      expect(result.cleaned, input, reason: '判决句被改写');
+      expect(v02.first.original, contains('你务必'));
+      expect(v02.first.replacement, contains('kind=句首指令'));
     });
 
     test('非判决句 → 无 V-02', () {
@@ -162,33 +167,33 @@ void main() {
         expect(result.fixes.any((f) => f.type == 'V-04'), isFalse);
       });
 
-      test('#N4 V-01 恰好 80 字符无引号段落 → 不触发（阈值边界）', () {
+      test('#N4 V-01 恰好 80 字符段落 → 不触发（长度阈值边界）', () {
         final longPara = '甲' * 80;
         final result = validateNaturalLanguage(longPara);
         expect(result.fixes.any((f) => f.type == 'V-01'), isFalse);
       });
 
-      test('#N5 V-01 81 字符无引号段落 → 触发', () {
+      test('#N5 V-01 超长但叙事特征不足 3 项 → 不触发（宁漏勿伤）', () {
         final longPara = '甲' * 81;
         final result = validateNaturalLanguage(longPara);
-        expect(result.fixes.any((f) => f.type == 'V-01'), isTrue);
+        expect(result.fixes.any((f) => f.type == 'V-01'), isFalse);
       });
     });
   });
 
   // ═════════════════════════════════════════════════════════════
-  // C123 任务4 / R-009：V-01/V-02 由「仅记录」升级为「真降级 cleaned」。
-  // 判据精度原则：只拦确定性违规，宁漏勿伤。
-  //   正例（拦）→ cleaned 不含原文、含 R-009 合规降级文案；
-  //   反例（不拦）→ cleaned 与输入逐字节一致、无对应 fix。
+  // C123 任务4 / R-009：V-01 只记录不改写（2026-12-28 口径切换）。
+  // 判据精度原则：组合叙事特征 ≥3 项才判，宁漏勿伤。
+  //   正例（命中）→ cleaned 逐字保留、无固定话术、记 1 条 V-01 fix；
+  //   反例（不拦）→ cleaned 与输入逐字节一致、无 V-01 fix。
   // ═════════════════════════════════════════════════════════════
-  group('R-009 V-01 代写段真降级', () {
+  group('R-009 V-01 代写段只记录不改写', () {
     const blocked = <String>[
-      '夜风穿过空荡的长廊，他缓缓抬起头，指节因用力而泛白，眼中闪过一丝不易察觉的决绝，往事如潮水般涌上心头，他知道这一次再也没有回头的余地，脚下的青砖在月光下泛着冷冽的光。',
-      '她缓缓推开那扇斑驳的木门，尘土在斜射的光柱里飞舞，多年未见的老宅在那一刻仿佛重新活了过来，墙角的蛛网轻轻晃动，像是在替这个沉默多年的屋子迎接迟来的主人，院外的风声低低地掠过。',
-      '雨还在下，街道被霓虹染成一片流动的暗红，行人撑起伞，像一朵朵沉默移动的蘑菇，没人知道今夜会发生什么，只有路灯把每个人的影子拉得很长很长，像是走不到尽头，雨丝斜斜地打在橱窗上。',
-      '他笑了笑，把那封信仔细折好塞进信封，又最后看了一眼窗外，终于做出了那个决定，尽管他知道这个决定会改变一切，而他已经没有勇气再去反悔，只能任凭心跳在胸口擂鼓，窗外的天色一点点暗了下去。',
-      '月光洒在开阔的湖面，波光粼粼，远处传来若有若无的琴声，宁静得像一幅被时间遗忘的油画，岸边的芦苇随风轻摇，把整个夜晚的心事都揉进了水波里，没有一个人说话，远处的灯火一盏盏亮起。',
+      '夜风穿过空荡的长廊，他缓缓抬起头，指节因用力而泛白，眼中闪过一丝不易察觉的决绝，往事如潮水般涌上心头，他知道再也没有回头的余地，脚下青砖在月光下泛着冷光，远处烛影摇晃，他攥紧拳头一步步走向紧闭的木门。',
+      '她缓缓推开那扇斑驳的木门，指尖触到冰凉的门框，尘土在斜射光柱里飞舞，老宅仿佛重新活了过来，墙角蛛网轻晃，院外风声低低掠过，她抿紧嘴唇望着满院荒草，指节抵在门框上没有松开，眼眶微微发热。',
+      '雨还在下，街道被霓虹染成暗红，行人撑起伞匆匆走过，没人知道今夜会发生什么，只有路灯把影子拉得很长，雨丝斜打在橱窗上，他把衣领又紧了紧，喉结滚动一下，指尖攥着冰冷的伞柄，站在廊檐下望着湿透的长街。',
+      '他笑了笑，把那封信仔细折好塞进信封，指尖捏着信纸边缘，又最后看了一眼窗外，终于做出决定，任凭心跳在胸口擂鼓，窗外天色一点点暗了下去，他攥紧信封贴着胸口，眉峰缓缓舒展，肩背一点点挺直。',
+      '月光洒在开阔湖面，波光粼粼，远处传来若有若无的琴声，岸边芦苇随风轻摇，她望着水波没有说话，指尖无意识地摩挲着衣角，远处灯火一盏盏亮起，她眨了眨眼，呼吸轻轻一顿，眼底浮起一层淡淡的暖意。',
     ];
     // 反例：正常教练反馈（短点评 + 一段 >80 字但满是教练元话语的长点评）。
     const preserved = <String>[
@@ -200,11 +205,11 @@ void main() {
       '这一段的人物动机可以再明确一点，读者目前还看不出他为什么生气，因为他的反应来得太突兀，情绪转变缺少铺垫，这里需要补上一个他内心动摇的细节，这样读者才会真正相信这个决定。',
     ];
 
-    test('正例：长段代写 → 从 cleaned 降级为「邀请学员自己写」', () {
+    test('正例：命中叙事判据 → 文本原样保留、无固定话术、记 V-01 fix', () {
       for (final para in blocked) {
         final r = validateNaturalLanguage(para);
-        expect(r.cleaned.contains(para), isFalse, reason: '代写段未被摘除：$para');
-        expect(r.cleaned, contains('我不替你落笔'), reason: '缺 R-009 降级文案：$para');
+        expect(r.cleaned, para, reason: '代写段被改写：$para');
+        expect(r.cleaned.contains('我不替你落笔'), isFalse);
         expect(
           r.fixes.any((f) => f.type == 'V-01'),
           isTrue,
@@ -226,7 +231,7 @@ void main() {
     });
   });
 
-  group('R-009 V-02 判决句真降级', () {
+  group('R-009 V-02 判决句只记录不改写', () {
     const blocked = <String>[
       '你应该把整个故事重写。',
       '整篇都很差，节奏拖沓，没有一句能看。',
@@ -243,20 +248,15 @@ void main() {
       '比如「你应该这样写」只是一个教学例句，不代表对你的判断。',
     ];
 
-    test('正例：指令判决 / 整篇定性 → 整句降级为「邀请一起定位」', () {
+    test('正例：指令判决 / 整篇定性 → 原话逐字保留、无固定话术、记 V-02 fix', () {
       for (final sentence in blocked) {
         final r = validateNaturalLanguage(sentence);
-        expect(
-          r.cleaned.contains(sentence),
-          isFalse,
-          reason: '判决句未被降级：$sentence',
-        );
-        expect(r.cleaned, contains('我先不下'), reason: '缺 R-009 降级文案：$sentence');
-        expect(
-          r.fixes.any((f) => f.type == 'V-02'),
-          isTrue,
-          reason: '未记 V-02 fix：$sentence',
-        );
+        expect(r.cleaned, sentence, reason: '判决句被改写：$sentence');
+        expect(r.cleaned.contains('我先不下'), isFalse);
+        final v02 = r.fixes.where((f) => f.type == 'V-02').toList();
+        expect(v02, hasLength(1), reason: '应记 1 条 V-02 fix：$sentence');
+        expect(v02.first.replacement, contains('kind='));
+        expect(v02.first.original, isNotEmpty);
       }
     });
 
