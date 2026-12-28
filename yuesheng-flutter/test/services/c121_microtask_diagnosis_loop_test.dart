@@ -171,9 +171,13 @@ void main() {
     );
   }
 
+  // 2026-12-28 来源闸口径：本轮须有实际正文（chapterFullText）才允许落诊断；
+  // 装配把微任务素材作为待诊断全文注入，避免空正文被闸拦截。
   const defaultOptions = SendMessageOptions(
     phase: TeachingPhase.p0Engage,
     attitude: AttitudeLevel.gentle,
+    chapterFullText:
+        '闹钟响了三遍他才睁眼。天花板有一块水渍。他很着急，怕迟到，抓起外套就往外冲，鞋都没换好。然后他在楼道里想起母亲的话，停了一下。',
   );
 
   test('C121-1 微任务素材提交 → 模拟诊断链完整落库（症候/严重度/训练动作）+ 教练安全反馈', () async {

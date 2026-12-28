@@ -180,6 +180,7 @@ void main() {
       const SendMessageOptions(
         phase: TeachingPhase.p1World,
         attitude: AttitudeLevel.gentle,
+        chapterFullText: '这段开头张力立住了，他攥紧袖口没有说话。',
       ),
     );
 
@@ -214,6 +215,7 @@ void main() {
       const SendMessageOptions(
         phase: TeachingPhase.p1World,
         attitude: AttitudeLevel.gentle,
+        chapterFullText: '巷口的雾散了一半，他低头把衣领又收紧了些。',
       ),
     );
 

@@ -235,6 +235,7 @@ void main() {
         const SendMessageOptions(
           phase: TeachingPhase.p2PracticeLoop,
           attitude: AttitudeLevel.gentle,
+          chapterFullText: '画家的眼睛在湿润的巷子里扫过，笔触一松一紧。',
         ),
       );
 

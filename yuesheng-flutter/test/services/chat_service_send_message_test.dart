@@ -256,6 +256,7 @@ void main() {
   const defaultOptions = SendMessageOptions(
     phase: TeachingPhase.p0Engage,
     attitude: AttitudeLevel.gentle,
+    chapterFullText: '这段的节奏从开头到结尾是顺的，他紧了紧握着茶杯的手。',
   );
 
   test(

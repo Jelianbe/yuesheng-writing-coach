@@ -230,9 +230,12 @@ void main() {
     return (raw.substring(0, idx), raw.substring(idx));
   }
 
+  // 2026-12-28 来源闸口径：本轮须有实际正文（chapterFullText）才允许落诊断；
+  // 装配把章节片段作为待诊断全文注入，避免空正文被闸拦截。
   const defaultOptions = SendMessageOptions(
     phase: TeachingPhase.p0Engage,
     attitude: AttitudeLevel.gentle,
+    chapterFullText: '决战那一刻，反派放下能一剑杀主角的机会，开始长篇独白讲述身世。',
   );
 
   group('教学闭环·数据流（真实 ChatService + 内存库 + 模拟 LLM 语料）', () {

@@ -380,6 +380,7 @@ void main() {
     SendMessageOptions options() => const SendMessageOptions(
       phase: TeachingPhase.p0Engage,
       attitude: AttitudeLevel.gentle,
+      chapterFullText: '他把剑横在身前，指节发白，一句话也没说出口。',
     );
 
     test('只输出诊断块 + 未装配大纲 → 诊断仍落库（原实现会永久丢失）', () async {

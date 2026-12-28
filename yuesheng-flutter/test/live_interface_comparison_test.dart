@@ -412,6 +412,7 @@ void main() {
   const defaultOptions = SendMessageOptions(
     phase: TeachingPhase.p0Engage,
     attitude: AttitudeLevel.gentle,
+    chapterFullText: '她坐在窗边，窗外的雨把玻璃晕成一片模糊的影子，心里满是说不出的难过。',
   );
 
   Future<String> runDiagnosis(LlmClient client, String input) async {

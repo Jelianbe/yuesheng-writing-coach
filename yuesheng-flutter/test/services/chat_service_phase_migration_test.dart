@@ -280,6 +280,7 @@ void main() {
   const p2Options = SendMessageOptions(
     phase: TeachingPhase.p2PracticeLoop,
     attitude: AttitudeLevel.gentle,
+    chapterFullText: '他把这段文字又读了一遍，指尖在桌沿轻轻敲着，眉头没有松开。',
   );
 
   // ── M4-B：AI 驱动迁移路径合法性校验 ──
@@ -404,6 +405,7 @@ void main() {
         const SendMessageOptions(
           phase: TeachingPhase.p0Engage,
           attitude: AttitudeLevel.gentle,
+          chapterFullText: '他盯着纸面半天没落下笔，窗外的天色一点点暗下来。',
         ),
       );
 
@@ -436,6 +438,7 @@ void main() {
         const SendMessageOptions(
           phase: TeachingPhase.p0Engage,
           attitude: AttitudeLevel.gentle,
+          chapterFullText: '雨丝斜斜打在窗上，他把话咽回去，只盯着那段文字。',
         ),
       );
 
@@ -653,6 +656,7 @@ void main() {
         const SendMessageOptions(
           phase: TeachingPhase.p1World,
           attitude: AttitudeLevel.gentle,
+          chapterFullText: '他把那段话读了两遍，指节在桌沿慢慢收紧，没有立刻动笔。',
         ),
       );
 
@@ -1181,6 +1185,7 @@ void main() {
         const SendMessageOptions(
           phase: TeachingPhase.p0Engage,
           attitude: AttitudeLevel.gentle,
+          chapterFullText: '他把那段话读了两遍，指节在桌沿慢慢收紧，没有立刻动笔。',
         ),
       );
       var ts = await stateRepo.getTeachingState(sessionId);
@@ -1207,6 +1212,7 @@ void main() {
         const SendMessageOptions(
           phase: TeachingPhase.p1World,
           attitude: AttitudeLevel.gentle,
+          chapterFullText: '他把那段话读了两遍，指节在桌沿慢慢收紧，没有立刻动笔。',
         ),
       );
       ts = await stateRepo.getTeachingState(sessionId);
@@ -1231,6 +1237,7 @@ void main() {
         const SendMessageOptions(
           phase: TeachingPhase.p2PracticeLoop,
           attitude: AttitudeLevel.gentle,
+          chapterFullText: '他把那段话读了两遍，指节在桌沿慢慢收紧，没有立刻动笔。',
         ),
       );
       ts = await stateRepo.getTeachingState(sessionId);
@@ -1255,6 +1262,7 @@ void main() {
         const SendMessageOptions(
           phase: TeachingPhase.p3Training,
           attitude: AttitudeLevel.gentle,
+          chapterFullText: '他把那段话读了两遍，指节在桌沿慢慢收紧，没有立刻动笔。',
         ),
       );
       ts = await stateRepo.getTeachingState(sessionId);
