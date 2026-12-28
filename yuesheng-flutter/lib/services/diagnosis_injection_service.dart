@@ -33,7 +33,7 @@
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:writingcoach/config/svc_copy.dart'
-    show kDiagnosisNoSourceNotice;
+    show kDiagnosisNoSourceNotice, NoSourceReason;
 import 'package:writingcoach/data/repositories/diagnosis_repository.dart';
 import 'package:writingcoach/data/repositories/teaching_state_repository.dart';
 import 'package:writingcoach/services/llm_client.dart' show ChatMessage;
@@ -319,7 +319,9 @@ class DiagnosisInjectionService {
     required SendMessageCallbacks callbacks,
   }) async {
     final kept = visibleText.trim();
-    final notice = kept.isEmpty ? kDiagnosisNoSourceNotice : null;
+    final notice = kept.isEmpty
+        ? kDiagnosisNoSourceNotice(NoSourceReason.chapterBodyUnavailable)
+        : null;
     try {
       if (notice != null) {
         await _flow.replaceMessageContent(messageId, notice);

@@ -23,6 +23,7 @@ typedef MentionOutcome = ({
   String? referencesJson,
   List<String> titles,
   String? autoPrimaryTitle,
+  List<ParsedMention> mentions,
 });
 
 /// 聊天页 @ 引用解析
@@ -57,6 +58,7 @@ class ChatMentionResolver {
         referencesJson: referencesJson,
         titles: added.titles,
         autoPrimaryTitle: added.autoPrimaryTitle,
+        mentions: result.mentions,
       );
     } catch (_) {
       return (
@@ -64,6 +66,7 @@ class ChatMentionResolver {
         referencesJson: null,
         titles: const <String>[],
         autoPrimaryTitle: null,
+        mentions: const <ParsedMention>[],
       );
     }
   }

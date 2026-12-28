@@ -7,7 +7,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/config/svc_copy.dart'
-    show kDiagnosisNoSourceNotice;
+    show kDiagnosisNoSourceNotice, NoSourceReason;
 import 'package:writingcoach/services/cross_piece_review_gate.dart';
 import 'package:writingcoach/services/diagnosis_outcome.dart';
 import 'package:writingcoach/services/diagnosis_summary_payload_builder.dart';
@@ -159,7 +159,10 @@ void main() {
       // 不传 chapterText ⇒ chapterChars=0，复现无源现场。
     );
 
-    expect(payload.conclusion, kDiagnosisNoSourceNotice);
+    expect(
+      payload.conclusion,
+      kDiagnosisNoSourceNotice(NoSourceReason.chapterBodyUnavailable),
+    );
     expect(payload.conclusion, isNot('本次未发现显著问题'));
     expect(payload.observationIssue, kObservationIssueNoSource);
     expect(payload.diagnosisOutcome!.coverage.chapterChars, 0);

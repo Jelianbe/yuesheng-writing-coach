@@ -24,7 +24,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'package:writingcoach/config/svc_copy.dart'
-    show kDiagnosisNoSourceNotice;
+    show kDiagnosisNoSourceNotice, NoSourceReason;
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart'
     show kObservationIssueNoSource;
 
@@ -41,7 +41,7 @@ String summaryConclusion({
 }) {
   // ① 诊断侧无正文 —— 任何判词都不成立。
   if (chapterChars == 0 && observationIssue == kObservationIssueNoSource) {
-    return kDiagnosisNoSourceNotice;
+    return kDiagnosisNoSourceNotice(NoSourceReason.chapterBodyUnavailable);
   }
   final v = verdict?.trim() ?? '';
   if (v.isNotEmpty) return v;

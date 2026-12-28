@@ -7,9 +7,11 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/repositories/chapter_repository.dart';
 import '../../data/repositories/session_repository.dart';
 import '../../data/repositories/student_model_repository.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/capability_providers.dart';
 import '../../providers/chat_attachment_provider.dart';
 import '../../providers/chat_store.dart';
 import '../../providers/evaluation_providers.dart';
@@ -18,6 +20,10 @@ import '../../providers/practice_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../services/chat_message_types.dart';
 import '../../services/diagnosis_failure_tracker.dart';
+import '../../services/diagnosis_read_prefetch.dart';
+import '../../services/send_precheck.dart';
+import '../../widgets/yue_sheet.dart' show showYueModalBottomSheet;
+import '../growth/diagnosis_picker_sheet.dart';
 import '../../types/teaching_types.dart';
 import '../onboarding/api_config_nudge.dart';
 import 'chat_mention_resolver.dart';
@@ -42,11 +48,15 @@ class ChatTeachingController {
   /// 旧 run 的回调在新 run 开始后全部失效（与 A4 isCurrentSession 同模式）。
   int _generation = 0;
 
+  late final ChatRangeDiagnosisController _range = ChatRangeDiagnosisController(
+    host,
+  );
+
   ChatTeachingController(this.host) {
     // 「诊断」这类整句命令先过范围诊断分流：谁拥有这条发送漏斗，谁负责分流。
     // 放在构造里而不是 chat 页 initState——`chat_page.dart` 已顶到 R-019 行数线，
     // 再加装配行会撞线，而分流本身是漏斗的职责而非页面状态。
-    rangeDiagnosisTaker = ChatRangeDiagnosisController(host).tryStart;
+    rangeDiagnosisTaker = _range.tryStart;
   }
 
   /// 范围诊断分流（chat 页装配；null = 不启用）。
@@ -71,11 +81,23 @@ class ChatTeachingController {
     final bootstrap = host.ref.read(sessionBootstrapProvider).valueOrNull;
     if (bootstrap == null) return;
     final mention = await _mentions.resolve(text, bootstrap.sessionId);
+    final store = host.ref.read(chatStoreProvider.notifier);
+    // 「先聊聊」一次性旁路：按纯聊天直发，跳过 precheck 守门与范围分流。
+    final plain = store.consumePlainChatOnce();
+    // 发送前可执行性判定（本地纯函数，零模型零 API）：只引用没说话 ⇒ 不发请求、
+    // 不落诊断、user 消息不入库；输入框原文保留，消息区就地出三按钮。
+    final precheck = plain
+        ? null
+        : evaluate(rawText: text, refs: mention.mentions);
+    if (!plain && precheck!.refOnly) {
+      store.showRefOnlyPrompt(precheck);
+      return;
+    }
     if (mention.text.trim().isEmpty) return;
     // 判命令要用**去 @ 之后**的文本（原始句含 `@《书名》` 永不算命中）；
     // 此处 @ 已落成主引用，下游才拿得到 manuscriptId。
     final taker = rangeDiagnosisTaker;
-    if (taker != null && await taker(mention.text)) return;
+    if (!plain && taker != null && await taker(mention.text)) return;
     await _maybeShowApiNudge(text);
     _mentions.showFeedback(mention);
     _beginSendUi(stageLabel);
@@ -347,5 +369,50 @@ class ChatTeachingController {
     host.setInputText('');
     handleSend(buildTeachPrincipleMessage(syndromeName));
     host.scheduleAttitudeCheck();
+  }
+
+  /// 三按钮「整本诊断」：按当前会话主引用直接起一轮范围诊断。
+  Future<void> handleRefOnlyStartRangeDiagnosis() async {
+    host.ref.read(chatStoreProvider.notifier).clearRefOnlyPrompt();
+    await _range.startDiagnosis();
+  }
+
+  /// 三按钮「只看某章」：弹章节选择器，选章后走自动诊断（等价 `@该章 诊断`）。
+  Future<void> handleRefOnlyPickChapter() async {
+    if (!host.mounted) return;
+    final bootstrap = host.ref.read(sessionBootstrapProvider).valueOrNull;
+    if (bootstrap == null) return;
+    final db = host.ref.read(appDatabaseProvider);
+    final target = await boundChapterTargetFor(
+      sessionRepo: SessionRepository(db),
+      chapterRepo: ChapterRepository(db),
+      referenceRepo: host.ref.read(referenceCapabilityProvider),
+      sessionId: bootstrap.sessionId,
+    );
+    final manuscriptId = target.manuscriptId;
+    final context = host.context;
+    if (!context.mounted || manuscriptId == null || manuscriptId.isEmpty) {
+      return;
+    }
+    await showYueModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => DiagnosisPickerSheet(
+        onlyManuscriptId: manuscriptId,
+        onSelect: (_, chapter) {
+          host.ref.read(pendingDiagnosisChapterProvider.notifier).state =
+              chapter.id;
+          host.ref.read(chatStoreProvider.notifier).clearRefOnlyPrompt();
+        },
+      ),
+    );
+  }
+
+  /// 三按钮「先聊聊」：原文按纯聊天直发一次（不注入诊断协议、不落诊断行）。
+  void handleRefOnlyChatPlain(String rawText) {
+    final store = host.ref.read(chatStoreProvider.notifier);
+    store.clearRefOnlyPrompt();
+    store.markPlainChatOnce();
+    handleSend(rawText);
   }
 }

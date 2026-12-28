@@ -30,6 +30,7 @@ import 'chat_input.dart';
 import 'chat_messages_controller.dart';
 import 'chat_page_sections.dart';
 import 'chat_reference_controller.dart';
+import 'ref_only_prompt_bar.dart';
 import 'chat_session_controller.dart';
 import 'chat_teaching_controller.dart';
 import 'package:writingcoach/widgets/diagnosis_range_card.dart';
@@ -133,6 +134,14 @@ class ChatPageBody extends ConsumerWidget {
             quickPromptChannelEnabled: onSendOverride == null,
           ),
         ),
+        if (chatState.refOnlyPrompt != null)
+          RefOnlyPromptBar(
+            onStartRange: teaching.handleRefOnlyStartRangeDiagnosis,
+            onPickChapter: teaching.handleRefOnlyPickChapter,
+            onChatPlain: () => teaching.handleRefOnlyChatPlain(
+              chatState.refOnlyPrompt!.rawText,
+            ),
+          ),
         if (chatState.error != null) buildChatErrorBar(ref, messages),
         _buildRangeDiagCard(ref),
         _buildComposer(ref, context, reasoningTier),

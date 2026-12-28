@@ -5,11 +5,15 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/config/svc_copy.dart'
-    show kDiagnosisNoSourceNotice;
+    show kDiagnosisNoSourceNotice, NoSourceReason;
 import 'package:writingcoach/services/diagnosis_summary_conclusion.dart';
 
 void main() {
   group('summaryConclusion', () {
+    final noSource = kDiagnosisNoSourceNotice(
+      NoSourceReason.chapterBodyUnavailable,
+    );
+
     test('零正文 + no_source：不给「未发现显著问题」，复用来源闸同一句', () {
       expect(
         summaryConclusion(
@@ -19,7 +23,7 @@ void main() {
           chapterChars: 0,
           observationIssue: 'no_source',
         ),
-        kDiagnosisNoSourceNotice,
+        noSource,
       );
     });
 
@@ -32,7 +36,7 @@ void main() {
           chapterChars: 0,
           observationIssue: 'no_source',
         ),
-        kDiagnosisNoSourceNotice,
+        noSource,
       );
     });
 

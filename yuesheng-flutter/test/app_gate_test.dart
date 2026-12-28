@@ -233,7 +233,7 @@ void main() {
       reason: '0 字应先报字数不足（P2 顺序）；nudge 现为每次口径，本路径根本不执行 nudge',
     );
     expect(
-      find.text('请至少输入 100 字后再提交诊断'),
+      find.text('这一轮没读到可诊断的正文（该章正文不足 100 字），未开始诊断。'),
       findsOneWidget,
       reason: '0 字应先报字数不足（P2 顺序）',
     );

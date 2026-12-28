@@ -25,6 +25,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/database/database.dart';
 import '../services/failure_round_scope.dart' show hydrateFailedUserIds;
+import '../services/send_precheck.dart' show SendPrecheckResult;
 
 /// 聊天状态（不可变）
 class ChatState {
@@ -50,6 +51,14 @@ class ChatState {
   /// 未见结束标记（`[DONE]`）的 assistant 消息 id（ADR-0010）。
   final Set<String> truncatedMessageIds;
 
+  /// 「只引用没说话」ephemeral 提示态：消息区就地出三选一按钮行；纯内存态，
+  /// 不落库、不进消息表。null = 不显示。
+  final SendPrecheckResult? refOnlyPrompt;
+
+  /// 一次性标志：下一条消息按纯聊天直发（跳过 precheck 与范围分流守门），
+  /// 消费后自动复位。纯内存态，不落库。
+  final bool plainChatOnce;
+
   const ChatState({
     this.currentSessionId,
     this.messages = const [],
@@ -61,6 +70,8 @@ class ChatState {
     this.failedMessageIds = const {},
     this.failureReasons = const {},
     this.truncatedMessageIds = const {},
+    this.refOnlyPrompt,
+    this.plainChatOnce = false,
   });
 
   /// 判断消息是否发送失败
@@ -85,6 +96,9 @@ class ChatState {
     Set<String>? failedMessageIds,
     Map<String, String>? failureReasons,
     Set<String>? truncatedMessageIds,
+    SendPrecheckResult? refOnlyPrompt,
+    bool clearRefOnlyPrompt = false,
+    bool? plainChatOnce,
   }) {
     return ChatState(
       currentSessionId: currentSessionId ?? this.currentSessionId,
@@ -101,6 +115,10 @@ class ChatState {
       failedMessageIds: failedMessageIds ?? this.failedMessageIds,
       failureReasons: failureReasons ?? this.failureReasons,
       truncatedMessageIds: truncatedMessageIds ?? this.truncatedMessageIds,
+      refOnlyPrompt: clearRefOnlyPrompt
+          ? null
+          : (refOnlyPrompt ?? this.refOnlyPrompt),
+      plainChatOnce: plainChatOnce ?? this.plainChatOnce,
     );
   }
 }
@@ -127,6 +145,7 @@ class ChatStore extends StateNotifier<ChatState> {
       clearStreamStageLabel: true,
       clearError: true,
       truncatedMessageIds: const {},
+      clearRefOnlyPrompt: true,
     );
   }
 
@@ -296,6 +315,26 @@ class ChatStore extends StateNotifier<ChatState> {
 
   void clearError() {
     state = state.copyWith(clearError: true);
+  }
+
+  /// 挂「只引用没说话」三按钮提示态（ephemeral，不落库）。
+  void showRefOnlyPrompt(SendPrecheckResult result) {
+    state = state.copyWith(refOnlyPrompt: result);
+  }
+
+  /// 收起三按钮提示态（选了任一动作 / 切会话 / 正常发送后）。
+  void clearRefOnlyPrompt() {
+    state = state.copyWith(clearRefOnlyPrompt: true);
+  }
+
+  /// 标记下一条按纯聊天直发（「先聊聊」一次性旁路）。
+  void markPlainChatOnce() => state = state.copyWith(plainChatOnce: true);
+
+  /// 消费一次性纯聊天标志（发送链路读完即复位）。
+  bool consumePlainChatOnce() {
+    final once = state.plainChatOnce;
+    if (once) state = state.copyWith(plainChatOnce: false);
+    return once;
   }
 }
 

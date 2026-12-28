@@ -12,6 +12,8 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../config/svc_copy.dart'
+    show kDiagnosisNoSourceNotice, NoSourceReason;
 import '../../data/repositories/chapter_repository.dart';
 import '../../data/repositories/session_repository.dart';
 import '../../data/database/database.dart';
@@ -39,6 +41,12 @@ class ChatRangeDiagnosisController {
   /// 发送前分流：返回 true = 这句话已被范围诊断接管，别再发普通消息。
   Future<bool> tryStart(String text) async {
     if (!isRangeDiagnosisCommand(text)) return false;
+    return startDiagnosis();
+  }
+
+  /// 直接按当前会话主引用起一轮范围诊断（三按钮「整本诊断」入口），
+  /// 不经过命令词判断；无书/无正文由 launcher 前置拦截并落提示条。
+  Future<bool> startDiagnosis() async {
     final bootstrap = host.ref.read(sessionBootstrapProvider).valueOrNull;
     if (bootstrap == null || !host.mounted) return false;
     final sessionId = bootstrap.sessionId;
@@ -86,7 +94,7 @@ class ChatRangeDiagnosisController {
         chat.cancelStreaming();
         host.setInputText('');
         host.ref.read(rangeDiagnosisNoticeProvider.notifier).state =
-            '这本书还没有可诊断的正文，这一轮没有开始诊断。';
+            kDiagnosisNoSourceNotice(NoSourceReason.noManuscriptBody);
       case RangeLaunchKind.cancelled:
         chat.cancelStreaming();
         host.ref.read(rangeDiagnosisNoticeProvider.notifier).state =

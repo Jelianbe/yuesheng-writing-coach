@@ -371,7 +371,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 应弹出 SnackBar 提示字数不足
-      expect(find.text('请至少输入 100 字后再提交诊断'), findsOneWidget);
+      expect(find.text('这一轮没读到可诊断的正文（该章正文不足 100 字），未开始诊断。'), findsOneWidget);
       // 不应出现诊断用户消息（被拦截）
       expect(find.text('请诊断本章内容'), findsNothing);
     });
@@ -411,7 +411,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 必达：字数提示出现
-      expect(find.text('请至少输入 100 字后再提交诊断'), findsOneWidget);
+      expect(find.text('这一轮没读到可诊断的正文（该章正文不足 100 字），未开始诊断。'), findsOneWidget);
       // ★ 核心判据（P2 的整条价值）：API 对话框不得抢先
       expect(
         find.text('还未配置 AI 服务商 API'),

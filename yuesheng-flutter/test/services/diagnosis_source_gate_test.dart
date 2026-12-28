@@ -282,7 +282,7 @@ void main() {
       isEmpty,
     );
     final assistant = messages.firstWhere((m) => m.role == 'assistant');
-    expect(assistant.content, '本轮没有可用原文，未做诊断');
+    expect(assistant.content, '这一轮没读到可诊断的正文（未取到章节正文），未开始诊断。');
   });
 
   test('N4 连发 3 条无来源消息：摘要卡 0、diagnosis_summary 0 条', () async {

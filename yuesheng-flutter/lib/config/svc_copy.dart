@@ -1,3 +1,5 @@
+import 'shared_constants.dart';
+
 // ─────────────────────────────────────────────────────────────
 // svc_copy — L-SVC 层用户可见话术单一真源（R-027 任务 A · 2026-10-13）
 //
@@ -102,9 +104,32 @@ const String kDiagnosisEmptyFallback = '这次没拿到可读的诊断结论，�
 /// 场景归因不符。
 const String kDiagnosisSaveGapNotice = '本轮诊断结果未保存';
 
-/// T-20261208-07 落库来源闸：无手稿/章节绑定、无挂载引用、本轮未带材料文本时，
-/// 拦截诊断落库后留在会话里的可读说明。不产生诊断卡、不记失败态。
-const String kDiagnosisNoSourceNotice = '本轮没有可用原文，未做诊断';
+/// 无源诊断原因三态（只陈述事实 + 原因，不给判词、不评好坏）。
+enum NoSourceReason {
+  /// 这本书还没有正文（空书 / 全空正文，范围 runner 前置拦截）。
+  noManuscriptBody,
+
+  /// 该章正文不足门槛字数（章级诊断字数前置拦截）。
+  chapterUnderMinLength,
+
+  /// 未取到章节正文（来源闸 / 摘要卡：有诊断块但本轮无正文、无全文）。
+  chapterBodyUnavailable,
+}
+
+String _noSourceReasonText(NoSourceReason reason) => switch (reason) {
+  NoSourceReason.noManuscriptBody => '这本书还没有正文',
+  NoSourceReason.chapterUnderMinLength =>
+    '该章正文不足 ${UILimits.diagnosisWordThreshold} 字',
+  NoSourceReason.chapterBodyUnavailable => '未取到章节正文',
+};
+
+/// 无源诊断统一占位：事实 + 原因，不给判词。
+///
+/// 三处入口复用同一模板：范围空书提示（[NoSourceReason.noManuscriptBody]）、
+/// 章级字数门槛 snack（[NoSourceReason.chapterUnderMinLength]）、来源闸空回复兜底
+/// 与摘要卡无源句（[NoSourceReason.chapterBodyUnavailable]）。
+String kDiagnosisNoSourceNotice(NoSourceReason reason) =>
+    '这一轮没读到可诊断的正文（${_noSourceReasonText(reason)}），未开始诊断。';
 
 // ── 诊断失败原因码 → 用户可见短语（卡 B · R-027 已批：release 短语 / debug 拼码）──
 //

@@ -18,6 +18,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/shared_constants.dart';
+import '../../config/svc_copy.dart'
+    show kDiagnosisNoSourceNotice, NoSourceReason;
 import '../../data/database/database.dart';
 import '../../data/repositories/chapter_repository.dart';
 import '../../data/repositories/session_repository.dart';
@@ -192,10 +194,12 @@ class WritingCoachTeachingController {
         : UILimits.diagnosisWordThreshold;
     if (content.trim().length < minLength) {
       if (!_host.isMounted) return null;
+      // 选段门槛（≥20 字）属选段输入提示，保留原措辞；整章门槛（≥100 字）
+      // 走统一无源模板（事实 + 原因，不给判词）。
       _showSnack(
         isSelection
             ? '请至少选择 ${UILimits.diagnosisSelectionWordThreshold} 字以上的文本进行诊断'
-            : '请至少输入 ${UILimits.diagnosisWordThreshold} 字后再提交诊断',
+            : kDiagnosisNoSourceNotice(NoSourceReason.chapterUnderMinLength),
       );
       return null;
     }

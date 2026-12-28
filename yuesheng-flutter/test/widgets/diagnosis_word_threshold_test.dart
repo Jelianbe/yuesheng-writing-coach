@@ -48,8 +48,8 @@ const List<String> kThresholdConstants = [
 /// 若本值**下调** → 有门槛点被删除、或阈值/文案被改回字面量（回归，必须排查）。
 ///
 /// 基准（2026 负债清偿前实测）：
-///   diagnosisWordThreshold          : chat_teaching(2) + diagnosis_picker_sheet(2)
-///                                     + writing_coach_panel_teaching(2) = 6
+///   diagnosisWordThreshold          : chat_diagnosis_controller(2) + diagnosis_picker_sheet(2)
+///                                     + writing_coach_panel_teaching(1) + svc_copy(1) = 6
 ///   diagnosisSelectionWordThreshold : writing_coach_panel_teaching(2)
 ///                                     + writing_page_selection_ai(2) = 4
 ///   quickObservationWordThreshold   : writing_coach_panel_teaching(2) = 2
@@ -71,13 +71,13 @@ const Map<String, int> kExpectedTotalRefs = {
 /// 数量变化说明门槛点新增/删除，需人工确认后同步此值（并核对 ② 的总量守恒）。
 /// ⚠️ 搬迁期间：把某文件的引用**拆散到多个文件**同样会改变此值——应优先收敛
 ///   而非改基准（改基准会掩盖「引用被无意义拆散」这一事实）。
-const int kExpectedThresholdFileCount = 4;
+const int kExpectedThresholdFileCount = 5;
 
 /// 必须存在的插值文案片段（全 lib 范围搜索，防文案脱钩返祖为字面量）。
 const List<String> kRequiredSnippets = [
   r"'章节内容少于 ${UILimits.diagnosisWordThreshold} 字，请先编辑章节'",
   r"'请至少选择 ${UILimits.diagnosisSelectionWordThreshold} 字以上的文本进行诊断'",
-  r"'请至少输入 ${UILimits.diagnosisWordThreshold} 字后再提交诊断'",
+  r"'该章正文不足 ${UILimits.diagnosisWordThreshold} 字'",
   r"'请至少写 ${UILimits.quickObservationWordThreshold} 字后再快速观察'",
 ];
 
