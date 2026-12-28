@@ -101,7 +101,34 @@ class ChatTeachingController {
     // 此处 @ 已落成主引用，下游才拿得到 manuscriptId。
     final taker = rangeDiagnosisTaker;
     if (!plain && taker != null && await taker(mention.text)) return;
-    await _maybeShowApiNudge(text);
+    await _dispatchSend(
+      bootstrap.sessionId,
+      mention,
+      rawText: text,
+      subphase: subphase,
+      onTrainingResult: onTrainingResult,
+      stageLabel: stageLabel,
+      chapterFullText: chapterFullText,
+      chapterPosition: chapterPosition,
+      trainingSyndromeId: trainingSyndromeId,
+      trainingSelfAssessment: trainingSelfAssessment,
+    );
+  }
+
+  /// 守门通过后的发消息主体：API nudge → 引用反馈/起手 UI → 流式请求装配。
+  Future<void> _dispatchSend(
+    String sessionId,
+    MentionOutcome mention, {
+    String? rawText,
+    TeachingSubphase? subphase,
+    void Function(TrainingResult)? onTrainingResult,
+    String? stageLabel,
+    String? chapterFullText,
+    ({int order, int total})? chapterPosition,
+    String? trainingSyndromeId,
+    TrainingSelfAssessment? trainingSelfAssessment,
+  }) async {
+    await _maybeShowApiNudge(rawText ?? mention.text);
     _mentions.showFeedback(mention);
     _beginSendUi(stageLabel);
 
@@ -112,9 +139,9 @@ class ChatTeachingController {
     final gen = ++_generation;
     try {
       await chatService.sendMessage(
-        bootstrap.sessionId,
+        sessionId,
         mention.text,
-        _buildCallbacks(bootstrap.sessionId, onTrainingResult, gen),
+        _buildCallbacks(sessionId, onTrainingResult, gen),
         _buildOptions(
           cancelToken,
           chapterFullText,
