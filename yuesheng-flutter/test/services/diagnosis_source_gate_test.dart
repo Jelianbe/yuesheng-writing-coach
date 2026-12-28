@@ -81,7 +81,7 @@ void main() {
 
   tearDown(() async => db.close());
 
-  ChatService buildService() {
+  ChatService _buildService(String response) {
     final stateRepo = TeachingStateRepository(db);
     final referenceRepo = ReferenceRepository(db);
     final commit = DiagnosisCommitter(
@@ -107,7 +107,7 @@ void main() {
       stateRepo: stateRepo,
       diagnosisRepo: diagnosisRepo,
       referenceRepo: referenceRepo,
-      llmClient: _FakeLlmClient(diagnosisResponse),
+      llmClient: _FakeLlmClient(response),
       messageInjector: injector,
       diagnosisFlowHandler: DiagnosisFlowHandler(
         sessionRepo: sessionRepo,
@@ -117,7 +117,7 @@ void main() {
         referenceRepo: referenceRepo,
         chapterRepo: ChapterRepository(db),
         teacherSuggestionRepo: TeacherSuggestionRepository(db),
-        llmClient: _FakeLlmClient(diagnosisResponse),
+        llmClient: _FakeLlmClient(response),
         messageInjector: injector,
         diagnosisCommitter: commit,
         diagnosis: const DiagnosisCapabilityImpl(),
@@ -126,7 +126,13 @@ void main() {
     );
   }
 
-  Future<void> _send(ChatService service, String sessionId) async {
+  ChatService buildService() => _buildService(diagnosisResponse);
+
+  Future<void> _send(
+    ChatService service,
+    String sessionId, {
+    String? chapterFullText,
+  }) async {
     await service.sendMessage(
       sessionId,
       '帮我看看这一章',
@@ -135,14 +141,15 @@ void main() {
         onComplete: (_, __) {},
         onError: (_) {},
       ),
-      const SendMessageOptions(
+      SendMessageOptions(
         phase: TeachingPhase.p0Engage,
         attitude: AttitudeLevel.gentle,
+        chapterFullText: chapterFullText,
       ),
     );
   }
 
-  test('N1 无来源轮：三表零新增、无诊断卡、留说明文案', () async {
+  test('N1 无来源轮：三表零新增、无诊断卡、原话保留（2026-12-28 口径）', () async {
     final sid = await sessionRepo.createBlankSession();
     final service = buildService();
 
@@ -161,7 +168,10 @@ void main() {
       isEmpty,
     );
     final assistant = messages.firstWhere((m) => m.role == 'assistant');
-    expect(assistant.content, '本轮没有可用原文，未做诊断');
+    // 2026-12-28 口径：无源拦截不再整句抹掉模型原话；有可见回复则原样保留，
+    // 仅不落诊断、不插摘要卡。
+    expect(assistant.content, contains('你的文本节奏偏快'));
+    expect(assistant.content, isNot(contains('本轮没有可用原文')));
   });
 
   // ── AC-5 直测来源闸（T-20261218-06）：核验五源皆空时 hasDiagnosisSource ──
@@ -213,7 +223,7 @@ void main() {
     expect(allowed, isFalse, reason: '五源皆空必须被拦');
   });
 
-  test('N2 章节会话：有来源放行，诊断照常落库', () async {
+  test('N2 章节会话：本轮带章正文 ⇒ 放行，诊断照常落库', () async {
     final manuscriptRepo = ManuscriptRepository(db);
     final chapterRepo = ChapterRepository(db);
     final ms = await manuscriptRepo.createManuscript(title: '作品甲');
@@ -221,11 +231,58 @@ void main() {
     final sid = await sessionRepo.getOrCreateSessionForChapter(ms, ch);
     final service = buildService();
 
-    await _send(service, sid);
+    // 2026-12-28 口径修正：光「绑了书/章」不再算来源，本轮必须真有正文。
+    await _send(service, sid, chapterFullText: '第一章正文，陵生秋走进承天中学的测验处。' * 20);
 
     expect(await diagnosisRepo.listDiagnosisHistory(sid), isNotEmpty);
     expect(await diagnosisRepo.listActiveProblems(sid), isNotEmpty);
     expect(await stateRepo.getTeachingState(sid), isNotNull);
+  });
+
+  test('N2-b 章节会话但本轮没带正文：不落诊断、原话保留（2026-12-28 回归）', () async {
+    final manuscriptRepo = ManuscriptRepository(db);
+    final chapterRepo = ChapterRepository(db);
+    final ms = await manuscriptRepo.createManuscript(title: '作品乙');
+    final ch = await chapterRepo.createChapter(ms, title: '第一章');
+    final sid = await sessionRepo.getOrCreateSessionForChapter(ms, ch);
+    final service = buildService();
+
+    // 真机现场：书级/章级会话发一句话，本轮 chapterContent 为 null，
+    // 原闸以 pass=binding 放行 ⇒ 落一条 chapterChars=0 的诊断 + 「未发现显著问题」。
+    await _send(service, sid);
+
+    expect(await diagnosisRepo.listDiagnosisHistory(sid), isEmpty);
+    final messages = await sessionRepo.listMessages(sid);
+    expect(
+      messages.where((m) => m.messageType == 'diagnosis_summary'),
+      isEmpty,
+    );
+    // 无源拦截保留原话：可见回复不被替换成无源说明。
+    expect(
+      messages.map((m) => m.content).any((c) => c.contains('本轮没有可用原文')),
+      isFalse,
+    );
+    final assistant = messages.firstWhere((m) => m.role == 'assistant');
+    expect(assistant.content, contains('你的文本节奏偏快'));
+  });
+
+  test('N2-c 无源且本轮可见回复为空：才落无源说明占位（2026-12-28 回归）', () async {
+    final sid = await sessionRepo.createBlankSession();
+    // 纯协议块、剥块后可见文本为空 ⇒ 气泡不能留白，落一句无源说明。
+    const emptyVisible =
+        '[YS_DIAGNOSIS]\n{"syndromes":[],"suggested_actions":[],"confidence":0.3}\n[/YS_DIAGNOSIS]';
+    final service = _buildService(emptyVisible);
+
+    await _send(service, sid);
+
+    expect(await diagnosisRepo.listDiagnosisHistory(sid), isEmpty);
+    final messages = await sessionRepo.listMessages(sid);
+    expect(
+      messages.where((m) => m.messageType == 'diagnosis_summary'),
+      isEmpty,
+    );
+    final assistant = messages.firstWhere((m) => m.role == 'assistant');
+    expect(assistant.content, '本轮没有可用原文，未做诊断');
   });
 
   test('N4 连发 3 条无来源消息：摘要卡 0、diagnosis_summary 0 条', () async {

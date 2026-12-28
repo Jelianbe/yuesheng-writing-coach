@@ -227,15 +227,30 @@ class DiagnosisInjectionService {
     required bool sawDone,
   }) async {
     // T-20261208-07 来源闸：解析出诊断但无来源 ⇒ 不进提交序列、不插卡、不记失败。
-    if (parsed.diagnosis != null &&
-        !await _passesSourceGate(
-          sessionId: sessionId,
-          primaryRef: primaryRef,
-          source: source,
-          options: options,
-        )) {
-      await _blockNoSource(parsed.messageId, callbacks);
-      return;
+    //
+    // 2026-12-28（真机导出 `会话记录-新建会话-2026-12-28.json` 回归）：原闸把
+    // 「会话绑了书」当成「有可诊断正文」——书级会话（chapterId 为空）发一句
+    // `@书` 时本轮 chapterContent 为 null，闸却以 `pass=binding` 放行，
+    // 于是落了一条 `chapterChars=0` 的诊断，摘要卡还给出「本次未发现显著问题」。
+    // 口径修正：无论绑定与否，**本轮必须有实际正文**（章正文或全文）才允许落诊断。
+    if (parsed.diagnosis != null) {
+      final hasText =
+          source != null ||
+          (options.chapterFullText?.trim().isNotEmpty ?? false);
+      if (!hasText ||
+          !await _passesSourceGate(
+            sessionId: sessionId,
+            primaryRef: primaryRef,
+            source: source,
+            options: options,
+          )) {
+        await _blockNoSource(
+          messageId: parsed.messageId,
+          visibleText: parsed.displayContent,
+          callbacks: callbacks,
+        );
+        return;
+      }
     }
     await _commitDiagnosisAndSuggestions(
       sessionId: sessionId,
@@ -290,14 +305,25 @@ class DiagnosisInjectionService {
     );
   }
 
-  /// 来源闸拦截（T-20261208-07）：已落 assistant 行改成说明文案；不进提交序列、
-  /// 不插诊断卡、不记失败态。
-  Future<void> _blockNoSource(
-    String messageId,
-    SendMessageCallbacks callbacks,
-  ) async {
+  /// 来源闸拦截（T-20261208-07）：已落 assistant 行**保留模型原话**，只不进提交序列、
+  /// 不插诊断卡、不记失败态。仅当本轮可见回复为空时，才落无源说明占位，避免气泡空白。
+  ///
+  /// 2026-12-28 口径（真机导出 `会话记录-新建会话-2026-12-28.json` 回归）：
+  /// 旧实现无条件把整句气泡替换成 [kDiagnosisNoSourceNotice]——但这一轮 prompt 侧
+  /// 经作品引用注入了目录 + 前 2 章截断预览（近万字预算），模型手里有材料，原话里
+  /// 可能带有效点评；整句抹掉会把有效点评一并吞掉。故改为：原话原样保留，仅空回复
+  /// 兜底一句说明。
+  Future<void> _blockNoSource({
+    required String messageId,
+    required String visibleText,
+    required SendMessageCallbacks callbacks,
+  }) async {
+    final kept = visibleText.trim();
+    final notice = kept.isEmpty ? kDiagnosisNoSourceNotice : null;
     try {
-      await _flow.replaceMessageContent(messageId, kDiagnosisNoSourceNotice);
+      if (notice != null) {
+        await _flow.replaceMessageContent(messageId, notice);
+      }
     } catch (e, st) {
       ErrorHandler.instance.captureError(
         level: 'error',
@@ -307,7 +333,7 @@ class DiagnosisInjectionService {
         stack: st.toString(),
       );
     }
-    callbacks.onComplete(kDiagnosisNoSourceNotice, messageId);
+    callbacks.onComplete(notice ?? visibleText, messageId);
   }
 
   /// 材料三源闸（AC-1）：正文 → 全文 → null；用户提示词不是候选源（不收 content）。

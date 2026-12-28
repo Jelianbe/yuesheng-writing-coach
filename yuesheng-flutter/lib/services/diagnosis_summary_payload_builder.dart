@@ -11,6 +11,8 @@ import 'package:writingcoach/services/cross_chapter_ledger.dart';
 import 'package:writingcoach/services/cross_piece_review_gate.dart';
 import 'package:writingcoach/services/discovery_card_payload.dart';
 import 'package:writingcoach/services/diagnosis_outcome.dart';
+import 'package:writingcoach/services/diagnosis_summary_conclusion.dart'
+    show summaryConclusion;
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 import 'package:writingcoach/services/progressive_diagnosis.dart';
 import 'package:writingcoach/services/summary_observation_reader.dart';
@@ -40,7 +42,13 @@ class DiagnosisSummaryPayloadBuilder {
     final (observations, keep, watch, style) = _tiers(snapshot);
     final outcome = _outcome(diagnosis, snapshot, chapterText, chunkBreakdown);
     return DiagnosisSummaryCardPayload(
-      conclusion: _conclusion(diagnosis),
+      conclusion: summaryConclusion(
+        verdict: diagnosis.overall?.verdict,
+        feedbackSummary: diagnosis.feedbackSummary,
+        syndromeCount: diagnosis.syndromes.length,
+        chapterChars: outcome.coverage.chapterChars,
+        observationIssue: snapshot.issue,
+      ),
       keepCount: keep,
       watchCount: watch,
       styleCount: style,
@@ -234,17 +242,5 @@ class DiagnosisSummaryPayloadBuilder {
       best = entries.first.key;
     }
     return best;
-  }
-
-  /// 摘要结论句：只挑一句已有的，不新造。回退链逐字：
-  /// overall.verdict → feedbackSummary → 空症候兜底 / 症候条数兜底。
-  String _conclusion(ParsedDiagnosis diagnosis) {
-    final verdict = diagnosis.overall?.verdict.trim() ?? '';
-    if (verdict.isNotEmpty) return verdict;
-    final feedback = (diagnosis.feedbackSummary ?? '').trim();
-    if (feedback.isNotEmpty) return feedback;
-    return diagnosis.syndromes.isEmpty
-        ? '本次未发现显著问题'
-        : '本轮发现 ${diagnosis.syndromes.length} 处可留意之处';
   }
 }

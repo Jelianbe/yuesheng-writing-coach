@@ -6,6 +6,8 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:writingcoach/config/svc_copy.dart'
+    show kDiagnosisNoSourceNotice;
 import 'package:writingcoach/services/cross_piece_review_gate.dart';
 import 'package:writingcoach/services/diagnosis_outcome.dart';
 import 'package:writingcoach/services/diagnosis_summary_payload_builder.dart';
@@ -13,6 +15,7 @@ import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.da
     show
         DiagnosisSummaryCardPayload,
         kObservationIssueNoMarker,
+        kObservationIssueNoSource,
         kObservationStatusUnavailable;
 import 'package:writingcoach/services/progressive_diagnosis.dart';
 import 'package:writingcoach/services/summary_observation_reader.dart';
@@ -121,5 +124,44 @@ void main() {
     expect(outcome.reasonCode, 'ok');
     expect(outcome.coverage.attemptedChunks, 0);
     expect(outcome.coverage.secondary, isEmpty);
+  });
+
+  // 2026-12-28 真机导出回归（`会话记录-新建会话-2026-12-28.json`）：
+  // 书级会话 `@作品` 一轮，chapterChars=0、observationIssue=no_source、syndromes=[]，
+  // 模型仍给了 verdict / feedbackSummary；旧 builder 顶行结论会回退成
+  // 「本次未发现显著问题」（=「读了还说好」的假阴性）。本用例卡在 builder 层：
+  // 无源时结论必须改说「没读到」，且不得回退到那条假绿判词。
+  test('无源回归：零正文 + no_source，即使模型给了 verdict/小结，结论也改说没读到', () {
+    const diagnosis = ParsedDiagnosis(
+      syndromes: [],
+      suggestedActions: [],
+      confidence: 1,
+      feedbackSummary: '这一章读着挺顺',
+      overall: OverallDiagnosis(
+        verdict: '基本完整',
+        reasons: [],
+        priority: [],
+        coverage: '基于已诊断 0/2 章',
+      ),
+    );
+    const builder = DiagnosisSummaryPayloadBuilder();
+    final payload = builder.build(
+      diagnosisId: 'm-nosource',
+      diagnosis: diagnosis,
+      snapshot: SummaryObservationSnapshot(
+        items: const [],
+        hasData: false,
+        status: kObservationStatusUnavailable,
+        issue: kObservationIssueNoSource,
+      ),
+      chapterTitle: null,
+      reviewed: const ReviewedCards(cards: []),
+      // 不传 chapterText ⇒ chapterChars=0，复现无源现场。
+    );
+
+    expect(payload.conclusion, kDiagnosisNoSourceNotice);
+    expect(payload.conclusion, isNot('本次未发现显著问题'));
+    expect(payload.observationIssue, kObservationIssueNoSource);
+    expect(payload.diagnosisOutcome!.coverage.chapterChars, 0);
   });
 }
