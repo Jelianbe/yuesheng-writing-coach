@@ -90,6 +90,9 @@ class ChatTeachingController {
         ? null
         : evaluate(rawText: text, refs: mention.mentions);
     if (!plain && precheck!.refOnly) {
+      // 引用已在 resolve 阶段落库（无主首条自动设主）：反馈照出，保留既有
+      // 「已引用」绑定提示；被拦的只是发消息/诊断，不把引用绑定反馈一并跳过。
+      _mentions.showFeedback(mention);
       store.showRefOnlyPrompt(precheck);
       return;
     }
