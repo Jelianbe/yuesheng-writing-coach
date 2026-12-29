@@ -202,7 +202,13 @@ class _TeacherSuggestionCardState extends ConsumerState<TeacherSuggestionCard> {
 
   @override
   Widget build(BuildContext context) {
-    if (_dismissed) return const SizedBox.shrink();
+    // 批 C：这条建议已经在下方任务卡里开始练 ⇒ 此处收起，同一建议只留一处主入口。
+    final active = ref.watch(practiceStoreProvider).activePracticeTask;
+    if (_dismissed ||
+        (active != null &&
+            active.syndromeId == widget.payload.targetSyndromeId)) {
+      return const SizedBox.shrink();
+    }
     final p = widget.payload;
 
     return Container(

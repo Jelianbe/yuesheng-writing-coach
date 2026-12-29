@@ -9,6 +9,8 @@
 // 统一走 adopt_suggestion_launcher（原 services/suggestion_adoption_service，T-20261222-01 迁 widgets）。
 // ─────────────────────────────────────────────────────────────
 
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
@@ -27,6 +29,7 @@ import 'phase_upgrade_card.dart';
 import 'reference_change_card.dart';
 import 'session_harvest_card.dart';
 import 'teacher_suggestion_card.dart';
+import 'superseded_card_notice.dart';
 import '../config/app_palette.dart';
 
 /// 按 messageType 分派结构化消息卡片。
@@ -75,7 +78,7 @@ Widget? dispatchMessageCard({
     onRetry: onRetry,
     onContinueChat: onContinueChat,
   );
-  if (card != null) return _wrapWithVerticalPadding(card);
+  if (card != null) return _wrapWithVerticalPadding(_wrapSuperseded(msg, card));
   if (msg.role == 'assistant' && evaluationReport != null) {
     return _wrapWithVerticalPadding(
       _buildEvaluationReportPanel(
@@ -147,6 +150,34 @@ Widget _wrapWithVerticalPadding(Widget child) => Padding(
   padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
   child: child,
 );
+
+/// 批 C：旧诊断卡顶部加一条「已被后面的重跑取代」提示（新卡不显示、不占位）。
+///
+/// 只认两张真实生产者卡：`diagnosis_summary`（id = payload.diagnosisId）与
+/// `teacher_suggestion`（id = payload.suggestionId）。解析失败 / 缺 id ⇒ 原样返回。
+Widget _wrapSuperseded(Message msg, Widget card) {
+  final type = msg.messageType;
+  if (type != 'diagnosis_summary' && type != 'teacher_suggestion') return card;
+  String? id;
+  try {
+    final j = jsonDecode(msg.content) as Map<String, dynamic>;
+    final raw = type == 'diagnosis_summary'
+        ? j['diagnosisId']
+        : j['suggestionId'];
+    if (raw is String && raw.isNotEmpty) id = raw;
+  } catch (_) {
+    return card;
+  }
+  if (id == null) return card;
+  final kind = type == 'diagnosis_summary' ? 'diagnosis' : 'suggestion';
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SupersededCardNotice(kind: kind, id: id),
+      card,
+    ],
+  );
+}
 
 Widget _buildTeacherSuggestionCard(
   Message msg,
