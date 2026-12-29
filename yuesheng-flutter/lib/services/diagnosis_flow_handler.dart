@@ -55,6 +55,8 @@ import 'package:writingcoach/services/chat_message_types.dart'
 import 'package:writingcoach/services/chat_training_parser.dart'
     show parseTrainingProtocol;
 import 'package:writingcoach/services/diagnosis_card_persistence.dart';
+import 'package:writingcoach/services/diagnosis_empty_content_resolver.dart'
+    show resolveFinalAssistantContent;
 import 'package:writingcoach/services/diagnosis_block_schema_validate.dart';
 import 'package:writingcoach/services/diagnosis_committer.dart';
 import 'package:writingcoach/services/diagnosis_attribution_key.dart';
@@ -93,9 +95,6 @@ import 'package:writingcoach/services/mastery_gate.dart';
 import 'package:writingcoach/services/message_injector.dart';
 import 'package:writingcoach/services/outline_service.dart';
 import 'package:writingcoach/services/p0_verify/anchor_probe.dart';
-import 'package:writingcoach/services/reply_receipt_guard.dart';
-import 'package:writingcoach/services/sse_bad_frame_trace.dart'
-    show shouldAbortEmptyContent;
 import 'package:writingcoach/services/syndrome_knowledge_base.dart'
     show kShortChainExcludedSyndromeIds, kNonDiagnosableSyndromeIds;
 import 'package:writingcoach/services/syndrome_quote_marking.dart';
@@ -139,18 +138,6 @@ typedef _ParsedOutput = ({
   TrainingResult? trainingResult,
   bool hadTrainingProtocolBlock, // 关6 排查：块是否出现过（只进丢弃日志摘要）
 });
-
-/// S4b（R6，Q1 甲）：空正文判真（treatAsValid）时的升级占位文案，替换病根文案
-/// 「诊断完成。」——后者把「正常零点评」与「输出故障」压成一个笼统说法。
-///
-/// 按保存物分型（diagnosis 优先于大纲实体）：有诊断块 → `诊断数据已保存（N 条症候）`；
-/// 仅有大纲实体 → `大纲实体已保存（N 条）`；两者都必带「缺文字点评 / 临时故障」。
-/// 硬约束（PRD §6.2）：①两件事齐说；②无「失败/错误」全盘否定措辞；③教学语气。
-String _emptyContentPlaceholder({int? syndromeCount, int? entityCount}) =>
-    kEmptyContentSavedNotice(
-      syndromeCount: syndromeCount,
-      entityCount: entityCount,
-    );
 
 /// K-9 中间结果：Teacher 触发输出。
 typedef _TeacherOutcome = ({String displayContent, TeacherResult? teacher});
@@ -1372,12 +1359,13 @@ class DiagnosisFlowHandler {
     required SendMessageCallbacks callbacks,
   }) async {
     final combinedContent = _combineDisplayContent(parsed, teacher);
-    final resolved = await _resolveFinalAssistantContent(
-      sessionId: sessionId,
+    final resolved = await resolveFinalAssistantContent(
       combinedContent: combinedContent,
       diagnosis: parsed.diagnosis,
       primaryRef: primaryRef,
       hadBadFrames: _llmClient.lastSseBadFrames.hadBadFrames,
+      hasOutlineService: () => _ensureOutlineService() != null,
+      readOutlineEntityCount: _readOutlineEntityCount,
     );
     if (resolved.aborted) {
       _emitEmptyContentError(callbacks);
@@ -1407,114 +1395,6 @@ class DiagnosisFlowHandler {
       genuiComponents: parsed.genuiComponents,
       trainingResult: parsed.trainingResult,
       hadTrainingProtocolBlock: parsed.hadTrainingProtocolBlock,
-    );
-  }
-
-  /// 私有 helper：空响应判真故障 + 回执（parseAndPersist 后段）。
-  Future<
-    ({
-      bool aborted,
-      String finalContent,
-      String assistantContent,
-      String receiptNote,
-    })
-  >
-  _resolveFinalAssistantContent({
-    required String sessionId,
-    required String combinedContent,
-    required ParsedDiagnosis? diagnosis,
-    required ReferenceItem? primaryRef,
-    required bool hadBadFrames,
-  }) async {
-    // S4b：判真同时记下保存物计数，供占位文案分型（诊断块优先于大纲实体）
-    final validity = await _resolveEmptyContentValidity(
-      combinedContent: combinedContent,
-      diagnosis: diagnosis,
-      primaryRef: primaryRef,
-    );
-    if (validity.isEmptyContent &&
-        shouldAbortEmptyContent(validity.treatAsValid, hadBadFrames)) {
-      return (
-        aborted: true,
-        finalContent: '',
-        assistantContent: '',
-        receiptNote: '',
-      );
-    }
-    final finalContent = validity.isEmptyContent
-        ? _emptyContentPlaceholder(
-            syndromeCount: validity.syndromeCount,
-            entityCount: validity.entityCount,
-          )
-        : combinedContent;
-    // S4b：占位文案显式含「已保存」声明（诊断落库或大纲实体已持久化均属事实），防 ReplyReceiptGuard 误降级。
-    final performedActions = <ReceiptAction>{
-      if (diagnosis != null || validity.entityCount != null)
-        ReceiptAction.saved,
-    };
-    final receiptResult = ReplyReceiptGuard.sanitize(
-      finalContent,
-      receipts: performedActions,
-    );
-    final note = receiptResult.status == ReceiptStatus.humanReviewPending
-        ? ' | 回执降级: ${receiptResult.downgraded.map((a) => a.claimPhrase).join('、')}'
-        : '';
-    return (
-      aborted: false,
-      finalContent: finalContent,
-      assistantContent: receiptResult.text,
-      receiptNote: note,
-    );
-  }
-
-  /// 空响应判真判定（R-019 拆出）：combinedContent 为空时按既有判据判定 treatAsValid，
-  /// 并带回保存物计数（诊断块 → 症候数；仅大纲实体 → 实体数）；非空正文直接返回 isEmptyContent=false，零行为变更。
-  Future<
-    ({
-      bool isEmptyContent,
-      bool treatAsValid,
-      int? syndromeCount,
-      int? entityCount,
-    })
-  >
-  _resolveEmptyContentValidity({
-    required String combinedContent,
-    required ParsedDiagnosis? diagnosis,
-    required ReferenceItem? primaryRef,
-  }) async {
-    final isEmptyContent = combinedContent.trim().isEmpty;
-    if (!isEmptyContent) {
-      return (
-        isEmptyContent: false,
-        treatAsValid: false,
-        syndromeCount: null,
-        entityCount: null,
-      );
-    }
-    if (diagnosis != null) {
-      return (
-        isEmptyContent: true,
-        treatAsValid: true,
-        syndromeCount: diagnosis.syndromes.length,
-        entityCount: null,
-      );
-    }
-    if (_ensureOutlineService() != null && primaryRef?.refType == 'chapter') {
-      final c = await _readOutlineEntityCount(primaryRef!.refId);
-      if (c > 0) {
-        return (
-          isEmptyContent: true,
-          treatAsValid: true,
-          syndromeCount: null,
-          entityCount: c,
-        );
-      }
-    }
-    return (
-      isEmptyContent: true,
-      treatAsValid: false,
-      syndromeCount: null,
-      entityCount: null,
     );
   }
 

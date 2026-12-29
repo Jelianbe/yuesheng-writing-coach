@@ -12,7 +12,9 @@ import 'package:writingcoach/services/cross_piece_review_gate.dart';
 import 'package:writingcoach/services/discovery_card_payload.dart';
 import 'package:writingcoach/services/diagnosis_outcome.dart';
 import 'package:writingcoach/services/diagnosis_summary_conclusion.dart'
-    show summaryConclusion;
+    show conclusionForSummary;
+import 'package:writingcoach/services/diagnosis_summary_payload_assembler.dart'
+    show assembleSummaryCardPayload;
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart';
 import 'package:writingcoach/services/progressive_diagnosis.dart';
 import 'package:writingcoach/services/summary_observation_reader.dart';
@@ -41,38 +43,27 @@ class DiagnosisSummaryPayloadBuilder {
   }) {
     final (observations, keep, watch, style) = _tiers(snapshot);
     final outcome = _outcome(diagnosis, snapshot, chapterText, chunkBreakdown);
-    return DiagnosisSummaryCardPayload(
-      conclusion: summaryConclusion(
-        verdict: diagnosis.overall?.verdict,
-        feedbackSummary: diagnosis.feedbackSummary,
-        syndromeCount: diagnosis.syndromes.length,
-        chapterChars: outcome.coverage.chapterChars,
-        observationIssue: snapshot.issue,
-      ),
+    return assembleSummaryCardPayload(
+      diagnosisId: diagnosisId,
+      diagnosis: diagnosis,
+      snapshot: snapshot,
+      outcome: outcome,
+      observations: observations,
       keepCount: keep,
       watchCount: watch,
       styleCount: style,
-      diagnosisId: diagnosisId,
-      syndromes: reviewed.cards,
-      reviewNote: reviewed.note,
-      observations: observations,
-      observationStatus: snapshot.status,
-      observationIssue: snapshot.issue,
       observationPendingUntil: _pendingUntil(observationPending, snapshot, now),
-      rejectedObservationCount: snapshot.rejectedCount,
-      unbackedObservationCount: snapshot.unbackedCount,
+      conclusion: conclusionForSummary(
+        diagnosis: diagnosis,
+        outcome: outcome,
+        snapshot: snapshot,
+      ),
       outlineSourcedCount: snapshot.outlineSourcedCount,
-      crossChapterSourcedCount: snapshot.crossChapterSourcedCount,
-      shortSkippedCount: snapshot.shortSkippedCount,
-      advice: advice,
       chapterTitle: chapterTitle,
+      reviewed: reviewed,
+      advice: advice,
       discovery: discovery,
-      rootCauseAnalysis: diagnosis.rootCauseAnalysis,
-      feedbackSummary: diagnosis.feedbackSummary,
-      nextFocus: diagnosis.nextFocus,
-      currentGoals: diagnosis.currentGoals,
-      failedChunks: chunkBreakdown?.failedChunkCount ?? 0,
-      diagnosisOutcome: outcome,
+      chunkBreakdown: chunkBreakdown,
       crossChapter: crossChapter,
       crossChapterCharacters: crossChapterCharacters,
     );

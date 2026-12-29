@@ -25,8 +25,13 @@
 
 import 'package:writingcoach/config/svc_copy.dart'
     show kDiagnosisNoSourceNotice, NoSourceReason;
+import 'package:writingcoach/services/diagnosis_outcome.dart'
+    show DiagnosisOutcome;
 import 'package:writingcoach/services/payloads/diagnosis_summary_card_payload.dart'
     show kObservationIssueNoSource;
+import 'package:writingcoach/services/summary_observation_reader.dart'
+    show SummaryObservationSnapshot;
+import 'package:writingcoach/types/teaching_types.dart' show ParsedDiagnosis;
 
 /// 摘要卡顶行结论句（纯函数，无副作用）。
 ///
@@ -48,4 +53,20 @@ String summaryConclusion({
   final f = feedbackSummary?.trim() ?? '';
   if (f.isNotEmpty) return f;
   return syndromeCount == 0 ? '本次未发现显著问题' : '本轮发现 $syndromeCount 处可留意之处';
+}
+
+/// 摘要卡结论装配入口（从 DiagnosisSummaryPayloadBuilder.build 真分解）：
+/// 把诊断对象 / 结果覆盖 / 观察快照映射到 [summaryConclusion] 的四个判据入参。
+String conclusionForSummary({
+  required ParsedDiagnosis diagnosis,
+  required DiagnosisOutcome outcome,
+  required SummaryObservationSnapshot snapshot,
+}) {
+  return summaryConclusion(
+    verdict: diagnosis.overall?.verdict,
+    feedbackSummary: diagnosis.feedbackSummary,
+    syndromeCount: diagnosis.syndromes.length,
+    chapterChars: outcome.coverage.chapterChars,
+    observationIssue: snapshot.issue,
+  );
 }

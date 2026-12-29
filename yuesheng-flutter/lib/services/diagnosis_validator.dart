@@ -7,8 +7,6 @@
 // V-01/V-02（2026-12-28 起）均只记录不改写：命中句/段原样透传，仅记 fix 观测。
 // ─────────────────────────────────────────────────────────────
 
-import 'package:flutter/foundation.dart';
-import '../config/shared_constants.dart';
 import '../config/teaching_labels.dart' show kValidSeverities;
 import '../types/teaching_types.dart';
 import 'blocking_layer_gate.dart' show kBlockingLayers, normalizeBlockingLayer;
@@ -22,6 +20,7 @@ import '../types/syndrome_redirect.dart' show sanitizeRedirect;
 import 'syndrome_registry.dart';
 import 'technique_knowledge_base.dart';
 import 'diagnosis_protocol_spec.dart';
+import 'diagnosis_verdict_guard.dart' show applyVerdictSentenceGuard;
 
 export 'package:writingcoach/contracts/diagnosis_capability.dart';
 
@@ -64,17 +63,6 @@ const List<String> _kSugaryWords = [
 //        组合叙事特征 ≥3 项才判，不整段替换模型原话（见 diagnosis_ghost_guard.dart）。
 //  V-02：2026-12-28 同口径**只记录不改写**——命中句原样透传，仅记 V-02 fix 观测；
 //        判据：句首裸指令（你应该/你务必…）或 同句「全局量词+全局贬判」= 替下结论。
-
-/// V-02b 全局量词：整篇/通篇/整体而言等「覆盖全篇」的措辞。
-final RegExp _kGlobalQuantifier = RegExp(r'整篇|全文|通篇|全篇|整个(?:故事|章节|小说)?|整体而言');
-
-/// V-02b 全局贬判词：须与 [_kGlobalQuantifier] 同句共现才拦（局部点评不算）。
-/// 与 verdictDangerousWords 语义相近但不合并：后者对任一出现即拦（editor/teacher
-/// hard-limit）；本表专司「全局定性」，且含 很差/不知所云/毫无逻辑 等前者没有的词。
-final RegExp _kGlobalVerdict = RegExp(
-  r'很差|太烂|平庸|失败|拖沓|空洞|毫无(?:亮点|逻辑|意义)|'
-  r'完全(?:失败|不行|垮掉)|一无是处|不知所云|没救了',
-);
 
 /// 批次4（4.1 O6）：症候互斥对（原为知识库软约束，迁移到代码层防漂移）。
 /// 与 syndrome_knowledge_base 手册中的互斥/前置/区分规则对齐：
@@ -345,7 +333,7 @@ NlValidationResult validateNaturalLanguage(
   fixes.addAll(v01.fixes);
   fixes.addAll(_detectSugaryWords(cleaned, attitude));
   // V-02 R-009：判决句整句降级（句首裸指令 / 全局定性）
-  final v02 = _applyVerdictSentenceGuard(cleaned);
+  final v02 = applyVerdictSentenceGuard(cleaned);
   cleaned = v02.text;
   fixes.addAll(v02.fixes);
   return NlValidationResult(
@@ -402,59 +390,6 @@ List<NlFix> _detectSugaryWords(String cleaned, AttitudeLevel? attitude) {
     }
   }
   return fixes;
-}
-
-/// V-02 R-009 判决句守卫（只记录、不改写）。
-///
-/// 【口径变更 2026-12-28 晚】与 V-01 同口径：守卫**不改写 assistant 原话**，
-/// 返回 text 与入参逐字相等；命中只记 NlFix(type:'V-02') 供观测，用户可见文本
-/// 不再出现固定降级话术。R-009「不贴标签」是标签政策，不等于必须塞一句固定文案。
-///
-/// 逐句判两类（命中即记一条，宁漏勿伤）：
-///   - V-02a 句首裸指令：trim 后以 diagnosisVerdictPhrases 之一开头
-///     （引号包裹的教学例句句首是引号，天然豁免）；
-///   - V-02b 全局定性：同句内 [_kGlobalQuantifier] 与 [_kGlobalVerdict] 共现。
-({String text, List<NlFix> fixes}) _applyVerdictSentenceGuard(String cleaned) {
-  final fixes = <NlFix>[];
-  final out = cleaned.splitMapJoin(
-    RegExp(r'(?<=[。！？；\n])'),
-    onMatch: (_) => '',
-    onNonMatch: (sentence) {
-      final tailMatch = RegExp(r'\s*$').firstMatch(sentence);
-      final tail = tailMatch?.group(0) ?? '';
-      final body = sentence.substring(0, sentence.length - tail.length);
-      final trimmed = body.trim();
-      String? phrase;
-      for (final p in diagnosisVerdictPhrases) {
-        if (trimmed.startsWith(p)) {
-          phrase = p;
-          break;
-        }
-      }
-      final global =
-          _kGlobalQuantifier.hasMatch(trimmed) &&
-          _kGlobalVerdict.hasMatch(trimmed);
-      if (phrase == null && !global) return sentence;
-
-      final kind = phrase != null ? '句首指令' : '全局定性';
-      final preview = trimmed.length > DiagnosisLimits.rewritePreviewLength
-          ? '${trimmed.substring(0, DiagnosisLimits.rewritePreviewLength)}...'
-          : trimmed;
-      fixes.add(
-        NlFix(
-          type: 'V-02',
-          original: preview,
-          replacement: '[未改写·仅记录] kind=$kind',
-        ),
-      );
-      assert(() {
-        debugPrint('[V-02] 仅记录不改写 kind=$kind sentence=$preview');
-        return true;
-      }(), '[V-02] 记录项应原样透传句段');
-      return sentence;
-    },
-  );
-  return (text: out, fixes: fixes);
 }
 
 /// 完整校验（JSON schema + 自然语言）

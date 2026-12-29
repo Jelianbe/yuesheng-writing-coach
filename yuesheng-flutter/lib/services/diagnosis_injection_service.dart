@@ -226,31 +226,15 @@ class DiagnosisInjectionService {
     required SendMessageOptions options,
     required bool sawDone,
   }) async {
-    // T-20261208-07 来源闸：解析出诊断但无来源 ⇒ 不进提交序列、不插卡、不记失败。
-    //
-    // 2026-12-28（真机导出 `会话记录-新建会话-2026-12-28.json` 回归）：原闸把
-    // 「会话绑了书」当成「有可诊断正文」——书级会话（chapterId 为空）发一句
-    // `@书` 时本轮 chapterContent 为 null，闸却以 `pass=binding` 放行，
-    // 于是落了一条 `chapterChars=0` 的诊断，摘要卡还给出「本次未发现显著问题」。
-    // 口径修正：无论绑定与否，**本轮必须有实际正文**（章正文或全文）才允许落诊断。
-    if (parsed.diagnosis != null) {
-      final hasText =
-          source != null ||
-          (options.chapterFullText?.trim().isNotEmpty ?? false);
-      if (!hasText ||
-          !await _passesSourceGate(
-            sessionId: sessionId,
-            primaryRef: primaryRef,
-            source: source,
-            options: options,
-          )) {
-        await _blockNoSource(
-          messageId: parsed.messageId,
-          visibleText: parsed.displayContent,
-          callbacks: callbacks,
-        );
-        return;
-      }
+    if (!await _passesDiagnosisSourceGate(
+      sessionId: sessionId,
+      parsed: parsed,
+      primaryRef: primaryRef,
+      source: source,
+      options: options,
+      callbacks: callbacks,
+    )) {
+      return;
     }
     await _commitDiagnosisAndSuggestions(
       sessionId: sessionId,
@@ -275,6 +259,41 @@ class DiagnosisInjectionService {
       callbacks: callbacks,
       options: options,
     );
+  }
+
+  /// T-20261208-07 来源闸：解析出诊断但无来源 ⇒ 不进提交序列、不插卡、不记失败。
+  ///
+  /// 2026-12-28（真机导出 `会话记录-新建会话-2026-12-28.json` 回归）：原闸把
+  /// 「会话绑了书」当成「有可诊断正文」——书级会话（chapterId 为空）发一句
+  /// `@书` 时本轮 chapterContent 为 null，闸却以 `pass=binding` 放行，
+  /// 于是落了一条 `chapterChars=0` 的诊断，摘要卡还给出「本次未发现显著问题」。
+  /// 口径修正：无论绑定与否，**本轮必须有实际正文**（章正文或全文）才允许落诊断。
+  Future<bool> _passesDiagnosisSourceGate({
+    required String sessionId,
+    required ParseAndPersistResult parsed,
+    required ReferenceItem? primaryRef,
+    required DiagnosisSource? source,
+    required SendMessageOptions options,
+    required SendMessageCallbacks callbacks,
+  }) async {
+    if (parsed.diagnosis == null) return true;
+    final hasText =
+        source != null || (options.chapterFullText?.trim().isNotEmpty ?? false);
+    if (!hasText ||
+        !await _passesSourceGate(
+          sessionId: sessionId,
+          primaryRef: primaryRef,
+          source: source,
+          options: options,
+        )) {
+      await _blockNoSource(
+        messageId: parsed.messageId,
+        visibleText: parsed.displayContent,
+        callbacks: callbacks,
+      );
+      return false;
+    }
+    return true;
   }
 
   Future<ParseAndPersistResult> _parseAndPersistDiagnosis({
