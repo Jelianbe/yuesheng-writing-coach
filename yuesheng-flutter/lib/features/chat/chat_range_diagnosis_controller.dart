@@ -31,6 +31,8 @@ import '../../services/chapter_diagnosis_service.dart';
 import '../../services/diagnosis_read_prefetch.dart';
 import '../../services/diagnosis_run.dart';
 import '../../services/range_diagnosis_launcher.dart';
+import '../../services/range_diagnosis_progress.dart';
+import '../../services/range_diagnosis_summary.dart';
 import '../chat/chat_page_host.dart';
 import '../chat/chat_page_host.dart' show ChatPageHost;
 import '../../widgets/diagnosis_scope_sheet.dart';
@@ -49,33 +51,53 @@ class ChatRangeDiagnosisController {
   /// 消息刷新序号：并发触发的多次重读只认最后一次结果，防旧快照覆盖新列表。
   int _reloadSeq = 0;
 
+  /// 已从库恢复过横条状态的会话；同会话重复刷新 bootstrap 不重复恢复。
+  String? _restoredSessionId;
+
+  /// 正在跑批（有存活任务）的会话：恢复时不能把它误判成「上次中断」。
+  String? _liveSessionId;
+
   /// 发送前分流：返回 true = 这句话已被范围诊断接管，别再发普通消息。
   Future<bool> tryStart(MentionOutcome mention) async {
-    if (!isRangeDiagnosisCommand(mention.text)) return false;
+    final cmd = parseRangeDiagnosisCommand(mention.text);
+    if (cmd == null) return false;
     return startDiagnosis(
       mentions: mention.mentions,
       userText: mention.text,
       referencesJson: mention.referencesJson,
+      chapterNo: cmd.chapterNo,
     );
   }
 
   /// 按当前会话或显式 @ 引用起一轮范围诊断（三按钮「整本诊断」调无参跑整本）。
+  ///
+  /// [chapterNo] 非空 = 用户说了「诊断第N章」且没 @ 章：按书内阅读序定位该章，
+  /// 定位不到就给一句告知消费掉（不滑回普通聊天链、不偷偷跑整本）。
   Future<bool> startDiagnosis({
     List<ParsedMention> mentions = const [],
     String? userText,
     String? referencesJson,
+    int? chapterNo,
   }) async {
     final bootstrap = host.ref.read(sessionBootstrapProvider).valueOrNull;
     if (bootstrap == null || !host.mounted) return false;
     final sessionId = bootstrap.sessionId;
     final db = host.ref.read(appDatabaseProvider);
-    final target = await _resolveTarget(mentions, sessionId, db);
-    if (target == null || !host.mounted) return false;
+    final resolved = await _resolveTarget(mentions, sessionId, db, chapterNo);
+    if (!host.mounted) return false;
+    if (resolved.notice != null) {
+      await _persistUserBubbleIfAny(db, sessionId, userText, referencesJson);
+      if (!host.mounted) return true;
+      host.setInputText('');
+      host.ref.read(rangeDiagnosisNoticeProvider.notifier).state =
+          RangeDiagnosisNotice(sessionId: sessionId, message: resolved.notice!);
+      return true;
+    }
+    final target = resolved.target;
+    if (target == null) return false;
 
     // 与普通发送一致：user 气泡先落库上屏、输入框立即清空（ADR-C84），再开跑。
-    if (userText != null && userText.trim().isNotEmpty) {
-      await _persistUserBubble(db, sessionId, userText, referencesJson);
-    }
+    await _persistUserBubbleIfAny(db, sessionId, userText, referencesJson);
     if (!host.mounted) return true;
     host.setInputText('');
 
@@ -89,10 +111,21 @@ class ChatRangeDiagnosisController {
     return true;
   }
 
-  Future<_RangeTarget?> _resolveTarget(
+  Future<void> _persistUserBubbleIfAny(
+    AppDatabase db,
+    String sessionId,
+    String? userText,
+    String? referencesJson,
+  ) async {
+    if (userText == null || userText.trim().isEmpty) return;
+    await _persistUserBubble(db, sessionId, userText, referencesJson);
+  }
+
+  Future<({_RangeTarget? target, String? notice})> _resolveTarget(
     List<ParsedMention> mentions,
     String sessionId,
     AppDatabase db,
+    int? chapterNo,
   ) async {
     ParsedMention? chMention;
     ParsedMention? msMention;
@@ -100,24 +133,65 @@ class ChatRangeDiagnosisController {
       if (m.refType == 'chapter' && chMention == null) chMention = m;
       if (m.refType == 'manuscript' && msMention == null) msMention = m;
     }
+    // 显式 @章 优先于「第N章」文字（用户亲手点的引用最可信）。
     if (chMention != null) {
       final ch = await ChapterRepository(db).getChapter(chMention.refId);
-      return ch == null
-          ? null
-          : (manuscriptId: ch.manuscriptId, chapterId: ch.id);
+      return (
+        target: ch == null
+            ? null
+            : (manuscriptId: ch.manuscriptId, chapterId: ch.id),
+        notice: null,
+      );
     }
-    if (msMention != null) {
-      return (manuscriptId: msMention.refId, chapterId: null);
+    final manuscriptId =
+        msMention?.refId ?? await _boundManuscriptId(sessionId, db);
+    if (manuscriptId == null || manuscriptId.isEmpty) {
+      return (target: null, notice: null);
     }
+    if (chapterNo == null) {
+      return (
+        target: (manuscriptId: manuscriptId, chapterId: null),
+        notice: null,
+      );
+    }
+    return _resolveChapterNo(db, manuscriptId, chapterNo);
+  }
+
+  Future<String?> _boundManuscriptId(String sessionId, AppDatabase db) async {
     final target = await boundChapterTargetFor(
       sessionRepo: SessionRepository(db),
       chapterRepo: ChapterRepository(db),
       referenceRepo: host.ref.read(referenceCapabilityProvider),
       sessionId: sessionId,
     );
-    final mid = target.manuscriptId;
-    if (mid == null || mid.isEmpty) return null;
-    return (manuscriptId: mid, chapterId: null);
+    return target.manuscriptId;
+  }
+
+  Future<({_RangeTarget? target, String? notice})> _resolveChapterNo(
+    AppDatabase db,
+    String manuscriptId,
+    int chapterNo,
+  ) async {
+    final chapters = await ChapterRepository(db).listChapters(manuscriptId);
+    if (chapterNo > chapters.length) {
+      return (
+        target: null,
+        notice: chapters.isEmpty
+            ? '这本书还没有章节，没有开始诊断。'
+            : '这本书一共 ${chapters.length} 章，没有第 $chapterNo 章，没有开始诊断。',
+      );
+    }
+    final chapter = chapters[chapterNo - 1];
+    if (chapter.content.trim().isEmpty) {
+      return (
+        target: null,
+        notice: '第 $chapterNo 章「${chapter.title}」还没有正文，没有开始诊断。',
+      );
+    }
+    return (
+      target: (manuscriptId: manuscriptId, chapterId: chapter.id),
+      notice: null,
+    );
   }
 
   Future<void> _persistUserBubble(
@@ -143,6 +217,7 @@ class ChatRangeDiagnosisController {
     String sessionId,
     _RangeTarget target,
   ) async {
+    _liveSessionId = sessionId;
     try {
       final result = await _launcher(db).launch(
         sessionId: sessionId,
@@ -152,16 +227,29 @@ class ChatRangeDiagnosisController {
         shouldStop: () => host.ref.read(rangeDiagnosisStopProvider),
         onProgress: (p) {
           if (!host.mounted) return;
+          // 会话隔离：跑批中途切去别的会话，不把这一轮进度挂到别的会话横条上。
+          final active = host.ref
+              .read(sessionBootstrapProvider)
+              .valueOrNull
+              ?.sessionId;
+          if (active != sessionId) return;
           host.ref.read(rangeDiagnosisProgressProvider.notifier).state = p;
           unawaited(_reloadMessages(db, sessionId));
         },
       );
       if (!host.mounted) return;
-      _applyNotice(result.kind);
+      _applyNotice(result.kind, sessionId);
     } finally {
+      if (_liveSessionId == sessionId) _liveSessionId = null;
       await _reloadMessages(db, sessionId);
       if (host.mounted) {
-        host.ref.read(chatStoreProvider.notifier).setStreaming(false);
+        final active = host.ref
+            .read(sessionBootstrapProvider)
+            .valueOrNull
+            ?.sessionId;
+        if (active == null || active == sessionId) {
+          host.ref.read(chatStoreProvider.notifier).setStreaming(false);
+        }
       }
     }
   }
@@ -177,21 +265,80 @@ class ChatRangeDiagnosisController {
   }
 
   /// 按启动结局置告知文案（空书 / 取消两类不落判词；ran 不提示）。
-  void _applyNotice(RangeLaunchKind kind) {
+  void _applyNotice(RangeLaunchKind kind, String sessionId) {
     final chat = host.ref.read(chatStoreProvider.notifier);
     switch (kind) {
       case RangeLaunchKind.nothingToRun:
         chat.cancelStreaming();
         if (host.mounted) host.setInputText('');
-        host.ref.read(rangeDiagnosisNoticeProvider.notifier).state =
-            kDiagnosisNoSourceNotice(NoSourceReason.noManuscriptBody);
+        host.ref
+            .read(rangeDiagnosisNoticeProvider.notifier)
+            .state = RangeDiagnosisNotice(
+          sessionId: sessionId,
+          message: kDiagnosisNoSourceNotice(NoSourceReason.noManuscriptBody),
+        );
       case RangeLaunchKind.cancelled:
         chat.cancelStreaming();
-        host.ref.read(rangeDiagnosisNoticeProvider.notifier).state =
-            '这一轮没跑，没有落下判词。';
+        host.ref
+            .read(rangeDiagnosisNoticeProvider.notifier)
+            .state = RangeDiagnosisNotice(
+          sessionId: sessionId,
+          message: '这一轮没跑，没有落下判词。',
+        );
       case RangeLaunchKind.ran:
         break;
     }
+  }
+
+  /// 进入 / 切到 [sessionId] 时对齐跑批状态（同会话重复刷新不重复做）。
+  ///
+  /// · 切会话：清掉上一会话的瞬时横条/告知/停止旗（库里 run 留着）；
+  /// · 读 `app_state` 恢复本会话 run；上次停在 `running` 但本机已无存活跑批
+  ///   ⇒ 按「中断」降级 `paused` 落盘并告知，再说一次「诊断」可接着跑未完成章。
+  Future<void> restoreForSession(String sessionId) async {
+    if (_restoredSessionId == sessionId) return;
+    _restoredSessionId = sessionId;
+    final db = host.ref.read(appDatabaseProvider);
+    host.ref.read(rangeDiagnosisProgressProvider.notifier).state = null;
+    host.ref.read(rangeDiagnosisNoticeProvider.notifier).state = null;
+    host.ref.read(rangeDiagnosisStopProvider.notifier).state = false;
+    final store = DiagnosisRunStore(db);
+    final RestoredRun? restored;
+    if (_liveSessionId == sessionId) {
+      // 本会话跑批还活着：只按库重画状态，不判「中断」也不改状态。
+      final loaded = await store.load(sessionId);
+      restored = loaded == null ? null : (run: loaded, interrupted: false);
+    } else {
+      restored = await recoverRunForSession(store, sessionId);
+    }
+    if (restored == null || !host.mounted) return;
+    final active = host.ref
+        .read(sessionBootstrapProvider)
+        .valueOrNull
+        ?.sessionId;
+    if (active != sessionId) return;
+    if (restored.interrupted) {
+      host.ref
+          .read(rangeDiagnosisNoticeProvider.notifier)
+          .state = RangeDiagnosisNotice(
+        sessionId: sessionId,
+        message: _interruptedNotice(restored.run),
+      );
+    }
+    final summary = await buildRangeDiagnosisSummary(db: db, run: restored.run);
+    if (!host.mounted) return;
+    host.ref.read(rangeDiagnosisProgressProvider.notifier).state =
+        RangeDiagnosisProgress(run: restored.run, summary: summary);
+  }
+
+  String _interruptedNotice(DiagnosisRun run) =>
+      '上次诊断在第 ${_firstPendingNo(run)} 章中断（已完成 ${run.progressLabel}）；'
+      '再说一次「诊断」会接着跑没完成的章。';
+
+  int _firstPendingNo(DiagnosisRun run) {
+    final pending = run.pendingChapterIds;
+    if (pending.isEmpty) return run.toNo;
+    return run.fromNo + run.chapterIds.indexOf(pending.first);
   }
 
   /// 用户按「先停在这里」：只置旗，当前章跑完就停（已跑的章保留）。

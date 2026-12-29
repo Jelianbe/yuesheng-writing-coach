@@ -20,6 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_palette.dart';
 import '../config/app_theme.dart';
 import '../providers/range_diagnosis_providers.dart';
+import '../providers/session_providers.dart';
 import '../services/diagnosis_run.dart';
 import '../services/range_diagnosis_progress.dart';
 import '../services/range_diagnosis_summary.dart';
@@ -100,7 +101,7 @@ class DiagnosisRangeCard extends StatelessWidget {
         title = '正在逐章诊断 · ${run.rangeLabel}';
       case DiagnosisRunStatus.paused:
         title = run.doneCount > 0
-            ? '已停在 第 ${_lastSeenNo(run)} 章 · ${run.rangeLabel}'
+            ? '诊断中断 · 已看完 第 ${_lastSeenNo(run)} 章 · ${run.rangeLabel}'
             : '诊断未能继续 · ${run.rangeLabel}';
       case DiagnosisRunStatus.cancelled:
         title = run.doneCount > 0
@@ -189,15 +190,11 @@ class DiagnosisRangeCard extends StatelessWidget {
 
   /// 中途停/失败：如实写还剩几章没跑；running/completed 不出这句。
   List<Widget> _stoppedNote(AppTypography t, DiagnosisRun run) {
-    final stopped =
-        run.status == DiagnosisRunStatus.paused ||
-        run.status == DiagnosisRunStatus.cancelled;
-    if (!stopped) return const [];
-    final remaining = run.pendingChapterIds.length;
-    if (remaining == 0) return const [];
+    final note = stoppedNoteOf(run);
+    if (note == null) return const [];
     return [
       const SizedBox(height: AppSpacing.sm),
-      Text('已停在这里，后面 $remaining 章还没跑。', style: t.caption),
+      Text(note, style: t.caption),
     ];
   }
 
@@ -288,10 +285,16 @@ class RangeDiagnosisDock extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionBootstrapProvider).valueOrNull?.sessionId;
     final progress = ref.watch(rangeDiagnosisProgressProvider);
-    if (progress != null) return const _RangeDockBar();
+    if (progress != null &&
+        (session == null || progress.run.sessionId == session)) {
+      return const _RangeDockBar();
+    }
     final notice = ref.watch(rangeDiagnosisNoticeProvider);
-    if (notice != null) return _RangeNoticeBar(message: notice);
+    if (notice != null && (session == null || notice.sessionId == session)) {
+      return _RangeNoticeBar(message: notice.message);
+    }
     return const SizedBox.shrink();
   }
 }
@@ -417,8 +420,9 @@ class _RangeDockBar extends ConsumerWidget {
       case DiagnosisRunStatus.completed:
         return '范围诊断完成 · ${run.rangeLabel}（结果已在上方对话）';
       case DiagnosisRunStatus.paused:
+        return '诊断中断 · ${run.rangeLabel}（${run.progressLabel}）';
       case DiagnosisRunStatus.cancelled:
-        return '已停在 ${run.progressLabel} · ${run.rangeLabel}';
+        return '已停在这里 · ${run.rangeLabel}（${run.progressLabel}）';
     }
   }
 

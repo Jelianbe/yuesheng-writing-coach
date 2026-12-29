@@ -62,7 +62,8 @@ class DiagnosisRun {
   /// 「3/14 章」——进度只认这个，别在别的层另算一份。
   String get progressLabel => '$doneCount/$totalChapters 章';
 
-  String get rangeLabel => '第 $fromNo–$toNo 章';
+  /// 单章范围说「第 2 章」，多章才说「第 1–3 章」（不再出现「第 2–2 章」）。
+  String get rangeLabel => fromNo == toNo ? '第 $fromNo 章' : '第 $fromNo–$toNo 章';
 
   DiagnosisRun markDone(String chapterId) => _copy(
     done: [
@@ -158,4 +159,24 @@ class DiagnosisRunStore {
   Future<void> clear(String sessionId) => (db.delete(
     db.appStates,
   )..where((t) => t.key.equals(keyOf(sessionId)))).go();
+}
+
+/// 冷启动 / 切会话恢复一次跑批的结果。
+///
+/// [interrupted] = 库里停在 `running` 但本机已没有存活跑批任务（杀进程 / 重启）：
+/// 它不会被当成还在跑，降级为 `paused`（可继续未完成章）并落盘，导出不再报假 running。
+typedef RestoredRun = ({DiagnosisRun run, bool interrupted});
+
+Future<RestoredRun?> recoverRunForSession(
+  DiagnosisRunStore store,
+  String sessionId,
+) async {
+  final loaded = await store.load(sessionId);
+  if (loaded == null) return null;
+  if (loaded.status != DiagnosisRunStatus.running) {
+    return (run: loaded, interrupted: false);
+  }
+  final paused = loaded.withStatus(DiagnosisRunStatus.paused);
+  await store.save(paused);
+  return (run: paused, interrupted: true);
 }

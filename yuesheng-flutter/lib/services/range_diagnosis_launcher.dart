@@ -57,27 +57,88 @@ class RangeLaunchResult {
 typedef RangeAsk =
     Future<({int fromNo, int toNo})?> Function(DiagnosisScope defaultScope);
 
-/// 用户这句话是不是在下「整本书诊断」这条命令。
+/// 一条「诊断」命令的解析结果：`chapterNo == null` ⇒ 整本，非空 ⇒ 只诊断该章。
+class RangeDiagnosisCommand {
+  final int? chapterNo;
+
+  const RangeDiagnosisCommand({this.chapterNo});
+
+  bool get isWholeBook => chapterNo == null;
+}
+
+/// 整本诊断的说法（归一化后精确匹配）。
+const _kWholeBookCommands = {
+  '诊断',
+  '诊断全书',
+  '诊断这本书',
+  '诊断整本',
+  '诊断整本书',
+  '全书诊断',
+  '整本诊断',
+  '看全书',
+};
+
+/// 用户这句话是不是在下「诊断」这条命令（整本或指定章）。
 ///
-/// 只认**整句就是命令**（去空白后 ≤12 字且命中固定说法），不做关键词包含——
-/// 否则「这段诊断说得对吗」也会被劫走。宁可不接管（走普通聊天），也不误抢。
-bool isRangeDiagnosisCommand(String raw) {
-  // 防御：@ 解析器异常时 `resolve` 会原样吐回带引用标记的句子（catch 分支），
-  // 这里再剥一次「@《…》」形式的书引用，免那条支路静默失配。
-  final text = raw
+/// 只认**整句就是命令**（去 @、去客套后命中固定说法或「诊断第N章」），
+/// 不做关键词包含——「这段诊断说得对吗」永远不接管。宁可不接管，也不误抢。
+bool isRangeDiagnosisCommand(String raw) =>
+    parseRangeDiagnosisCommand(raw) != null;
+
+/// 解析「诊断」类命令；不是命令返回 null。
+RangeDiagnosisCommand? parseRangeDiagnosisCommand(String raw) {
+  final text = _normalizeCommandText(raw);
+  if (text.isEmpty || text.length > 14) return null;
+  if (_kWholeBookCommands.contains(text)) return const RangeDiagnosisCommand();
+  final m = RegExp(r'^诊断第?([0-9]{1,3}|[一二三四五六七八九十两]{1,4})章$').firstMatch(text);
+  if (m == null) return null;
+  final no = _parseChapterNo(m.group(1)!);
+  return no == null || no < 1 ? null : RangeDiagnosisCommand(chapterNo: no);
+}
+
+/// 归一化：剥 @《…》引用、空白、客套前后缀与「一下」（「帮我诊断一下第三章」→「诊断第三章」）。
+String _normalizeCommandText(String raw) {
+  var t = raw
       .replaceAll(RegExp(r'@《[^》]*》'), '')
       .replaceAll(RegExp(r'\s+'), '')
       .trim();
-  if (text.isEmpty || text.length > 12) return false;
-  return const {
-    '诊断',
-    '诊断全书',
-    '诊断这本书',
-    '诊断整本',
-    '全书诊断',
-    '整本诊断',
-    '看全书',
-  }.contains(text);
+  for (final p in const ['帮我', '请你', '请', '麻烦', '帮忙']) {
+    if (t.startsWith(p)) {
+      t = t.substring(p.length);
+      break;
+    }
+  }
+  t = t.replaceAll('一下', '');
+  for (final s in const ['吧', '谢谢', '呗']) {
+    if (t.endsWith(s)) t = t.substring(0, t.length - s.length);
+  }
+  return t;
+}
+
+/// 「2」「二」「十二」「二十」→ 数字；认不出返回 null。
+int? _parseChapterNo(String token) {
+  final n = int.tryParse(token);
+  if (n != null) return n;
+  const digits = {
+    '一': 1,
+    '二': 2,
+    '两': 2,
+    '三': 3,
+    '四': 4,
+    '五': 5,
+    '六': 6,
+    '七': 7,
+    '八': 8,
+    '九': 9,
+  };
+  if (token == '十') return 10;
+  final idx = token.indexOf('十');
+  if (idx < 0) return digits[token];
+  final tens = idx == 0 ? 1 : digits[token.substring(0, idx)];
+  final rest = token.substring(idx + 1);
+  final ones = rest.isEmpty ? 0 : digits[rest];
+  if (tens == null || ones == null) return null;
+  return tens * 10 + ones;
 }
 
 class RangeDiagnosisLauncher {

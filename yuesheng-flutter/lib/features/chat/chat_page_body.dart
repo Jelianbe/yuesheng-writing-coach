@@ -6,6 +6,8 @@
 // 消息/错误条/输入栏分区见 chat_page_sections.dart。
 // ─────────────────────────────────────────────────────────────
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,6 +20,7 @@ import '../../providers/evaluation_providers.dart';
 import '../../providers/fact_batch_providers.dart';
 import '../../providers/practice_providers.dart';
 import '../../providers/reasoning_tier_provider.dart';
+import '../../providers/session_providers.dart';
 import '../../services/attitude_advisor.dart';
 import '../../types/teaching_types.dart';
 import '../app_settings/coach_settings_page.dart';
@@ -97,6 +100,15 @@ class ChatPageBody extends ConsumerWidget {
     required this.session,
   });
 
+  /// 进/切会话对齐范围诊断状态（幂等；延到帧后，build 期间改 provider 会抛错）。
+  void _scheduleRangeRestore(WidgetRef ref) {
+    final sid = ref.read(sessionBootstrapProvider).valueOrNull?.sessionId;
+    if (sid == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(teaching.restoreRangeDiagnosisFor(sid));
+    });
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final practiceState = ref.watch(practiceStoreProvider);
@@ -105,6 +117,7 @@ class ChatPageBody extends ConsumerWidget {
     // 思考档位（UI 侧唯一真源）：输入框开关 + 头部「更多」菜单共用同一
     // provider，写操作经 notifier 落 app_state ⇒ 两处入口天然同步
     final reasoningTier = ref.watch(reasoningTierProvider);
+    _scheduleRangeRestore(ref);
     return Column(
       children: [
         _buildHeader(ref, context, reasoningTier),

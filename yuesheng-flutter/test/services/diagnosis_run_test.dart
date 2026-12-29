@@ -57,6 +57,17 @@ void main() {
       );
     });
 
+    test('rangeLabel：单章说「第 2 章」，不再出现「第 2–2 章」', () {
+      const single = DiagnosisRun(
+        sessionId: 's1',
+        manuscriptId: 'm1',
+        chapterIds: ['c2'],
+        fromNo: 2,
+        toNo: 2,
+      );
+      expect(single.rangeLabel, '第 2 章');
+    });
+
     test('toJson ↔ fromJson 往返：状态与进度都留住', () {
       final run = newRun().markDone('c1').withStatus(DiagnosisRunStatus.paused);
       final back = DiagnosisRun.fromJson(jsonEncode(run.toJson()))!;
@@ -102,6 +113,34 @@ void main() {
       await store.save(newRun());
       await store.clear('s1');
       expect(await store.load('s1'), isNull);
+    });
+
+    test(
+      'recoverRunForSession：库里停在 running 但无存活跑批 ⇒ 降级 paused 并落盘（不再报假 running）',
+      () async {
+        final store = DiagnosisRunStore(db);
+        await store.save(newRun().markDone('c1'));
+        final recovered = await recoverRunForSession(store, 's1');
+        expect(recovered, isNotNull);
+        expect(recovered!.interrupted, isTrue);
+        expect(recovered.run.status, DiagnosisRunStatus.paused);
+        expect(recovered.run.doneChapterIds, ['c1']);
+        final persisted = await store.load('s1');
+        expect(
+          persisted!.status,
+          DiagnosisRunStatus.paused,
+          reason: '导出/重开读到的是 paused',
+        );
+      },
+    );
+
+    test('recoverRunForSession：completed / 无记录 ⇒ 不改状态', () async {
+      final store = DiagnosisRunStore(db);
+      await store.save(newRun().withStatus(DiagnosisRunStatus.completed));
+      final done = await recoverRunForSession(store, 's1');
+      expect(done!.interrupted, isFalse);
+      expect(done.run.status, DiagnosisRunStatus.completed);
+      expect(await recoverRunForSession(store, 'no-such'), isNull);
     });
   });
 }

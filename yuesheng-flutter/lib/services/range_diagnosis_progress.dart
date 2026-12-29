@@ -57,6 +57,25 @@ String? rangeEarlyNote(DiagnosisRun run) {
   return '这是我目前看到$range的结论，后面的内容还在看，后面会一起汇总发给你。';
 }
 
+/// 中途停 / 失败时的告知句；完成或还在跑返回 null（不出这句）。
+///
+/// 两种终止分开说：失败（paused）= 断在哪一章；用户停（cancelled）= 主动停。
+String? stoppedNoteOf(DiagnosisRun run) {
+  if (run.status != DiagnosisRunStatus.paused &&
+      run.status != DiagnosisRunStatus.cancelled) {
+    return null;
+  }
+  final pending = run.pendingChapterIds;
+  if (pending.isEmpty) return null;
+  final nextNo = run.fromNo + run.chapterIds.indexOf(pending.first);
+  if (run.status == DiagnosisRunStatus.paused) {
+    return '第 $nextNo 章没跑完就中断了，还剩 ${pending.length} 章没看；'
+        '再说一次「诊断」会从这一章接着跑。';
+  }
+  return '你停在这里，还剩 ${pending.length} 章没看；'
+      '再说一次「诊断」会接着跑没完成的章。';
+}
+
 /// 编排：runner 循环 + 每次落库后重算累加 + 推进度。
 ///
 /// `diagnoseChapter` 是注入的单章诊断动作（接线后来自真实诊断服务，

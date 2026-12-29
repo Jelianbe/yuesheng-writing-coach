@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:writingcoach/providers/range_diagnosis_providers.dart';
+import 'package:writingcoach/providers/session_providers.dart';
 import 'package:writingcoach/services/diagnosis_run.dart';
 import 'package:writingcoach/services/range_diagnosis_progress.dart';
 import 'package:writingcoach/services/range_diagnosis_summary.dart';
@@ -41,9 +42,10 @@ void main() {
   RangeDiagnosisProgress progressOf({
     DiagnosisRunStatus status = DiagnosisRunStatus.running,
     int rowCount = 8,
+    String sessionId = 's1',
   }) {
     final run = DiagnosisRun(
-      sessionId: 's1',
+      sessionId: sessionId,
       manuscriptId: 'ms1',
       chapterIds: ['c1', 'c2', 'c3'],
       fromNo: 1,
@@ -129,4 +131,42 @@ void main() {
     await tester.pump();
     expect(container.read(rangeDiagnosisStopProvider), isTrue);
   });
+
+  testWidgets('切到别的会话不挂上一会话的横条 / 告知（按会话隔离）', (tester) async {
+    final scoped = ProviderContainer(
+      overrides: [
+        sessionBootstrapProvider.overrideWith(() => _FixedBootstrap('s2')),
+      ],
+    );
+    addTearDown(scoped.dispose);
+    await scoped.read(sessionBootstrapProvider.future);
+    scoped.read(rangeDiagnosisProgressProvider.notifier).state = progressOf();
+    scoped.read(rangeDiagnosisNoticeProvider.notifier).state =
+        const RangeDiagnosisNotice(sessionId: 's1', message: '上一会话的告知');
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: scoped,
+        child: const MaterialApp(home: Scaffold(body: RangeDiagnosisDock())),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('range-diagnosis-dock')), findsNothing);
+    expect(find.text('上一会话的告知'), findsNothing);
+
+    // 切回 s1 才挂上
+    scoped.read(rangeDiagnosisProgressProvider.notifier).state = progressOf(
+      sessionId: 's2',
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('range-diagnosis-dock')), findsOneWidget);
+  });
+}
+
+class _FixedBootstrap extends SessionBootstrapNotifier {
+  _FixedBootstrap(this.sid);
+
+  final String sid;
+
+  @override
+  Future<SessionBootstrapState> build() async => (sessionId: sid);
 }

@@ -67,6 +67,10 @@ class ChatTeachingController {
   /// 返回 true = 这句话已由范围诊断接管，别再发普通消息。
   Future<bool> Function(MentionOutcome mention)? rangeDiagnosisTaker;
 
+  /// 进入 / 切换会话时对齐范围诊断状态（见 [ChatRangeDiagnosisController.restoreForSession]）。
+  Future<void> restoreRangeDiagnosisFor(String sessionId) =>
+      _range.restoreForSession(sessionId);
+
   /// 发送消息（含 @ 引用解析、流式回调装配、取消令牌生命周期）。
   Future<void> handleSend(
     String text, {

@@ -216,8 +216,11 @@ void main() {
     );
 
     expect(find.textContaining('正在逐章诊断'), findsNothing);
-    expect(find.textContaining('已停在 第 1 章'), findsOneWidget);
-    expect(find.text('已停在这里，后面 2 章还没跑。'), findsOneWidget);
+    expect(find.textContaining('诊断中断 · 已看完 第 1 章'), findsOneWidget);
+    expect(
+      find.text('第 2 章没跑完就中断了，还剩 2 章没看；再说一次「诊断」会从这一章接着跑。'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('一章都没跑完就暂停：抬头不挂「正在逐章诊断」，明示剩余章数', (tester) async {
@@ -234,7 +237,26 @@ void main() {
 
     expect(find.textContaining('正在逐章诊断'), findsNothing);
     expect(find.textContaining('诊断未能继续'), findsOneWidget);
-    expect(find.text('已停在这里，后面 3 章还没跑。'), findsOneWidget);
+    expect(
+      find.text('第 1 章没跑完就中断了，还剩 3 章没看；再说一次「诊断」会从这一章接着跑。'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('用户主动停与失败中断文案不同：主动停说「你停在这里」', (tester) async {
+    await tester.pumpWidget(
+      host(
+        DiagnosisRangeCard(
+          progress: RangeDiagnosisProgress(
+            run: run(done: 1, total: 3, status: DiagnosisRunStatus.cancelled),
+            summary: summary(diagnosed: 1, total: 3),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.textContaining('诊断中断'), findsNothing);
+    expect(find.text('你停在这里，还剩 2 章没看；再说一次「诊断」会接着跑没完成的章。'), findsOneWidget);
   });
 
   testWidgets('问题过多时按上限收口，并说明「另有 N 个」', (tester) async {
