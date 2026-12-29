@@ -23,6 +23,7 @@ import '../providers/range_diagnosis_providers.dart';
 import '../providers/session_providers.dart';
 import '../services/diagnosis_run.dart';
 import '../services/range_diagnosis_progress.dart';
+import '../config/teaching_labels.dart';
 import '../services/range_diagnosis_summary.dart';
 import '../theme/app_typography.dart';
 import '../types/teaching_types.dart';
@@ -73,7 +74,7 @@ class DiagnosisRangeCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           _bar(context, run),
           const SizedBox(height: AppSpacing.md),
-          ..._body(t, summary, run),
+          ..._body(context, t, summary, run),
           if (progress.isRunning && onStop != null) ...[
             const SizedBox(height: AppSpacing.sm),
             Align(
@@ -136,6 +137,7 @@ class DiagnosisRangeCard extends StatelessWidget {
   }
 
   List<Widget> _body(
+    BuildContext context,
     AppTypography t,
     RangeDiagnosisSummary? summary,
     DiagnosisRun run,
@@ -163,7 +165,7 @@ class DiagnosisRangeCard extends StatelessWidget {
     final shown = expandAll ? rows : rows.take(kRangeCardMaxRows).toList();
     final rest = expandAll ? 0 : rows.length - shown.length;
     return [
-      for (final row in shown) _row(t, row, summary!.diagnosedChapters),
+      for (final row in shown) _row(context, t, row),
       if (rest > 0)
         Padding(
           padding: const EdgeInsets.only(top: AppSpacing.xs),
@@ -199,7 +201,7 @@ class DiagnosisRangeCard extends StatelessWidget {
   }
 
   /// 一条问题：严重度徽标 + 名 + 出现章号（带分母）+ 首次出现那句原文。
-  Widget _row(AppTypography t, RangeSyndromeRow row, int diagnosed) {
+  Widget _row(BuildContext context, AppTypography t, RangeSyndromeRow row) {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Column(
@@ -207,7 +209,7 @@ class DiagnosisRangeCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              _badge(row.severity),
+              _badge(context, row.severity),
               const SizedBox(width: AppSpacing.sm),
               Expanded(child: Text(row.name, style: t.body)),
               Text(row.chaptersLabel, style: t.caption),
@@ -218,20 +220,18 @@ class DiagnosisRangeCard extends StatelessWidget {
               padding: const EdgeInsets.only(left: AppSpacing.lg, top: 2),
               child: Text('「${row.firstEvidence}」', style: t.caption),
             ),
-          Padding(
-            padding: const EdgeInsets.only(left: AppSpacing.lg, top: 2),
-            child: Text(row.describe(diagnosed), style: t.caption),
-          ),
         ],
       ),
     );
   }
 
-  Widget _badge(Severity s) {
+  /// 严重度徽标：只写学员看得懂的中文档位（轻微/中等/严重），颜色走主题色板。
+  Widget _badge(BuildContext context, Severity s) {
+    final p = context.palette;
     final (bg, fg) = switch (s) {
-      Severity.l3 => (const Color(0xFFFBE3E1), const Color(0xFF9C2B22)),
-      Severity.l2 => (const Color(0xFFFDF0DC), const Color(0xFF8A5A12)),
-      Severity.l1 => (const Color(0xFFE7F0E6), const Color(0xFF35603A)),
+      Severity.l3 => (p.l3, p.l3Text),
+      Severity.l2 => (p.l2, p.l2Text),
+      Severity.l1 => (p.l1, p.l1Text),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
@@ -240,7 +240,7 @@ class DiagnosisRangeCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppSpacing.xs),
       ),
       child: Text(
-        s.value,
+        severityLabel(s.value),
         style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: fg),
       ),
     );

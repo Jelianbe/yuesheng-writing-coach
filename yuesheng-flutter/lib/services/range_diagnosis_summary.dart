@@ -49,11 +49,6 @@ class RangeSyndromeRow {
   String get chaptersLabel => chapterOrders.length <= 1
       ? '第 ${chapterOrders.isEmpty ? "?" : chapterOrders.first} 章'
       : '第 ${chapterOrders.join("、")} 章';
-
-  /// 「P021 人物动机缺铺垫 · L3 · 第 3、7 章（已读 3/14 章）」
-  String describe(int diagnosedChapterCount) =>
-      '$syndromeId $name · ${severity.value} · $chaptersLabel'
-      '（已读 $diagnosedChapterCount 章）';
 }
 
 /// 一次范围诊断的累加结果。

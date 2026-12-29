@@ -83,7 +83,7 @@ void main() {
     );
     expect(bar.value, closeTo(3 / 14, 1e-9));
     expect(find.textContaining('后面的内容还在看'), findsOneWidget);
-    expect(find.text('L3'), findsOneWidget);
+    expect(find.text('严重'), findsOneWidget);
     expect(find.text('症候P012'), findsOneWidget);
   });
 
@@ -106,7 +106,8 @@ void main() {
 
     // 章号清单（右上）与句内描述（下方）都会出现「第 1、2 章」
     expect(find.textContaining('第 1、2 章'), findsWidgets);
-    expect(find.textContaining('已读 2 章'), findsOneWidget);
+    // 批 D：旧的「P0xx … · L2 · …（已读 N 章）」describe 行已删（编号/级别不再直出）
+    expect(find.textContaining('已读'), findsNothing);
     expect(find.textContaining('他把剑放下'), findsOneWidget);
   });
 

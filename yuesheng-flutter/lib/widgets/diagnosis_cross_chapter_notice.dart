@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 
 import '../config/app_palette.dart';
 import '../config/app_theme.dart';
+import '../types/syndrome_registry.dart';
 import '../config/diagnosis_style.dart' show sectionBarColor;
 import '../services/cross_chapter_character_audit.dart';
 import '../services/cross_chapter_ledger.dart';
@@ -45,6 +46,15 @@ const Key kDetailCrossChapterCharacterKey = Key(
 /// 详情面板不受此限（那里本来就是逐条列表）。
 const int kCrossChapterNoticeMaxItems = 2;
 
+/// 学员可见的跨章一句：用症候中文名（查不到也不暴露内部编号，用中性说法兜底）。
+String crossChapterLineOf(CrossChapterSyndrome s, int diagnosedChapterCount) {
+  final name = syndromeNameFor(s.syndromeId) ?? '有一个问题';
+  final where = s.chapterOrders.isEmpty
+      ? '本书'
+      : '第 ${s.chapterOrders.join('、')} 章';
+  return '$name 出现在$where（${s.chapterCount}/$diagnosedChapterCount 章）';
+}
+
 /// 卡面文案；无台账 / 分母不足 / 无跨章条目 ⇒ null（整行不渲染）。
 ///
 /// 文案逐字口径：`这本书的问题不止本章：P028 出现在第 1、2、3 章（3/3 章）`。
@@ -54,7 +64,7 @@ String? crossChapterNoticeOf(CrossChapterLedger? ledger) {
   }
   final total = ledger.diagnosedChapterCount;
   final shown = ledger.recurring.take(kCrossChapterNoticeMaxItems).toList();
-  final body = shown.map((s) => s.describe(total)).join('；');
+  final body = shown.map((s) => crossChapterLineOf(s, total)).join('；');
   final rest = ledger.recurring.length - shown.length;
   return '这本书的问题不止本章：$body${rest > 0 ? '；另有 $rest 个问题也跨章' : ''}';
 }
@@ -94,14 +104,10 @@ Widget? detailCrossChapterSection(
       for (final s in ledger.recurring)
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
-          child: Text(s.describe(total), style: context.text.body),
+          child: Text(crossChapterLineOf(s, total), style: context.text.body),
         ),
       const SizedBox(height: AppSpacing.xxs),
-      Text(
-        '只统计已经诊断过的章（共 $total 章）；每一格都来自该章当轮的判词，'
-        '该条引文当时已在该章正文里逐字命中。',
-        style: context.text.caption,
-      ),
+      Text('只统计已经诊断过的章（共 $total 章）。', style: context.text.caption),
     ],
   );
 }

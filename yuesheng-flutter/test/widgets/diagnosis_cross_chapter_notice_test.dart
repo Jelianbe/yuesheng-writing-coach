@@ -2,7 +2,7 @@
 // 跨章一行上屏（2026-12-26，今晚任务单第 1 件）
 //
 // 钉四件事：
-//   1. 三章各诊断一次 ⇒ 卡上出「这本书的问题不止本章：P028 出现在第 1、2、3 章（3/3 章）」；
+//   1. 三章各诊断一次 ⇒ 卡上出「这本书的问题不止本章：被动主角 出现在第 1、2、3 章（3/3 章）」；
 //   2. **分母不足不说话**：只有 1 章时整行不渲染（不是显示 0/1，也不是说「本书没问题」）；
 //   3. 有分母但无跨章条目（全 oneOff）⇒ 同样不渲染（nothing to say 就不说）；
 //   4. 详情面板逐条列全，且与卡面同源（两处拆台就没人信）。
@@ -64,7 +64,7 @@ void main() {
       );
 
       expect(find.byKey(kCrossChapterNoticeKey), findsOneWidget);
-      expect(find.text('这本书的问题不止本章：P028 出现在第 1、2、3 章（3/3 章）'), findsOneWidget);
+      expect(find.text('这本书的问题不止本章：被动主角 出现在第 1、2、3 章（3/3 章）'), findsOneWidget);
     });
 
     testWidgets('只有 1 章诊断过 ⇒ 整行不渲染（分母不足不说话）', (tester) async {
@@ -136,7 +136,7 @@ void main() {
       expect(text, startsWith('这本书的问题不止本章：'));
       expect(text, contains('另有 2 个问题也跨章'));
       // 排序：章数降序、同章数按 id 升序 ⇒ P002 先于 P007/P019/P028
-      expect(text.indexOf('P002'), lessThan(text.indexOf('P007')));
+      expect(text.indexOf('信息倾泻'), lessThan(text.indexOf('角色空心化')));
     });
 
     test('null / 分母不足 / 无条目 ⇒ null（调用方据此不渲染）', () {
@@ -172,7 +172,7 @@ void main() {
       );
 
       expect(find.byKey(kDetailCrossChapterKey), findsOneWidget);
-      expect(find.text('P028 出现在第 1、2、3 章（3/3 章）'), findsOneWidget);
+      expect(find.text('被动主角 出现在第 1、2、3 章（3/3 章）'), findsOneWidget);
       expect(find.textContaining('只统计已经诊断过的章'), findsOneWidget);
     });
 

@@ -34,15 +34,19 @@ String? droppedObservationNoticeOf(DiagnosisSummaryCardPayload payload) {
   final unbacked = payload.unbackedObservationCount;
   final rejected = payload.rejectedObservationCount;
   if (unbacked <= 0 && rejected <= 0) return null;
-  const quote = '的引文在本章正文里找不到原句';
-  const count = '没写清次数或位置';
+  // 学员可读口径（批 D）：不甩工程闸门术语（引文/逐字命中/可数闸）。
+  const quote = '条观察依据不足';
+  const count = '条观察说得不够具体';
   if (unbacked > 0 && rejected > 0) {
-    return '另有 $unbacked 条观察$quote、$rejected 条$count，暂不判定';
+    return '另有 $unbacked $quote、$rejected $count，这次先不计入判断';
   }
   return unbacked > 0
-      ? '另有 $unbacked 条观察$quote，暂不判定'
-      : '另有 $rejected 条观察$count，暂不判定';
+      ? '另有 $unbacked $quote，这次先不计入判断'
+      : '另有 $rejected $count，这次先不计入判断';
 }
+
+/// 空态口径：本章观察全被挡下（与「另有」非空态区分）；卡体与详情共用。
+String unbackedLine(int count) => '本章有 $count 条观察依据不足，这次先不计入';
 
 /// 卡体插入点（放在三档计数行之后）。
 Widget plotDroppedNotice(

@@ -199,7 +199,7 @@ Widget? _plotPlaceholderBody(
   // 并列而不合并：合并成一个数就再也说不清是哪道闸挡的。同口径不依赖 absent。
   if (payload.unbackedObservationCount > 0) {
     return Text(
-      '本章 ${payload.unbackedObservationCount} 条观察未通过引文校验',
+      unbackedLine(payload.unbackedObservationCount),
       key: kDetailPlotUnbackedKey,
       style: context.text.caption,
     );

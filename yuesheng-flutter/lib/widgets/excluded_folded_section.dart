@@ -164,7 +164,8 @@ class _ExcludedFoldedSectionState extends State<ExcludedFoldedSection> {
   /// （转向：{名}）」；无 redirect 且该症候在登记表里是 T 行 ⇒ 追加一行诚实句。
   /// **不得**渲染成「AI 帮你改好了」；**不自动派训练任务**（温知新签 §一 纪律 3）。
   Widget _buildItem(ParsedExclusion e) {
-    final name = syndromeNameOf(e.syndromeId) ?? e.syndromeId;
+    // 查不到中文名也不暴露内部编号（批 D）：用中性说法兜底。
+    final name = syndromeNameOf(e.syndromeId) ?? '其他已排除项';
     final reason = e.reason.trim();
     final style = context.text.caption.copyWith(
       color: context.palette.textTertiary,

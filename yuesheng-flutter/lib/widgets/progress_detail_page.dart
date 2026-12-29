@@ -687,8 +687,7 @@ class _ProblemRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  kSeverityLabels[problem.severity.value] ??
-                      problem.severity.value,
+                  severityLabel(problem.severity.value),
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,

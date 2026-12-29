@@ -366,7 +366,7 @@ class _DiagnosisSummaryCardState extends ConsumerState<DiagnosisSummaryCard> {
           _buildEmptyState(
             context,
             key: kPlotUnbackedKey,
-            placeholder: '本章 ${payload.unbackedObservationCount} 条观察未通过引文校验',
+            placeholder: unbackedLine(payload.unbackedObservationCount),
           ),
         ],
       );

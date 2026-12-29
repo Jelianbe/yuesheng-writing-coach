@@ -244,7 +244,7 @@ void main() {
     );
 
     expect(find.byKey(kPlotUnbackedKey), findsOneWidget);
-    expect(find.text('本章 4 条观察未通过引文校验'), findsOneWidget);
+    expect(find.text('本章有 4 条观察依据不足，这次先不计入'), findsOneWidget);
     expect(find.byKey(kPlotRejectedKey), findsNothing);
     expect(find.byKey(kPlotClearKey), findsNothing);
     expect(find.text(kPlotObservationClearPlaceholder), findsNothing);
@@ -257,7 +257,7 @@ void main() {
     );
 
     expect(find.byKey(kDetailPlotUnbackedKey), findsOneWidget);
-    expect(find.text('本章 2 条观察未通过引文校验'), findsOneWidget);
+    expect(find.text('本章有 2 条观察依据不足，这次先不计入'), findsOneWidget);
     expect(find.byKey(kDetailPlotRejectedKey), findsNothing);
     expect(find.byKey(kDetailPlotClearKey), findsNothing);
   });

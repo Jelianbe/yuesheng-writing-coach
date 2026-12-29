@@ -152,9 +152,17 @@ void main() {
     expect(s.canSpeakCrossChapter, isFalse);
   });
 
-  test('describe 带分母口径（「已读 N 章」不是总章数）', () async {
-    await seedDiag(chapterIds[0], syndromesJson: one('P021', 'L3'));
+  test('行不再拼内部编号/级别（批 D：describe 已删，学员只见中文名/章号/严重度）', () async {
+    await seedDiag(
+      chapterIds[0],
+      syndromesJson:
+          '[{"syndrome_id":"P021","name":"跳跃叙事","severity":"L3","evidence":[""],"explanation":"x"}]',
+    );
     final s = (await buildRangeDiagnosisSummary(db: db, run: runOver(1, 4)))!;
-    expect(s.rows.single.describe(s.diagnosedChapters), contains('已读 1 章'));
+    final row = s.rows.single;
+    expect(row.chaptersLabel, '第 1 章');
+    expect(row.severity.value, 'L3');
+    expect(row.name, '跳跃叙事');
+    expect(row.name, isNot(contains('P021')));
   });
 }

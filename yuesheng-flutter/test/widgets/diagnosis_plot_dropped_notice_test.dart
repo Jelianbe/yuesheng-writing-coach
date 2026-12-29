@@ -54,7 +54,7 @@ void main() {
       );
 
       expect(find.byKey(kPlotDroppedNoticeKey), findsOneWidget);
-      expect(find.text('另有 8 条观察的引文在本章正文里找不到原句，暂不判定'), findsOneWidget);
+      expect(find.text('另有 8 条观察依据不足，这次先不计入判断'), findsOneWidget);
     });
 
     testWidgets('没有挡下 ⇒ 不出告知行', (tester) async {
@@ -70,10 +70,7 @@ void main() {
         ),
       );
 
-      expect(
-        find.text('另有 8 条观察的引文在本章正文里找不到原句、3 条没写清次数或位置，暂不判定'),
-        findsOneWidget,
-      );
+      expect(find.text('另有 8 条观察依据不足、3 条观察说得不够具体，这次先不计入判断'), findsOneWidget);
     });
 
     testWidgets('一条都没剩下时仍走原空态（不许与新告知重复上屏）', (tester) async {
@@ -87,7 +84,7 @@ void main() {
 
       expect(find.byKey(kPlotDroppedNoticeKey), findsNothing);
       expect(find.byKey(kPlotUnbackedKey), findsOneWidget);
-      expect(find.text('本章 8 条观察未通过引文校验'), findsOneWidget);
+      expect(find.text('本章有 8 条观察依据不足，这次先不计入'), findsOneWidget);
     });
   });
 
@@ -106,7 +103,7 @@ void main() {
       );
 
       expect(find.byKey(kDetailPlotDroppedKey), findsOneWidget);
-      expect(find.text('另有 3 条观察的引文在本章正文里找不到原句，暂不判定'), findsOneWidget);
+      expect(find.text('另有 3 条观察依据不足，这次先不计入判断'), findsOneWidget);
     });
 
     testWidgets('详情侧无挡下 ⇒ 不出', (tester) async {
@@ -128,15 +125,15 @@ void main() {
       expect(droppedObservationNoticeOf(_payload()), isNull);
       expect(
         droppedObservationNoticeOf(_payload(unbacked: 2)),
-        '另有 2 条观察的引文在本章正文里找不到原句，暂不判定',
+        '另有 2 条观察依据不足，这次先不计入判断',
       );
       expect(
         droppedObservationNoticeOf(_payload(rejected: 1)),
-        '另有 1 条观察没写清次数或位置，暂不判定',
+        '另有 1 条观察说得不够具体，这次先不计入判断',
       );
       expect(
         droppedObservationNoticeOf(_payload(unbacked: 2, rejected: 1)),
-        '另有 2 条观察的引文在本章正文里找不到原句、1 条没写清次数或位置，暂不判定',
+        '另有 2 条观察依据不足、1 条观察说得不够具体，这次先不计入判断',
       );
     });
 
