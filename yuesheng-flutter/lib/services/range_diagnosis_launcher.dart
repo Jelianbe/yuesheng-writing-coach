@@ -93,17 +93,27 @@ class RangeDiagnosisLauncher {
 
   /// 从「一本书」启动一轮范围诊断。
   ///
+  /// [onlyChapterId] 非空时只诊断指定那一章（如 `@第一章_2 诊断`），不弹整本范围确认；
+  /// 该章不存在或无正文 ⇒ nothingToRun，绝不偷偷退回整本。
   /// [shouldStop] 每章后问一次（用户按停）；[onProgress] 推进度。
   Future<RangeLaunchResult> launch({
     required String sessionId,
     required String manuscriptId,
     required RangeAsk askRange,
+    String? onlyChapterId,
     bool Function()? shouldStop,
     void Function(RangeDiagnosisProgress)? onProgress,
   }) async {
     final ordered = await _scopeChaptersOf(manuscriptId);
     if (ordered.isEmpty) {
       return const RangeLaunchResult(kind: RangeLaunchKind.nothingToRun);
+    }
+    if (onlyChapterId != null) {
+      final single = _singleScope(manuscriptId, ordered, onlyChapterId);
+      if (single == null) {
+        return const RangeLaunchResult(kind: RangeLaunchKind.nothingToRun);
+      }
+      return _run(single, sessionId, shouldStop, onProgress);
     }
     final whole = resolveScope(
       manuscriptId: manuscriptId,
@@ -147,6 +157,22 @@ class RangeDiagnosisLauncher {
       scope: chosen,
       outcome: outcome,
       summary: await buildRangeDiagnosisSummary(db: db, run: outcome.run),
+    );
+  }
+
+  /// 显式单章范围：只在非空正文章列表里定位 chapterId，定位不到返回 null。
+  DiagnosisScope? _singleScope(
+    String manuscriptId,
+    List<ScopeChapter> ordered,
+    String chapterId,
+  ) {
+    final idx = ordered.indexWhere((c) => c.id == chapterId);
+    if (idx < 0) return null;
+    return resolveScope(
+      manuscriptId: manuscriptId,
+      ordered: ordered,
+      fromNo: idx + 1,
+      toNo: idx + 1,
     );
   }
 

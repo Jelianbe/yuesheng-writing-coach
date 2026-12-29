@@ -15,14 +15,17 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_palette.dart';
 import '../config/app_theme.dart';
+import '../providers/range_diagnosis_providers.dart';
 import '../services/diagnosis_run.dart';
 import '../services/range_diagnosis_progress.dart';
 import '../services/range_diagnosis_summary.dart';
 import '../theme/app_typography.dart';
 import '../types/teaching_types.dart';
+import 'yue_sheet.dart' show showYueModalBottomSheet;
 
 /// 卡体 Key（接线后真机断言用）。
 const Key kDiagnosisRangeCardKey = Key('diagnosis-range-card');
@@ -36,11 +39,15 @@ class DiagnosisRangeCard extends StatelessWidget {
   final VoidCallback? onStop;
   final VoidCallback? onOpenDetail;
 
+  /// 详情弹窗内传 true：列全部问题（不受 [kRangeCardMaxRows] 截断）。
+  final bool expandAll;
+
   const DiagnosisRangeCard({
     super.key,
     required this.progress,
     this.onStop,
     this.onOpenDetail,
+    this.expandAll = false,
   });
 
   @override
@@ -152,8 +159,8 @@ class DiagnosisRangeCard extends StatelessWidget {
         ],
       ];
     }
-    final shown = rows.take(kRangeCardMaxRows).toList();
-    final rest = rows.length - shown.length;
+    final shown = expandAll ? rows : rows.take(kRangeCardMaxRows).toList();
+    final rest = expandAll ? 0 : rows.length - shown.length;
     return [
       for (final row in shown) _row(t, row, summary!.diagnosedChapters),
       if (rest > 0)
@@ -272,4 +279,210 @@ class DiagnosisRangeNoticeCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 范围诊断底部紧凑横条（挂在输入框上方，绝不占满屏幕）：
+/// 只显示状态 + 进度，问题明细全部收进「详情」小弹窗；可关、发新消息自动收起。
+class RangeDiagnosisDock extends ConsumerWidget {
+  const RangeDiagnosisDock({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final progress = ref.watch(rangeDiagnosisProgressProvider);
+    if (progress != null) return const _RangeDockBar();
+    final notice = ref.watch(rangeDiagnosisNoticeProvider);
+    if (notice != null) return _RangeNoticeBar(message: notice);
+    return const SizedBox.shrink();
+  }
+}
+
+class _RangeNoticeBar extends ConsumerWidget {
+  final String message;
+  const _RangeNoticeBar({required this.message});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Container(
+      key: const Key('range-diagnosis-notice-dock'),
+      margin: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.xs,
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.xs,
+      ),
+      decoration: BoxDecoration(
+        color: context.palette.surfaceWhite,
+        borderRadius: BorderRadius.circular(AppSpacing.md),
+        border: Border.all(color: context.palette.borderSoft),
+      ),
+      child: Row(
+        children: [
+          Expanded(child: Text(message, style: context.text.caption)),
+          IconButton(
+            key: const Key('range-notice-close'),
+            tooltip: '关闭提示',
+            icon: const Icon(Icons.close, size: 18),
+            onPressed: () =>
+                ref.read(rangeDiagnosisNoticeProvider.notifier).state = null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RangeDockBar extends ConsumerWidget {
+  const _RangeDockBar();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final progress = ref.watch(rangeDiagnosisProgressProvider);
+    if (progress == null) return const SizedBox.shrink();
+    final p = context.palette;
+    return Container(
+      key: const Key('range-diagnosis-dock'),
+      margin: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.xs,
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.xs,
+      ),
+      decoration: BoxDecoration(
+        color: p.surfaceWhite,
+        borderRadius: BorderRadius.circular(AppSpacing.md),
+        border: Border.all(color: p.borderSoft),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _actions(context, ref, progress),
+          if (progress.isRunning) _bar(progress.run),
+        ],
+      ),
+    );
+  }
+
+  Widget _actions(
+    BuildContext context,
+    WidgetRef ref,
+    RangeDiagnosisProgress progress,
+  ) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            _shortTitle(progress.run),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.text.caption,
+          ),
+        ),
+        TextButton(
+          key: const Key('range-dock-detail'),
+          onPressed: () => _openDetail(context, progress),
+          child: const Text('详情'),
+        ),
+        if (progress.isRunning)
+          TextButton(
+            key: const Key('range-dock-stop'),
+            onPressed: () =>
+                ref.read(rangeDiagnosisStopProvider.notifier).state = true,
+            child: const Text('先停'),
+          )
+        else
+          IconButton(
+            key: const Key('range-dock-close'),
+            tooltip: '收起',
+            icon: const Icon(Icons.close, size: 18),
+            onPressed: () =>
+                ref.read(rangeDiagnosisProgressProvider.notifier).state = null,
+          ),
+      ],
+    );
+  }
+
+  Widget _bar(DiagnosisRun run) => LinearProgressIndicator(
+    value: run.totalChapters == 0 ? 0.0 : run.doneCount / run.totalChapters,
+    minHeight: 2,
+  );
+
+  String _shortTitle(DiagnosisRun run) {
+    switch (run.status) {
+      case DiagnosisRunStatus.running:
+        return '正在逐章诊断 · ${run.rangeLabel}（${run.progressLabel}）';
+      case DiagnosisRunStatus.completed:
+        return '范围诊断完成 · ${run.rangeLabel}（结果已在上方对话）';
+      case DiagnosisRunStatus.paused:
+      case DiagnosisRunStatus.cancelled:
+        return '已停在 ${run.progressLabel} · ${run.rangeLabel}';
+    }
+  }
+
+  Future<void> _openDetail(
+    BuildContext context,
+    RangeDiagnosisProgress initial,
+  ) => showYueModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => _RangeDetailSheet(initial: initial),
+  );
+}
+
+/// 「详情」底部小弹窗：内部滚动看全部问题，关闭后回到正常对话消息流。
+class _RangeDetailSheet extends ConsumerWidget {
+  final RangeDiagnosisProgress initial;
+  const _RangeDetailSheet({required this.initial});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final h = MediaQuery.sizeOf(context).height * 0.68;
+    final live = ref.watch(rangeDiagnosisProgressProvider) ?? initial;
+    return SizedBox(
+      height: h,
+      child: Column(
+        children: [
+          _header(context, live),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+              child: DiagnosisRangeCard(
+                key: const Key('diagnosis-range-detail-sheet-card'),
+                progress: live,
+                expandAll: true,
+                onStop: live.isRunning
+                    ? () =>
+                          ref.read(rangeDiagnosisStopProvider.notifier).state =
+                              true
+                    : null,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context, RangeDiagnosisProgress live) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            '诊断详情 · ${live.run.rangeLabel}',
+            style: context.text.title,
+          ),
+        ),
+        IconButton(
+          tooltip: '关闭详情',
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
+    ),
+  );
 }

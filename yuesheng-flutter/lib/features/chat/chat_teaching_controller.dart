@@ -17,6 +17,7 @@ import '../../providers/chat_store.dart';
 import '../../providers/evaluation_providers.dart';
 import '../../providers/growth_dirty_signal.dart';
 import '../../providers/practice_providers.dart';
+import '../../providers/range_diagnosis_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../services/chat_message_types.dart';
 import '../../services/diagnosis_failure_tracker.dart';
@@ -64,7 +65,7 @@ class ChatTeachingController {
   /// 放在这里而不是 UI 的 `onSendOverride`：那条路一改会把快问快答通道和新手模式
   /// 一起关掉。`handleSend` 是所有发送的唯一漏斗，挂这里最省事也最少副作用。
   /// 返回 true = 这句话已由范围诊断接管，别再发普通消息。
-  Future<bool> Function(String text)? rangeDiagnosisTaker;
+  Future<bool> Function(MentionOutcome mention)? rangeDiagnosisTaker;
 
   /// 发送消息（含 @ 引用解析、流式回调装配、取消令牌生命周期）。
   Future<void> handleSend(
@@ -100,7 +101,7 @@ class ChatTeachingController {
     // 判命令要用**去 @ 之后**的文本（原始句含 `@《书名》` 永不算命中）；
     // 此处 @ 已落成主引用，下游才拿得到 manuscriptId。
     final taker = rangeDiagnosisTaker;
-    if (!plain && taker != null && await taker(mention.text)) return;
+    if (!plain && taker != null && await taker(mention)) return;
     await _dispatchSend(
       bootstrap.sessionId,
       mention,
@@ -181,6 +182,9 @@ class ChatTeachingController {
     host.ref
         .read(chatStoreProvider.notifier)
         .setStreaming(true, stageLabel: stageLabel);
+    // 新一轮普通消息发出时收起上一轮范围诊断的底部摘要条（详情已在消息流里）。
+    host.ref.read(rangeDiagnosisProgressProvider.notifier).state = null;
+    host.ref.read(rangeDiagnosisNoticeProvider.notifier).state = null;
     if (host.mounted) host.setInputText('');
   }
 
@@ -315,6 +319,8 @@ class ChatTeachingController {
   /// 除取消 HTTP 请求外还要：① 代际号 +1，让本轮在途回调失效（迟到增量不拼进
   /// 下一轮气泡）；② 立即清空 streamingContent，软取消窗口里的旧诊断文本不留到下一轮。
   void cancelGeneration() {
+    // 范围诊断跑批在跑时，输入栏右侧红色停止键也应能叫停范围（当前章跑完即停）。
+    host.ref.read(rangeDiagnosisStopProvider.notifier).state = true;
     _generation++;
     _cancelToken?.cancel('用户取消生成');
     host.ref.read(chatStoreProvider.notifier).cancelStreaming();

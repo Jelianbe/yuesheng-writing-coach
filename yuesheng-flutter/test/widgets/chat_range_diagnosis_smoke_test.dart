@@ -7,7 +7,8 @@
 // 这类 bug 单元测试绿、analyze 干净、门禁全过，只有「整棵树跑一次」能露头。
 //
 // 本文件验的是**打通**，不是**判得准**：
-//   ① 书级会话里发「诊断」⇒ 被范围诊断接住，**不产生 user 气泡**（没走普通聊天）；
+//   ① 书级会话里发「诊断」⇒ 被范围诊断接住，**user 消息照常落库、输入框立即清空**
+//      （2026-12-29 修正旧断言：旧版「不产生 user 气泡」正是用户消息卡在输入框的根因）；
 //   ② 接住的证据是 DB 事实：`app_state` 出现 `diagnosis_run:<sessionId>` 行，
 //      且 run.chapterIds 覆盖全书 3 章。
 // 模型侧不联网（flutter_test 里 HTTP 被拦）⇒ 逐章调用必然失败，run 落 paused，
@@ -101,13 +102,15 @@ void main() {
 
   tearDown(() async => db.close());
 
-  testWidgets('书级会话发「诊断」⇒ 被范围诊断接住，落 run 行，不产生 user 气泡', (tester) async {
+  testWidgets('书级会话发「诊断」⇒ 被范围诊断接住，落 run 行，user 气泡落库且输入框清空', (tester) async {
     await AppStateRepository(db).setQuestionnaireCompleted(true);
     await tester.pumpWidget(_buildChatPage(db));
     await tester.pumpAndSettle();
 
     await _importThreeChapters(tester);
-    final messagesBefore = (await db.select(db.messages).get()).length;
+    final usersBefore = (await db.select(db.messages).get())
+        .where((m) => m.role == 'user')
+        .length;
 
     // 发送「诊断」——注意不能带 @，widget 测试里 @ 会先弹引用选择器
     await tester.enterText(find.byType(TextField), '诊断');
@@ -115,12 +118,20 @@ void main() {
     await tester.tap(find.widgetWithIcon(FilledButton, Icons.arrow_upward));
     await tester.pumpAndSettle(const Duration(milliseconds: 500));
 
-    // ① 没走普通聊天：一条 user 消息都没新增
-    final messagesAfter = (await db.select(db.messages).get()).length;
+    // ① 回到原有对话流：user 消息落库（+1），输入框立即清空
+    final usersAfter = (await db.select(db.messages).get())
+        .where((m) => m.role == 'user')
+        .toList();
     expect(
-      messagesAfter,
-      messagesBefore,
-      reason: '「诊断」被接住时不该写 user 气泡；数字变了说明分流没生效、走了普通聊天',
+      usersAfter.length,
+      usersBefore + 1,
+      reason: '「诊断」被范围分流接管也必须写 user 气泡，否则用户消息凭空消失',
+    );
+    expect(usersAfter.last.content, '诊断');
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller?.text ?? '',
+      isEmpty,
+      reason: '范围诊断开跑后输入框必须立即清空，不许残留「诊断」像没发出去',
     );
 
     // ② 接住的 DB 事实：run 行存在且覆盖全书 3 章

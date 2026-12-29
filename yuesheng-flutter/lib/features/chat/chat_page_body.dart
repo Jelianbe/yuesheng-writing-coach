@@ -34,7 +34,6 @@ import 'ref_only_prompt_bar.dart';
 import 'chat_session_controller.dart';
 import 'chat_teaching_controller.dart';
 import 'package:writingcoach/widgets/diagnosis_range_card.dart';
-import 'package:writingcoach/providers/range_diagnosis_providers.dart';
 import 'encouragement_text.dart';
 import 'task_panel.dart';
 
@@ -143,27 +142,10 @@ class ChatPageBody extends ConsumerWidget {
             ),
           ),
         if (chatState.error != null) buildChatErrorBar(ref, messages),
-        _buildRangeDiagCard(ref),
+        const RangeDiagnosisDock(),
         _buildComposer(ref, context, reasoningTier),
       ],
     );
-  }
-
-  /// 范围诊断累加卡：有进度才出现，跑完保留最后一版（总评那一帧）。
-  /// 跑批前的结局（空书 / 选范围后放弃）不建 run，由 [rangeDiagnosisNoticeProvider]
-  /// 挂一句告知，不许静默吞掉。
-  Widget _buildRangeDiagCard(WidgetRef ref) {
-    final progress = ref.watch(rangeDiagnosisProgressProvider);
-    if (progress != null) {
-      return DiagnosisRangeCard(
-        progress: progress,
-        onStop: () =>
-            ref.read(rangeDiagnosisStopProvider.notifier).state = true,
-      );
-    }
-    final notice = ref.watch(rangeDiagnosisNoticeProvider);
-    if (notice == null) return const SizedBox.shrink();
-    return DiagnosisRangeNoticeCard(message: notice);
   }
 
   /// 头部区（含「更多」菜单的思考档位写入口）。

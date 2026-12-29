@@ -373,4 +373,55 @@ void main() {
     expect(r.outcome!.isCompleted, isTrue);
     expect(stub.diagnosed.length, 3);
   });
+
+  test('指定单章（onlyChapterId）：5 章书里只跑指定第 2 章，且不问整本范围', () async {
+    final ids = await seed(5);
+    var asked = 0;
+    final r = await launcher().launch(
+      sessionId: 's1',
+      manuscriptId: msId,
+      onlyChapterId: ids[1],
+      askRange: (scope) async {
+        asked++;
+        return null;
+      },
+    );
+
+    expect(asked, 0, reason: '用户明确点名某一章时，不许再弹整本范围确认卡');
+    expect(r.isRan, isTrue);
+    expect(r.scope!.fromNo, 2);
+    expect(r.scope!.toNo, 2);
+    expect(r.outcome!.run.chapterIds, [ids[1]]);
+  });
+
+  test('指定单章但 chapterId 不存在 ⇒ nothingToRun，绝不退回整本', () async {
+    await seed(3);
+    final r = await launcher().launch(
+      sessionId: 's1',
+      manuscriptId: msId,
+      onlyChapterId: 'no-such-chapter',
+      askRange: (scope) async => (fromNo: 1, toNo: 3),
+    );
+
+    expect(r.kind, RangeLaunchKind.nothingToRun);
+    expect(await store.load('s1'), isNull);
+  });
+
+  test('指定单章但该章正文为空 ⇒ nothingToRun，绝不退回整本', () async {
+    await seed(3);
+    final emptyId = await chRepo.createChapter(
+      msId,
+      title: '第4章 空章',
+      content: '   ',
+    );
+    final r = await launcher().launch(
+      sessionId: 's1',
+      manuscriptId: msId,
+      onlyChapterId: emptyId,
+      askRange: (scope) async => (fromNo: 1, toNo: 3),
+    );
+
+    expect(r.kind, RangeLaunchKind.nothingToRun);
+    expect(await store.load('s1'), isNull);
+  });
 }
