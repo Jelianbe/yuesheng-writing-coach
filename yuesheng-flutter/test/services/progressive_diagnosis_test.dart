@@ -33,6 +33,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:writingcoach/config/shared_constants.dart';
 import 'package:writingcoach/services/llm_client.dart';
 import 'package:writingcoach/services/progressive_diagnosis.dart';
+import 'package:writingcoach/services/progressive_diagnosis_guard.dart';
 import 'package:writingcoach/services/syndrome_registry.dart';
 
 /// Fake LLM 客户端：预设 chatCompletion 和 streamChat 响应
@@ -517,7 +518,13 @@ void main() {
       const short = '这是一段不足 4000 字的短文，强制分块时也必须走分块链。';
       final streamResponse =
           '诊断完成。[YS_DIAGNOSIS]{"syndromes":[],"suggested_actions":[],"confidence":0.8}[/YS_DIAGNOSIS]';
-      final fake = _FakeLlmClient(streamResponse: streamResponse);
+      // 批 B 合并前闸：短文零笔记会按 too_short 拒合并 ⇒ 这里给一条真实笔记，
+      // 保持本用例原意（forceChunked=true 的短文必须真走分块 + 合并）。
+      final fake = _FakeLlmClient(
+        chatResponse:
+            '{"notes":[{"syndromeId":"P001","description":"情绪标签化","evidence":["她很愤怒"],"severity":"L1"}]}',
+        streamResponse: streamResponse,
+      );
 
       final result = await runProgressiveDiagnosis(
         content: short,
@@ -706,17 +713,26 @@ void main() {
 
     test('#8-2 重试后仍空 → 显式失败（empty_content），不再静默计成功', () async {
       final fake = _FakeLlmClient(chatResponse: ''); // 所有调用都返回空
-      final result = await runProgressiveDiagnosis(
-        content: makeLongContent(),
-        title: '降级测试',
-        llmClient: fake,
-        onContent: (_) {},
+      final chunkCount = splitContent(makeLongContent()).length;
+      // 批 B 合并前闸：全部分片失败 ⇒ 抛 ProgressiveDiagnosisFailed，不调合并模型。
+      await expectLater(
+        runProgressiveDiagnosis(
+          content: makeLongContent(),
+          title: '降级测试',
+          llmClient: fake,
+          onContent: (_) {},
+        ),
+        throwsA(
+          isA<ProgressiveDiagnosisFailed>().having(
+            (e) => e.kind,
+            'kind',
+            'all_chunks_failed',
+          ),
+        ),
       );
-
-      expect(result, isNotNull);
-      expect(result!.failedChunks, result.chunkCount);
+      expect(fake.streamMessages, isEmpty, reason: '全失败不许再调合并模型');
       // 每块两次调用（尝试 1 + 兜底重试）
-      expect(fake.chatMaxTokens.length, result.chunkCount * 2);
+      expect(fake.chatMaxTokens.length, chunkCount * 2);
       for (var i = 0; i < fake.chatMaxTokens.length; i += 2) {
         expect(fake.chatMaxTokens[i], isNull);
         expect(
@@ -744,17 +760,26 @@ void main() {
 
     test('#8-4 调用异常 → 显式失败（exception）且计入 failedChunks', () async {
       final fake = _FakeLlmClient(chatError: Exception('网络不可用'));
-      final result = await runProgressiveDiagnosis(
-        content: makeLongContent(),
-        title: '降级测试',
-        llmClient: fake,
-        onContent: (_) {},
+      final chunkCount = splitContent(makeLongContent()).length;
+      // 批 B 合并前闸：全部分片失败 ⇒ 抛 ProgressiveDiagnosisFailed，不调合并模型。
+      await expectLater(
+        runProgressiveDiagnosis(
+          content: makeLongContent(),
+          title: '降级测试',
+          llmClient: fake,
+          onContent: (_) {},
+        ),
+        throwsA(
+          isA<ProgressiveDiagnosisFailed>().having(
+            (e) => e.kind,
+            'kind',
+            'all_chunks_failed',
+          ),
+        ),
       );
-
-      expect(result, isNotNull);
-      expect(result!.failedChunks, result.chunkCount);
+      expect(fake.streamMessages, isEmpty, reason: '全失败不许再调合并模型');
       // 异常路径只调用一次（无兜底重试——异常不是空 content）
-      expect(fake.chatMaxTokens.length, result.chunkCount);
+      expect(fake.chatMaxTokens.length, chunkCount);
     });
 
     // 修复前：模型回了非空但格式坏的内容，整块被当成「零症候成功块」——
@@ -777,15 +802,22 @@ void main() {
       expect(direct.failureReason, kChunkFailureJsonInvalid);
       expect(direct.notes, isEmpty);
 
-      // 端到端：同一份坏格式走完分块链，失败块计数 +1（== chunkCount）。
-      final endToEnd = await runProgressiveDiagnosis(
-        content: makeLongContent(),
-        title: '坏格式测试',
-        llmClient: _FakeLlmClient(chatResponse: badJson),
-        onContent: (_) {},
+      // 端到端：同一份坏格式走完分块链 ⇒ 全失败被合并前闸拦下（不再静默合并）。
+      await expectLater(
+        runProgressiveDiagnosis(
+          content: makeLongContent(),
+          title: '坏格式测试',
+          llmClient: _FakeLlmClient(chatResponse: badJson),
+          onContent: (_) {},
+        ),
+        throwsA(
+          isA<ProgressiveDiagnosisFailed>().having(
+            (e) => e.kind,
+            'kind',
+            'all_chunks_failed',
+          ),
+        ),
       );
-      expect(endToEnd, isNotNull);
-      expect(endToEnd!.failedChunks, endToEnd.chunkCount);
     });
 
     test('#8-6 合法 JSON 但无 notes 键 → notes_missing，计入失败块', () async {
@@ -804,15 +836,22 @@ void main() {
       expect(direct.failureReason, kChunkFailureNotesMissing);
       expect(direct.notes, isEmpty);
 
-      // 端到端：结构坏块按失败块降级，计入 failedChunks（== chunkCount）。
-      final endToEnd = await runProgressiveDiagnosis(
-        content: makeLongContent(),
-        title: '缺字段测试',
-        llmClient: _FakeLlmClient(chatResponse: noNotes),
-        onContent: (_) {},
+      // 端到端：结构坏块全失败 ⇒ 合并前闸拦下（不再静默合并）。
+      await expectLater(
+        runProgressiveDiagnosis(
+          content: makeLongContent(),
+          title: '缺字段测试',
+          llmClient: _FakeLlmClient(chatResponse: noNotes),
+          onContent: (_) {},
+        ),
+        throwsA(
+          isA<ProgressiveDiagnosisFailed>().having(
+            (e) => e.kind,
+            'kind',
+            'all_chunks_failed',
+          ),
+        ),
       );
-      expect(endToEnd, isNotNull);
-      expect(endToEnd!.failedChunks, endToEnd.chunkCount);
     });
 
     test('#8-7 合法零症候 notes:[] 护栏 → 仍 success=true，不计失败块', () async {

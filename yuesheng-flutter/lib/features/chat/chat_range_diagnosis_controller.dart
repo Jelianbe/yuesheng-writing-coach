@@ -30,8 +30,11 @@ import '../../providers/session_providers.dart';
 import '../../services/chapter_diagnosis_service.dart';
 import '../../services/diagnosis_read_prefetch.dart';
 import '../../services/diagnosis_run.dart';
+import '../../services/progressive_diagnosis_guard.dart'
+    show ProgressiveDiagnosisFailed;
 import '../../services/range_diagnosis_launcher.dart';
 import '../../services/range_diagnosis_progress.dart';
+import '../../services/range_diagnosis_runner.dart' show RangeRunOutcomeKind;
 import '../../services/range_diagnosis_summary.dart';
 import '../chat/chat_page_host.dart';
 import '../chat/chat_page_host.dart' show ChatPageHost;
@@ -238,7 +241,7 @@ class ChatRangeDiagnosisController {
         },
       );
       if (!host.mounted) return;
-      _applyNotice(result.kind, sessionId);
+      _applyNotice(result, sessionId);
     } finally {
       if (_liveSessionId == sessionId) _liveSessionId = null;
       await _reloadMessages(db, sessionId);
@@ -265,9 +268,28 @@ class ChatRangeDiagnosisController {
   }
 
   /// 按启动结局置告知文案（空书 / 取消两类不落判词；ran 不提示）。
-  void _applyNotice(RangeLaunchKind kind, String sessionId) {
+  ///
+  /// 还有一类：某章分片读不出判词（[ProgressiveDiagnosisFailed]）⇒ 把失败真实
+  /// 原因与「再说一次诊断从这一章接着试」写进告知条，不让学员以为是自己该补材料。
+  void _applyNotice(RangeLaunchResult result, String sessionId) {
     final chat = host.ref.read(chatStoreProvider.notifier);
-    switch (kind) {
+    final outcome = result.outcome;
+    final err = outcome?.error;
+    if (outcome != null &&
+        outcome.kind == RangeRunOutcomeKind.failed &&
+        err is ProgressiveDiagnosisFailed) {
+      host.ref.read(rangeDiagnosisProgressProvider.notifier).state = null;
+      host.ref
+          .read(rangeDiagnosisNoticeProvider.notifier)
+          .state = RangeDiagnosisNotice(
+        sessionId: sessionId,
+        message:
+            '第 ${_firstPendingNo(outcome.run)} 章没跑出判词：${err.userMessage}'
+            '再说一次「诊断」会从这一章接着试。',
+      );
+      return;
+    }
+    switch (result.kind) {
       case RangeLaunchKind.nothingToRun:
         chat.cancelStreaming();
         if (host.mounted) host.setInputText('');

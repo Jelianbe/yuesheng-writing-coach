@@ -27,6 +27,7 @@ import '../../services/chapter_recap_wiring.dart';
 import '../../services/discovery_card_payload.dart';
 import '../../services/discovery_note.dart';
 import '../../services/progressive_diagnosis.dart';
+import '../../services/progressive_diagnosis_guard.dart';
 import '../../services/session_harvest_assembler.dart';
 import '../../services/story_structure_profile.dart';
 import '../../services/verification_gate.dart';
@@ -84,6 +85,9 @@ class WritingCoachDiagnosisRunner {
       );
     } on ProgressiveMergeOverBudget catch (e) {
       // W-15-B B1：merge 预算拒发——显式提示（设计稿 §3.1「UI 显式报」），不落通用 catch。
+      handleError(e.userMessage);
+    } on ProgressiveDiagnosisFailed catch (e) {
+      // 批 B：分片全失败 / 短章零笔记 ⇒ 明确提示（文案不甩锅给学员）。
       handleError(e.userMessage);
     } on ProgressiveDiagnosisCancelled {
       // 用户主动停止分块诊断：优雅复位（不标记失败、不弹红错）

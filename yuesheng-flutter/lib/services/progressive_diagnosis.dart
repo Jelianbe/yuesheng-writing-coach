@@ -1,6 +1,5 @@
 // ─────────────────────────────────────────────────────────────
 // ProgressiveDiagnosis — 长文本分块诊断
-//
 // 移植 RN progressive-diagnosis.ts
 // 核心职责：
 //   1. splitContent：按段落 + overlap 分块（SIZE=3000 / OVERLAP=200 / MIN_LAST_CHUNK=500）
@@ -43,6 +42,7 @@ import 'output_whitelist.dart'; // L3：severity 白名单归一化
 import '../types/teaching_types.dart';
 import 'chunk_messages.dart';
 import 'progressive_chunk_steps.dart';
+import 'progressive_diagnosis_guard.dart';
 import 'chunk_prompt.dart';
 import 'progressive_diagnosis_types.dart';
 import 'position_semantics.dart';
@@ -1015,7 +1015,7 @@ Future<ProgressiveResult?> runProgressiveDiagnosis({
     }
     chunkResults.add(result);
   }
-
+  guardVerdict(chunks.length, chunkResults, failedChunks, content.length);
   // 3. 合并：预算预检三态（B1）→ 发送快照（B3）→ streamChat 流式输出
   // ADR-C87 延伸：合并前检查，取消时不发起最后一次调用
   _throwIfCancelled(cancelToken);

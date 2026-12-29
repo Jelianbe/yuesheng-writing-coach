@@ -27,6 +27,7 @@ import '../../providers/session_providers.dart';
 import '../../services/chapter_diagnosis_service.dart';
 import '../../services/discovery_chat_pilot.dart';
 import '../../services/progressive_diagnosis.dart';
+import '../../services/progressive_diagnosis_guard.dart';
 import '../../services/source_plane_capture.dart';
 import '../../services/verification_gate.dart';
 import 'chat_page_host.dart';
@@ -79,16 +80,26 @@ class ChatDiagnosisController {
       await _runDiagnosis(chapter, bootstrap);
       markGrowthDirty(host.ref); // T-20261201-02 D1-c：诊断已落库 ⇒ 置脏
     } on ProgressiveMergeOverBudget catch (e) {
-      // W-15-B B1：merge 预算拒发——显式提示（设计稿 §3.1「UI 显式报」），不落入下方通用静默 catch。
-      if (host.mounted) {
-        host.ref.read(chatStoreProvider.notifier).cancelStreaming();
-        messenger.showSnackBar(SnackBar(content: Text(e.userMessage)));
+      _showDiagnoseFailureSnack(messenger, e.userMessage);
+    } catch (e) {
+      // 诊断失败不打断页面；分片链明确失败（批 B）给诚实提示，其余交 onError / finally 复位。
+      if (e is ProgressiveDiagnosisFailed) {
+        _showDiagnoseFailureSnack(messenger, e.userMessage);
       }
-    } catch (_) {
-      // 诊断失败不打断页面，错误由 sendMessage 的 onError / finally 复位处理
     } finally {
       if (host.mounted) await _finalizeDiagnosis(bootstrap.sessionId);
     }
+  }
+
+  /// merge 预算拒发（W-15-B B1）与分片链明确失败（批 B）共用的提示：
+  /// 停掉转圈 + 把「不甩锅」的说明显示出来（两处文案分别来自各自异常）。
+  void _showDiagnoseFailureSnack(
+    ScaffoldMessengerState messenger,
+    String message,
+  ) {
+    if (!host.mounted) return;
+    host.ref.read(chatStoreProvider.notifier).cancelStreaming();
+    messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// 轮询等待章节正文落盘可见。上传即诊断时章节行可能刚由导入事务写入，首次
