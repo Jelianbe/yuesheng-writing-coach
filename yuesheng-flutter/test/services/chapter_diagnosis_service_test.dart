@@ -28,7 +28,8 @@ class _DeadLlmClient implements LlmClient {
       throw StateError('测试不该发模型请求：${invocation.memberName}');
 }
 
-/// 走通分块链的假客户端：分片返空笔记、merge 返一条空判词的标准 JSON。
+/// 走通分块链的假客户端：分片返一条真实笔记（批 B 合并前闸要求：全片零笔记
+/// 的短章会按 too_short 拦截，不再调 merge），merge 返一条空判词的标准 JSON。
 /// 仅用于 forceChunked 强制分块这条线的接线断言，不花真模型钱。
 class _ChunkedLlmClient extends LlmClient {
   int chatCalls = 0;
@@ -42,7 +43,8 @@ class _ChunkedLlmClient extends LlmClient {
     CancelToken? cancelToken,
   }) async {
     chatCalls++;
-    return '{"notes":[]}';
+    return '{"notes":[{"syndromeId":"P001","description":"情绪标签化",'
+        '"evidence":["短正文"],"severity":"L1"}]}';
   }
 
   @override

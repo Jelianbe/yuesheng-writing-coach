@@ -97,9 +97,14 @@ void main() {
         reason: '展开后每条都渲染',
       );
       expect(
-        find.text('· P999'),
+        find.text('· 其他已排除项'),
         findsOneWidget,
-        reason: '未知 ID 回退原串；reason 空 ⇒ 不展示理由',
+        reason: '批 D：未知 ID 用自然语言兜底（不暴露 P999）；reason 空 ⇒ 不展示理由',
+      );
+      expect(
+        find.textContaining('P999'),
+        findsNothing,
+        reason: '不得把内部编号原样打给学员',
       );
 
       // 再点收起 ⇒ 理由消失。

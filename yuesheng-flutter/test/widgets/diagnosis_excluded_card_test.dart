@@ -91,7 +91,7 @@ void main() {
       );
     });
 
-    testWidgets('W2 未知 ID 回退原串；reason 为空 → 不展示理由', (tester) async {
+    testWidgets('W2 未知 ID 用自然语言兜底（不暴露内部编号）；reason 为空 → 不展示理由', (tester) async {
       await pumpExpanded(
         tester,
         _card(
@@ -107,11 +107,16 @@ void main() {
       );
       await tester.tap(find.textContaining('本轮还考虑过'));
       await tester.pumpAndSettle();
-      // 未知 ID 回退原串：P999 不在注册表 → 原样展示 ID（渲染行 '· P999' 合体 ⇒ textContaining）。
+      // 批 D：未知 ID 不暴露内部编号，改中性说法「其他已排除项」兜底。
+      expect(
+        find.textContaining('其他已排除项'),
+        findsAtLeastNWidgets(1),
+        reason: '未知 excluded ID 必须用学员可读的中性说法兜底',
+      );
       expect(
         find.textContaining('P999'),
-        findsAtLeastNWidgets(1),
-        reason: '未知 excluded ID 必须回退原串「P999」，不得凭空猜名',
+        findsNothing,
+        reason: '不得把内部编号 P999 原样打给学员',
       );
       // reason 为空 → 不展示理由行（absent 断言有阳性对照背书）。
       expect(
