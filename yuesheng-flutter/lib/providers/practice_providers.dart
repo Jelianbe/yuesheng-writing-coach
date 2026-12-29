@@ -17,7 +17,20 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/repositories/training_result_repository.dart';
 import '../types/teaching_types.dart';
+import 'app_providers.dart';
+
+/// 已落库的练习结果（`training_results` 表最近一行，供重进会话水合）。
+class PersistedTrainingResult {
+  final String id;
+  final TrainingResult result;
+
+  const PersistedTrainingResult({required this.id, required this.result});
+}
+
+typedef PersistedResultLoader =
+    Future<PersistedTrainingResult?> Function(String sessionId);
 
 /// 练习任务
 class PracticeTask {
@@ -75,10 +88,55 @@ class PracticeState {
 
 /// 练习状态管理
 class PracticeStore extends StateNotifier<PracticeState> {
-  PracticeStore() : super(const PracticeState());
+  PracticeStore({this.persistedLoader}) : super(const PracticeState());
+
+  final PersistedResultLoader? persistedLoader;
 
   /// 最近一次练习任务（供「再试一次」重新打开）
   PracticeTask? _lastTask;
+
+  /// 已水合过的会话（同会话只水合一次，防每次重建重复查表）
+  String? _hydratedSessionId;
+
+  /// 用户已关闭的落库结果 id（同一结果不反复弹；新结果 id 不同自然放行）
+  final Set<String> _dismissedPersistedIds = {};
+
+  /// 批 E：从 `training_results` 水合本会话最近一条结果（重进/重启后指示器不丢）。
+  ///
+  /// 已有进行中任务或内存结果时不覆盖；读失败按「无结果」降级不抛。
+  Future<void> hydrateForSession(String sessionId) async {
+    if (sessionId.isEmpty || _hydratedSessionId == sessionId) return;
+    _hydratedSessionId = sessionId;
+    final loader = persistedLoader;
+    if (loader == null) return;
+    try {
+      final persisted = await loader(sessionId);
+      if (!mounted || _hydratedSessionId != sessionId) return;
+      if (persisted == null ||
+          _dismissedPersistedIds.contains(persisted.id) ||
+          state.activePracticeTask != null ||
+          state.trainingResult != null) {
+        return;
+      }
+      state = state.copyWith(trainingResult: persisted.result);
+    } catch (_) {
+      // 读失败按「无已落库结果」降级，不打断会话。
+    }
+  }
+
+  /// 关闭结果指示器：清内存结果，并记住最近一条落库结果 id（重进不再反复弹）。
+  Future<void> dismissTrainingResult() async {
+    state = state.copyWith(clearTrainingResult: true);
+    final sid = _hydratedSessionId;
+    final loader = persistedLoader;
+    if (sid == null || loader == null) return;
+    try {
+      final persisted = await loader(sid);
+      if (persisted != null) _dismissedPersistedIds.add(persisted.id);
+    } catch (_) {
+      // 仅影响「重进是否再弹」，失败不阻断关闭动作。
+    }
+  }
 
   /// 开始练习：设置活动任务
   void startPractice(PracticeTask task) {
@@ -132,6 +190,7 @@ class PracticeStore extends StateNotifier<PracticeState> {
   /// 重置全部练习状态
   void resetPractice() {
     _lastTask = null;
+    _hydratedSessionId = null;
     state = const PracticeState();
   }
 }
@@ -139,5 +198,20 @@ class PracticeStore extends StateNotifier<PracticeState> {
 /// 全局练习 store（单例）
 final practiceStoreProvider =
     StateNotifierProvider<PracticeStore, PracticeState>((ref) {
-      return PracticeStore();
+      return PracticeStore(
+        persistedLoader: (sessionId) async {
+          try {
+            final db = ref.read(appDatabaseProvider);
+            final rows = await TrainingResultRepository(
+              db,
+            ).queryBySession(sessionId);
+            if (rows.isEmpty) return null;
+            final result = TrainingResult.fromString(rows.first.result);
+            if (result == null) return null;
+            return PersistedTrainingResult(id: rows.first.id, result: result);
+          } catch (_) {
+            return null;
+          }
+        },
+      );
     });

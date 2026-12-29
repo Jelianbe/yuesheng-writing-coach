@@ -100,12 +100,16 @@ class ChatPageBody extends ConsumerWidget {
     required this.session,
   });
 
-  /// 进/切会话对齐范围诊断状态（幂等；延到帧后，build 期间改 provider 会抛错）。
+  /// 进/切会话对齐范围诊断状态 + 从 `training_results` 水合练习结果指示器
+  /// （均幂等；延到帧后，build 期间改 provider 会抛错）。
   void _scheduleRangeRestore(WidgetRef ref) {
     final sid = ref.read(sessionBootstrapProvider).valueOrNull?.sessionId;
     if (sid == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(teaching.restoreRangeDiagnosisFor(sid));
+      unawaited(
+        ref.read(practiceStoreProvider.notifier).hydrateForSession(sid),
+      );
     });
   }
 

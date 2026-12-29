@@ -92,7 +92,7 @@ class ChatMessageSection extends ConsumerWidget {
       onSubmitPractice: teaching.submitPractice,
       onSkipPractice: reference.handleSkipPractice,
       onDismissResult: () =>
-          ref.read(practiceStoreProvider.notifier).setTrainingResult(null),
+          ref.read(practiceStoreProvider.notifier).dismissTrainingResult(),
       onRetryPractice: () =>
           ref.read(practiceStoreProvider.notifier).retryPractice(),
       evaluationReports: evaluationState.reports,

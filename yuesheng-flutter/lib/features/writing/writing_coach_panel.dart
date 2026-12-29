@@ -49,7 +49,6 @@ class WritingCoachPanel extends ConsumerStatefulWidget {
   final String manuscriptId;
   final String chapterTitle;
   final VoidCallback onClose;
-  final void Function(String suggestion, String? messageId)? onAdopt;
 
   /// B3 划词诊断：写作页选中文本注入（非空时打开面板即自动对该选段诊断）
   final String? pendingDiagnoseText;
@@ -60,7 +59,6 @@ class WritingCoachPanel extends ConsumerStatefulWidget {
     required this.manuscriptId,
     required this.chapterTitle,
     required this.onClose,
-    this.onAdopt,
     this.pendingDiagnoseText,
   });
 
@@ -375,7 +373,6 @@ class _WritingCoachPanelState extends ConsumerState<WritingCoachPanel>
       streamStageLabel: _streamStageLabel,
       isDiagnosing: _isDiagnosing,
       scrollController: _scrollController,
-      onAdopt: widget.onAdopt,
       onTeachPrinciple: _session.handleTeachPrinciple,
       onPartialAgreementSubmit: _session.handlePartialAgreementSubmit,
       onPartialAgreementSkip: _session.handlePartialAgreementSkip,

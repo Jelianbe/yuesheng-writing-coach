@@ -274,7 +274,6 @@ void main() {
 
   Widget buildPanel({
     VoidCallback? onClose,
-    void Function(String suggestion, String? messageId)? onAdopt,
     String? customChapterId,
     String? customChapterTitle,
     String? pendingDiagnoseText,
@@ -288,7 +287,6 @@ void main() {
             manuscriptId: msId,
             chapterTitle: customChapterTitle ?? '第一章：启程',
             onClose: onClose ?? () {},
-            onAdopt: onAdopt,
             pendingDiagnoseText: pendingDiagnoseText,
           ),
         ),

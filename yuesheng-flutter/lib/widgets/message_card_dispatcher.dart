@@ -5,8 +5,10 @@
 // （L671-828）两套重复分派逻辑，收敛为单一入口，防两处行为漂移。
 //
 // 返回 null 表示不命中任何结构化卡片，调用方回退 MessageBubble。
-// 采纳按钮（suggestion 消息）经 onAdoptSuggestion 收敛，采纳动作
-// 统一走 adopt_suggestion_launcher（原 services/suggestion_adoption_service，T-20261222-01 迁 widgets）。
+//
+// 批 E：移除 `messageType == 'suggestion'` 采纳卡死分支（全仓零生产者，且
+// teacher_suggestion 的 natural_language 是反馈不是改写稿，成稿入正文违 R-009）。
+// 采纳回写在 TeacherSuggestionCard「开始练习」→ teacher_suggestion.adopted_at。
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:convert';
@@ -21,7 +23,6 @@ import 'diagnosis_failed_card.dart';
 import 'diagnosis_summary/diagnosis_summary_card.dart';
 import 'evaluation_report_panel.dart';
 import 'gen_ui_card.dart';
-import 'message_bubble.dart';
 import 'outline_confirmation_card.dart';
 import 'partial_agreement_card.dart';
 import 'phase_summary_card.dart';
@@ -30,7 +31,6 @@ import 'reference_change_card.dart';
 import 'session_harvest_card.dart';
 import 'teacher_suggestion_card.dart';
 import 'superseded_card_notice.dart';
-import '../config/app_palette.dart';
 
 /// 按 messageType 分派结构化消息卡片。
 ///
@@ -41,7 +41,6 @@ import '../config/app_palette.dart';
 ///   [onTeachPrinciple] Teacher 建议卡「教我原理」回调（参数 = 症候名）
 ///   [onDismissEvaluationReport] 关闭评估报告回调
 ///   [onOpenGrowth] 评估报告「查看成长记录」回调（E1-b②，非空才渲染入口）
-///   [onAdoptSuggestion] suggestion 采纳回调（非空时 suggestion 消息显示采纳按钮）
 ///   [onContinueTraining] PhaseSummaryCard「继续训练」回调
 ///   [onViewProfile] PhaseSummaryCard「查看学员画像」回调
 ///   [onBackToChat] PhaseSummaryCard「返回对话」回调
@@ -57,7 +56,6 @@ Widget? dispatchMessageCard({
   ValueChanged<String>? onTeachPrinciple,
   VoidCallback? onDismissEvaluationReport,
   VoidCallback? onOpenGrowth,
-  VoidCallback? onAdoptSuggestion,
   VoidCallback? onContinueTraining,
   VoidCallback? onViewProfile,
   VoidCallback? onBackToChat,
@@ -87,11 +85,6 @@ Widget? dispatchMessageCard({
         onOpenGrowth,
       ),
     );
-  }
-  if (msg.role == 'assistant' &&
-      msg.messageType == 'suggestion' &&
-      onAdoptSuggestion != null) {
-    return _buildSuggestionAdoptCard(msg, context, onAdoptSuggestion);
   }
   return null;
 }
@@ -235,31 +228,3 @@ Widget _buildEvaluationReportPanel(
   onDismiss: onDismiss,
   onOpenGrowth: onOpenGrowth,
 );
-
-Widget _buildSuggestionAdoptCard(
-  Message msg,
-  BuildContext context,
-  VoidCallback onAdoptSuggestion,
-) {
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      MessageBubble(message: msg),
-      Padding(
-        padding: const EdgeInsets.only(left: 40, bottom: AppSpacing.sm),
-        child: TextButton(
-          onPressed: onAdoptSuggestion,
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            minimumSize: const Size(0, 28),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          child: Text(
-            '采纳',
-            style: TextStyle(fontSize: 12, color: context.palette.primary),
-          ),
-        ),
-      ),
-    ],
-  );
-}
