@@ -12,6 +12,7 @@ import '../cross_chapter_character_audit.dart';
 import '../cross_chapter_ledger.dart';
 import '../diagnosis_outcome.dart';
 import '../discovery_card_payload.dart';
+import '../learner_text_scrubber.dart';
 import '../message_card_service.dart' show DiagnosisSyndromeCard;
 
 /// 双写 key 容错读取 —— 先 camel 后 snake；空串归一为 null。
@@ -467,13 +468,14 @@ class DiagnosisSummaryCardPayload {
   }
 
   /// 本章练习项写侧净化（T-20261219-21）：逐条 trim、丢空串、丢非 String；
-  /// 全空 ⇒ 不落 key（与 `nextFocus` 的「空串不落 key」同口径，往返稳定）。
+  /// 全空 ⇒ 不落 key（与 `nextFocus` 的「空串不落 key」同口径，往返稳定）；
+  /// 逐条走 [scrubLearnerText]（2026-12-30：练习项自由文本里的 P 码会上屏）。
   List<String> get goals {
     final raw = currentGoals;
     if (raw == null) return const [];
     return raw
         .whereType<String>()
-        .map((e) => e.trim())
+        .map((e) => scrubLearnerText(e.trim()))
         .where((e) => e.isNotEmpty)
         .toList();
   }
