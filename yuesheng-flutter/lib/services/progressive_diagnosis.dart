@@ -1015,7 +1015,7 @@ Future<ProgressiveResult?> runProgressiveDiagnosis({
     }
     chunkResults.add(result);
   }
-  guardVerdict(chunks.length, chunkResults, failedChunks, content.length);
+  guardChunks(chunks.length, chunkResults, failedChunks, content.length);
   // 3. 合并：预算预检三态（B1）→ 发送快照（B3）→ streamChat 流式输出
   // ADR-C87 延伸：合并前检查，取消时不发起最后一次调用
   _throwIfCancelled(cancelToken);

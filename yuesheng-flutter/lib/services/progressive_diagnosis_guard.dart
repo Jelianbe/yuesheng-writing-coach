@@ -45,7 +45,11 @@ class ProgressiveDiagnosisFailed implements Exception {
 /// · 全部分片失败 ⇒ 抛 `all_chunks_failed`；
 /// · 一条笔记都没有且正文过短 ⇒ 抛 `too_short`（不猜测、不合成「没问题」）。
 /// 两条都不命中 ⇒ 放行合并（长章零笔记仍走既有合并，不误伤真正干净的章）。
-void guardVerdict(
+///
+/// 2026-12-30 改名（原 `guardVerdict`）：门禁 21 check A 的词形发现臂把任何以
+/// `Verdict` 结尾的公开符号当日志候选判据模块（`C4`），本函数是合并前抛错闸、
+/// 产出不经提交链消费，不属该闸判据类；按行为改名为 [guardChunks]。
+void guardChunks(
   int chunkCount,
   List<ChunkAnalysisResult> chunkResults,
   int failedChunks,
