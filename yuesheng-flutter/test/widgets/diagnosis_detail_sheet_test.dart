@@ -39,7 +39,7 @@ DiagnosisSummaryCardPayload _nineDimensionPayload() =>
 
 /// 测试内的九维中文名副本已删除：一律读 `kDimensionLabels`（单一真源）。
 
-DiagnosisSummaryCardPayload _payload({String? advice}) =>
+DiagnosisSummaryCardPayload _payload({String? advice, String? nextFocus}) =>
     DiagnosisSummaryCardPayload(
       conclusion: '基本完整',
       keepCount: 1,
@@ -83,6 +83,7 @@ DiagnosisSummaryCardPayload _payload({String? advice}) =>
         ),
       ],
       advice: advice,
+      nextFocus: nextFocus,
     );
 
 Widget _sheetHost(DiagnosisSummaryCardPayload payload) => MaterialApp(
@@ -131,6 +132,14 @@ void main() {
 
     expect(find.text('中等'), findsWidgets);
     expect(find.textContaining('L2'), findsNothing);
+  });
+
+  testWidgets('建议段 nextFocus 的 P 码不上屏（2026-12-31 真机复验）', (tester) async {
+    await _open(tester, _payload(nextFocus: '先处理开头设定倾泻（P002）和黑蛇救场被概括（P017）'));
+
+    expect(find.textContaining('P002'), findsNothing);
+    expect(find.textContaining('P017'), findsNothing);
+    expect(find.textContaining('先处理开头设定倾泻（'), findsWidgets);
   });
 
   testWidgets('absent 时剧情层标题与 D1 占位可见，表达层照旧渲染', (tester) async {

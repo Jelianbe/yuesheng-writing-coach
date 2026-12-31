@@ -11,6 +11,7 @@ import '../config/app_palette.dart';
 import '../config/app_theme.dart';
 import '../config/diagnosis_style.dart';
 import '../config/teaching_labels.dart';
+import '../services/learner_text_scrubber.dart';
 import '../services/payloads/diagnosis_summary_card_payload.dart';
 import '../services/message_card_service.dart';
 import '../theme/app_typography.dart';
@@ -167,7 +168,9 @@ Widget detailAdviceSection(
   DiagnosisSummaryCardPayload payload,
 ) {
   final advice = payload.advice?.trim();
-  final nextFocus = payload.nextFocus?.trim();
+  // 2026-12-31 真机复验：nextFocus 是模型自由文本，实测带 P 码上屏（「（P002）」）
+  // ⇒ 渲染前走学员口径清洗（与练习项 goals 同一真源）。
+  final nextFocus = scrubLearnerText(payload.nextFocus?.trim() ?? '');
   return Container(
     padding: const EdgeInsets.all(AppSpacing.md),
     decoration: BoxDecoration(
@@ -178,7 +181,7 @@ Widget detailAdviceSection(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(kAdviceTitle, style: context.text.title),
-        if (nextFocus != null && nextFocus.isNotEmpty) ...[
+        if (nextFocus.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.xs),
           Text('$kNextFocusLabel$nextFocus', style: context.text.caption),
         ],
