@@ -110,9 +110,9 @@ class _SeverityBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.xs),
       ),
       child: Text(
-        // F8：严重度合并为单 pill（`L2 · 中等`），词取既有单一真源
-        // `kSeverityLabels`，不新建词表。
-        '$severity · ${severityLabel(severity)}',
+        // F8：严重度合并为单 pill；2026-12-31 真机复验抓到 pill 仍带裸 L 档
+        // （`L2 · 中等`）⇒ 学员可见层只留中文档，词取单一真源 kSeverityLabels。
+        severityLabel(severity),
         style: context.text.microCaption.copyWith(
           fontWeight: FontWeight.w600,
           color: accent.accent.withValues(alpha: 0.85),

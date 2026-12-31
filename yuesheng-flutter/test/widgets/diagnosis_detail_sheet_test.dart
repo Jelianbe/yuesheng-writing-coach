@@ -126,6 +126,13 @@ void main() {
     expect(keep, lessThan(style));
   });
 
+  testWidgets('严重度 pill 只显示中文字样，不带裸 L 档（2026-12-31 真机复验）', (tester) async {
+    await _open(tester, _payload());
+
+    expect(find.text('中等'), findsWidgets);
+    expect(find.textContaining('L2'), findsNothing);
+  });
+
   testWidgets('absent 时剧情层标题与 D1 占位可见，表达层照旧渲染', (tester) async {
     await _open(
       tester,
