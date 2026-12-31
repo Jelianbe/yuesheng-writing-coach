@@ -245,6 +245,19 @@ void main() {
       expect(p, contains('暴露内部编号（V-03）'));
     });
 
+    test('R-027 甲案：V-03 检测标准含 L 档与「症候」禁令、等级中文口径', () {
+      final r = buildSystemPromptV2(
+        const SkillLoadContext(
+          phase: TeachingPhase.p2PracticeLoop,
+          attitude: AttitudeLevel.yuesheng,
+        ),
+      );
+      final p = r.systemPrompt;
+      expect(p, contains('也不出现裸 L1/L2/L3'));
+      expect(p, contains('与"症候"一词'));
+      expect(p, contains('等级一律用轻微/中等/严重'));
+    });
+
     test('非 advanced 模式不受裁剪影响', () {
       final r = buildSystemPromptV2(
         const SkillLoadContext(

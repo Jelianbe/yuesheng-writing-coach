@@ -10,6 +10,7 @@
 
 import 'dart:convert';
 
+import '../config/teaching_labels.dart' show severityLabel;
 import '../data/repositories/diagnosis_repository.dart';
 import '../data/database/database.dart';
 import 'decode_guard.dart';
@@ -80,15 +81,27 @@ String formatSyndromeHistory(List<SyndromeTracked> tracked) {
   lines.add('### 症候历史追踪（跨轮次）');
   lines.add('以下为该学员近期诊断中相关症候的出现历史，供你在本次诊断时如实引用：');
   for (final t in tracked) {
-    final sevSeq = t.recentPoints.map((p) => p.severity).join(' → ');
+    final sevSeq = t.recentPoints
+        .map((p) => _severityWithLabel(p.severity))
+        .join(' → ');
     final tail = sevSeq.isEmpty ? '' : '，最近严重度 $sevSeq';
     lines.add(
       '- ${t.syndromeId} ${t.name}：出现 ${t.occurrenceCount} 次，'
-      '当前 ${t.currentSeverity}，趋势 ${getTrendLabel(t.trend)}$tail',
+      '当前 ${_severityWithLabel(t.currentSeverity)}，趋势 ${getTrendLabel(t.trend)}$tail',
     );
   }
-  lines.add('可引用形式：「该症候已是第 N 次出现」「较上次诊断好转/加重」——仅当历史确实支持时使用。');
+  lines.add('可引用形式：「这个问题已经是第 N 次出现」「比上次轻了一些 / 重了一些」——仅当历史确实支持时使用。');
+  lines.add(
+    '以上编号与 L 档位只供你填结构化字段；写给学员的正文不得出现编号、L1/L2/L3，也不用「症候」一词，改用问题名或「这个问题」，等级说轻微/中等/严重。',
+  );
   return lines.join('\n');
+}
+
+/// 档位 + 中文标签（`L2（中等）`）：档位留给结构化字段，中文标签指明学员口径
+/// （R-027 甲案：降低模型直接把 `L2` 抄进评语的诱因）。空串原样返回。
+String _severityWithLabel(String severity) {
+  if (severity.isEmpty) return '';
+  return '$severity（${severityLabel(severity)}）';
 }
 
 class SyndromeTracker {

@@ -223,9 +223,22 @@ void main() {
       expect(text, contains('s1 症候A'));
       expect(text, contains('出现 2 次'));
       expect(text, contains('趋势 好转'));
-      expect(text, contains('最近严重度 L3 → L2'));
-      // 引用指引存在（模型可引用但非强制）
-      expect(text, contains('第 N 次出现'));
+      // R-027 甲案：档位保留供结构化字段引用，后跟学员口径中文档
+      expect(text, contains('当前 L2（中等）'));
+      expect(text, contains('最近严重度 L3（严重） → L2（中等）'));
+      // 示范句改为学员口径：不含「症候」、不含裸 L 码
+      expect(text, contains('这个问题已经是第 N 次出现'));
+      final demoLine = text
+          .split('\n')
+          .firstWhere((l) => l.startsWith('可引用形式：'));
+      expect(demoLine, isNot(contains('症候')));
+      expect(
+        RegExp(r'(?<![A-Za-z])L[123](?![A-Za-z])').hasMatch(demoLine),
+        isFalse,
+      );
+      // 禁令行：编号/L 档只供结构化字段，写给学员的正文不得出现
+      expect(text, contains('写给学员的正文不得出现编号、L1/L2/L3'));
+      expect(text, contains('等级说轻微/中等/严重'));
     });
 
     test('#10 趋势加重 → 文本如实标注加重', () async {
