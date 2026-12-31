@@ -6,7 +6,7 @@
     "generator": {
       "tool": "tool/pins_derive.py",
       "pins_schema": 1,
-      "pins_keys_fnv": "e5a8b0c62b64481d"
+      "pins_keys_fnv": "7df73e6a01580448"
     }
   },
   "prompt": {
@@ -17,39 +17,39 @@
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic"
     },
     "beginner_gentle": {
-      "len": 64617,
-      "fnv": "4631c7c9852aa9bd",
-      "tokens": 64617,
+      "len": 64818,
+      "fnv": "4c918e9ab4b3013b",
+      "tokens": 64818,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-gentle,teaching-mode-socratic,beginner-path,gap-detector,narrative-design,plot-design,writer-psychology,coaching-rhythm"
     },
     "beginner_yuesheng": {
-      "len": 64583,
-      "fnv": "3c8db823fdc9961",
-      "tokens": 64583,
+      "len": 64784,
+      "fnv": "568fc4743fe8cb07",
+      "tokens": 64784,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,beginner-path,gap-detector,narrative-design,plot-design,writer-psychology,coaching-rhythm"
     },
     "beginner_sensei": {
-      "len": 64451,
-      "fnv": "4d3b3a9b90d89505",
-      "tokens": 64451,
+      "len": 64652,
+      "fnv": "3ef2e53c64846373",
+      "tokens": 64652,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-sensei,teaching-mode-socratic,beginner-path,gap-detector,narrative-design,plot-design,writer-psychology,coaching-rhythm"
     },
     "beginner_p1_yuesheng": {
-      "len": 64274,
-      "fnv": "4777f9f4524f4abd",
-      "tokens": 64274,
+      "len": 64475,
+      "fnv": "26e53b3df1613677",
+      "tokens": 64475,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,beginner-path,gap-detector,narrative-design,plot-design,writer-psychology,coaching-rhythm"
     },
     "beginner_p3_yuesheng": {
-      "len": 66057,
-      "fnv": "67287fa9aae69522",
-      "tokens": 66057,
+      "len": 66258,
+      "fnv": "4b21a35050a8c1d8",
+      "tokens": 66258,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,beginner-path,gap-detector,narrative-design,plot-design,writer-psychology,coaching-rhythm"
     },
     "beginner_p4_yuesheng": {
-      "len": 66057,
-      "fnv": "67287fa9aae69522",
-      "tokens": 66057,
+      "len": 66258,
+      "fnv": "4b21a35050a8c1d8",
+      "tokens": 66258,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,beginner-path,gap-detector,narrative-design,plot-design,writer-psychology,coaching-rhythm"
     },
     "diagnosis_p1_yuesheng": {
@@ -83,15 +83,15 @@
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,advanced-phases,training-loop-v2,coaching-actions-v2,revision-methodology,reader-awareness,writing-style"
     },
     "outline_yuesheng": {
-      "len": 60704,
-      "fnv": "707e920ba443bbc6",
-      "tokens": 60704,
+      "len": 60905,
+      "fnv": "51fd964216235a48",
+      "tokens": 60905,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,plot-design,narrative-design,outline-diagnosis,coaching-actions-v2,reader-awareness"
     },
     "beginner_p3_yuesheng_forceSceneFirst": {
-      "len": 66655,
-      "fnv": "77000defd2832759",
-      "tokens": 66655,
+      "len": 66856,
+      "fnv": "5ba070da910b04cf",
+      "tokens": 66856,
       "skills": "core-iron-triangle,core-product-identity,writing-anchors,teaching-strategy,phase-mapper,scenario-rules,validation-rules,teaching-modes,reply-voice,attitude-yuesheng,teaching-mode-socratic,beginner-path,gap-detector,narrative-design,plot-design,writer-psychology,coaching-rhythm"
     }
   },
@@ -169,8 +169,8 @@
       "fnv": "5e5b79f6d67246c0"
     },
     "plot-design": {
-      "len": 4554,
-      "fnv": "55968716c2402b18"
+      "len": 4755,
+      "fnv": "7a0f3d8620902ea4"
     },
     "reader-awareness": {
       "len": 3698,
