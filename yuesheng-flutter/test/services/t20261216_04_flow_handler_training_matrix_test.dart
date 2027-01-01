@@ -394,7 +394,7 @@ void main() {
       expect(got.rhythm, RhythmPreference.short);
     });
 
-    test('#M10 Teacher 建议：rapidFire 不写；flowBypassed 写建议并插卡；正常写+插卡', () async {
+    test('#M10 Teacher 建议：rapidFire 不写；正常写+插卡', () async {
       final p = buildPersistence();
       const result = TeacherResult(
         teachingDecision: 'train',
@@ -417,7 +417,6 @@ void main() {
         messageId: m1,
         diagnosis: null,
         rapidFire: true,
-        flowBypassed: false,
       );
       expect(await suggestionRepo.getActiveSuggestions(sessionId), isEmpty);
       expect(
@@ -427,7 +426,7 @@ void main() {
         isEmpty,
       );
 
-      // flowBypassed=true ⇒ 建议落库并插卡（T-20261224-13：升级阀放行建议）
+      // rapidFire=false ⇒ 建议落库并插卡（T-20261224-13：不按 bypass 拦卡）
       final m2 = await sessionRepo.addMessage(sessionId, 'assistant', '诊断结果2');
       await p.persistTeacherSuggestionIfAny(
         sessionId: sessionId,
@@ -435,7 +434,6 @@ void main() {
         messageId: m2,
         diagnosis: null,
         rapidFire: false,
-        flowBypassed: true,
       );
       expect(
         await suggestionRepo.getActiveSuggestions(sessionId),
@@ -448,7 +446,7 @@ void main() {
         hasLength(1),
       );
 
-      // 新会话 + flowBypassed=false ⇒ 建议落库 + 卡片 1 条
+      // 新会话 + rapidFire=false ⇒ 建议落库 + 卡片 1 条
       final sid2 = await sessionRepo.createBlankSession();
       final m3 = await sessionRepo.addMessage(sid2, 'assistant', '诊断结果3');
       await p.persistTeacherSuggestionIfAny(
@@ -457,7 +455,6 @@ void main() {
         messageId: m3,
         diagnosis: null,
         rapidFire: false,
-        flowBypassed: false,
       );
       expect(await suggestionRepo.getActiveSuggestions(sid2), hasLength(1));
       final cards = (await sessionRepo.listMessages(
@@ -468,7 +465,7 @@ void main() {
 
     // T-20261224-13（B 落地）：升级阀 bypass=true 是「放行建议」，不是「不打断」。
     // 旧条件 `!flowBypassed` 在此用例上必须红（bypass=true 落库但不出卡）。
-    test('#M12 flowBypassed=true 仍插建议卡：升级阀放行建议，不反向拦卡', () async {
+    test('#M12 非心流态仍插建议卡：发卡闸只判 suggestionId', () async {
       final p = buildPersistence();
       const result = TeacherResult(
         teachingDecision: 'train',
@@ -489,7 +486,6 @@ void main() {
         messageId: m,
         diagnosis: null,
         rapidFire: false,
-        flowBypassed: true,
       );
       final active = await suggestionRepo.getActiveSuggestions(sessionId);
       expect(active, hasLength(1));
@@ -518,7 +514,6 @@ void main() {
         messageId: m,
         diagnosis: null,
         rapidFire: false,
-        flowBypassed: true,
       );
       expect(await suggestionRepo.getActiveSuggestions(sessionId), isEmpty);
       final cards = (await sessionRepo.listMessages(

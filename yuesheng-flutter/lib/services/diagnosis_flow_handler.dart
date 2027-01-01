@@ -670,7 +670,6 @@ class DiagnosisFlowHandler {
         messageId: messageId,
         diagnosis: diagnosis,
         rapidFire: false,
-        flowBypassed: false,
       );
     }
   }
@@ -1458,7 +1457,6 @@ class DiagnosisFlowHandler {
         messageId: messageId,
         diagnosis: diagnosis,
         rapidFire: rapidFire,
-        flowBypassed: flowBypassed,
       );
     }
   }

@@ -86,13 +86,14 @@ class DiagnosisCardPersistence {
   /// 考古：`!flowBypassed` 条件自 `90d21cc0`（batch 96-25 迁入本仓）起无
   /// ADR / 排期依据，仓内仅一条未注出处的代码注释；详见
   /// `.ai/reports/2026-12-24-T-20261224-13-考古与裁定报批.md`。
+  /// T-20261224-17：`flowBypassed` 形参已移除 —— 改闸后体内零消费，
+  /// 留一个 required 参数只会让读代码的人以为闸还在判它。
   Future<void> persistTeacherSuggestionIfAny({
     required String sessionId,
     required TeacherResult teacherResult,
     required String messageId,
     required ParsedDiagnosis? diagnosis,
     required bool rapidFire,
-    required bool flowBypassed,
   }) async {
     try {
       final suggestionId = await persistTeacherSuggestion(
