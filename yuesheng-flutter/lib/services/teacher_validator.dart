@@ -7,6 +7,7 @@
 
 import 'package:writingcoach/config/shared_constants.dart';
 import 'syndrome_id_pattern.dart';
+import 'teacher_verdict_context.dart';
 
 // ─── 常量 ──────────────────────────────────────────────────────
 
@@ -137,7 +138,9 @@ class FullTeacherValidationResult {
 List<String> detectTeacherVerdictWords(String text) {
   final hits = <String>[];
   for (final word in verdictDangerousWords) {
-    if (text.contains(word)) hits.add(word);
+    if (!text.contains(word)) continue;
+    if (isTeacherVerdictExcused(word, text)) continue;
+    hits.add(word);
   }
   return hits;
 }

@@ -114,4 +114,40 @@ void main() {
       );
     });
   });
+
+  // T-20270101-01：判决词语境豁免（「失败」「重写」叙事用词不拦；对学员说话仍拦）
+  group('T-20270101-01 判决词语境豁免（成对判据 N1–N4）', () {
+    TeacherResult mk(String nl) => TeacherResult(
+      teachingDecision: 'train',
+      teachingReason: 'r',
+      naturalLanguage: nl,
+      trainingTask: _task(),
+    );
+
+    test('#N1 叙事用词「失败」（叙述角色经历）不再误拦', () {
+      final r = checkTeacherConsistency(mk('却没在场看他失败过一次'));
+      expect(r.passed, isTrue, reason: '叙述角色经历不是对学员的判决');
+      expect(r.violations, isEmpty);
+    });
+
+    test('#N2 写作动作「重写」（非对学员下命令）不再误拦', () {
+      final r = checkTeacherConsistency(mk('把那一下重写成能看见的场面'));
+      expect(r.passed, isTrue);
+      expect(r.violations, isEmpty);
+    });
+
+    test('#N3 对学员说「你这段需要重写」仍拦（含第二人称 + 文本指代）', () {
+      final r = checkTeacherConsistency(mk('你这段需要重写'));
+      expect(r.passed, isFalse);
+      expect(r.violations.single.rule, 'NO_VERDICT_WORDS');
+      expect(r.violations.single.severity, 'error');
+      expect(r.violations.single.message, contains('重写'));
+    });
+
+    test('#N4 句首祈使「重写这一段」仍拦', () {
+      final r = checkTeacherConsistency(mk('重写这一段'));
+      expect(r.passed, isFalse);
+      expect(r.violations.single.rule, 'NO_VERDICT_WORDS');
+    });
+  });
 }
