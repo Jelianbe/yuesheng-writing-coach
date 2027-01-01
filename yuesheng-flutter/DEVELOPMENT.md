@@ -8,7 +8,7 @@
 | 状态管理 | Riverpod |
 | 持久化 | drift（SQLite） |
 | 样式 | 设计令牌体系（竹青 `#2D5A52` 色系，`lib/config/app_theme.dart`） |
-| 测试 | Flutter test，2600+ 用例（255 个测试文件） |
+| 测试 | Flutter test（用例数与文件数以 `bash scripts/gate.sh` 实测为准） |
 
 ## 项目结构
 
@@ -20,7 +20,7 @@ lib/
 │   └── repositories/# 数据仓库层
 ├── services/        # 核心业务逻辑
 │   ├── skill_registry.dart      # 症候 skill 注册表（L1/L2/L3 分层）
-│   ├── syndrome_registry.dart   # 症候定义（41 条，P001-P041）
+│   ├── syndrome_registry.dart   # 症候定义（转发件；真源在 lib/types/syndrome_registry*.dart）
 │   ├── chat_service.dart        # 对话主流程
 │   └── diagnosis_service.dart    # 诊断引擎
 ├── widgets/         # UI 组件
@@ -62,10 +62,10 @@ UPDATE_SNAPSHOTS=true flutter test test/services/skill_prompt_anchor_test.dart
 
 ## 核心架构概念
 
-- **五阶段教学状态机**：P0 初始 → P1 教学 → P2 训练 → P3 评估 → P4 复盘
-- **症候驱动**：41 条写作症候，每条有独立的诊断逻辑 + 训练方法
+- **五阶段教学状态机**：P0 建立投入 → P1 暴露问题 → P2 训练循环 → P3 深度训练 → P4 复盘阶段（`lib/types/teaching_types.dart` `TeachingPhase`）
+- **症候驱动**：每条症候有独立的诊断判据 + 训练方法（条数不复述，以 `lib/types/syndrome_registry*.dart` 为准）
 - **Skill 分层**：L1 常驻（系统提示词）/ L2 按需加载 / L3 知识库佐证
-- **态度档三档**：温和 / 锐利 / 严格，差异化语气和教学方式
+- **态度档三档**：gentle（温柔语气）→ yuesheng → sensei，差异化语气和教学方式
 - **学生画像**：基于诊断历史的自动推断 + 初始问卷补充
 
 ## 快照测试

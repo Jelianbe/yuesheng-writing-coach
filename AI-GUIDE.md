@@ -17,9 +17,10 @@
 | 目录 | 状态 | 能不能改 |
 |:--|:--|:--|
 | `yuesheng-flutter/` | ✅ **唯一活跃真源**（Flutter + Dart） | 所有开发在这里 |
+| `yuesheng-landing/` | 对外分发：产品落地页与发版台账（`RELEASES.md`） | 只在发版时改 |
 | `yuesheng-writing-coach/` | ⛔ 归档：上一代 **Electron + React** 原型，**已停止开发** | **不改** |
-| `yuesheng-android/` | ⛔ 已废弃 | **不改** |
-| `historical-archive/` 等历史目录 | 历史设计稿，**设计稿 ≠ 实现** | 只读 |
+
+> 其他历史目录（如 `yuesheng-android/`、`historical-archive/`）有意**不入公开仓**；公开仓里读不到它们不代表不存在。
 
 **判据**：在上述非活跃目录里读到 UI 结构 / 架构结论时，**先判代际，再引用**。
 

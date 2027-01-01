@@ -4,10 +4,11 @@
 > ——「左侧栏 / 右侧栏」「`prefers-reduced-motion`」「键盘可达」。这些描述与当前
 > **手机 Android 竖屏唯一**的平台事实冲突（该形态在竖屏下不成立），已按 Flutter 真源逐处改写。
 >
-> **产品定位部分（Users / Purpose / Brand Personality / Anti-references / Design Principles 1-2-3-5）
-> 未经改动**——经代码核实仍有效：「轻一点」安全词降档见
-> `yuesheng-flutter/lib/config/shared_constants.dart:435`；态度档位 doubao→yuesheng→sensei 见
-> `yuesheng-flutter/lib/services/attitude_advisor.dart:25`。
+> **产品定位部分（Users / Purpose / Brand Personality / Anti-references / Design Principles）
+> 经代码核实**：态度档位为 温柔语气（gentle）→ yuesheng → sensei，见
+> `yuesheng-flutter/lib/services/attitude_advisor.dart:26` 与 `lib/types/teaching_types.dart:126`。
+> **「轻一点」安全词降档机制已于 2026-10-02 裁定关闭并从代码移除**（全仓无残留），
+> 原 Design Principles 第 4 条已改记为「已移除」，勿再按旧版引用。
 > 早期 ELE 一代的版本保留在 `yuesheng-writing-coach/PRODUCT.md`（归档，勿据其推断当前形态）。
 
 ## Register
@@ -55,7 +56,7 @@ product
 1. **内容为主，UI 退到背景**：写作区域是主舞台，所有辅助界面（诊断流、训练流、覆盖式抽屉）应该"让出"主舞台的呼吸空间
 2. **不替写、不替决定**：永远把判断权交回给用户。诊断给"事实+证据"，训练给"路径+对比"，不直接覆盖用户原文
 3. **进度可见、可回溯**：每一次诊断/训练/复盘都该是事件流的清晰节点，用户能"翻看"自己的成长
-4. **安全词机制**：「轻一点」无条件降档，态度从 yuesheng/sensei 降为 doubao（更温柔）。这是人格底线，不是功能开关
+4. **（已移除 · 2026-10-02）安全词机制**：原「轻一点」无条件降档已整体移除（prompt 声明与代码触发点全删）。本条只作历史记录，**不再是现行设计原则**，不要据此设计交互
 5. **配置外置、避免硬编码**：教学法/技法/症候/五步流都是 JSON 配置可改，不写死在代码里
 
 ## Accessibility & Inclusion

@@ -6,6 +6,18 @@
 
 **定位**：不生成内容，只提升能力。
 
+## 文档导航
+
+| 想知道 | 看 |
+|:--|:--|
+| 怎么用、去哪里下载 | 本文件 |
+| 改了什么、当前版本 | [`CHANGELOG.md`](CHANGELOG.md)（版本号真源 = `yuesheng-flutter/pubspec.yaml`） |
+| 产品是什么、给谁用 | [`PRODUCT.md`](PRODUCT.md) · [`PROJECT-BRIEF.md`](PROJECT-BRIEF.md) |
+| 怎么贡献、怎么跑门禁 | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
+| 安全边界与漏洞报告 | [`SECURITY.md`](SECURITY.md) |
+| 行为准则 | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) |
+| 给 AI 协作者的入口 | [`AI-GUIDE.md`](AI-GUIDE.md) |
+
 ---
 
 ## 普通用户 · 只想装到手机上用
@@ -26,12 +38,14 @@
 
 ### 下载地址
 
-⚠️ **请以下载入口（项目落地页）为准。** 两个通道的状态要分开看：
+| 通道 | 地址 | 说明 |
+|:--|:--|:--|
+| **项目落地页**（推荐） | <https://yuesheng-trial.app.workbuddy.host/?sharecode=A6WIASPI6X> | 国内下载入口；在微信里打不开时选「在浏览器打开」 |
+| **GitHub Releases**（备用） | <https://github.com/Jelianbe/yuesheng-writing-coach/releases/latest> | 每个版本一份说明 + 两个安装包 |
 
-- **项目落地页**：当前正式版 APK 的实际下载入口。
-- **GitHub Releases**：**状态未验证**。写这份文档时未能登录 GitHub，**无法确认**现存 Release
-  是否包含当前应用的安装包；你在 Releases 里看到的版本**可能仍属于早期原型**，
-  与现在的手机应用不是同一个东西。**请勿假定 Releases 可以直接下载。**
+同一版本发两个包：**arm64 包**（约 40 MB，2018 年之后的手机基本适用）与**通用包**（约 90 MB，
+含 arm64 / armeabi-v7a / x86_64，老 32 位手机或模拟器提示架构不兼容时用它）。两者签名相同、
+可直接覆盖安装。具体版本号与变更以 [`CHANGELOG.md`](CHANGELOG.md) 为准。
 
 > **覆盖安装前先看版本**：正式版与调试版（`flutter run` 装的、图标带 D 角标）**签名不同**，
 > 签名不一致时 Android 会拒绝覆盖并报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`。
@@ -61,7 +75,7 @@
 | 目录 | 状态 | 说明 |
 |:--|:--:|:--|
 | **`yuesheng-flutter/`** | ✅ 活跃真源 | Flutter + Dart 实现，所有开发在这里进行 |
-| `yuesheng-landing/` | 对外分发 | 产品落地页所在目录 —— 上方「下载地址」一节指向的就是它。⚠️ 落地页的**公开网址尚未确定**，请以仓库维护者当期告知的入口为准 |
+| `yuesheng-landing/` | 对外分发 | 产品落地页与发版台账（`RELEASES.md`）所在目录 —— 上方「下载地址」一节指向的就是它 |
 | `yuesheng-writing-coach/` | 归档 | 早期 Electron + React 原型，已停止开发，仅作历史参考 |
 
 > **给 AI 协作者**：若你是被要求修改本仓的 AI，先读 [`AI-GUIDE.md`](AI-GUIDE.md) ——
@@ -72,9 +86,9 @@
 
 ## 核心能力
 
-- **五阶段教学状态机**（P0 初始 → P1 教学 → P2 训练 → P3 评估 → P4 复盘）驱动对话流程
-- **诊断引擎**：分析写作片段，识别症候并排序（症候条数与编号范围以 `yuesheng-flutter/lib/services/syndrome_registry.dart` 实测为准 —— 按 `CONTRIBUTING.md` 纪律，本文不复述会漂移的数字）
-- **五步训练流**：解说 → 例证 → 确认 → 尝试 → 反馈，配套写作技法库按症候动态填充
+- **五阶段教学状态机**（`TeachingPhase`：P0 建立投入 → P1 暴露问题 → P2 训练循环 → P3 深度训练 → P4 复盘阶段）驱动对话流程；中文名真源 `yuesheng-flutter/lib/services/progress_service.dart`
+- **诊断引擎**：分析写作片段，识别症候并排序（症候条数与编号范围以 `yuesheng-flutter/lib/types/syndrome_registry.dart` 及其 `syndrome_registry_records_*.dart` 为准 —— 按 `CONTRIBUTING.md` 纪律，本文不复述会漂移的数字）
+- **训练框架**：解说 → 例证 → 确认 → 尝试 → 反馈，配套写作技法库按症候动态填充
 - **能力图谱与训练推荐**：基于诊断结果推荐针对性训练，支撑进度追踪
 - **学生模型**：基于本地数据库（drift/SQLite）的学习画像，记录诊断历史与训练进度
 - **症候跨轮次历史引用**：诊断卡可回溯历史表现，标注好转或复发的进展
@@ -140,7 +154,7 @@ flutter test
 |:--|:--|
 | 应用版本号 | 真源 = `yuesheng-flutter/pubspec.yaml` 的 `version`（本文不复述，见 `CHANGELOG.md`） |
 | Git tag | ⚠️ 存在**两代混用的历史编号**：已归档的 Electron 原型用 `v1.4.0` / `v3.9.0` / `v5.0.0` 一类编号，当前应用用 `v0.x.y`。**tag 号不能单独用来判断「这是不是当前应用」**，须与 `CHANGELOG.md` 交叉核对 |
-| GitHub Release | ⚠️ **状态未验证** —— 写这份文档时未能登录 GitHub，**无法确认**现存 Release 是否包含当前应用的安装包；早期看到的 Release 可能属于**已归档的原型**。**请勿假定 Releases 可以直接下载**，以来源可靠的落地页为准（见上文「下载地址」） |
+| GitHub Release | ✅ 有，可下载。当前版本的说明与两个安装包发布在 Releases（以 latest 为准，见上文「下载地址」）。注意：**历史上两代编号并存**（如已归档 Electron 原型的 `v1.4.0`），**tag 号不能单独用来判断「这是不是当前应用」**，须与 `CHANGELOG.md` 交叉核对 |
 | 安装包 | ✅ **当前应用已有正式发布的安装包**（Android APK）；具体版本与变更见 `CHANGELOG.md` |
 | 发布形态 | **安装包**（非库）—— 见 `CHANGELOG.md` |
 | 分发方式 | 通过**产品落地页**提供（落地页所在目录见上文「仓库结构」）。本仓库**不存放安装包**，构建产物目录在 `.gitignore` 内 |

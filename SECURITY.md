@@ -50,10 +50,10 @@
 | 面 | 风险 | 现有缓解 |
 |:--|:--|:--|
 | **API Key 存储** | 用户 Key 被读取 | 经 `flutter_secure_storage`（平台安全存储）读写，非明文 SharedPreferences |
-| **密钥硬编码 / 入库** | 提交即永久泄露（git history 不可逆） | 门禁第 4 道 `scripts/check_secrets.sh` 在**本地门禁与 CI 双端**阻断 |
+| **密钥硬编码 / 入库** | 提交即永久泄露（git history 不可逆） | `scripts/gate.sh` 的密钥扫描道（`scripts/check_secrets.sh`）在**本地门禁与 CI 双端**阻断 |
 | **日志 / 错误上报** | Key 或稿件经日志外流 | 禁止打印完整 Key（必要时仅前 4 位或掩码）；错误经统一处理器脱敏 |
 | **Prompt 内容** | 真实 Key 被写进 Skill 常量 | 运行时注入，不写进 prompt 常量 |
-| **依赖供应链** | 第三方包引入风险 | 依赖锁定（见 `AGENTS.md`）；新增第三方库需论证 |
+| **依赖供应链** | 第三方包引入风险 | 依赖锁定（见 `CONTRIBUTING.md` §六 约定层）；新增第三方库需论证 |
 
 ---
 
@@ -82,7 +82,8 @@
 
 | 主题 | 位置 |
 |:--|:--|
-| 安全与隐私规则本体 | `.trae/rules/R-029-安全与隐私.md` |
 | 密钥扫描门禁 | `yuesheng-flutter/scripts/check_secrets.sh` |
 | 贡献流程 | `CONTRIBUTING.md` |
 | 行为准则 | `CODE_OF_CONDUCT.md` |
+
+> 安全与隐私规则本体、裁定台账在维护者的内部仓，**有意不在本公开仓**；本文件已自足，无需查阅它们。
