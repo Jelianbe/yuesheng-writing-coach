@@ -232,14 +232,14 @@ class _SessionExportDialogState extends State<SessionExportDialog> {
       );
     }
 
-    return Row(
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         const Text('时间范围：'),
-        const SizedBox(width: 8),
         chip(ExportTimeRange.all, '全部'),
-        const SizedBox(width: 8),
         chip(ExportTimeRange.last7, '近 7 天'),
-        const SizedBox(width: 8),
         chip(ExportTimeRange.last30, '近 30 天'),
       ],
     );
