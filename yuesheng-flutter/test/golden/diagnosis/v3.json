@@ -1,0 +1,198 @@
+{
+  "version": "v3",
+  "created_at": "2027-01-02",
+  "role": "ai-candidate",
+  "role_basis": "候选草案（T-20270102-02）：6 条阴性样本由 AI 起草（候选文本 + 候选判注），labeler=ai-unverified，不计分、不进任何比率分母。舰长逐条终审确认后：role 改 gold、6 条 labeler 改「舰长-YYYY-MM-DD」（终审日期）并记 labeled_at；缺任一步 run_golden_diagnosis.py 在调用模型前 rc=2（GOLDEN_NOT_GOLD）。",
+  "note": "v3 = 6 条阴性样本候选（healthy / style_experiment / setting_constraint 各 2 条，期望 syndrome_ids=[]）+ 自 v2 原样带入的 12 条 ai-unverified 候选（仅作参考口径，不进分母）。v2.json 冻结不动。",
+  "items": [
+    {
+      "id": "healthy_01",
+      "text_path": "corpus/healthy_01.txt",
+      "kind": "healthy",
+      "syndrome_ids": [],
+      "label_note": "单场景实时推进（修表摊→确认期限与代价→决定去城西→拿到字迹不清的地址），无情绪词替代描写、无设定成块交代、每段都有新事实或决定；主角自设期限（后天早上七点搬走）并承担代价（修不好只能空手走）。汉字 284 / 非空白 338 / 8 段。",
+      "labeler": "ai-unverified",
+      "labeled_at": "2027-01-02"
+    },
+    {
+      "id": "healthy_02",
+      "text_path": "corpus/healthy_02.txt",
+      "kind": "healthy",
+      "syndrome_ids": [],
+      "label_note": "单场景实时（过断桥取道赶集），有物象与可验的物理量（一尺半缺口、还差半掌、绳绕两圈、橡皮卡绳结），主角主动决策而非被剧情推走，零情绪词，末尾留悬置（明早回来走哪条路）。汉字 297 / 非空白 356 / 8 段。",
+      "labeler": "ai-unverified",
+      "labeled_at": "2027-01-02"
+    },
+    {
+      "id": "style_01",
+      "text_path": "corpus/style_01.txt",
+      "kind": "style_experiment",
+      "syndrome_ids": [],
+      "label_note": "文体选择：不判 P005 / P039 / P017。极简留白＋零主语行动链：每句各带一条新事实（水声盖过钟、话筒放回去比拿起来慢、第七级台阶停住、扶手一层灰、灯下有人等拿着一把没打开的伞），留白是刻意不写电话内容，让读者填，属 manual_6:608「留白≠稀碎」。汉字 126 / 非空白 156 / 7 段。",
+      "labeler": "ai-unverified",
+      "labeled_at": "2027-01-02"
+    },
+    {
+      "id": "style_02",
+      "text_path": "corpus/style_02.txt",
+      "kind": "style_experiment",
+      "syndrome_ids": [],
+      "label_note": "文体选择：不判 P006 / P005 / P004。诗化短段＋复沓（「雪」「竹匾」「落」的回环是刻意修辞），意象各有承担（瓦松＝荒、匾边磨白＝用久、倒扣的匾漏下一线雪＝收束动作），通篇同一质感，manual_2:35 明写诗化/意识流不报、manual_2:33 要求相对该文自身规范判。汉字 120 / 非空白 141 / 6 段。",
+      "labeler": "ai-unverified",
+      "labeled_at": "2027-01-02"
+    },
+    {
+      "id": "setting_01",
+      "text_path": "corpus/setting_01.txt",
+      "kind": "setting_constraint",
+      "syndrome_ids": [],
+      "label_note": "设定：主角沈梧是听障者，全程靠唇读与写字交流，叙述只走她的视觉与触觉。所以「看着老陈的嘴，把这句话读完」「那两声她听不见」「嘴里动了一下，她没听见」都是限定视角内的合法呈现，不构成 P003 视角漂移；听障这一能力设定全程一致（能感知敲桌震动、不能听语音），不构成 P023。汉字 232 / 非空白 266 / 6 段。",
+      "labeler": "ai-unverified",
+      "labeled_at": "2027-01-02"
+    },
+    {
+      "id": "setting_02",
+      "text_path": "corpus/setting_02.txt",
+      "kind": "setting_constraint",
+      "syndrome_ids": [],
+      "label_note": "设定：整段是第一人称「我」多年后回忆九岁那夜，双时间层（现在口吻／当年场景）同为「我」的感知；「那年我九岁」「后来母亲告诉我」是显式时间标记，故不构成 P003 视角漂移，也不构成 P038 时间倒错无提示。汉字 181 / 非空白 214 / 6 段。",
+      "labeler": "ai-unverified",
+      "labeled_at": "2027-01-02"
+    },
+    {
+      "id": "rev_01",
+      "text_path": "corpus/rev_01.txt",
+      "syndrome_ids": [
+        "P002",
+        "P017"
+      ],
+      "primary_syndrome_id": "P002",
+      "evidence": "白天，张芷瑜砸了他的手机",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "rev_02",
+      "text_path": "corpus/rev_02.txt",
+      "syndrome_ids": [
+        "P002"
+      ],
+      "primary_syndrome_id": "P002",
+      "evidence": "他经历过还算完整的童年",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "rev_03",
+      "text_path": "corpus/rev_03.txt",
+      "syndrome_ids": [
+        "P002"
+      ],
+      "primary_syndrome_id": "P002",
+      "evidence": "翘了最后一节课，来敲门了",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "demon_01",
+      "text_path": "corpus/demon_01.txt",
+      "syndrome_ids": [
+        "P002"
+      ],
+      "primary_syndrome_id": "P002",
+      "evidence": "前世明明是个连工作都找不到的倒霉蛋",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "demon_02",
+      "text_path": "corpus/demon_02.txt",
+      "syndrome_ids": [
+        "P009",
+        "P026"
+      ],
+      "primary_syndrome_id": "P009",
+      "evidence": "刀锋逼近，削掉了他一撮头发",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "demon_03",
+      "text_path": "corpus/demon_03.txt",
+      "syndrome_ids": [
+        "P017"
+      ],
+      "primary_syndrome_id": "P017",
+      "evidence": "举起匕首，对着自己的腹部刺下",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "goat_01",
+      "text_path": "corpus/goat_01.txt",
+      "syndrome_ids": [
+        "P002"
+      ],
+      "primary_syndrome_id": "P002",
+      "evidence": "前世那个连工作都没找到的倒霉毕业生林逸",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "goat_02",
+      "text_path": "corpus/goat_02.txt",
+      "syndrome_ids": [
+        "P010"
+      ],
+      "primary_syndrome_id": "P010",
+      "evidence": "带着金色光芒的利箭刺进他的侧腰",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "goat_03",
+      "text_path": "corpus/goat_03.txt",
+      "syndrome_ids": [
+        "P014"
+      ],
+      "primary_syndrome_id": "P014",
+      "evidence": "一个女人连滚带爬地跑了出来",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "elder_01",
+      "text_path": "corpus/elder_01.txt",
+      "syndrome_ids": [
+        "P002"
+      ],
+      "primary_syndrome_id": "P002",
+      "evidence": "搬血巅峰的武者气血如虹",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "elder_02",
+      "text_path": "corpus/elder_02.txt",
+      "syndrome_ids": [
+        "P017",
+        "P002"
+      ],
+      "primary_syndrome_id": "P017",
+      "evidence": "此后一甲子，再无寸进",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    },
+    {
+      "id": "elder_03",
+      "text_path": "corpus/elder_03.txt",
+      "syndrome_ids": [
+        "P015"
+      ],
+      "primary_syndrome_id": "P015",
+      "evidence": "在雪地里跪了三天三夜的少年",
+      "labeler": "ai-unverified",
+      "labeled_at": "2026-12-19"
+    }
+  ]
+}

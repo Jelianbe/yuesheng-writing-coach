@@ -17,6 +17,12 @@
   · 主症候一致：primary_syndrome_id 两侧相等；
   · 证据命中：标签 evidence 逐字出现在该条正文里，**且**出现在模型作答引用的证据中；
     模型作答无证据字段 / 证据为空 ⇒ 该条证据率记「不可算」，剔出证据分母，不当 0 分。
+  · 阴性样本（T-20270102-02）：kind ∈ healthy / style_experiment / setting_constraint 的条目
+    期望 `syndrome_ids=[]`，无证据可比 ⇒ 证据率记「不可算」；另出**误报率**：
+    终审阴性样本中「被模型贴 ≥1 个症候」的条数 / 终审阴性样本条数（按 kind 分列）。
+    它不是门槛 —— 只单列读数，不参与 rc 判定。
+  · 额度上限（--budget-cny，缺省 2.0 CNY = 2027-01-02 舰长批额度）：每发前读一次账户余额
+    （只读、不计费），累计花费 ≥ 上限即以 BUDGET_EXCEEDED 中止（fail-closed）。
 
 判据分母（U2 · 2026-12-21 舰长批，白名单化）
 --------------
@@ -36,11 +42,13 @@ vs 本次作答），标注「参考口径 · 不计分 · 不算通过」。
   rc=2  未跑 / 基础设施失败，原因码见输出：
         MISSING_ENV（缺 llm_env.json / 缺字段）· NO_FLAG（未设 --allow-live）·
         PROXY_DOWN（代理起不来 / 连不上）· QUOTA_FAIL（上游鉴权 / 额度类错误）·
-        SCOREABLE_ZERO（可计分 0 条，判据不生效）· GOLDEN_INVALID（金标校验未过）。
+        BUDGET_EXCEEDED（累计花费达 --budget-cny 上限）· SCOREABLE_ZERO（可计分 0 条，判据不生效）·
+        GOLDEN_INVALID（金标校验未过）。
 
 用法：
   python tool/run_golden_diagnosis.py --allow-live
-  python tool/run_golden_diagnosis.py --golden test/golden/diagnosis/v2.json --allow-live
+  python tool/run_golden_diagnosis.py --golden test/golden/diagnosis/v3.json --allow-live
+  python tool/run_golden_diagnosis.py --golden test/golden/diagnosis/v3.json --replay  # 零花费重评
 """
 import argparse
 import atexit
@@ -317,14 +325,57 @@ def normalize(s: str) -> str:
     return re.sub(r'\s+', '', s or '')
 
 
+def fetch_balance_cny(env: dict) -> float | None:
+    """读账户余额（只读、不计费）。任何失败返回 None —— 调用方 fail-closed。"""
+    url = env['base_url'].rstrip('/') + '/user/balance'
+    req = urllib.request.Request(url, method='GET')
+    req.add_header('Authorization', 'Bearer ' + env['api_key'])
+    req.add_header('Accept', 'application/json')
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            js = json.loads(resp.read().decode('utf-8'))
+        infos = js.get('balance_infos') or []
+        if not infos:
+            return None
+        return float(infos[0].get('total_balance'))
+    except Exception:
+        return None
+
+
+def false_positive_summary(per_item: list[dict]) -> dict:
+    """阴性样本误报口径（T-20270102-02 AC3）。
+
+    分母 = **终审态**且 kind ∈ healthy/style_experiment/setting_constraint 的条目数；
+    分子 = 其中模型贴了 ≥1 个症候的条数。未终审条目一律不进分母（与一致率同口径）；
+    无终审样本时 rate = None（不可算），不是 0.0。
+    """
+    out: dict[str, dict] = {}
+    for kind in validate_golden.NON_DEFECT_KINDS:
+        rows = [x for x in per_item
+                if x.get('kind') == kind and is_terminal_labeler(x.get('labeler'))]
+        flagged = sum(1 for x in rows if x.get('model_ids'))
+        out[kind] = {
+            'total': len(rows),
+            'flagged': flagged,
+            'rate': round(flagged / len(rows), 4) if rows else None,
+        }
+    return out
+
+
 # ── 主流程 ──────────────────────────────────────────────────────
 
 def main() -> int:
     ap = argparse.ArgumentParser(description='金标诊断回归 · 一条命令复跑')
-    ap.add_argument('--golden', default='test/golden/diagnosis/v2.json')
+    ap.add_argument('--golden', default='test/golden/diagnosis/v3.json')
     ap.add_argument('--allow-live', action='store_true', help='显式允许真模型调用（缺省 fail-closed）')
     ap.add_argument('--max-calls', type=int, default=15, help='首轮调用硬上限（含重试）')
     ap.add_argument('--max-tokens', type=int, default=4096)
+    ap.add_argument('--budget-cny', type=float, default=2.0,
+                    help='计费额度上限（CNY；缺省 2.0 = 2027-01-02 舰长批额度）。'
+                         '每发前读账户余额，累计花费达上限即中止（fail-closed）')
+    ap.add_argument('--replay', action='store_true',
+                    help='零花费重放：复用 outputs/golden/answers/<id>.json 的历史作答重新计分'
+                         '（不调模型、不查余额），用于改标签后复评与负控')
     args = ap.parse_args()
 
     golden_path = (ROOT / args.golden).resolve()
@@ -345,16 +396,32 @@ def main() -> int:
         print('  要计分须先有终审态金标：role="gold" 且条目 labeler 形如 舰长-YYYY-MM-DD。')
         return 2
 
-    if not args.allow_live:
+    if not args.allow_live and not args.replay:
         print('[NO_FLAG] 未设 --allow-live，本次**未跑**真模型（fail-closed，不静默跳过）。')
         print('  复跑：python tool/run_golden_diagnosis.py --allow-live')
         return 2
 
-    env = load_env()
-    ensure_proxy()
+    budget_cny = None
+    balance_start = None
+    system_prompt = ''
+    env: dict = {}
+    if args.replay:
+        print('REPLAY：复用 outputs/golden/answers/ 的历史作答重新计分（不调模型、零花费）')
+    else:
+        env = load_env()
+        ensure_proxy()
 
-    # 导出产品 system prompt（复用真源，脚本不代写判据）
-    system_prompt = dump_system_prompt()
+        budget_cny = args.budget_cny
+        if budget_cny is not None:
+            if budget_cny <= 0:
+                raise AbortRun('QUOTA_FAIL', f'--budget-cny={budget_cny} 必须为正数')
+            balance_start = fetch_balance_cny(env)
+            if balance_start is None:
+                raise AbortRun('QUOTA_FAIL', '读不到账户余额，额度上限闸无法生效（fail-closed）')
+            print(f'额度上限 {budget_cny:.2f} CNY；起始余额 {balance_start:.2f} CNY')
+
+        # 导出产品 system prompt（复用真源，脚本不代写判据）
+        system_prompt = dump_system_prompt()
 
     ANSWER_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -363,57 +430,82 @@ def main() -> int:
     per_item: list[dict] = []
 
     for item in items:
-        if calls >= args.max_calls:
-            raise AbortRun('QUOTA_FAIL', f'调用达上限 {args.max_calls}，停止（不许自行续发）')
         body = (golden_path.parent / item['text_path']).read_text(encoding='utf-8')
-        messages = build_messages(system_prompt, body)
-        calls += 1
-        try:
-            content = call_model(env, messages, args.max_tokens)
+        if args.replay:
+            ans_path = ANSWER_DIR / f"{item['id']}.json"
+            if not ans_path.exists():
+                raise AbortRun('QUOTA_FAIL', f'replay 缺历史作答: {ans_path}')
+            saved = json.loads(ans_path.read_text(encoding='utf-8'))
+            content = saved.get('raw_content') or ''
             parsed = parse_answer(content)
-            status = 'ok'
-            error = None
-        except AbortRun:
-            raise
-        except Exception as e:  # 单条失败记入作答，不拖垮整轮
-            content = ''
-            parsed = {'syndrome_ids': [], 'primary': None, 'evidence': [],
-                      'parse_ok': False, 'note': f'调用异常: {e}'}
-            status = 'error'
-            error = str(e)
+        else:
+            if calls >= args.max_calls:
+                raise AbortRun('QUOTA_FAIL', f'调用达上限 {args.max_calls}，停止（不许自行续发）')
+            if budget_cny is not None:
+                cur = fetch_balance_cny(env)
+                if cur is None:
+                    raise AbortRun('QUOTA_FAIL', '余额读数失败，额度上限闸失效，停止（fail-closed）')
+                spent = balance_start - cur
+                if spent >= budget_cny:
+                    raise AbortRun(
+                        'BUDGET_EXCEEDED',
+                        f'已花费 {spent:.2f} CNY ≥ 额度上限 {budget_cny:.2f} CNY，停止（不许自行续发）')
+            messages = build_messages(system_prompt, body)
+            calls += 1
+            try:
+                content = call_model(env, messages, args.max_tokens)
+                parsed = parse_answer(content)
+                status = 'ok'
+                error = None
+            except AbortRun:
+                raise
+            except Exception as e:  # 单条失败记入作答，不拖垮整轮
+                content = ''
+                parsed = {'syndrome_ids': [], 'primary': None, 'evidence': [],
+                          'parse_ok': False, 'note': f'调用异常: {e}'}
+                status = 'error'
+                error = str(e)
 
-        answer = {
-            'id': item['id'],
-            'request': {'model': env['model'], 'messages': messages},
-            'raw_content': content,
-            'parsed': parsed,
-            'status': status,
-            'error': error,
-        }
-        (ANSWER_DIR / f"{item['id']}.json").write_text(
-            json.dumps(answer, ensure_ascii=False, indent=2), encoding='utf-8')
+            answer = {
+                'id': item['id'],
+                'request': {'model': env['model'], 'messages': messages},
+                'raw_content': content,
+                'parsed': parsed,
+                'status': status,
+                'error': error,
+            }
+            (ANSWER_DIR / f"{item['id']}.json").write_text(
+                json.dumps(answer, ensure_ascii=False, indent=2), encoding='utf-8')
 
         # ── 逐条比对 ──
+        kind = item.get('kind', 'defect')
+        non_defect = kind in validate_golden.NON_DEFECT_KINDS
         label_ids = sorted(item['syndrome_ids'])
         model_ids = sorted(parsed['syndrome_ids'])
         set_match = label_ids == model_ids
-        primary_match = item['primary_syndrome_id'] == parsed['primary']
-        ev_label = normalize(item['evidence'])
-        ev_body = normalize(body)
-        ev_model = normalize(' '.join(parsed['evidence']))
-        ev_in_body = ev_label in ev_body
-        if not parsed['evidence']:
-            evidence_hit = None  # 不可算，剔出分母
-            ev_note = '模型作答无证据字段，证据率不可算'
+        label_primary = item.get('primary_syndrome_id')
+        primary_match = label_primary == parsed['primary']
+        if non_defect:
+            evidence_hit = None  # 阴性样本无锚点，证据率不可算
+            ev_note = f'kind={kind} 期望不贴症候，证据不可算'
         else:
-            evidence_hit = ev_in_body and (ev_label in ev_model)
-            ev_note = 'ok' if evidence_hit else 'evidence 未在模型证据中命中'
+            ev_label = normalize(item['evidence'])
+            ev_body = normalize(body)
+            ev_model = normalize(' '.join(parsed['evidence']))
+            ev_in_body = ev_label in ev_body
+            if not parsed['evidence']:
+                evidence_hit = None  # 不可算，剔出分母
+                ev_note = '模型作答无证据字段，证据率不可算'
+            else:
+                evidence_hit = ev_in_body and (ev_label in ev_model)
+                ev_note = 'ok' if evidence_hit else 'evidence 未在模型证据中命中'
 
         per_item.append({
             'id': item['id'],
+            'kind': kind,
             'labeler': item['labeler'],
             'label_ids': label_ids,
-            'label_primary': item['primary_syndrome_id'],
+            'label_primary': label_primary,
             'model_ids': model_ids,
             'model_primary': parsed['primary'],
             'set_match': set_match,
@@ -425,6 +517,7 @@ def main() -> int:
 
     lines_after = usage_log_lines()
     calls_delta = lines_after - lines_before
+    balance_end = fetch_balance_cny(env) if budget_cny is not None else None
 
     # ── 判据分母：只计终审态 labeler（白名单）──
     scoreable = select_scoreable(per_item)
@@ -448,9 +541,11 @@ def main() -> int:
 
     score_rates = _rates(scoreable)
     ref_rates = _rates(per_item)
+    fp = false_positive_summary(per_item)
 
     summary = {
         'n': len(per_item),
+        'mode': 'replay' if args.replay else 'live',
         'scoreable_count': len(scoreable),
         'thresholds': {
             'set_match': SET_MATCH_THRESHOLD,
@@ -459,7 +554,13 @@ def main() -> int:
         },
         'scoreable': score_rates,
         'reference': ref_rates,
+        'false_positive': fp,
         'excluded_by_labeler': excluded,
+        'budget': {
+            'budget_cny': budget_cny,
+            'balance_start': balance_start,
+            'balance_end': balance_end,
+        },
         'calls': {
             'planned': len(per_item),
             'actual': calls,
@@ -492,6 +593,20 @@ def main() -> int:
     print(f"症候集合一致率(参考) = {ref_rates['set']}")
     print(f"主症候一致率(参考)   = {ref_rates['primary']}")
     print(f"证据命中率(参考)     = {ref_rates['evidence']}（不可算 {ref_rates['evidence_na']} 条）")
+
+    print('\n── 误报口径（分母 = 终审的阴性样本；未终审不计；不参与 rc 判定）──')
+    for kind in validate_golden.NON_DEFECT_KINDS:
+        row = fp[kind]
+        if row['total'] == 0:
+            print(f'  {kind}: 无终审样本 → 不可算')
+        else:
+            print(f"  {kind}: 被贴 ≥1 个症候 {row['flagged']}/{row['total']} = {row['rate']}")
+    if budget_cny is not None:
+        end_txt = f'{balance_end:.2f}' if balance_end is not None else 'N/A'
+        spent_txt = (f'（花费 {balance_start - balance_end:.2f}）'
+                     if balance_end is not None else '')
+        print(f'\n额度：上限 {budget_cny:.2f} CNY；余额 {balance_start:.2f} → '
+              f'{end_txt}{spent_txt}')
 
     # ── rc 判定 ──
     if score_rates['n'] == 0:
