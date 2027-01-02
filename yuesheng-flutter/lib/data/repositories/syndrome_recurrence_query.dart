@@ -21,10 +21,11 @@ import 'package:drift/drift.dart' show Variable;
 import '../database/database.dart';
 import '../../types/syndrome_recurrence.dart';
 
-/// 跨会话聚合同类症候复发率。
+/// 跨会话聚合同类症候复发率（**低层原语**）。
 ///
-/// [sessionIds] 为 null 时聚合全库（原有语义，调用方不变）；给定集合时把
-/// 范围收敛到该批会话（批次 A：书籍级成长叙事按作品取复发）。
+/// [sessionIds] 为 null 时按单一序列聚合全库（旧全库口径，T-20270102-01 起
+/// **不再作为全局默认**）；给定集合时把范围收敛到该批会话。
+/// 全库默认入口请走 [querySyndromeRecurrencesByWork]（作品级隔离）。
 ///
 /// 排序：复发率降序，同率按出现次数降序（高频问题优先）。
 /// 无数据时返回空列表。

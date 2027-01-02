@@ -24,6 +24,7 @@ import '../types/teaching_types.dart';
 import '../types/syndrome_recurrence.dart';
 import 'decode_guard.dart';
 import '../data/repositories/syndrome_recurrence_query.dart';
+import '../data/repositories/syndrome_recurrence_work_scope.dart';
 
 // E-1：SyndromeRecurrence 已迁至 types/syndrome_recurrence.dart（与评估链路共用聚合实现）。
 // re-export 保持既有消费方（growth_providers / growth_detail_widgets /
@@ -525,8 +526,11 @@ extension GrowthAbilityExtension on GrowthService {
   /// E-1：实现已抽至 [querySyndromeRecurrences]（syndrome_recurrence.dart），
   /// 与评估链路（`DiagnosisRepository.getSyndromeRecurrences`）共用同一聚合，
   /// 避免复发语义出现双实现。本方法保留为成长页既有调用入口。
+  ///
+  /// T-20270102-01（U1 ①）：默认作用域改为**作品级隔离**（[querySyndromeRecurrencesByWork]）
+  /// ——跨作品不静默计「同源复发」；未归属作品的会话自成一桶。
   Future<List<SyndromeRecurrence>> getSyndromeRecurrences() =>
-      querySyndromeRecurrences(_db);
+      querySyndromeRecurrencesByWork(_db);
 
   /// X-041b：症候-训练通过率聚合（用户级全局，跨会话）
   ///

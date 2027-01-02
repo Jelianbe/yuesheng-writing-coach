@@ -13,6 +13,7 @@ import '../../utils/raw_syndrome_ids.dart';
 import 'manuscript_scope_query.dart';
 import '../../types/syndrome_recurrence.dart';
 import 'syndrome_recurrence_query.dart';
+import 'syndrome_recurrence_work_scope.dart';
 import '../../contracts/teaching_state_cache_port.dart';
 import '../../contracts/service_ports_registry.dart';
 import '../../types/syndrome_registry.dart';
@@ -578,8 +579,11 @@ class DiagnosisRepository {
   /// 数据源即本仓储 Owner 的 active_problem 表；实现委托共享查询
   /// [querySyndromeRecurrences]，与成长页（GrowthService）共用同一聚合。
   /// 评估链路经此取「复诊」数据，使复发语义在训练反馈时刻可见。
+  ///
+  /// T-20270102-01（U1 ①）：默认作用域为**作品级隔离**
+  /// （[querySyndromeRecurrencesByWork]）——跨作品不合并复发序列。
   Future<List<SyndromeRecurrence>> getSyndromeRecurrences() =>
-      querySyndromeRecurrences(_db);
+      querySyndromeRecurrencesByWork(_db);
 
   // ════════════ 书籍级聚合（批次 A：书籍级成长叙事）════════════
   //
