@@ -11,6 +11,7 @@
 | 想知道 | 看 |
 |:--|:--|
 | 怎么用、去哪里下载 | 本文件 |
+| **诊断/教学是怎么走的**（机制说明 · 给评审者） | [`DIAGNOSIS-FLOW.md`](DIAGNOSIS-FLOW.md) |
 | 改了什么、当前版本 | [`CHANGELOG.md`](CHANGELOG.md)（版本号真源 = `yuesheng-flutter/pubspec.yaml`） |
 | 产品是什么、给谁用 | [`PRODUCT.md`](PRODUCT.md) · [`PROJECT-BRIEF.md`](PROJECT-BRIEF.md) |
 | 怎么贡献、怎么跑门禁 | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
@@ -87,7 +88,7 @@
 ## 核心能力
 
 - **五阶段教学状态机**（`TeachingPhase`：P0 建立投入 → P1 暴露问题 → P2 训练循环 → P3 深度训练 → P4 复盘阶段）驱动对话流程；中文名真源 `yuesheng-flutter/lib/services/progress_service.dart`
-- **诊断引擎**：分析写作片段，识别症候并排序（症候条数与编号范围以 `yuesheng-flutter/lib/types/syndrome_registry.dart` 及其 `syndrome_registry_records_*.dart` 为准 —— 按 `CONTRIBUTING.md` 纪律，本文不复述会漂移的数字）
+- **诊断引擎**：分析写作片段，识别症候并排序（症候条数与编号范围以 `yuesheng-flutter/lib/types/syndrome_registry.dart` 及其 `syndrome_registry_records_*.dart` 为准 —— 按 `CONTRIBUTING.md` 纪律，本文不复述会漂移的数字）。**机制怎么走、怎么判别**见 [`DIAGNOSIS-FLOW.md`](DIAGNOSIS-FLOW.md)
 - **训练框架**：解说 → 例证 → 确认 → 尝试 → 反馈，配套写作技法库按症候动态填充
 - **能力图谱与训练推荐**：基于诊断结果推荐针对性训练，支撑进度追踪
 - **学生模型**：基于本地数据库（drift/SQLite）的学习画像，记录诊断历史与训练进度

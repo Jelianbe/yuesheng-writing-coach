@@ -62,6 +62,9 @@ UPDATE_SNAPSHOTS=true flutter test test/services/skill_prompt_anchor_test.dart
 
 ## 核心架构概念
 
+> **诊断 / 教学怎么走**：见仓库根 [`DIAGNOSIS-FLOW.md`](../DIAGNOSIS-FLOW.md) ——
+> 入口 → 送料 → 判别 → 落库 → 教学 → 下一轮的机制总览（含已知边界与评审约束）。
+
 - **五阶段教学状态机**：P0 建立投入 → P1 暴露问题 → P2 训练循环 → P3 深度训练 → P4 复盘阶段（`lib/types/teaching_types.dart` `TeachingPhase`）
 - **症候驱动**：每条症候有独立的诊断判据 + 训练方法（条数不复述，以 `lib/types/syndrome_registry*.dart` 为准）
 - **Skill 分层**：L1 常驻（系统提示词）/ L2 按需加载 / L3 知识库佐证
